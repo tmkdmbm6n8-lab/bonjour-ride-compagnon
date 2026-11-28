@@ -7793,7 +7793,7 @@ a.activity-pill:hover {
   border: 1px solid rgba(234, 179, 8, 0.3);
 }
 
-/* Stack the revenue below the real header height, keeping both fixed. */
+/* Attach the earnings card to the bottom edge of the header. */
 .drv-cockpit-hud {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
@@ -7802,8 +7802,7 @@ a.activity-pill:hover {
   z-index: 40;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
   pointer-events: none;
 }
 .drv-cockpit-hud .drv-cockpit-island {
@@ -7816,6 +7815,9 @@ a.activity-pill:hover {
   position: relative;
   inset: auto;
   flex-shrink: 0;
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  text-align: center;
   pointer-events: auto;
 }
 .modern-map-frame {
