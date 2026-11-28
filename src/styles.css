@@ -5119,13 +5119,17 @@ a.activity-pill:hover {
   z-index: 1;
 }
 
-.drv-cockpit-root .driver-destination-button {
-  position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 104px); right: 18px;
-  z-index: 2; background: #0e1014;
+.drv-desktop-destination {
+  display: none;
 }
-.drv-cockpit-root .driver-destination-button.is-active { color: var(--gold-500); }
 @media (min-width: 901px) {
-  .drv-cockpit-root .driver-destination-button { top: 16px; right: 16px; }
+  .drv-desktop-destination {
+    display: block;
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 2;
+  }
 }
 
 /* Îlot flottant supérieur */
@@ -5927,6 +5931,23 @@ a.activity-pill:hover {
     position: fixed;
     bottom: calc(var(--shell-nav-height, calc(84px + env(safe-area-inset-bottom, 0px))) + 18px);
   }
+}
+
+.drv-cockpit-bottom-bar .drv-go-side-action {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  background-color: rgba(14, 16, 22, 0.88);
+  pointer-events: auto;
+  transform: translateY(-50%);
+}
+.drv-go-side-sos { left: max(16px, env(safe-area-inset-left)); }
+.drv-go-side-help { right: max(16px, env(safe-area-inset-right)); }
+.drv-cockpit-bottom-bar:has(> .sd-online-signature) .drv-go-side-action {
+  top: auto;
+  bottom: calc(100% + 12px);
+  transform: none;
 }
 
 .drv-go-btn {

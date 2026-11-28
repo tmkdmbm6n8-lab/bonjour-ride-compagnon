@@ -170,7 +170,9 @@ export default function DriverHome({
           navigationMode={online}
           followPosition={online && position ? position : undefined}
         />
-        <DriverDestination destination={destination} reload={reloadDestination} position={mapCenter} />
+        <div className="drv-desktop-destination">
+          <DriverDestination destination={destination} reload={reloadDestination} position={mapCenter} />
+        </div>
       </div>
 
       <section className="driver-desktop-overview" aria-label="Tableau de bord chauffeur">
@@ -213,7 +215,7 @@ export default function DriverHome({
           </div>
         </div>
 
-        {/* ── Boutons d'actions rapides (Patte, Espèces, Outil, Aide) ── */}
+        {/* ── Boutons d’actions rapides ── */}
         <div className="drv-island-actions">
           {/* 1. Bouton Patte de chien (StrasDrive Pet ON / OFF) */}
           <button
@@ -237,25 +239,7 @@ export default function DriverHome({
             <Banknote size={18} />
           </button>
 
-          <button
-            type="button"
-            className="drv-island-btn drv-sos-btn"
-            onClick={() => setSosOpen(true)}
-            title="SOS — numéros d’urgence"
-            aria-label="SOS — numéros d’urgence"
-          >
-            SOS
-          </button>
-
-          {/* 4. Bouton Point d'interrogation (FAQ & Questions/Réponses) */}
-          <button
-            className="drv-island-btn"
-            onClick={() => setHelpOpen(true)}
-            title="Aide & Questions / Réponses"
-            aria-label="Aide"
-          >
-            <HelpCircle size={18} />
-          </button>
+          <DriverDestination destination={destination} reload={reloadDestination} position={mapCenter} />
         </div>
       </header>
 
@@ -286,6 +270,15 @@ export default function DriverHome({
 
       {/* ── Bouton GO compact flottant en bas ── */}
       <div className={`drv-cockpit-bottom-bar ${statusOpen && online && waiting && !loading && !needsVehicle ? "sd-availability-open" : ""}`}>
+        <button
+          type="button"
+          className="drv-island-btn drv-go-side-action drv-go-side-sos drv-sos-btn"
+          onClick={() => setSosOpen(true)}
+          title="SOS — numéros d’urgence"
+          aria-label="SOS — numéros d’urgence"
+        >
+          SOS
+        </button>
         {loading ? (
           <div className="drv-status-loading" role="status">Vérification du statut…</div>
         ) : needsVehicle ? (
@@ -318,6 +311,15 @@ export default function DriverHome({
             <span className="drv-go-text">{busy ? "…" : "GO"}</span>
           </button>
         )}
+        <button
+          type="button"
+          className="drv-island-btn drv-go-side-action drv-go-side-help"
+          onClick={() => setHelpOpen(true)}
+          title="Aide & Questions / Réponses"
+          aria-label="Aide"
+        >
+          <HelpCircle size={18} />
+        </button>
         {online && waiting && !loading && !needsVehicle && (
           <div id="sd-availability-panel" className="sd-availability-panel" inert={!statusOpen} aria-hidden={!statusOpen}>
             <div className="sd-availability-content">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Flag } from "lucide-react";
+import { Pin } from "lucide-react";
 import PlaceSearch from "@/components/maps/PlaceSearch";
 import Modal from "@/components/ui/Modal";
 import { apiFetch } from "@/lib/archive-fetch";
@@ -89,10 +89,10 @@ export default function DriverDestination({ destination, reload, position }) {
 
   return <>
     <button type="button"
-      className={`drv-island-btn driver-destination-button ${mode?.active ? "is-active" : ""}`}
+      className={`drv-island-btn ${mode?.active ? "is-active" : ""}`}
       aria-label="Mode Destination" aria-haspopup="dialog" aria-expanded={open}
       title="Mode Destination" onClick={show}>
-      <Flag size={18} aria-hidden="true" />
+      <Pin size={18} aria-hidden="true" />
     </button>
     <Modal open={open} title="Mode Destination" portal keyboardSafe onClose={() => !busy && setOpen(false)}>
       {mode ? <>
@@ -102,7 +102,7 @@ export default function DriverDestination({ destination, reload, position }) {
           <button type="button" className="btn btn-secondary btn-full" disabled={busy}
             onClick={() => change("deactivate")}>Désactiver</button>
         </> : mode.remaining > 0 && <>
-          <PlaceSearch value={text} committedValue={target?.address} bias={position} icon={Flag}
+          <PlaceSearch value={text} committedValue={target?.address} bias={position} icon={Pin}
             placeholder="Rechercher une adresse"
             onChangeText={(value) => { setText(value); setTarget(null); }}
             onSelect={(place) => { setTarget(place); setText(place.address); }} />
