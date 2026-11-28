@@ -12,7 +12,7 @@ import { Avatar } from "@/components/ui/bits";
 
 /**
  * Authenticated app shell: sidebar on desktop, bottom tab bar on mobile.
- * @param {{nav: Array<{href:string,label:string,icon:any}>, children:any}} props
+ * @param {{nav: Array<{href:string,label:string,compactLabel?:string,icon:any}>, children:any}} props
  */
 export default function AppShell({ nav, children, variant = "default" }) {
   const shellRef = useRef(null);
@@ -52,7 +52,7 @@ export default function AppShell({ nav, children, variant = "default" }) {
         </div>
 
         <nav className="sidebar-nav" aria-label="Navigation principale">
-          {nav.map(({ href, label, icon: Icon, badge }) => {
+          {nav.map(({ href, label, compactLabel, icon: Icon, badge }) => {
             const active = navigationActive(href, pathname, search, nav);
             return (
               <Link
@@ -61,13 +61,15 @@ export default function AppShell({ nav, children, variant = "default" }) {
                 className={`nav-item ${active ? "active" : ""}`}
                 activeProps={{}}
                 activeOptions={{ exact: true, includeSearch: true }}
+                aria-label={compactLabel ? label : undefined}
                 aria-current={active ? "page" : undefined}
               >
                 <span style={{position:"relative",display:"inline-flex"}}>
                   <Icon size={19} strokeWidth={2} />
                   {Number(badge) > 0 && <span style={{position:"absolute",top:-7,right:-10,background:"#ff335c",color:"#fff",borderRadius:999,padding:"1px 5px",fontSize:10,fontWeight:800,lineHeight:1.2,boxShadow:"0 0 6px rgba(255,51,92,.8)"}}>{badge}</span>}
                 </span>
-                <span>{label}</span>
+                <span className={compactLabel ? "nav-label-full" : "nav-label"}>{label}</span>
+                {compactLabel && <span className="nav-label-compact" aria-hidden="true">{compactLabel}</span>}
               </Link>
             );
           })}

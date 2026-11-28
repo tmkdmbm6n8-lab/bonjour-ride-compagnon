@@ -24,7 +24,7 @@ import { useRouter as useTanstackRouter } from "@tanstack/react-router";
 
 const NAV = [
   { href: "/driver/dashboard", label: "Accueil", icon: Gauge },
-  { href: "/driver/reservations", label: "Réservations", icon: CalendarDays },
+  { href: "/driver/reservations", label: "Réservations", compactLabel: "Réserv.", icon: CalendarDays },
   { href: "/driver/private-clients", label: "Clients", icon: QrCode },
   { href: "/driver/discover", label: "Trafic", icon: RouteIcon },
   { href: "/driver/earnings", label: "Revenus", icon: Wallet },
