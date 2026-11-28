@@ -98,14 +98,13 @@ export default function DriverHome({
           .drv-cockpit-bottom-bar > .drv-online-status.sd-online-signature { width: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; background: #0c0d12; box-shadow: none; padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); }
         }
         .drv-online-status.sd-online-signature::before { content: none; animation: none; }
-        .drv-online-status.sd-online-signature::after { content: ""; position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: linear-gradient(110deg, transparent 10%, color-mix(in srgb, var(--gold-500, #eab308) 10%, transparent) 50%, transparent 90%); pointer-events: none; opacity: 0; animation: sdSignatureEdge 8s linear infinite; }
-        .sd-online-signature .sd-signature-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--gold-500, #eab308); color: var(--gold-500, #eab308); animation: sdSignatureDot 6s ease-in-out infinite; }
+        .drv-online-status.sd-online-signature::after { content: ""; position: absolute; left: 0; bottom: 0; width: 25%; height: 2px; border-radius: 2px; background: var(--gold-500, #eab308); pointer-events: none; animation: sdOnlineLine 2s ease-in-out infinite alternate; }
+        .sd-online-signature .sd-signature-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--gold-500, #eab308); color: var(--gold-500, #eab308); }
         .sd-online-signature .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .drv-online-copy strong { font-weight: 550; font-size: 14px; }
         .sd-online-signature .drv-online-copy small { font-size: 11px; }
-        @keyframes sdSignatureEdge { 0% { transform: translateX(-110%); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateX(110%); opacity: 0; } }
-        @keyframes sdSignatureDot { 0%,100% { opacity: .65; } 50% { opacity: 1; box-shadow: 0 0 8px color-mix(in srgb, currentColor 27%, transparent); } }
-        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature::after, .sd-online-signature .sd-signature-dot { animation: none !important; } }
+        @keyframes sdOnlineLine { from { transform: translateX(0); } to { transform: translateX(300%); } }
+        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature::after { animation: none; transform: translateX(150%); } }
 
         /* Signature availability sheet: same surface and typography as the online strip. */
         .modal-portal-root .drv-online-sheet { background: #0c0d12 !important; border: 0 !important; box-shadow: none !important; color: #f1f7f5; border-radius: 12px 12px 0 0; }
@@ -113,13 +112,12 @@ export default function DriverHome({
         .modal-portal-root .drv-online-sheet .modal-header h3 { font-size: 14px !important; font-weight: 550; color: #f1f7f5; }
         .modal-portal-root .drv-online-sheet .modal-body { min-height: 0; overflow-y: auto; gap: 16px; }
         .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting { padding: 12px 0 16px; }
-        .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting .sd-signature-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #f1f7f5; margin: 0 auto 16px; animation: sdSignatureDot 6s ease-in-out infinite; }
+        .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting .sd-signature-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #f1f7f5; margin: 0 auto 16px; }
         .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting h4 { font-size: 15px; font-weight: 550; color: #f1f7f5; }
         .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting p { color: #94a3b8; font-size: 12px; line-height: 1.6; max-width: 320px; margin-inline: auto; }
         @media (max-width: 900px) {
           .modal-portal-root .drv-online-sheet { width: 100%; max-width: 100% !important; border-radius: 0 !important; }
         }
-        @media (prefers-reduced-motion: reduce) { .modal-portal-root .drv-online-sheet .sd-signature-dot { animation: none !important; } }
 
         .drv-cockpit-bottom-bar:has(> .sd-online-signature) { flex-direction: column; background: #0c0d12; pointer-events: auto; }
         .sd-availability-panel { width: 100%; display: grid; grid-template-rows: 0fr; transition: grid-template-rows 450ms cubic-bezier(.22,.61,.36,1); background: #0c0d12; }
@@ -128,7 +126,7 @@ export default function DriverHome({
         .sd-availability-content .drv-online-sheet-waiting { margin: 0; padding: 24px 24px 0; }
         .sd-availability-content .drv-online-sheet-waiting p { max-width: 320px; margin-inline: auto; color: #94a3b8; font-size: 12px; }
         .sd-availability-content .drv-online-sheet-waiting h4 { font-size: 15px; font-weight: 550; color: #f1f7f5; }
-        .sd-availability-content .sd-signature-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold-500, #eab308); color: var(--gold-500, #eab308); margin: 0 auto 16px; animation: sdSignatureDot 6s ease-in-out infinite; }
+        .sd-availability-content .sd-signature-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold-500, #eab308); color: var(--gold-500, #eab308); margin: 0 auto 16px; }
         .sd-availability-content .drv-online-stop { margin: 0 auto 32px; }
         .sd-availability-chevron { transition: transform 450ms ease; }
         .sd-availability-open .sd-availability-chevron { transform: rotate(180deg); }
@@ -143,7 +141,7 @@ export default function DriverHome({
           .sd-availability-open .sd-availability-panel { max-height: max(0px, calc(50dvh - var(--shell-nav-height, 84px) - 72px)); }
           .sd-availability-content { min-height: 0; height: max(0px, calc(50dvh - var(--shell-nav-height, 84px) - 72px)); }
         }
-        @media (prefers-reduced-motion: reduce) { .sd-availability-panel, .sd-availability-chevron { transition: none !important; } .sd-availability-content .sd-signature-dot { animation: none !important; } }
+        @media (prefers-reduced-motion: reduce) { .sd-availability-panel, .sd-availability-chevron { transition: none !important; } }
         .drv-go-btn.sd-go-dynamic { position: relative; top: -8px; isolation: isolate; overflow: visible; animation: none; }
         .sd-go-dynamic .drv-go-text { position: relative; z-index: 2; }
         .sd-go-beacon { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 1; }
