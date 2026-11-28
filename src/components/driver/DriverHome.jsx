@@ -260,16 +260,15 @@ export default function DriverHome({
       </header>
 
       {/* ── Gains du jour / Dernière course avec geste fluide au doigt ── */}
-      <div
+      <button
+        type="button"
         className="drv-floating-earnings"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         onClick={handleToggleEarnings}
-        role="button"
-        tabIndex={0}
         aria-label="Basculer entre la recette du jour et la dernière course"
       >
-        <div key={earningsView} className="drv-float-content">
+        <span key={earningsView} className="drv-float-content">
           <span className="drv-float-label">{earningsView === "today" ? "Aujourd'hui" : "Dernière course"}</span>
           <strong className="drv-float-val">
             {earningsView === "today"
@@ -280,8 +279,8 @@ export default function DriverHome({
                 ? money(lastRide)
                 : earnings ? "0,00 €" : "—"}
           </strong>
-        </div>
-      </div>
+        </span>
+      </button>
 
       </div>
 
