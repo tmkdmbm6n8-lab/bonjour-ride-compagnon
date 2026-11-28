@@ -33,3 +33,15 @@ it('active une adresse sélectionnée, affiche le quota serveur puis désactive 
   await waitFor(() => expect(screen.queryByText('Destination active')).toBeNull());
   expect(screen.getByText('1 / 2 activations restantes aujourd’hui')).toBeTruthy();
 });
+
+it('signale un quota indisponible et le recharge après un nouvel essai', async () => {
+  const message = 'Le Mode Destination n’est pas encore activé sur le serveur.';
+  request.mockResolvedValueOnce({ ok: false, json: async () => ({ error: message }) });
+  request.mockResolvedValueOnce({ ok: true, json: async () => ({ active: false, remaining: 2, target: null }) });
+  render(<DriverDestination destination={undefined} reload={vi.fn()} position={null} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Mode Destination' }));
+  expect((await screen.findByRole('alert')).textContent).toBe(message);
+  expect(screen.queryByText('Chargement des activations…')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+  expect(await screen.findByText('2 / 2 activations restantes aujourd’hui')).toBeTruthy();
+});

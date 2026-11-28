@@ -1033,9 +1033,12 @@ export async function handleVtc(input, context) {
       if (!validLocation(point) || !address || address.length > 300) throw new Error("Destination invalide");
       target = { address, lat: point.lat, lng: point.lng };
     }
-    const destination = required(await admin.rpc("set_driver_destination", {
+    const result = await admin.rpc("set_driver_destination", {
       p_driver: uid, p_action: action, p_target: target,
-    }));
+    });
+    if (["PGRST202", "42883"].includes(result.error?.code))
+      throw new Error("Le Mode Destination n’est pas encore activé sur le serveur.");
+    const destination = required(result);
     if (action === "deactivate") await refreshDriverDestinationOffers(admin, uid);
     return destination;
   }
@@ -1057,7 +1060,7 @@ export async function handleVtc(input, context) {
     const { driverAccess } = await import("./driver-warnings.server");
     driver.isReportSuspended = (await driverAccess(admin, uid, driverRow, decisions)).suspended;
     const destination = await admin.rpc("set_driver_destination", { p_driver: uid, p_action: "status" });
-    if (destination.error?.code !== "PGRST202") driver.destination = required(destination);
+    if (!["PGRST202", "42883"].includes(destination.error?.code)) driver.destination = required(destination);
     return { driver };
   }
   if (p === "/api/drivers/me/classes" && method === "PATCH") {

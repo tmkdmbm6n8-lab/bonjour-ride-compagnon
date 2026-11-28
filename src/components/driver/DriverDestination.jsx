@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Flag } from "lucide-react";
 import PlaceSearch from "@/components/maps/PlaceSearch";
 import Modal from "@/components/ui/Modal";
@@ -11,13 +11,52 @@ export default function DriverDestination({ destination, reload, position }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState("");
   const pending = useRef(false);
   const mode = result && result.previous === destination ? result.value : destination;
+
+  useEffect(() => {
+    if (!open || mode) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      controller.abort();
+      setLoadError("Le serveur met trop de temps à répondre.");
+    }, 10000);
+
+    async function load() {
+      try {
+        const response = await apiFetch("/api/drivers/me/destination", { signal: controller.signal });
+        const value = await response.json();
+        if (controller.signal.aborted) return;
+        if (!response.ok) throw new Error(value.error || "Impossible de charger les activations.");
+        if (!Number.isInteger(value?.remaining)) throw new Error("Le quota est indisponible.");
+        setResult({ previous: destination, value });
+        reload();
+      } catch (err) {
+        if (!controller.signal.aborted) setLoadError(err.message || "Connexion indisponible.");
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    void load();
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [open, mode, destination, attempt, reload]);
+
+  function retry() {
+    setLoadError("");
+    setAttempt((current) => current + 1);
+  }
 
   function show() {
     setText("");
     setTarget(null);
     setError("");
+    retry();
     reload();
     setOpen(true);
   }
@@ -70,6 +109,9 @@ export default function DriverDestination({ destination, reload, position }) {
           <button type="button" className="btn btn-primary btn-full mt-4" disabled={!target || busy}
             onClick={() => change("activate")}>Activer</button>
         </>}
+      </> : loadError ? <>
+        <p role="alert">{loadError}</p>
+        <button type="button" className="btn btn-secondary btn-full" onClick={retry}>Réessayer</button>
       </> : <p role="status">Chargement des activations…</p>}
       {error && <p role="alert">{error}</p>}
     </Modal>
