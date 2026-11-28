@@ -40,7 +40,8 @@ function formatMin(seconds) {
 /** FCM HTTP v1 message body (without the target) for a ride offer. Never reveals the dispatch phase. */
 export function buildOfferMessage(ride, now = Date.now()) {
   const amount = Number(ride?.fare?.driverEarnings);
-  const title = Number.isFinite(amount) ? `Nouvelle course — ${formatEuro(amount)}` : "Nouvelle course";
+  const label = ride?.dispatch_phase === "destination" ? "Course Destination" : "Nouvelle course";
+  const title = Number.isFinite(amount) ? `${label} — ${formatEuro(amount)}` : label;
 
   // 2. Départ : adresse + distance / temps d'approche du chauffeur
   const pickup = cleanAddress(ride?.pickup?.address || ride?.pickup_address);
