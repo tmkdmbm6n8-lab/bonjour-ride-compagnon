@@ -13,6 +13,8 @@ export const TEST_OFFER_SECONDS = BROADCAST_WINDOW_SECONDS;
 // 0. "private": when the rider explicitly chose her favorite driver, only he sees the ride for this long.
 //    If he declines, lets it expire, goes offline or cannot serve it, the ordinary dispatch starts (he stays in it).
 export const PRIVATE_OFFER_SECONDS = 45;
+export const DESTINATION_OFFER_SECONDS = 45;
+export const DESTINATION_ARRIVAL_METERS = 300;
 
 const iso = (ms) => new Date(ms).toISOString();
 
@@ -63,8 +65,13 @@ export function favoriteCanTake(ride, driver) {
   );
 }
 
+function hasDestinationOffer(ride, driver) {
+  return driver.destination_mode?.active === true &&
+    Boolean(ride.destination_activation_id) && driver.destination_mode.activationId === ride.destination_activation_id;
+}
+
 /** Returns the update to apply to a searching ride, or null when its current step is still running. */
-export function planDispatch(ride, drivers, now = Date.now()) {
+export function planDispatch(ride, drivers, now = Date.now(), destinationMatches = null) {
   if (ride.status !== "searching") return null;
   const pool = availableFor(ride, drivers);
   const until = ride.offer_expires_at ? new Date(ride.offer_expires_at).getTime() : 0;
@@ -79,6 +86,7 @@ export function planDispatch(ride, drivers, now = Date.now()) {
       { ...ride, dispatch_phase: null, offer_driver_id: null, offer_expires_at: null, favorite_driver_id: null },
       drivers,
       now,
+      new Map(),
     );
   }
   if (!phase && ride.favorite_driver_id) {
@@ -91,10 +99,26 @@ export function planDispatch(ride, drivers, now = Date.now()) {
       };
     }
   }
-  if (phase === "destination" && running && pool.some(d => d.user_id === ride.offer_driver_id)) return null;
-  if (!phase && !ride.is_test && !ride.route?.goldReturn) {
-    const best = pool.map(d => ({ d, match: destinationMatch(ride,d) })).filter(x => x.match).sort((a,b) => a.match.score-b.match.score)[0];
-    if (best) return { dispatch_phase: "destination", offer_driver_id: best.d.user_id, offer_expires_at: iso(now + NEAREST_WINDOW_SECONDS * 1000) };
+  if (phase === "destination" && running && pool.some(
+    (driver) => driver.user_id === ride.offer_driver_id && hasDestinationOffer(ride, driver),
+  )) return null;
+  if (!phase && !ride.destination_activation_id && !ride.favorite_driver_id && !ride.is_test && !ride.route?.goldReturn) {
+    const best = pool
+      .map((driver) => ({
+        driver,
+        match: destinationMatches ? destinationMatches.get(driver.user_id) : destinationMatch(ride, driver),
+      }))
+      .filter(({ match }) => match)
+      .sort((a, b) => a.match.score - b.match.score || a.driver.user_id.localeCompare(b.driver.user_id))[0];
+    if (best) {
+      return {
+        dispatch_phase: "destination",
+        offer_driver_id: best.driver.user_id,
+        destination_driver_id: best.driver.user_id,
+        destination_activation_id: best.driver.destination_mode.activationId,
+        offer_expires_at: iso(now + DESTINATION_OFFER_SECONDS * 1000),
+      };
+    }
   }
   if (ride.route?.goldReturn && !pool.length) {
     return { status: "no_drivers", dispatch_phase: null, offer_driver_id: null, offer_expires_at: null };
@@ -151,7 +175,7 @@ export function canSeeOffer(ride, driver, now = Date.now(), pool = null) {
   const all = pool && pool.some((d) => d.user_id === driver.user_id) ? pool : [driver];
   if (!availableFor(ride, all).some((d) => d.user_id === driver.user_id)) return false;
 
-  if (ride.dispatch_phase === "destination") return ride.offer_driver_id === driver.user_id;
+  if (ride.dispatch_phase === "destination") return ride.offer_driver_id === driver.user_id && hasDestinationOffer(ride, driver);
 
   // Phase prioritaires (chauffeurs VIP)
   if (ride.dispatch_phase === "priority") return Boolean(driver.is_priority);
@@ -207,16 +231,34 @@ export function pickupZoneProblem(driverLocation, pickup, radius = PICKUP_ZONE_M
   return `Rapprochez-vous du point de prise en charge (encore ${Math.ceil(meters - radius)} m)`;
 }
 
-// Destination matching uses geographic progress, not a paid routing request.
-export function destinationMatch(ride, driver) {
-  const target = driver?.destination_mode?.target;
+/** A geographic screening pass avoids road queries for clearly incompatible trips.
+ * @param {any} ride
+ * @param {any} driver
+ * @param {{ directKm: number, approachKm: number, tripKm: number, remainingKm: number } | null} [road]
+ */
+export function destinationMatch(ride, driver, road = null) {
   const mode = driver?.destination_mode;
-  const valid = p => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
-  if (!mode?.active || !valid(target) || !valid(driver.location) || !valid(ride.pickup) || !valid(ride.dropoff)) return null;
-  const km = (a,b) => haversineDistance(a.lat,a.lng,b.lat,b.lng);
-  const before = km(driver.location,target), after = km(ride.dropoff,target);
-  const approach = km(driver.location,ride.pickup);
-  const progress = before-after;
-  if (before < 1 || progress < Math.min(2,before*.5) || approach > 5 || after > Math.max(1,before*.25)) return null;
-  return { remainingKm: after, approachKm: approach, score: after + approach*.5 };
+  const target = mode?.target;
+  const valid = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng)
+    && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+  if (!mode?.active || ![target, driver.location, ride.pickup, ride.dropoff].every(valid)) return null;
+
+  const km = (a, b) => haversineDistance(a.lat, a.lng, b.lat, b.lng);
+  const direct = road?.directKm ?? km(driver.location, target);
+  const approach = road?.approachKm ?? km(driver.location, ride.pickup);
+  const trip = road?.tripKm ?? km(ride.pickup, ride.dropoff);
+  const remaining = road?.remainingKm ?? km(ride.dropoff, target);
+  const detour = Math.max(0, approach + trip + remaining - direct);
+  const progress = direct - remaining;
+  const pickupRemaining = km(ride.pickup, target);
+  const geographicRemaining = km(ride.dropoff, target);
+
+  if (direct <= DESTINATION_ARRIVAL_METERS / 1000 || approach > 5 ||
+      remaining > Math.min(5, Math.max(1, direct * 0.25)) ||
+      progress < Math.min(2, direct * 0.5) ||
+      pickupRemaining <= geographicRemaining ||
+      detour > Math.min(4, Math.max(1, direct * 0.25))) return null;
+
+  return { remainingKm: remaining, approachKm: approach, detourKm: detour,
+    score: remaining + detour + approach * 0.5 };
 }

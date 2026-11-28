@@ -50,6 +50,7 @@ import { Route as AuthenticatedDriverTripsRouteImport } from './routes/_authenti
 import { Route as AuthenticatedDriverWalletRouteImport } from './routes/_authenticated.driver.wallet'
 import { Route as AuthenticatedRidesIdRouteImport } from './routes/_authenticated.rides.$id'
 import { Route as ApiPublicJobsChatRetentionRouteImport } from './routes/api/public/jobs/chat-retention'
+import { Route as ApiPublicJobsDestinationOffersRouteImport } from './routes/api/public/jobs/destination-offers'
 import { Route as ApiPublicJobsLiveActivityExpiryRouteImport } from './routes/api/public/jobs/live-activity-expiry'
 import { Route as ApiPublicJobsWeeklyPayoutsRouteImport } from './routes/api/public/jobs/weekly-payouts'
 import { Route as ApiPublicJobsWithdrawalNotificationsRouteImport } from './routes/api/public/jobs/withdrawal-notifications'
@@ -281,6 +282,12 @@ const ApiPublicJobsChatRetentionRoute =
     path: '/api/public/jobs/chat-retention',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicJobsDestinationOffersRoute =
+  ApiPublicJobsDestinationOffersRouteImport.update({
+    id: '/api/public/jobs/destination-offers',
+    path: '/api/public/jobs/destination-offers',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicJobsLiveActivityExpiryRoute =
   ApiPublicJobsLiveActivityExpiryRouteImport.update({
     id: '/api/public/jobs/live-activity-expiry',
@@ -358,6 +365,7 @@ export interface FileRoutesByFullPath {
   '/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
+  '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
   '/api/public/jobs/weekly-payouts': typeof ApiPublicJobsWeeklyPayoutsRoute
   '/api/public/jobs/withdrawal-notifications': typeof ApiPublicJobsWithdrawalNotificationsRoute
@@ -406,6 +414,7 @@ export interface FileRoutesByTo {
   '/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
+  '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
   '/api/public/jobs/weekly-payouts': typeof ApiPublicJobsWeeklyPayoutsRoute
   '/api/public/jobs/withdrawal-notifications': typeof ApiPublicJobsWithdrawalNotificationsRoute
@@ -456,6 +465,7 @@ export interface FileRoutesById {
   '/_authenticated/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/_authenticated/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
+  '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
   '/api/public/jobs/weekly-payouts': typeof ApiPublicJobsWeeklyPayoutsRoute
   '/api/public/jobs/withdrawal-notifications': typeof ApiPublicJobsWithdrawalNotificationsRoute
@@ -506,6 +516,7 @@ export interface FileRouteTypes {
     | '/driver/wallet'
     | '/rides/$id'
     | '/api/public/jobs/chat-retention'
+    | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/live-activity-expiry'
     | '/api/public/jobs/weekly-payouts'
     | '/api/public/jobs/withdrawal-notifications'
@@ -554,6 +565,7 @@ export interface FileRouteTypes {
     | '/driver/wallet'
     | '/rides/$id'
     | '/api/public/jobs/chat-retention'
+    | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/live-activity-expiry'
     | '/api/public/jobs/weekly-payouts'
     | '/api/public/jobs/withdrawal-notifications'
@@ -603,6 +615,7 @@ export interface FileRouteTypes {
     | '/_authenticated/driver/wallet'
     | '/_authenticated/rides/$id'
     | '/api/public/jobs/chat-retention'
+    | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/live-activity-expiry'
     | '/api/public/jobs/weekly-payouts'
     | '/api/public/jobs/withdrawal-notifications'
@@ -623,6 +636,7 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   TermsRoute: typeof TermsRoute
   ApiPublicJobsChatRetentionRoute: typeof ApiPublicJobsChatRetentionRoute
+  ApiPublicJobsDestinationOffersRoute: typeof ApiPublicJobsDestinationOffersRoute
   ApiPublicJobsLiveActivityExpiryRoute: typeof ApiPublicJobsLiveActivityExpiryRoute
   ApiPublicJobsWeeklyPayoutsRoute: typeof ApiPublicJobsWeeklyPayoutsRoute
   ApiPublicJobsWithdrawalNotificationsRoute: typeof ApiPublicJobsWithdrawalNotificationsRoute
@@ -920,6 +934,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsChatRetentionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/destination-offers': {
+      id: '/api/public/jobs/destination-offers'
+      path: '/api/public/jobs/destination-offers'
+      fullPath: '/api/public/jobs/destination-offers'
+      preLoaderRoute: typeof ApiPublicJobsDestinationOffersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/live-activity-expiry': {
       id: '/api/public/jobs/live-activity-expiry'
       path: '/api/public/jobs/live-activity-expiry'
@@ -1056,6 +1077,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   TermsRoute: TermsRoute,
   ApiPublicJobsChatRetentionRoute: ApiPublicJobsChatRetentionRoute,
+  ApiPublicJobsDestinationOffersRoute: ApiPublicJobsDestinationOffersRoute,
   ApiPublicJobsLiveActivityExpiryRoute: ApiPublicJobsLiveActivityExpiryRoute,
   ApiPublicJobsWeeklyPayoutsRoute: ApiPublicJobsWeeklyPayoutsRoute,
   ApiPublicJobsWithdrawalNotificationsRoute:

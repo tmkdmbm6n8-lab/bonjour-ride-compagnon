@@ -37,6 +37,7 @@ export default function MapView({
   zoom = 13,
   pickup,
   dropoff,
+  destination,
   routeGeometry,
   drivers = [],
   driverPosition,
@@ -54,7 +55,7 @@ export default function MapView({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const readyRef = useRef(false);
-  const markersRef = useRef({ pickup: null, dropoff: null, driver: null, user: null });
+  const markersRef = useRef({ pickup: null, dropoff: null, destination: null, driver: null, user: null });
   const driverDotsRef = useRef(new Map());
   const animRef = useRef(null);
   const routeGeomRef = useRef(null);
@@ -120,7 +121,7 @@ export default function MapView({
       ro.disconnect();
       cancelAnimationFrame(animRef.current);
       Object.values(markersRef.current).forEach(marker => marker?.remove());
-      markersRef.current = { pickup: null, dropoff: null, driver: null, user: null };
+      markersRef.current = { pickup: null, dropoff: null, destination: null, driver: null, user: null };
       driverDotsRef.current.forEach(marker => marker.remove());
       driverDotsRef.current.clear();
       map.off("dragstart", markUserMove); map.off("zoomstart", markUserMove);
@@ -163,6 +164,15 @@ export default function MapView({
   useEffect(() => {
     syncMarker("dropoff", dropoff, () => el("marker-pin dropoff", SQUARE_SVG));
   }, [dropoff?.lat, dropoff?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    syncMarker("destination", destination, () => el("marker-pin driver-destination-marker", PIN_SVG));
+    const marker = markersRef.current.destination?.getElement();
+    if (marker) {
+      marker.title = destination.address;
+      marker.setAttribute("aria-label", `Destination : ${destination.address}`);
+    }
+  }, [destination?.lat, destination?.lng, destination?.address]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Position only: turn-by-turn guidance belongs to the selected external GPS app.
   useEffect(() => {

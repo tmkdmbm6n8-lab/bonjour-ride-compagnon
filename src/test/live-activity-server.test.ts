@@ -24,6 +24,10 @@ function selectQuery(rows) {
   const query = {
     eq: vi.fn(() => query),
     in: vi.fn(() => query),
+    gt: vi.fn(() => query),
+    order: vi.fn(() => query),
+    limit: vi.fn(() => query),
+    maybeSingle: vi.fn(async () => ({ data: rows[0] || null, error: null })),
     then: (resolve) => Promise.resolve({ data: rows, error: null }).then(resolve),
   };
   return query;
@@ -113,5 +117,39 @@ describe('une alerte par appareil', () => {
     await pushRideOffer(await setup(false), ride, [LIVE_ACTIVITY_TEST_DRIVER_ID]);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls.every(([, init]) => init.headers['apns-push-type'] === 'alert')).toBe(true);
+  });
+  it('envoie le son Gold via APNs et le canal Gold via FCM au seul chauffeur ciblé', async () => {
+    vi.stubEnv('LOVABLE_API_KEY', 'test-app');
+    vi.stubEnv('FIREBASE_MESSAGING_API_KEY', 'test-connection');
+    const destinationRide = {
+      ...ride, is_test: false, dispatch_phase: 'destination', offer_driver_id: 'target',
+    };
+    const admin = {
+      from: vi.fn((table) => ({
+        select: (columns) => {
+          const query = selectQuery(table === 'rides' && columns === 'id' ? [{ id: ride.id }] : []);
+          if (table === 'push_tokens') {
+            query.in = (_column, ids) => {
+              expect(ids).toEqual(['target']);
+              return selectQuery([{ token, user_id: 'target' }, { token: 'fcm-test-token', user_id: 'target' }]);
+            };
+          }
+          return query;
+        },
+      })),
+    };
+    await pushRideOffer(admin, destinationRide, ['target', 'other', 'target']);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [, apns] = fetch.mock.calls.find(([url]) => url.includes('push.apple.com'));
+    const [, fcm] = fetch.mock.calls.find(([url]) => url.includes('firebase_messaging'));
+    expect(JSON.parse(apns.body).aps.sound).toBe('destination_gold.wav');
+    expect(JSON.parse(fcm.body).message.android.notification.channel_id).toBe('destination_offers_gold');
+
+    admin.from.mockImplementation((table) => ({ select: () => selectQuery(
+      table === 'push_tokens' ? [{ token, user_id: 'target' }] : [],
+    ) }));
+    fetch.mockClear();
+    await pushRideOffer(admin, destinationRide, ['target']);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

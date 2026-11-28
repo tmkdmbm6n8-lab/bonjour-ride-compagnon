@@ -19,6 +19,7 @@ import MapView from "@/components/ArchiveMap";
 import Modal from "@/components/ui/Modal";
 import { money } from "@/components/ui/bits";
 import useGeolocation from "@/hooks/useGeolocation";
+import DriverDestination from "./DriverDestination";
 import { KovaIcon } from "@/components/brand/KovaLogo";
 
 export default function DriverHome({
@@ -38,6 +39,8 @@ export default function DriverHome({
   togglingCash,
   onToggleCash,
   onWaybill,
+  destination,
+  reloadDestination,
 }) {
   const gold = useDriverGold();
   const { data: earnings } = useDriverData("/api/drivers/me/earnings", 30000);
@@ -160,12 +163,14 @@ export default function DriverHome({
       <div className="drv-cockpit-map">
         <MapView
           viewCacheKey="driver-home"
+          destination={destination?.target}
           center={mapCenter}
           zoom={14}
           userPosition={(online ? localPosition || position : position || localPosition) || undefined}
           navigationMode={online}
           followPosition={online && position ? position : undefined}
         />
+        <DriverDestination destination={destination} reload={reloadDestination} position={mapCenter} />
       </div>
 
       <section className="driver-desktop-overview" aria-label="Tableau de bord chauffeur">

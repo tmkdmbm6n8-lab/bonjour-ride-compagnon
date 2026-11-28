@@ -4,6 +4,7 @@ import { formatEuro } from "./vtc-pricing";
 
 /** Android channel shown as a heads-up banner with sound; created by the app on first launch. */
 export const OFFER_CHANNEL_ID = "ride_offers";
+export const DESTINATION_OFFER_CHANNEL_ID = "destination_offers_gold";
 export const OFFER_PATH = "/driver/dashboard";
 export const APPLE_BUNDLE_ID = "fr.strasdrive.app";
 export const isApnsHexToken = (token) => /^[0-9a-f]{64,200}$/i.test(String(token || "").trim());
@@ -12,7 +13,9 @@ export const isApnsHexToken = (token) => /^[0-9a-f]{64,200}$/i.test(String(token
 export function newlyOfferedDriverIds(before, after, pool, now = Date.now()) {
   if (!after || !Array.isArray(pool)) return [];
   return pool
-    .filter((d) => canSeeOffer(after, d, now, pool) && !(before && canSeeOffer(before, d, now, pool)))
+    .filter((d) => canSeeOffer(after, d, now, pool)
+      && (after.dispatch_phase === "destination" || after.destination_driver_id !== d.user_id)
+      && !(before && canSeeOffer(before, d, now, pool)))
     .map((d) => d.user_id);
 }
 
@@ -37,10 +40,11 @@ function formatMin(seconds) {
   return `${Math.max(1, Math.round(seconds / 60))} min`;
 }
 
-/** FCM HTTP v1 message body (without the target) for a ride offer. Never reveals the dispatch phase. */
+/** FCM HTTP v1 message body (without the target) for a ride offer. */
 export function buildOfferMessage(ride, now = Date.now()) {
   const amount = Number(ride?.fare?.driverEarnings);
-  const label = ride?.dispatch_phase === "destination" ? "Course Destination" : "Nouvelle course";
+  const destination = ride?.dispatch_phase === "destination";
+  const label = destination ? "Course Destination" : "Nouvelle course";
   const title = Number.isFinite(amount) ? `${label} — ${formatEuro(amount)}` : label;
 
   // 2. Départ : adresse + distance / temps d'approche du chauffeur
@@ -100,7 +104,7 @@ export function buildOfferMessage(ride, now = Date.now()) {
             title,
             body,
           },
-          sound: "default",
+          sound: destination ? "destination_gold.wav" : "default",
           "interruption-level": "time-sensitive",
           category: "RIDE_OFFER",
         },
@@ -111,10 +115,10 @@ export function buildOfferMessage(ride, now = Date.now()) {
       ttl: `${ttl}s`,
       collapse_key: "ride_offer",
       notification: {
-        channel_id: OFFER_CHANNEL_ID,
+        channel_id: destination ? DESTINATION_OFFER_CHANNEL_ID : OFFER_CHANNEL_ID,
         icon: "ic_stat_strasdrive",
         tag: `ride_${ride?.id || "offer"}`,
-        default_sound: true,
+        ...(destination ? { sound: "destination_gold" } : { default_sound: true }),
         default_vibrate_timings: true,
         notification_priority: "PRIORITY_MAX",
         visibility: "PUBLIC",

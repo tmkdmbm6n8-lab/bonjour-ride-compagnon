@@ -5,7 +5,7 @@ import { useDriverActivity } from '@/context/DriverActivityProvider';
 import { useSession } from '@/lib/archive-auth';
 import { useRouter } from '@/lib/archive-navigation';
 import { apiFetch } from '@/lib/archive-fetch';
-import { watchRefresh } from '@/lib/live-refresh';
+import { publishRefresh, watchRefresh } from '@/lib/live-refresh';
 import { money, VEHICLE_LABELS } from '@/components/ui/bits';
 import { formatDistance, formatDuration } from '@/lib/utils/geo';
 import Modal from '@/components/ui/Modal';
@@ -30,6 +30,7 @@ export default function DriverIncomingOffer() {
   const [now, setNow] = useState(Date.now());
   const allowed = enabled && !loading && !ride && !profile?.isReportSuspended;
   const incoming = allowed ? offer || (online ? reservation : null) : null;
+  const isDestination = incoming?.phase === 'destination';
   const isReservation = Boolean(incoming && !incoming.rideId);
   const key = incoming ? `${incoming.rideId || incoming.id}:${incoming.phase || 'reservation'}` : null;
   const deadline = incoming ? isReservation ? incoming.deadline : incoming.expiresAt ? Date.parse(incoming.expiresAt) : incoming.receivedAt + Math.max(0, incoming.expiresInSeconds ?? 0) * 1000 : 0;
@@ -68,10 +69,10 @@ export default function DriverIncomingOffer() {
   }, [key]);
   useEffect(() => {
     if (!key) return;
-    const stop = startRinging(incoming?.phase === 'destination' ? 'destination-offer' : 'offer');
+    const stop = startRinging(isDestination ? 'destination-offer' : 'offer');
     ringing.current = stop;
     return () => { stop(); if (ringing.current === stop) ringing.current = null; };
-  }, [key]);
+  }, [key, isDestination]);
   useEffect(() => {
     if (!enabled || loading) return; // A loading screen is not proof that the server offer ended.
     const activity = enabled && !loading ? driverOfferActivity(offer) : null;
@@ -95,7 +96,13 @@ export default function DriverIncomingOffer() {
     // No navigation: the underlying page and its scroll position stay intact.
   };
   useEffect(() => {
-    if (incoming && seconds === 0 && !busy) void dismiss();
+    if (!incoming || seconds !== 0 || busy) return;
+    if (isDestination) {
+      ringing.current?.();
+      publishRefresh();
+    } else {
+      void dismiss();
+    }
   }, [key, seconds, busy]);
   const acceptIncoming = async () => {
     if (!incoming || pendingAction.current || seconds === 0) return;
@@ -126,7 +133,7 @@ export default function DriverIncomingOffer() {
     }
     finally { pendingAction.current = false; setBusy(false); }
   };
-  if (!incoming) return null;
+  if (!incoming || (isDestination && seconds === 0)) return null;
   const price = isReservation ? incoming.estimated_price : incoming.profitability?.expectedEarnings ?? incoming.earnings;
   const payment = isReservation ? incoming.payment_method : incoming.paymentMethod;
   const scheduledAt = isReservation ? incoming.scheduled_at : incoming.scheduledAt;
@@ -134,7 +141,7 @@ export default function DriverIncomingOffer() {
   const dropoff = isReservation ? incoming.dropoff_address : incoming.dropoff?.address;
   const Icon = isReservation ? incoming.transport_type === 'flight' ? Plane : TrainFront : CalendarClock;
   return <Modal open portal fullScreen closable={false} onClose={dismiss} className="driver-incoming-modal">
-    <section className={`driver-incoming-card${incoming.phase === "destination" ? " is-destination-offer" : ""}`} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
+    <section className={`driver-incoming-card${isDestination ? " is-destination-offer" : ""}`} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
       <header className="driver-incoming-heading">
         <span><Icon size={20} />{isReservation ? 'Réservation' : incoming.airportReturn ? 'Course Gold' : VEHICLE_LABELS[incoming.rideClass] || 'Nouvelle course'}</span>
         <span className={`driver-incoming-payment ${payment === 'cash' ? 'is-cash' : ''}`} aria-label={payment === 'cash' ? 'Paiement en espèces' : payment === 'card' ? 'Paiement par carte' : 'Paiement portefeuille'}>
@@ -142,7 +149,7 @@ export default function DriverIncomingOffer() {
         </span>
         <CloseControl silent onClick={dismiss} disabled={busy} label="Fermer la demande" />
       </header>
-      <div className="driver-incoming-price"><span>{isReservation ? 'Tarif estimé' : 'Net chauffeur'}</span><strong style={incoming.phase === "destination" ? {color:"#C9A227"} : undefined}>{price != null && Number.isFinite(Number(price)) ? money(Number(price)) : 'Non disponible'}</strong></div>
+      <div className="driver-incoming-price"><span>{isReservation ? 'Tarif estimé' : 'Net chauffeur'}</span><strong style={isDestination ? {color:"#C9A227"} : undefined}>{price != null && Number.isFinite(Number(price)) ? money(Number(price)) : 'Non disponible'}</strong></div>
       {scheduledAt && <p className="driver-incoming-date">{new Date(scheduledAt).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})}</p>}
       {!isReservation && <p className="driver-incoming-approach">Prise en charge à {incoming.etaMinutes ?? '—'} min · {formatDistance(incoming.distanceToPickupMeters)}</p>}
       <div className="driver-incoming-address"><MapPin size={17} /><div><small>Départ</small><p>{pickup}</p></div></div>
@@ -150,8 +157,8 @@ export default function DriverIncomingOffer() {
       {!isReservation && <p className="driver-incoming-distance">{formatDistance(incoming.distanceMeters)} · {formatDuration(incoming.durationSeconds)}</p>}
       <div className="driver-incoming-actions">
         <button type="button" className="driver-incoming-refuse" onClick={dismiss} disabled={busy}>Refuser</button>
-        <button type="button" className="driver-incoming-accept" style={incoming.phase === "destination" ? {borderColor:"#C9A227",background:"#302710"} : undefined} onClick={acceptIncoming} disabled={busy || seconds === 0}>
-          <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`, ...(incoming.phase === "destination" ? {background:"linear-gradient(90deg,#A78018,#C9A227)"} : {})}} />
+        <button type="button" className="driver-incoming-accept" style={isDestination ? {borderColor:"#C9A227",background:"#302710"} : undefined} onClick={acceptIncoming} disabled={busy || seconds === 0}>
+          <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`, ...(isDestination ? {background:"linear-gradient(90deg,#A78018,#C9A227)"} : {})}} />
           <span>{busy ? 'Validation…' : `Accepter · ${seconds} s`}</span>
         </button>
       </div>

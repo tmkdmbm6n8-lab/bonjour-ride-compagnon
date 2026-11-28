@@ -102,6 +102,7 @@ import {
 } from "./vtc-documents";
 import {
   planDispatch,
+  destinationMatch,
   availableFor,
   canSeeOffer,
   distanceToPickupKm,
@@ -534,7 +535,7 @@ export async function handleVtc(input, context) {
         : {}),
       rides: rows
         .slice(0, PERSONAL_DATA_PAGE_SIZE)
-        .map(({ pin, offer_driver_id, offer_expires_at, declined, ...rest }) => rest),
+        .map(({ pin, offer_driver_id, offer_expires_at, destination_activation_id, destination_driver_id, declined, ...rest }) => rest),
       walletTransactions: walletRows.slice(0, PERSONAL_DATA_PAGE_SIZE),
       supportRequests: supportRows,
       pagination: {
@@ -1022,6 +1023,22 @@ export async function handleVtc(input, context) {
     );
     return { document: buildWaybill(ride, client, operator, documents), operator };
   }
+  if (p === "/api/drivers/me/destination") {
+    const action = method === "GET" ? "status" : method === "POST" ? body.action : null;
+    if (!["status", "activate", "deactivate"].includes(action)) throw new Error("Action invalide");
+    let target = null;
+    if (action === "activate") {
+      const point = body.target;
+      const address = typeof point?.address === "string" ? point.address.trim() : "";
+      if (!validLocation(point) || !address || address.length > 300) throw new Error("Destination invalide");
+      target = { address, lat: point.lat, lng: point.lng };
+    }
+    const destination = required(await admin.rpc("set_driver_destination", {
+      p_driver: uid, p_action: action, p_target: target,
+    }));
+    if (action === "deactivate") await refreshDriverDestinationOffers(admin, uid);
+    return destination;
+  }
   if (p === "/api/drivers/me") {
     if (method === "PATCH") {
       const cur = required(await db.from("drivers").select("vehicle_class,vehicle").eq("user_id", uid).single());
@@ -1039,6 +1056,8 @@ export async function handleVtc(input, context) {
     driver.activeWarningsCount = countActiveWarnings(decisions);
     const { driverAccess } = await import("./driver-warnings.server");
     driver.isReportSuspended = (await driverAccess(admin, uid, driverRow, decisions)).suspended;
+    const destination = await admin.rpc("set_driver_destination", { p_driver: uid, p_action: "status" });
+    if (destination.error?.code !== "PGRST202") driver.destination = required(destination);
     return { driver };
   }
   if (p === "/api/drivers/me/classes" && method === "PATCH") {
@@ -1206,6 +1225,7 @@ export async function handleVtc(input, context) {
         updated_at: new Date().toISOString(),
       },
     });
+    if (!body.online) await refreshDriverDestinationOffers(admin, uid);
     return { ok: true };
   }
   if (p === "/api/drivers/location") {
@@ -1214,7 +1234,13 @@ export async function handleVtc(input, context) {
     if (!validLocation(body)) throw new Error("Position invalide");
     const driver = required(await db.from("drivers").select("is_online").eq("user_id", uid).single());
     const ongoing = required(await db.from("rides").select("id").eq("driver_id", uid).in("status", active));
-    if (!driver.is_online && !ongoing.length) return { ok: true, ignored: true };
+    if (!driver.is_online && !ongoing.length) {
+      if (!body.destinationArrival) return { ok: true, ignored: true };
+      required(await admin.rpc("set_driver_destination", {
+        p_driver: uid, p_action: "arrival", p_target: { lat: body.lat, lng: body.lng },
+      }));
+      return { ok: true };
+    }
     // Track observed approach segments only while this driver is assigned.
     if (ongoing.length) {
       const { data: trip } = await admin.from("rides").select("id,fare")
@@ -1249,6 +1275,7 @@ export async function handleVtc(input, context) {
         })
         .eq("user_id", uid),
     );
+    await refreshDriverDestinationOffers(admin, uid);
     return { ok: true };
   }
   if (p === "/api/drivers/nearby") {
@@ -1460,7 +1487,8 @@ export async function handleVtc(input, context) {
           ? canSeeOffer(ride, goldMe, Date.now(), goldPool)
           : canSeeOffer(ride, me, Date.now(), pool),
       )
-      .sort((a, b) => distanceToPickupKm(a, me) - distanceToPickupKm(b, me))[0];
+      .sort((a, b) => Number(b.dispatch_phase === "destination") - Number(a.dispatch_phase === "destination")
+        || distanceToPickupKm(a, me) - distanceToPickupKm(b, me))[0];
     if (r && await isPairBlocked(admin, r.rider_id, uid)) r = null;
     if (test) {
       r = test.ride;
@@ -1556,9 +1584,9 @@ export async function handleVtc(input, context) {
     const r = required(await admin.from("rides").select("*").eq("id", id).single());
     const participant = r.rider_id === uid || r.driver_id === uid;
     if (action === "accept") {
+      if (body.destinationExpiresAt && (r.dispatch_phase !== "destination" || body.destinationExpiresAt !== r.offer_expires_at))
+        throw new Error("Cette demande n’est plus disponible");
       if (!r.is_test && await isPairBlocked(admin, r.rider_id, uid)) throw new Error("Cette mise en relation est indisponible.");
-      if (r.status === "searching" && (r.messages || []).length)
-        await closeRideChat(admin, id, { allowSearching: true });
       const approval = required(await admin.from("drivers").select("is_approved").eq("user_id", uid).single());
       const { driverAccess } = await import("./driver-warnings.server");
       if ((await driverAccess(admin, uid, approval)).suspended) throw new Error("DRIVER_SUSPENDED");
@@ -1585,8 +1613,9 @@ export async function handleVtc(input, context) {
           r.dispatch_phase === "private" && !r.route?.goldReturn ? await withDriverGold(admin, candidate) : candidate;
         if (!canSeeOffer(r, me, Date.now(), pool)) throw new Error("Cette demande n’est plus disponible");
       }
+      if ((r.messages || []).length) await closeRideChat(admin, id, { allowSearching: true });
       const fare = await fareForDriver(admin, r, uid);
-      const claim = admin
+      let claim = admin
         .from("rides")
         .update({
           fare,
@@ -1601,11 +1630,14 @@ export async function handleVtc(input, context) {
         .eq("dispatch_phase", r.dispatch_phase)
         .eq("offer_expires_at", r.offer_expires_at)
         .gt("offer_expires_at", new Date().toISOString());
+      claim = r.offer_driver_id ? claim.eq("offer_driver_id", r.offer_driver_id) : claim.is("offer_driver_id", null);
+      claim = claim.eq("declined", `{${(r.declined || []).join(",")}}`);
       // En phase nearest, le plus proche peut accepter tout de suite ;
       // les autres attendent le passage à la phase broadcast.
 
       const claimed = required(await claim.select("*"))[0];
       if (!claimed) throw new Error("Course déjà acceptée");
+      await refreshDriverDestinationOffers(admin, uid);
       // One acceptance closes every Dynamic Island bubble for this offer.
       await endRideOfferLiveActivities(admin, id).catch((error) => {
         console.error("Fermeture Live Activity après acceptation", error?.message || error);
@@ -1614,7 +1646,20 @@ export async function handleVtc(input, context) {
     }
     if (action === "decline") {
       if (!canDrive) throw new Error("Accès refusé");
-      required(await admin.rpc("decline_ride_offer", { _ride: id, _driver: uid }));
+      if (r.dispatch_phase === "destination") {
+        if (body.destinationExpiresAt && body.destinationExpiresAt !== r.offer_expires_at) return { ok: true };
+        if (r.offer_driver_id !== uid) return { ok: true };
+        const declined = required(await admin.rpc("decline_destination_offer", {
+          _ride: id, _driver: uid, _expires: r.offer_expires_at,
+        }));
+        if (declined) {
+          const fresh = required(await admin.from("rides").select("*").eq("id", id).single());
+          await assignOffer(admin, fresh).catch((error) => console.error("Relance de l’offre Destination", error));
+        }
+      } else {
+        if (body.destinationExpiresAt) return { ok: true };
+        required(await admin.rpc("decline_ride_offer", { _ride: id, _driver: uid }));
+      }
       // A refusal closes only the declining driver's bubble.
       await endRideOfferLiveActivities(admin, id, uid).catch((error) => {
         console.error("Fermeture Live Activity après refus", error?.message || error);
@@ -2230,20 +2275,74 @@ async function dispatchPool(db) {
       )
       .gte("completed_at", since),
   );
+  const modesResult = await db.from("driver_destination_modes").select("user_id,activation_id,target")
+    .in("user_id", free.map((d) => d.user_id)).not("activation_id", "is", null);
+  const modes = modesResult.error?.code === "PGRST205" || modesResult.error?.code === "42P01"
+    ? [] : required(modesResult);
+  const modesByDriver = new Map(modes.map((mode) => [mode.user_id, mode]));
   const earned = {};
   for (const x of done) {
     if (new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(x.completed_at)) !== day)
       continue;
     earned[x.driver_id] = (earned[x.driver_id] || 0) + (Number(x.fare?.driverEarnings) || 0);
   }
-  return free.map((d) => ({ ...d, earned_today: Math.round((earned[d.user_id] || 0) * 100) / 100 }));
+  return free.map((d) => {
+    const mode = modesByDriver.get(d.user_id);
+    return { ...d, earned_today: Math.round((earned[d.user_id] || 0) * 100) / 100,
+      destination_mode: mode ? { active: true, activationId: mode.activation_id, target: mode.target } : null };
+  });
 }
 async function withDriverGold(db, driver) {
   if (!driver || driver.is_priority) return driver;
   const { driverGold } = await import("./driver-gold.server");
   return { ...driver, gold_active: (await driverGold(db, driver)).active };
 }
-async function assignOffer(db, r, pool) {
+// This also runs from the cron endpoint when all drivers and riders are backgrounded.
+export async function refreshDestinationOffers(db, uid = null) {
+  let query = db.from("rides").select("*").eq("status", "searching");
+  if (uid) {
+    query = query.eq("dispatch_phase", "destination").eq("offer_driver_id", uid);
+  } else {
+    query = query.or(`dispatch_phase.eq.destination,and(destination_activation_id.not.is.null,offer_expires_at.lte.${new Date().toISOString()})`);
+  }
+  const rides = required(await query.order("offer_expires_at", { nullsFirst: true }).limit(100));
+  if (!rides.length) return 0;
+  const pool = await dispatchPool(db);
+  await Promise.all(rides.map((ride) => assignOffer(db, ride, pool)));
+  return rides.length;
+}
+
+async function refreshDriverDestinationOffers(db, uid) {
+  await refreshDestinationOffers(db, uid).catch((error) => console.error("Relance des offres Destination", error));
+}
+
+async function destinationMatchesFor(ride, drivers) {
+  // Use the last observed GPS fix, also used by ordinary dispatch when the app is backgrounded.
+  const candidates = availableFor(ride, drivers).filter((driver) => destinationMatch(ride, driver));
+  const matches = new Map();
+  if (!candidates.length) return matches;
+  const trip = ride.route?.approximate === false ? ride.route : await routeBetween(ride.pickup, ride.dropoff);
+  if (trip.approximate || !Number.isFinite(trip.distanceMeters)) return matches;
+  await Promise.all(candidates.map(async (driver) => {
+    const target = driver.destination_mode.target;
+    const [direct, approach, remaining] = await Promise.all([
+      routeBetween(driver.location, target),
+      routeBetween(driver.location, ride.pickup),
+      routeBetween(ride.dropoff, target),
+    ]);
+    if ([direct, approach, remaining].some((leg) => leg.approximate || !Number.isFinite(leg.distanceMeters))) return;
+    const match = destinationMatch(ride, driver, {
+      directKm: direct.distanceMeters / 1000,
+      approachKm: approach.distanceMeters / 1000,
+      tripKm: trip.distanceMeters / 1000,
+      remainingKm: remaining.distanceMeters / 1000,
+    });
+    if (match) matches.set(driver.user_id, match);
+  }));
+  return matches;
+}
+
+async function assignOffer(db, r, pool, skipDestination = false) {
   if (r.status !== "searching") return r;
   if (r.is_test) {
     if (r.offer_expires_at && new Date(r.offer_expires_at).getTime() > Date.now()) return r;
@@ -2281,7 +2380,9 @@ async function assignOffer(db, r, pool) {
     const checked = await withDriverGold(db, target);
     drivers = drivers.map((driver) => (driver === target ? checked : driver));
   }
-  const patch = planDispatch({ ...r, route }, drivers);
+  const matches = !skipDestination && !r.dispatch_phase && !r.destination_activation_id && !r.favorite_driver_id && !route?.goldReturn
+    ? await destinationMatchesFor({ ...r, route }, drivers) : new Map();
+  const patch = planDispatch({ ...r, route }, drivers, Date.now(), matches);
   if (!patch) return r;
   let q = db
     .from("rides")
@@ -2289,10 +2390,20 @@ async function assignOffer(db, r, pool) {
     .eq("id", r.id)
     .eq("status", "searching");
   q = r.dispatch_phase ? q.eq("dispatch_phase", r.dispatch_phase) : q.is("dispatch_phase", null);
+  q = r.offer_driver_id ? q.eq("offer_driver_id", r.offer_driver_id) : q.is("offer_driver_id", null);
+  q = r.offer_expires_at ? q.eq("offer_expires_at", r.offer_expires_at) : q.is("offer_expires_at", null);
+  q = q.eq("declined", `{${(r.declined || []).join(",")}}`);
   const won = required(await q.select("*"))[0];
   // Only the request whose phase-guarded update succeeded sends the pushes, so each step notifies once.
-  if (won) await pushRideOffer(db, won, newlyOfferedDriverIds(r, won, drivers));
-  return won || required(await db.from("rides").select("*").eq("id", r.id).single());
+  if (won) {
+    await pushRideOffer(db, won, newlyOfferedDriverIds(r, won, drivers));
+    return won;
+  }
+  const fresh = required(await db.from("rides").select("*").eq("id", r.id).single());
+  if (patch.dispatch_phase === "destination" && fresh.status === "searching" && !fresh.dispatch_phase) {
+    return assignOffer(db, fresh, undefined, true);
+  }
+  return fresh;
 }
 
 // Visiteurs non connectés (page d'accueil) : uniquement la recherche d'adresse et l'estimation.

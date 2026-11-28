@@ -1,3 +1,4 @@
+import { publishRefresh } from "@/lib/live-refresh";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
 import CloseControl from "@/components/ui/CloseControl";
 import { ShieldAlert } from "lucide-react";
@@ -322,6 +323,8 @@ function DriverDashboard() {
     }
   }
 
+  const destination = profile?.destination;
+
   return (
     <>
       {profile?.isReportSuspended && !ride ? (
@@ -354,6 +357,7 @@ function DriverDashboard() {
               dropoff={
                 ride && ride.status === "in_progress" ? { lat: ride.dropoff.lat, lng: ride.dropoff.lng } : undefined
               }
+              destination={destination?.target}
               routeGeometry={driverRoute}
               fit
               fitTo={[position, ride.status === "in_progress" ? ride.dropoff : ride.pickup].filter(Boolean)}
@@ -541,6 +545,8 @@ function DriverDashboard() {
       ) : (
         <>
           <DriverHome
+            destination={destination}
+            reloadDestination={publishRefresh}
             onWaybill={() => setWaybillOpen(true)}
             loading={loading}
             online={online}

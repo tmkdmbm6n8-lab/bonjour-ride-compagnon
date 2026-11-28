@@ -8,6 +8,7 @@ const fake = vi.hoisted(() => ({
   writes: [] as unknown[],
   reads: [] as string[],
   messages: [] as unknown[],
+  rpc: [] as unknown[],
   filters: [] as { table: string; key: string; value: unknown }[],
 }));
 function query(table: string, admin = false) {
@@ -73,7 +74,13 @@ function query(table: string, admin = false) {
   return q;
 }
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { from: (table: string) => query(table, true) },
+  supabaseAdmin: {
+    from: (table: string) => query(table, true),
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      fake.rpc.push({ name, args });
+      return { data: { active: false, target: null, remaining: 2 }, error: null };
+    },
+  },
 }));
 import { handleVtc } from "@/lib/vtc.server";
 const context = () => ({
@@ -90,6 +97,7 @@ beforeEach(() => {
   fake.reads = [];
   fake.messages = [];
   fake.filters = [];
+  fake.rpc = [];
 });
 describe("autorisations réelles du gestionnaire serveur", () => {
   it("renvoie à nouveau le profil chauffeur et son compteur d’avertissements", async () => {
@@ -98,6 +106,21 @@ describe("autorisations réelles du gestionnaire serveur", () => {
     expect(result.driver).toBeTruthy();
     expect(result.driver.activeWarningsCount).toBe(0);
     expect(fake.writes).toEqual([]);
+  });
+  it("lie une activation Destination à la session chauffeur et valide les coordonnées", async () => {
+    const request = {
+      path: "/api/drivers/me/destination", method: "POST",
+      body: { action: "activate", userId: "other", target: { address: " Strasbourg ", lat: 48.58, lng: 7.75 } },
+    };
+    await expect(handleVtc(request, context())).rejects.toThrow(/chauffeur/);
+    expect(fake.rpc).toEqual([]);
+    fake.role = "driver";
+    await expect(handleVtc({ ...request, body: { ...request.body, target: { lat: 95, lng: 7.75, address: "Invalide" } } }, context()))
+      .rejects.toThrow("Destination invalide");
+    await handleVtc(request, context());
+    expect(fake.rpc).toEqual([{ name: "set_driver_destination", args: {
+      p_driver: "self", p_action: "activate", p_target: { address: "Strasbourg", lat: 48.58, lng: 7.75 },
+    } }]);
   });
   it("refuse l’arrivée au-delà de 20 mètres, même pour une course test", async () => {
     fake.role = "driver";

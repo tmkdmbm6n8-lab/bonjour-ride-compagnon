@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planDispatch } from '@/lib/vtc-dispatch';
-import { newlyOfferedDriverIds, buildOfferMessage, isStaleTokenError, validPushToken, OFFER_CHANNEL_ID } from '@/lib/vtc-push';
+import { buildDirectApnsPayload, DESTINATION_OFFER_CHANNEL_ID, newlyOfferedDriverIds, buildOfferMessage, isStaleTokenError, validPushToken, OFFER_CHANNEL_ID } from '@/lib/vtc-push';
 
 const NOW = Date.parse('2026-11-16T10:00:00Z');
 const pickup = { lat: 48.5839, lng: 7.7455, address: 'Place Kléber, 67000 Strasbourg' };
@@ -32,7 +32,7 @@ describe('notifications de course sur le téléphone', () => {
     const r = ride({ dispatch_phase: 'nearest', offer_expires_at: new Date(NOW + 10_000).toISOString() });
     const m = buildOfferMessage(r, NOW);
     expect(m.notification.title).toMatch(/12,40/);
-    expect(m.notification.body).toBe('Prise en charge : Place Kléber');
+    expect(m.notification.body).toBe('★ 5,00\nPlace Kléber, 67000 Strasbourg');
     expect(JSON.stringify([m.notification, m.data])).not.toMatch(/nearest|priorit|proche/i);
   });
 
@@ -47,5 +47,40 @@ describe('notifications de course sur le téléphone', () => {
     expect(isStaleTokenError(404, '{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}')).toBe(true);
     expect(isStaleTokenError(500, 'internal')).toBe(false);
     expect(validPushToken('court')).toBeNull();
+  });
+});
+
+describe('notifications Destination', () => {
+  const target = {
+    ...driver('destination', 0.5, true),
+    destination_mode: { active: true, activationId: 'activation', target: at(10) },
+  };
+  const other = driver('other', 1, true);
+  const expiry = new Date(NOW + 45000).toISOString();
+  const base = ride({ dropoff: { ...at(10), address: 'Gare de Strasbourg' } });
+  const exclusive = {
+    ...base, dispatch_phase: 'destination', destination_driver_id: target.user_id,
+    destination_activation_id: 'activation', offer_driver_id: target.user_id, offer_expires_at: expiry,
+  };
+
+  it('envoie le push Destination uniquement au chauffeur ciblé et évite un second push à la reprise', () => {
+    expect(newlyOfferedDriverIds(base, exclusive, [target, other], NOW)).toEqual([target.user_id]);
+    const fallback = { ...exclusive, ...planDispatch(exclusive, [target, other], NOW + 45000) };
+    expect(newlyOfferedDriverIds(exclusive, fallback, [target, other], NOW + 45000)).toEqual([other.user_id]);
+  });
+
+  it('préserve le corps du push et choisit le titre, le canal Android et le son APNs', () => {
+    const classic = buildOfferMessage({ ...base, offer_expires_at: expiry }, NOW);
+    const gold = buildOfferMessage(exclusive, NOW);
+    expect(gold.notification.title).toMatch(/^Course Destination.*12,40/);
+    expect(gold.notification.body).toBe(classic.notification.body);
+    expect(gold.data).toEqual(classic.data);
+    expect(gold.android.notification).toMatchObject({
+      channel_id: DESTINATION_OFFER_CHANNEL_ID, sound: 'destination_gold',
+    });
+    expect(gold.apns.payload.aps.sound).toBe('destination_gold.wav');
+    expect(buildDirectApnsPayload(exclusive, NOW).aps.sound).toBe('destination_gold.wav');
+    expect(classic.apns.payload.aps.sound).toBe('default');
+    expect(classic.android.notification).toMatchObject({ default_sound: true });
   });
 });

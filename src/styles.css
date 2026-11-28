@@ -5119,6 +5119,15 @@ a.activity-pill:hover {
   z-index: 1;
 }
 
+.drv-cockpit-root .driver-destination-button {
+  position: absolute; top: calc(max(16px, env(safe-area-inset-top)) + 64px); right: 18px;
+  z-index: 2; background: #0e1014;
+}
+.drv-cockpit-root .driver-destination-button.is-active { color: var(--gold-500); }
+@media (min-width: 901px) {
+  .drv-cockpit-root .driver-destination-button { top: 16px; right: 16px; }
+}
+
 /* Îlot flottant supérieur */
 .drv-cockpit-island {
   position: absolute;
@@ -11806,6 +11815,7 @@ body:has(.mobile-ride-chat input:focus) {
 .driver-incoming-refuse { border: 1px solid #ff335c; background: #ff264f14; color: #ff4567; box-shadow: 0 0 12px #ff264f20; }
 .driver-incoming-accept { position: relative; isolation: isolate; overflow: hidden; border: 1px solid #21d46a; background: #10251b; color: #fff; }
 .driver-incoming-progress { position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg,#10a34c,#32e67c); transition: width .25s linear; }
+.marker-pin.driver-destination-marker { background: var(--gold-500); color: #18130a; }
 .driver-incoming-actions button:disabled { opacity: .5; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .driver-incoming-progress { transition: none; } }
 

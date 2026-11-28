@@ -246,7 +246,8 @@ export async function registerLiveActivityUpdateToken(admin, { userId, deviceId,
 /** Never throws: a failed notification must not block dispatch. */
 export async function pushRideOffer(admin, ride, userIds) {
   try {
-    const ids = [...new Set((userIds || []).filter(Boolean))];
+    const isDestination = ride.dispatch_phase === "destination";
+    const ids = [...new Set((userIds || []).filter((id) => id && (!isDestination || id === ride.offer_driver_id)))];
     if (!ids.length) return;
     const lovableKey = process.env.LOVABLE_API_KEY,
       connKey = process.env.FIREBASE_MESSAGING_API_KEY;
@@ -274,6 +275,14 @@ export async function pushRideOffer(admin, ride, userIds) {
       "X-Connection-Api-Key": connKey,
       "Content-Type": "application/json",
     } : null;
+
+    if (isDestination) {
+      const current = await admin.from("rides").select("id")
+        .eq("id", ride.id).eq("status", "searching").eq("dispatch_phase", "destination")
+        .eq("offer_driver_id", ride.offer_driver_id).eq("offer_expires_at", ride.offer_expires_at)
+        .gt("offer_expires_at", new Date().toISOString()).maybeSingle();
+      if (!current.data) return;
+    }
 
     const results = await Promise.all(rows.map(async (row) => {
       const d = driverMap.get(row.user_id);

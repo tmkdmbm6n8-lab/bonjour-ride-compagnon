@@ -6,6 +6,8 @@ import { setNativeOnlineIndicator } from '@/lib/live-activity-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSocket } from '@/context/SocketProvider';
 import { watchRefresh } from '@/lib/live-refresh';
+import { haversineDistance } from '@/lib/utils/geo';
+import { DESTINATION_ARRIVAL_METERS } from '@/lib/vtc-dispatch';
 import { enqueue, flushQueue, isNetworkFailure, readQueue, QUEUEABLE_ACTIONS, OPTIMISTIC_STATUS } from '@/lib/offline-queue';
 
 const PING_INTERVAL_MS = 3500;
@@ -85,6 +87,24 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
       finally { if (active()) setLoadingProfile(false); }
     }, 5000);
   }, [enabled, userId]);
+
+  const destinationTarget = profile?.destination?.target;
+  const targetLat = destinationTarget?.lat;
+  const targetLng = destinationTarget?.lng;
+  // Offline, use the GPS fix only to close a reached destination.
+  useEffect(() => {
+    if (!enabled || online || ride || targetLat == null || targetLng == null || !navigator.geolocation) return;
+    let pending = false;
+    const watcher = navigator.geolocation.watchPosition(({ coords }) => {
+      if (pending || haversineDistance(coords.latitude, coords.longitude, targetLat, targetLng) * 1000 > DESTINATION_ARRIVAL_METERS) return;
+      pending = true;
+      fetch('/api/drivers/location', {
+        method: 'POST',
+        body: JSON.stringify({ lat: coords.latitude, lng: coords.longitude, destinationArrival: true }),
+      }).catch(() => {}).finally(() => { pending = false; });
+    }, () => {}, { enableHighAccuracy: true });
+    return () => navigator.geolocation.clearWatch(watcher);
+  }, [enabled, online, Boolean(ride), targetLat, targetLng]);
 
   // ── GPS watch + socket ping while online (or on a trip) ──
   useEffect(() => {
@@ -331,7 +351,8 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
 
   const accept = useCallback(async () => {
     if (!offer) return;
-    const data = await act(offer.rideId, 'accept');
+    const version = offer.phase === 'destination' ? { destinationExpiresAt: offer.expiresAt } : undefined;
+    const data = await act(offer.rideId, 'accept', version);
     setOffer(null);
     setRide(data.ride);
     socketRef.current?.emit('ride:subscribe', { rideId: data.ride.id });
@@ -343,7 +364,8 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     const { rideId } = offer;
     setOffer(null);
     try {
-      await act(rideId, 'decline');
+      const version = offer.phase === 'destination' ? { destinationExpiresAt: offer.expiresAt } : undefined;
+      await act(rideId, 'decline', version);
     } catch { /* timeout already advanced the cascade */ }
   }, [offer, act]);
 

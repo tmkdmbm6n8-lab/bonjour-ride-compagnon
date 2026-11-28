@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planDispatch, canSeeOffer, PRIORITY_WINDOW_SECONDS, NEAREST_WINDOW_SECONDS, TEST_OFFER_SECONDS } from '@/lib/vtc-dispatch';
+import { destinationMatch, planDispatch, canSeeOffer, PRIORITY_WINDOW_SECONDS, NEAREST_WINDOW_SECONDS, TEST_OFFER_SECONDS } from '@/lib/vtc-dispatch';
 
 const NOW = Date.parse('2026-11-14T10:00:00Z');
 const pickup = { lat: 48.5839, lng: 7.7455 }; // Place Kléber
@@ -202,5 +202,74 @@ describe('déclaration d’arrivée à 20 mètres', () => {
   it('refuse une position GPS ou un point de prise en charge indisponible', () => {
     expect(pickupZoneProblem(null, pickup, ARRIVAL_ZONE_METERS)).toMatch(/GPS/);
     expect(pickupZoneProblem(north(0), null, ARRIVAL_ZONE_METERS)).toMatch(/indisponible/);
+  });
+});
+
+describe('Mode Destination', () => {
+  const dropoff = at(10);
+  const destinationDriver = (id: string, start: number, end: number) => ({
+    ...driver(id, start),
+    destination_mode: { active: true, activationId: id + '-activation', target: at(end) },
+  });
+  const first = destinationDriver('direct', -0.5, 10.1);
+  const second = destinationDriver('longer', -2, 11);
+  const priority = driver('vip', 1, true);
+  const pool = [second, priority, first];
+
+  it('choisit le trajet le plus compatible et réserve 45 secondes au chauffeur choisi', () => {
+    const base = ride({ dropoff });
+    const patch = planDispatch(base, pool, NOW);
+    expect(patch).toEqual({
+      dispatch_phase: 'destination', offer_driver_id: first.user_id,
+      destination_activation_id: first.destination_mode.activationId,
+      destination_driver_id: first.user_id,
+      offer_expires_at: new Date(NOW + 45000).toISOString(),
+    });
+    const offered = apply(base, patch);
+    expect(canSeeOffer(offered, first, NOW + 44999, pool)).toBe(true);
+    expect(canSeeOffer(offered, second, NOW + 44999, pool)).toBe(false);
+    expect(canSeeOffer(offered, priority, NOW + 44999, pool)).toBe(false);
+    expect(planDispatch(offered, pool, NOW + 44999)).toBeNull();
+    expect(canSeeOffer(offered, first, NOW + 45000, pool)).toBe(false);
+    expect(planDispatch(offered, pool, NOW + 45000)?.dispatch_phase).toBe('priority');
+  });
+
+  it('reprend la distribution classique dès un refus, une absence ou une réactivation du mode', () => {
+    const base = ride({ dropoff });
+    const offered = apply(base, planDispatch(base, pool, NOW));
+    const replacement = { ...first, destination_mode: { ...first.destination_mode, activationId: 'new' } };
+    expect(canSeeOffer(offered, replacement, NOW + 1, [replacement, priority])).toBe(false);
+    for (const [offer, drivers] of [
+      [{ ...offered, declined: [first.user_id] }, pool],
+      [offered, [second, priority]],
+      [offered, [replacement, priority]],
+    ] as const) {
+      expect(planDispatch(offer, [...drivers], NOW + 1000)?.dispatch_phase).toBe('priority');
+    }
+  });
+
+  it('écarte les trajets à contre-sens, les longues approches et les détours routiers', () => {
+    expect(destinationMatch(ride({ pickup: at(11), dropoff }), first)).toBeNull();
+    expect(destinationMatch(ride({ pickup: at(-7), dropoff }), first)).toBeNull();
+    expect(destinationMatch(ride({ dropoff: at(-2) }), first)).toBeNull();
+    expect(destinationMatch(ride({ dropoff }), first, {
+      directKm: 12, approachKm: 1, tripKm: 16, remainingKm: 0.3,
+    })).toBeNull();
+    expect(destinationMatch(ride({ dropoff }), first, {
+      directKm: 12, approachKm: 1, tripKm: 11, remainingKm: 0.3,
+    })).toMatchObject({ remainingKm: 0.3, approachKm: 1 });
+  });
+
+  it('conserve les offres privées et les offres classiques', () => {
+    const favorite = { ...priority, gold_active: true };
+    const base = ride({ dropoff, favorite_driver_id: favorite.user_id });
+    const privateOffer = apply(base, planDispatch(base, [first, favorite], NOW));
+    expect(privateOffer.dispatch_phase).toBe('private');
+    expect(planDispatch(privateOffer, pool, NOW + 45000)?.dispatch_phase).toBe('priority');
+
+    const wrongWay = ride({ dropoff: at(-10) });
+    const classic = apply(wrongWay, planDispatch(wrongWay, [first], NOW));
+    expect(classic.dispatch_phase).toBe('nearest');
+    expect(canSeeOffer(classic, first, NOW, [first])).toBe(true);
   });
 });
