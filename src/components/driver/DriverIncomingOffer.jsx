@@ -68,7 +68,7 @@ export default function DriverIncomingOffer() {
   }, [key]);
   useEffect(() => {
     if (!key) return;
-    const stop = startRinging('offer');
+    const stop = startRinging(incoming?.phase === 'destination' ? 'destination-offer' : 'offer');
     ringing.current = stop;
     return () => { stop(); if (ringing.current === stop) ringing.current = null; };
   }, [key]);
@@ -134,7 +134,7 @@ export default function DriverIncomingOffer() {
   const dropoff = isReservation ? incoming.dropoff_address : incoming.dropoff?.address;
   const Icon = isReservation ? incoming.transport_type === 'flight' ? Plane : TrainFront : CalendarClock;
   return <Modal open portal fullScreen closable={false} onClose={dismiss} className="driver-incoming-modal">
-    <section className="driver-incoming-card" aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
+    <section className={`driver-incoming-card${incoming.phase === "destination" ? " is-destination-offer" : ""}`} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
       <header className="driver-incoming-heading">
         <span><Icon size={20} />{isReservation ? 'Réservation' : incoming.airportReturn ? 'Course Gold' : VEHICLE_LABELS[incoming.rideClass] || 'Nouvelle course'}</span>
         <span className={`driver-incoming-payment ${payment === 'cash' ? 'is-cash' : ''}`} aria-label={payment === 'cash' ? 'Paiement en espèces' : payment === 'card' ? 'Paiement par carte' : 'Paiement portefeuille'}>
@@ -142,7 +142,7 @@ export default function DriverIncomingOffer() {
         </span>
         <CloseControl silent onClick={dismiss} disabled={busy} label="Fermer la demande" />
       </header>
-      <div className="driver-incoming-price"><span>{isReservation ? 'Tarif estimé' : 'Net chauffeur'}</span><strong>{price != null && Number.isFinite(Number(price)) ? money(Number(price)) : 'Non disponible'}</strong></div>
+      <div className="driver-incoming-price"><span>{isReservation ? 'Tarif estimé' : 'Net chauffeur'}</span><strong style={incoming.phase === "destination" ? {color:"#C9A227"} : undefined}>{price != null && Number.isFinite(Number(price)) ? money(Number(price)) : 'Non disponible'}</strong></div>
       {scheduledAt && <p className="driver-incoming-date">{new Date(scheduledAt).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})}</p>}
       {!isReservation && <p className="driver-incoming-approach">Prise en charge à {incoming.etaMinutes ?? '—'} min · {formatDistance(incoming.distanceToPickupMeters)}</p>}
       <div className="driver-incoming-address"><MapPin size={17} /><div><small>Départ</small><p>{pickup}</p></div></div>
@@ -150,8 +150,8 @@ export default function DriverIncomingOffer() {
       {!isReservation && <p className="driver-incoming-distance">{formatDistance(incoming.distanceMeters)} · {formatDuration(incoming.durationSeconds)}</p>}
       <div className="driver-incoming-actions">
         <button type="button" className="driver-incoming-refuse" onClick={dismiss} disabled={busy}>Refuser</button>
-        <button type="button" className="driver-incoming-accept" onClick={acceptIncoming} disabled={busy || seconds === 0}>
-          <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`}} />
+        <button type="button" className="driver-incoming-accept" style={incoming.phase === "destination" ? {borderColor:"#C9A227",background:"#302710"} : undefined} onClick={acceptIncoming} disabled={busy || seconds === 0}>
+          <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`, ...(incoming.phase === "destination" ? {background:"linear-gradient(90deg,#A78018,#C9A227)"} : {})}} />
           <span>{busy ? 'Validation…' : `Accepter · ${seconds} s`}</span>
         </button>
       </div>
