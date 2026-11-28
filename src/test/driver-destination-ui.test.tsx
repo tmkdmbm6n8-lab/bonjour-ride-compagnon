@@ -19,18 +19,23 @@ it('active une adresse sélectionnée, affiche le quota serveur puis désactive 
   request.mockResolvedValueOnce({ ok: true, json: async () => ({ active: false, remaining: 1, target: null }) });
   const reload = vi.fn();
   render(<DriverDestination destination={{ active: false, remaining: 2, target: null }} reload={reload} position={target} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Mode Destination' }));
+  const shortcut = screen.getByRole('button', { name: 'Mode Destination' });
+  expect(shortcut).not.toHaveClass('is-active');
+  fireEvent.click(shortcut);
   expect(screen.getByText('2 / 2 activations restantes aujourd’hui')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Activer' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: target.address }));
+  expect(shortcut).not.toHaveClass('is-active');
   fireEvent.click(screen.getByRole('button', { name: 'Activer' }));
   await screen.findByText('Destination active');
+  expect(shortcut).toHaveClass('is-active');
   expect(request).toHaveBeenNthCalledWith(1, '/api/drivers/me/destination', {
     method: 'POST', body: JSON.stringify({ action: 'activate', target }),
   });
   expect(screen.getByText('1 / 2 activations restantes aujourd’hui')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Désactiver' }));
   await waitFor(() => expect(screen.queryByText('Destination active')).toBeNull());
+  expect(shortcut).not.toHaveClass('is-active');
   expect(screen.getByText('1 / 2 activations restantes aujourd’hui')).toBeTruthy();
 });
 

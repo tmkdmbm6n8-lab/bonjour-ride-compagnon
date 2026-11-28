@@ -15,6 +15,7 @@ export default function DriverDestination({ destination, reload, position }) {
   const [loadError, setLoadError] = useState("");
   const pending = useRef(false);
   const mode = result && result.previous === destination ? result.value : destination;
+  const isActive = mode?.active === true && Boolean(mode.target);
 
   useEffect(() => {
     if (!open || mode) return;
@@ -89,7 +90,7 @@ export default function DriverDestination({ destination, reload, position }) {
 
   return <>
     <button type="button"
-      className={`drv-island-btn ${mode?.active ? "is-active" : ""}`}
+      className={`drv-island-btn drv-destination-shortcut${isActive ? " is-active" : ""}`}
       aria-label="Mode Destination" aria-haspopup="dialog" aria-expanded={open}
       title="Mode Destination" onClick={show}>
       <Pin size={18} aria-hidden="true" />
@@ -97,7 +98,7 @@ export default function DriverDestination({ destination, reload, position }) {
     <Modal open={open} title="Mode Destination" portal keyboardSafe onClose={() => !busy && setOpen(false)}>
       {mode ? <>
         <p>{mode.remaining} / 2 activations restantes aujourd’hui</p>
-        {mode.active ? <>
+        {isActive ? <>
           <p><strong>Destination active</strong><br />{mode.target.address}</p>
           <button type="button" className="btn btn-secondary btn-full" disabled={busy}
             onClick={() => change("deactivate")}>Désactiver</button>
