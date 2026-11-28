@@ -98,13 +98,26 @@ export default function DriverHome({
           .drv-cockpit-bottom-bar > .drv-online-status.sd-online-signature { width: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; background: #0c0d12; box-shadow: none; padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); }
         }
         .drv-online-status.sd-online-signature::before { content: none; animation: none; }
-        .drv-online-status.sd-online-signature::after { content: ""; position: absolute; left: 10px; bottom: 5px; width: 26px; height: 2px; border-radius: 2px; background: var(--gold-500, #eab308); pointer-events: none; animation: sdOnlineLine 500ms linear infinite alternate; }
+        .drv-online-status.sd-online-signature::after {
+          content: "";
+          position: absolute;
+          left: 4px;
+          bottom: 1px;
+          width: 72px;
+          height: 12px;
+          background: radial-gradient(ellipse at center, rgba(234, 179, 8, 0.62), rgba(234, 179, 8, 0.18) 38%, transparent 72%);
+          pointer-events: none;
+          animation: sdOnlineBeam 2s linear infinite;
+        }
         .sd-online-signature .sd-signature-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--gold-500, #eab308); color: var(--gold-500, #eab308); }
         .sd-online-signature .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .drv-online-copy strong { font-weight: 550; font-size: 14px; }
         .sd-online-signature .drv-online-copy small { font-size: 11px; }
-        @keyframes sdOnlineLine { from { left: 10px; } to { left: calc(100% - 36px); } }
-        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature::after { animation: none; left: calc(50% - 13px); } }
+        @keyframes sdOnlineBeam {
+          0%, 50%, 100% { left: 4px; }
+          25% { left: calc(100% - 76px); }
+        }
+        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature::after { animation: none; left: calc(50% - 36px); } }
 
         /* Signature availability sheet: same surface and typography as the online strip. */
         .modal-portal-root .drv-online-sheet { background: #0c0d12 !important; border: 0 !important; box-shadow: none !important; color: #f1f7f5; border-radius: 12px 12px 0 0; }
