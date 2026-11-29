@@ -7147,8 +7147,8 @@ a.activity-pill:hover {
   display: none;
 }
 
-/* Repère de géolocalisation client avec icône compte */
-.shell-rider .modern-map .marker-dot-simple {
+/* Repère de géolocalisation partagé dans les espaces client et chauffeur. */
+:is(.shell-rider, .shell-driver) .modern-map .marker-dot-simple {
   width: 28px !important;
   height: 28px !important;
   border-radius: 50% !important;
@@ -7168,12 +7168,12 @@ a.activity-pill:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shell-rider .modern-map .marker-dot-simple {
+  :is(.shell-rider, .shell-driver) .modern-map .marker-dot-simple {
     animation: none;
   }
 }
 
-.shell-rider .modern-map .marker-dot-simple svg {
+:is(.shell-rider, .shell-driver) .modern-map .marker-dot-simple svg {
   display: block;
 }
 
