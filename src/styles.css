@@ -9698,7 +9698,6 @@ body:has(.mobile-ride-chat input:focus) {
   font-weight: 800;
   letter-spacing: 0.02em;
   border-color: rgba(251, 113, 133, 0.4);
-  background: rgba(190, 18, 60, 0.12);
 }
 .drv-sos-intro {
   color: #cbd5e1;
