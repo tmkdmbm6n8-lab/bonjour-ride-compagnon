@@ -6013,7 +6013,13 @@ a.activity-pill:hover {
   bottom: calc(100% + 12px);
   transform: none;
 }
-.drv-cockpit-bottom-bar .drv-feedback-idea { color: #f8fafc; }
+.drv-cockpit-bottom-bar .drv-feedback-idea {
+  color: #fde68a;
+}
+.drv-feedback-idea svg {
+  fill: rgba(250, 204, 21, 0.28);
+  filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.72));
+}
 .drv-cockpit-bottom-bar .drv-feedback-report {
   color: #facc15;
   border-color: rgba(250, 204, 21, 0.5);
