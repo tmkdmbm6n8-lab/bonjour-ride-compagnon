@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pin } from "lucide-react";
+import { Building2, House, Pin, Plane, Star, TrainFront } from "lucide-react";
 import PlaceSearch from "@/components/maps/PlaceSearch";
 import Modal from "@/components/ui/Modal";
 import { apiFetch } from "@/lib/archive-fetch";
@@ -8,11 +8,11 @@ import { useSession } from "@/lib/archive-auth";
 import { AIRPORT, STATION } from "@/lib/vtc-transport";
 
 const SHORTCUTS = [
-  { id: "home", label: "Maison", icon: "🏠" },
-  { id: "favorite", label: "Favori", icon: "⭐️" },
-  { id: "center", label: "Centre-ville", icon: "🌆", place: { address: "Place Kléber, 67000 Strasbourg", lat: 48.5833, lng: 7.7458 } },
-  { id: "station", label: "Gare", icon: "🚅", place: { address: STATION.name, lat: STATION.lat, lng: STATION.lng } },
-  { id: "airport", label: "Aéroport", icon: "✈️", place: { address: AIRPORT.name, lat: AIRPORT.lat, lng: AIRPORT.lng } },
+  { id: "home", label: "Maison", icon: House },
+  { id: "favorite", label: "Favori", icon: Star },
+  { id: "center", label: "Centre-ville", icon: Building2, place: { address: "Place Kléber, 67000 Strasbourg", lat: 48.5833, lng: 7.7458 } },
+  { id: "station", label: "Gare", icon: TrainFront, place: { address: STATION.name, lat: STATION.lat, lng: STATION.lng } },
+  { id: "airport", label: "Aéroport", icon: Plane, place: { address: AIRPORT.name, lat: AIRPORT.lat, lng: AIRPORT.lng } },
 ];
 
 export default function DriverDestination({ destination, reload, position }) {
@@ -182,6 +182,7 @@ export default function DriverDestination({ destination, reload, position }) {
         <p>{mode.remaining} / 2 activations restantes aujourd’hui</p>
         <div className="drv-destination-presets" role="group" aria-label="Raccourcis de destination">
           {SHORTCUTS.map((shortcut) => {
+            const { icon: Icon } = shortcut;
             const editable = !shortcut.place;
             const place = shortcut.place || saved[shortcut.id];
             const selected = Boolean(place && (isActive ? mode.target : target)?.address === place.address);
@@ -198,7 +199,7 @@ export default function DriverDestination({ destination, reload, position }) {
                 onPointerCancel={() => clearTimeout(pressTimer.current)}
                 onPointerLeave={() => clearTimeout(pressTimer.current)}
                 onContextMenu={editable ? (event) => { event.preventDefault(); editShortcut(shortcut); } : undefined}>
-                <span aria-hidden="true">{shortcut.icon}</span>
+                <Icon size={20} aria-hidden="true" />
               </button>
               <span>{shortcut.label}</span>
             </div>;
