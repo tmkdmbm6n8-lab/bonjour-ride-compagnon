@@ -4,7 +4,25 @@ import PlaceSearch from "@/components/maps/PlaceSearch";
 import Modal from "@/components/ui/Modal";
 import { apiFetch } from "@/lib/archive-fetch";
 
+import { useSession } from "@/lib/archive-auth";
+import { AIRPORT, STATION } from "@/lib/vtc-transport";
+
+const SHORTCUTS = [
+  { id: "home", label: "Maison", icon: "🏠" },
+  { id: "favorite", label: "Favori", icon: "⭐️" },
+  { id: "center", label: "Centre-ville", icon: "🌆", place: { address: "Place Kléber, 67000 Strasbourg", lat: 48.5833, lng: 7.7458 } },
+  { id: "station", label: "Gare", icon: "🚅", place: { address: STATION.name, lat: STATION.lat, lng: STATION.lng } },
+  { id: "airport", label: "Aéroport", icon: "✈️", place: { address: AIRPORT.name, lat: AIRPORT.lat, lng: AIRPORT.lng } },
+];
+
 export default function DriverDestination({ destination, reload, position }) {
+  const { data: session } = useSession();
+  const userId = session?.user?.id;
+  const storageKey = userId ? `strasdrive:destination-shortcuts:${userId}` : null;
+  const [saved, setSaved] = useState({});
+  const [editing, setEditing] = useState(null);
+  const [draft, setDraft] = useState({ text: "", place: null });
+  const pressTimer = useRef(null);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [target, setTarget] = useState(null);
@@ -16,6 +34,19 @@ export default function DriverDestination({ destination, reload, position }) {
   const pending = useRef(false);
   const mode = result && result.previous === destination ? result.value : destination;
   const isActive = mode?.active === true && Boolean(mode.target);
+
+  useEffect(() => {
+    if (!open || !storageKey) {
+      setSaved({});
+      return;
+    }
+    try {
+      setSaved(JSON.parse(localStorage.getItem(storageKey) || "{}") || {});
+    } catch {
+      setSaved({});
+    }
+    return () => clearTimeout(pressTimer.current);
+  }, [open, storageKey]);
 
   useEffect(() => {
     if (!open || mode) return;
@@ -56,13 +87,14 @@ export default function DriverDestination({ destination, reload, position }) {
   function show() {
     setText("");
     setTarget(null);
+    setEditing(null);
     setError("");
     retry();
     reload();
     setOpen(true);
   }
 
-  async function change(action) {
+  async function change(action, place = target) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -70,7 +102,7 @@ export default function DriverDestination({ destination, reload, position }) {
     try {
       const response = await apiFetch("/api/drivers/me/destination", {
         method: "POST",
-        body: JSON.stringify({ action, target }),
+        body: JSON.stringify({ action, target: place }),
       });
       const value = await response.json();
       if (!response.ok) throw new Error(value.error || "Modification impossible");
@@ -88,6 +120,48 @@ export default function DriverDestination({ destination, reload, position }) {
     }
   }
 
+  function selectPlace(place) {
+    setText(place.address);
+    setTarget(place);
+    setError("");
+  }
+
+  function editShortcut(shortcut) {
+    clearTimeout(pressTimer.current);
+    const place = saved[shortcut.id] || null;
+    setDraft({ text: place?.address || "", place });
+    setEditing(shortcut);
+    setError("");
+  }
+
+  function saveShortcut() {
+    if (!draft.place || !editing) return;
+    try {
+      if (!storageKey) throw new Error();
+      const next = { ...saved, [editing.id]: draft.place };
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSaved(next);
+      setEditing(null);
+      setError("");
+    } catch {
+      setError("Impossible d’enregistrer cette adresse sur cet appareil.");
+    }
+  }
+
+  function useShortcut(shortcut) {
+    if (!shortcut.place && !saved[shortcut.id]) {
+      editShortcut(shortcut);
+    } else if (isActive) {
+      setError("Désactivez d’abord la destination en cours.");
+    } else if (mode.remaining <= 0) {
+      setError("Vous avez utilisé vos deux activations du jour.");
+    } else if (shortcut.place) {
+      selectPlace(shortcut.place);
+    } else {
+      void change("activate", saved[shortcut.id]);
+    }
+  }
+
   return <>
     <button type="button"
       className={`drv-island-btn drv-destination-shortcut${isActive ? " is-active" : ""}`}
@@ -95,9 +169,42 @@ export default function DriverDestination({ destination, reload, position }) {
       title="Mode Destination" onClick={show}>
       <Pin size={18} aria-hidden="true" />
     </button>
-    <Modal open={open} title="Mode Destination" portal keyboardSafe onClose={() => !busy && setOpen(false)}>
-      {mode ? <>
+    <Modal open={open} title="Mode Destination" portal keyboardSafe onClose={() => !busy && (editing ? setEditing(null) : setOpen(false))}>
+      {editing ? <>
+        <p><strong>{editing.label}</strong></p>
+        <PlaceSearch key={editing.id} value={draft.text} committedValue={draft.place?.address}
+          bias={position} icon={Pin} placeholder="Rechercher une adresse"
+          onChangeText={(value) => setDraft({ text: value, place: null })}
+          onSelect={(place) => setDraft({ text: place.address, place })} />
+        <button type="button" className="btn btn-primary btn-full mt-4" disabled={!draft.place}
+          onClick={saveShortcut}>Enregistrer</button>
+      </> : mode ? <>
         <p>{mode.remaining} / 2 activations restantes aujourd’hui</p>
+        <div className="drv-destination-presets" role="group" aria-label="Raccourcis de destination">
+          {SHORTCUTS.map((shortcut) => {
+            const editable = !shortcut.place;
+            const place = shortcut.place || saved[shortcut.id];
+            const selected = Boolean(place && (isActive ? mode.target : target)?.address === place.address);
+            return <div className="drv-destination-preset" key={shortcut.id}>
+              <button type="button" className={`drv-island-btn${selected ? " is-active" : ""}`}
+                aria-label={shortcut.label} aria-pressed={selected} disabled={busy}
+                onClick={() => useShortcut(shortcut)}
+                onPointerDown={editable ? (event) => {
+                  if (event.button !== 0) return;
+                  clearTimeout(pressTimer.current);
+                  pressTimer.current = setTimeout(() => editShortcut(shortcut), 500);
+                } : undefined}
+                onPointerUp={() => clearTimeout(pressTimer.current)}
+                onPointerCancel={() => clearTimeout(pressTimer.current)}
+                onPointerLeave={() => clearTimeout(pressTimer.current)}
+                onContextMenu={editable ? (event) => { event.preventDefault(); editShortcut(shortcut); } : undefined}>
+                <span aria-hidden="true">{shortcut.icon}</span>
+              </button>
+              <span>{shortcut.label}</span>
+            </div>;
+          })}
+        </div>
+        <small className="drv-destination-preset-hint">Appui long sur Maison ou Favori pour modifier l’adresse.</small>
         {isActive ? <>
           <p><strong>Destination active</strong><br />{mode.target.address}</p>
           <button type="button" className="btn btn-secondary btn-full" disabled={busy}
@@ -106,7 +213,7 @@ export default function DriverDestination({ destination, reload, position }) {
           <PlaceSearch value={text} committedValue={target?.address} bias={position} icon={Pin}
             placeholder="Rechercher une adresse"
             onChangeText={(value) => { setText(value); setTarget(null); }}
-            onSelect={(place) => { setTarget(place); setText(place.address); }} />
+            onSelect={selectPlace} />
           <button type="button" className="btn btn-primary btn-full mt-4" disabled={!target || busy}
             onClick={() => change("activate")}>Activer</button>
         </>}
