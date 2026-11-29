@@ -26,15 +26,12 @@ export function plausibleDriverLocation(previous, next, now = Date.now()) {
 
 export function cashRideAllowed(ride, balance, settings) {
   if (ride.payment?.method !== "cash" || !settings.enabled) return true;
-  const total = Number(ride.fare?.total);
-  if (settings.cashFareCap && (!Number.isFinite(total) || Math.round(total * 100) > 3000))
-    return false;
   if (!settings.cashDebtLimit) return true;
 
-  const fee = Number(ride.fare?.platformFee);
-  if (balance == null || !Number.isFinite(Number(balance)) || !Number.isFinite(fee)) return false;
+  if (balance == null || !Number.isFinite(Number(balance))) return false;
   const balanceCents = Math.round(Number(balance) * 100);
-  return balanceCents > -2000 && balanceCents - Math.round(fee * 100) >= -2000;
+  // La commission de cette course ne bloque jamais son attribution par anticipation.
+  return balanceCents > -2000;
 }
 
 const DISPOSABLE_DOMAINS = new Set([

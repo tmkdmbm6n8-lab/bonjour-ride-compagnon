@@ -25,8 +25,7 @@ export const SECURITY_CONTROLS = {
     label: "Sécurité financière",
     options: {
       preventiveCashAlert: "Envoyer un message à partir de 10 € de redevance",
-      cashFareCap: "Plafond de 30 € par course en espèces",
-      cashDebtLimit: "Limiter la redevance des courses en espèces à 20 €",
+      cashDebtLimit: "Bloquer les nouvelles courses en espèces dès 20 € de redevance (course de dépassement autorisée)",
       blockDisposableEmails: "Bloquer les domaines d’e-mail jetables connus à l’inscription",
     },
   },

@@ -1432,12 +1432,6 @@ export async function handleVtc(input, context) {
     const favorite = body.favorite === true ? await resolveFavorite() : null;
     const vehicleType = favorite ? favorite.vehicleType : body.vehicleType;
     const { fare, route } = await quoteRide({ ...body, vehicleType });
-    if (paymentMethod === "cash") {
-      const { financialSafety } = await getSecuritySettings(admin);
-      if (financialSafety.enabled && financialSafety.cashFareCap && fare.total > 30) {
-        throw new Error("Les paiements en espèces sont limités aux courses de 30 € maximum.");
-      }
-    }
     let paymentMeta = { method: paymentMethod };
     let holdIntentId = null;
     if (paymentMethod === "card") {
@@ -1663,7 +1657,7 @@ export async function handleVtc(input, context) {
           admin.from("profiles").select("balance").eq("id", uid).single(),
         ]);
         if (!cashRideAllowed({ ...r, fare }, required(balanceRow).balance, financialSafety)) {
-          throw new Error("Course en espèces indisponible. Vérifiez le plafond de 30 € et votre redevance.");
+          throw new Error("Course en espèces indisponible. Votre redevance doit être inférieure à 20 €.");
         }
       }
       let claim = admin
@@ -2468,7 +2462,7 @@ async function assignOffer(db, r, pool, skipDestination = false) {
   drivers = drivers.filter((d) => !excluded.has(d.user_id));
   if (r.payment?.method === "cash" && drivers.length) {
     const { financialSafety } = await getSecuritySettings(db);
-    if (financialSafety.enabled && (financialSafety.cashFareCap || financialSafety.cashDebtLimit)) {
+    if (financialSafety.enabled && financialSafety.cashDebtLimit) {
       const balances = required(await db.from("profiles").select("id,balance")
         .in("id", drivers.map((driver) => driver.user_id)));
       const byId = new Map(balances.map(({ id, balance }) => [id, balance]));

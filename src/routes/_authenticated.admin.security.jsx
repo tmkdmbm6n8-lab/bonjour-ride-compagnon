@@ -11,6 +11,10 @@ export const Route = createFileRoute("/_authenticated/admin/security")({
     meta: [
       { title: "Sécurité & Contrôle des fraudes · Administration StrasDrive" },
       { name: "description", content: "Gestion des protections anti-fraude, intégrité et paramètres de sécurité." },
+      { property: "og:title", content: "Sécurité & Contrôle des fraudes · Administration StrasDrive" },
+      { property: "og:description", content: "Gestion des protections anti-fraude, intégrité et paramètres de sécurité." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AdminSecurity,

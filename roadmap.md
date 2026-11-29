@@ -1,5 +1,9 @@
 # StrasDrive — import fidèle de l’archive
 
+## Espèces — 29 novembre 2026
+- [x] Supprimer le plafond par course et le réglage admin ; autoriser la course de dépassement, bloquer à partir de 20 € de dette et rétablir sous 20 € (44 tests réussis, règlement Cloud vérifié sans transaction réelle).
+- [ ] Vérifier cette règle sur un parcours connecté réel — aucun accès administrateur/chauffeur autorisé disponible ; aucune course ni transaction financière créée.
+
 # Application native React Native
 - [x] Ajouter et tester les points de connexion/renouvellement publics sans ouvrir les accès métier (connexion réelle, renouvellement et relecture du compte validés).
 - [x] Ajouter la passerelle HTTP authentifiée qui réutilise les contrôles métier existants.
