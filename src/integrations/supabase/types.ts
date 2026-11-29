@@ -134,6 +134,38 @@ export type Database = {
         }
         Relationships: []
       }
+      driver_destination_modes: {
+        Row: {
+          activation_id: string | null
+          activations: number
+          quota_day: string
+          target: Json | null
+          user_id: string
+        }
+        Insert: {
+          activation_id?: string | null
+          activations: number
+          quota_day: string
+          target?: Json | null
+          user_id: string
+        }
+        Update: {
+          activation_id?: string | null
+          activations?: number
+          quota_day?: string
+          target?: Json | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_destination_modes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "drivers"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       driver_documents: {
         Row: {
           doc_type: string
@@ -826,6 +858,8 @@ export type Database = {
           completed_at: string | null
           created_at: string
           declined: string[]
+          destination_activation_id: string | null
+          destination_driver_id: string | null
           dispatch_phase: string | null
           driver_id: string | null
           dropoff: Json
@@ -856,6 +890,8 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           declined?: string[]
+          destination_activation_id?: string | null
+          destination_driver_id?: string | null
           dispatch_phase?: string | null
           driver_id?: string | null
           dropoff: Json
@@ -886,6 +922,8 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           declined?: string[]
+          destination_activation_id?: string | null
+          destination_driver_id?: string | null
           dispatch_phase?: string | null
           driver_id?: string | null
           dropoff?: Json
@@ -1654,9 +1692,17 @@ export type Database = {
         }
         Returns: string
       }
+      decline_destination_offer: {
+        Args: { _driver: string; _expires: string; _ride: string }
+        Returns: boolean
+      }
       decline_ride_offer: {
         Args: { _driver: string; _ride: string }
         Returns: undefined
+      }
+      destination_reached: {
+        Args: { fix: Json; target: Json }
+        Returns: boolean
       }
       finish_payout: {
         Args: {
@@ -1699,6 +1745,10 @@ export type Database = {
       sd_refresh_shift: { Args: { who: string }; Returns: undefined }
       sd_review_fleet_file: {
         Args: { action: string; p?: Json }
+        Returns: Json
+      }
+      set_driver_destination: {
+        Args: { p_action: string; p_driver: string; p_target?: Json }
         Returns: Json
       }
       settle_ride: { Args: { _actor: string; _id: string }; Returns: Json }
