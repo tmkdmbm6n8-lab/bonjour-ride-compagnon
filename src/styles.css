@@ -6014,11 +6014,12 @@ a.activity-pill:hover {
   transform: none;
 }
 .drv-cockpit-bottom-bar .drv-feedback-idea {
-  color: #fde68a;
+  color: #f8fafc;
 }
-.drv-feedback-idea svg {
+.drv-feedback-idea svg > path:first-child {
+  stroke: #fde68a;
   fill: rgba(250, 204, 21, 0.28);
-  filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.72));
+  filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.72));
 }
 .drv-cockpit-bottom-bar .drv-feedback-report {
   color: #facc15;
