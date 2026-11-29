@@ -1,3 +1,4 @@
+import { DRIVER_FEEDBACK_TOPICS, driverFeedbackTopic } from "./driver-feedback";
 import { addPickupWaiting, waitingRate } from "./ride-waiting";
 import { goldDispatchPool, loadDriverGold } from "./driver-gold.server";
 import { restoreGoldCommission } from "./driver-gold-fare";
@@ -1022,6 +1023,18 @@ export async function handleVtc(input, context) {
         .in("doc_type", ["company", "vtc_register"]),
     );
     return { document: buildWaybill(ride, client, operator, documents), operator };
+  }
+  if (p === "/api/drivers/me/feedback") {
+    if (method !== "POST") throw new Error("Méthode non autorisée");
+    const topic = driverFeedbackTopic(body.kind);
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!topic || !message || message.length > 2000) throw new Error("Message invalide");
+    const email = context.claims.email || profile.email;
+    if (!email) throw new Error("Une adresse e-mail de compte est nécessaire");
+    required(await admin.from("contact_messages").insert({
+      name: profile.name || "Chauffeur", email, topic, message,
+    }));
+    return { ok: true };
   }
   if (p === "/api/drivers/me/destination") {
     const action = method === "GET" ? "status" : method === "POST" ? body.action : null;
@@ -2157,6 +2170,18 @@ export async function handleVtc(input, context) {
         ),
     };
   }
+  if (p === "/api/admin/driver-feedback") {
+    if (method !== "GET") throw new Error("Méthode non autorisée");
+    const topic = driverFeedbackTopic(q.get("kind"));
+    if (!topic) throw new Error("Type de retour invalide");
+    const page = Math.max(1, Math.min(1000, Number.parseInt(q.get("page"), 10) || 1));
+    const start = (page - 1) * 30;
+    const rows = required(await admin.from("contact_messages")
+      .select("id,name,email,message,created_at").eq("topic", topic)
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(start, start + 30));
+    return { messages: rows.slice(0, 30), hasMore: rows.length > 30 };
+  }
   if (p === "/api/admin/support") {
     if (method === "POST") {
       const { archiveSupport } = await import("./admin-support-archive.server");
@@ -2223,7 +2248,7 @@ export async function handleVtc(input, context) {
           .from("contact_messages")
           .select("id", { count: "exact" })
           .eq("status", "open")
-          .not("topic", "in", "(ride_chat_archive,ride_chat_cleanup)")
+          .not("topic", "in", `(ride_chat_archive,ride_chat_cleanup,${Object.values(DRIVER_FEEDBACK_TOPICS).join(",")})`)
       ).count,
       recentRides: await Promise.all(rs.slice(0, 10).map((r) => serialize(admin, r, uid, true))),
       revenue7d: [],

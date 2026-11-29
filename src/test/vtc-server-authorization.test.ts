@@ -40,6 +40,9 @@ function query(table: string, admin = false) {
     limit() {
       return q;
     },
+    range() {
+      return q;
+    },
     order() {
       return q;
     },
@@ -106,6 +109,26 @@ describe("autorisations réelles du gestionnaire serveur", () => {
     expect(result.driver).toBeTruthy();
     expect(result.driver.activeWarningsCount).toBe(0);
     expect(fake.writes).toEqual([]);
+  });
+  it("réserve les retours aux chauffeurs et range les idées et les signalements séparément", async () => {
+    const path = "/api/drivers/me/feedback";
+    const body = { kind: "idea", message: "  Une idée  ", email: "spoof@example.test", name: "Intrus" };
+    await expect(handleVtc({ path, method: "POST", body }, context())).rejects.toThrow(/chauffeur/);
+    expect(fake.writes).toEqual([]);
+    fake.role = "driver";
+    await expect(handleVtc({ path, method: "POST", body: { ...body, kind: "safety" } }, context())).rejects.toThrow(/invalide/);
+    await handleVtc({ path, method: "POST", body }, context());
+    await handleVtc({ path, method: "POST", body: { kind: "report", message: "Un problème" } }, context());
+    expect(fake.messages).toEqual([
+      { name: "Self", email: "self@example.test", topic: "driver_feedback_idea", message: "Une idée" },
+      { name: "Self", email: "self@example.test", topic: "driver_feedback_report", message: "Un problème" },
+    ]);
+
+    const inbox = { path: "/api/admin/driver-feedback?kind=report", method: "GET" };
+    await expect(handleVtc(inbox, context())).rejects.toThrow(/administrateur/);
+    fake.role = "admin";
+    await handleVtc(inbox, context());
+    expect(fake.filters).toContainEqual({ table: "contact_messages", key: "topic", value: "driver_feedback_report" });
   });
   it("lie une activation Destination à la session chauffeur et valide les coordonnées", async () => {
     const request = {

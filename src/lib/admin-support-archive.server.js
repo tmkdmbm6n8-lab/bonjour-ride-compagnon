@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
+import { DRIVER_FEEDBACK_TOPICS } from './driver-feedback';
 
 const TOPIC = 'admin_support_archive';
+const excludedTopics = ['ride_chat_archive', 'ride_chat_cleanup', TOPIC, ...Object.values(DRIVER_FEEDBACK_TOPICS)];
 const INTERNAL_EMAIL = 'internal-support-archive@strasdrive.invalid';
 const uuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value || '');
 const required = (result) => { if (result.error) throw new Error(result.error.message); return result.data; };
@@ -22,7 +24,7 @@ export function archivedIds(rows, markers) {
 export async function archiveSupport(admin, id, expectedMessage) {
   if (!uuid(id) || typeof expectedMessage !== 'string') throw new Error('Conversation invalide');
   const row = required(await admin.from('contact_messages').select('*').eq('id', id).single());
-  if (!row || ['ride_chat_archive', 'ride_chat_cleanup', TOPIC].includes(row.topic)) throw new Error('Conversation inaccessible');
+  if (!row || excludedTopics.includes(row.topic)) throw new Error('Conversation inaccessible');
   if (row.message !== expectedMessage) throw new Error('Un nouveau message est arrivé. Relisez la conversation avant de l’archiver.');
   const name = `Archive ${id}`;
   const markers = required(await admin.from('contact_messages').select('id').eq('topic', TOPIC).eq('name', name));
@@ -34,7 +36,7 @@ export async function archiveSupport(admin, id, expectedMessage) {
 
 export async function adminSupportMessages(admin, status) {
   const rows = required(await admin.from('contact_messages').select('*')
-    .not('topic', 'in', `(ride_chat_archive,ride_chat_cleanup,${TOPIC})`));
+    .not('topic', 'in', `(${excludedTopics.join(",")})`));
   const markers = required(await admin.from('contact_messages').select('message').eq('topic', TOPIC));
   const archived = archivedIds(rows, markers);
   return { messages: rows.filter((row) => status === 'archive' ? archived.has(row.id) : !archived.has(row.id) && row.status === status)

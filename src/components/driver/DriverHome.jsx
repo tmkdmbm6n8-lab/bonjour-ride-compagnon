@@ -7,6 +7,8 @@ import {
   PawPrint,
   Banknote,
   HelpCircle,
+  Lightbulb,
+  TriangleAlert,
   Phone,
   Power,
   CheckCircle2,
@@ -19,6 +21,7 @@ import MapView from "@/components/ArchiveMap";
 import Modal from "@/components/ui/Modal";
 import { money } from "@/components/ui/bits";
 import useGeolocation from "@/hooks/useGeolocation";
+import DriverFeedback from "./DriverFeedback";
 import DriverDestination from "./DriverDestination";
 import { KovaIcon } from "@/components/brand/KovaLogo";
 
@@ -83,6 +86,7 @@ export default function DriverHome({
   useEffect(() => {
     if (!online || !waiting) setStatusOpen(false);
   }, [online, waiting]);
+  const [feedback, setFeedback] = useState(null);
   const [sosOpen, setSosOpen] = useState(false);
   const { position: localPosition } = useGeolocation({ watch: online, maxAge: online ? 0 : undefined });
   const mapCenter = position || localPosition || center;
@@ -210,6 +214,8 @@ export default function DriverHome({
         </div>
         <div className="driver-desktop-assistance">
           <button type="button" onClick={() => setHelpOpen(true)}><HelpCircle size={17} /> Aide</button>
+          <button type="button" onClick={() => setFeedback("idea")}><Lightbulb size={17} /> Vos idées</button>
+          <button type="button" onClick={() => setFeedback("report")}><TriangleAlert size={17} /> Signaler</button>
           <button type="button" onClick={() => setSosOpen(true)}><ShieldCheck size={17} /> Urgences</button>
         </div>
       </section>
@@ -282,15 +288,20 @@ export default function DriverHome({
 
       {/* ── Bouton GO compact flottant en bas ── */}
       <div className={`drv-cockpit-bottom-bar ${statusOpen && online && waiting && !loading && !needsVehicle ? "sd-availability-open" : ""}`}>
-        <button
-          type="button"
-          className="drv-island-btn drv-go-side-action drv-go-side-sos drv-sos-btn"
-          onClick={() => setSosOpen(true)}
-          title="SOS — numéros d’urgence"
-          aria-label="SOS — numéros d’urgence"
-        >
-          SOS
-        </button>
+        <div className="drv-go-side-stack">
+          <button type="button" className="drv-island-btn drv-go-side-action drv-feedback-idea"
+            aria-label="Vos idées" title="Vos idées" onClick={() => setFeedback("idea")}>
+            <Lightbulb size={19} aria-hidden="true" />
+          </button>
+          <button type="button" className="drv-island-btn drv-go-side-action drv-feedback-report"
+            aria-label="Signaler un problème" title="Signaler un problème" onClick={() => setFeedback("report")}>
+            <TriangleAlert size={19} aria-hidden="true" />
+          </button>
+          <button type="button" className="drv-island-btn drv-go-side-action drv-sos-btn"
+            onClick={() => setSosOpen(true)} title="SOS — numéros d’urgence" aria-label="SOS — numéros d’urgence">
+            SOS
+          </button>
+        </div>
         {loading ? (
           <div className="drv-status-loading" role="status">Vérification du statut…</div>
         ) : needsVehicle ? (
@@ -350,6 +361,7 @@ export default function DriverHome({
 
 
 
+      {feedback && <DriverFeedback key={feedback} kind={feedback} onClose={() => setFeedback(null)} />}
       <Modal open={sosOpen} onClose={() => setSosOpen(false)} title="SOS — Urgences en France" portal keyboardSafe sheetOnMobile={false}>
         <p className="drv-sos-intro">StrasDrive ne contacte pas les secours à votre place. Pour votre sécurité, arrêtez-vous dès que possible dans un endroit sûr.</p>
         <div className="drv-sos-list">

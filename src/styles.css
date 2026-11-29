@@ -5996,7 +5996,32 @@ a.activity-pill:hover {
   pointer-events: auto;
   transform: translateY(-50%);
 }
-.drv-go-side-sos { left: max(16px, env(safe-area-inset-left)); }
+.drv-go-side-stack {
+  position: absolute;
+  top: 50%;
+  left: max(16px, env(safe-area-inset-left));
+  display: grid;
+  gap: 8px;
+  transform: translateY(calc(-100% + 22px));
+}
+.drv-cockpit-bottom-bar .drv-go-side-stack .drv-go-side-action {
+  position: static;
+  transform: none;
+}
+.drv-cockpit-bottom-bar:has(> .sd-online-signature) .drv-go-side-stack {
+  top: auto;
+  bottom: calc(100% + 12px);
+  transform: none;
+}
+.drv-cockpit-bottom-bar .drv-feedback-idea { color: #f8fafc; }
+.drv-cockpit-bottom-bar .drv-feedback-report {
+  color: #facc15;
+  border-color: rgba(250, 204, 21, 0.5);
+}
+.drv-feedback-form {
+  display: grid;
+  gap: 12px;
+}
 .drv-go-side-help { right: max(16px, env(safe-area-inset-right)); }
 .drv-cockpit-bottom-bar:has(> .sd-online-signature) .drv-go-side-action {
   top: auto;
