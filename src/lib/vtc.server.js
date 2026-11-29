@@ -1,3 +1,5 @@
+import { SECURITY_CONTROLS, sanitizeSecuritySettings } from "./security-config";
+import { cashRideAllowed, getSecuritySettings, hasDisposableEmail, plausibleDriverLocation, stationaryBeforePickup, warnCashDebt } from "./security.server";
 import { DRIVER_FEEDBACK_TOPICS, driverFeedbackTopic } from "./driver-feedback";
 import { addPickupWaiting, waitingRate } from "./ride-waiting";
 import { goldDispatchPool, loadDriverGold } from "./driver-gold.server";
@@ -245,7 +247,7 @@ async function serialize(db, r, actor, raw = false) {
 
   const out = {
     ...r,
-    fare: r.fare ? { ...r.fare, approachTracking: undefined } : r.fare,
+    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined } : r.fare,
     pickup: pickupClean,
     dropoff: dropoffClean,
     rating: cleanRating,
@@ -1232,6 +1234,17 @@ export async function handleVtc(input, context) {
       }
       if (Number(profile.balance) < -25) throw new Error("Régularisez votre solde avant de passer en ligne");
       if (!validLocation(body.location)) throw new Error("Position invalide");
+      const { deviceIntegrity, fakeGps } = await getSecuritySettings(admin);
+      const signals = body.securitySignals;
+      if (deviceIntegrity.enabled && Object.keys(SECURITY_CONTROLS.deviceIntegrity.options)
+        .some((option) => deviceIntegrity[option] && signals?.[option] === true)) {
+        throw new Error("Votre appareil présente un signal de sécurité incompatible avec le passage en ligne.");
+      }
+      if (fakeGps.enabled && ((fakeGps.androidMock && signals?.mockLocation === true) ||
+          (fakeGps.iosMock && signals?.simulatedLocation === true) ||
+          (fakeGps.developerOptions && signals?.developerOptions === true))) {
+        throw new Error("Désactivez la localisation fictive ou les options développeur pour passer en ligne.");
+      }
     }
     await recordOnlineTime(admin, uid, {
       online: body.online,
@@ -1248,7 +1261,7 @@ export async function handleVtc(input, context) {
     if (!canDrive) throw new Error("Accès refusé");
     if (method !== "POST") throw new Error("Méthode non autorisée");
     if (!validLocation(body)) throw new Error("Position invalide");
-    const driver = required(await db.from("drivers").select("is_online").eq("user_id", uid).single());
+    const driver = required(await db.from("drivers").select("is_online,location").eq("user_id", uid).single());
     const ongoing = required(await db.from("rides").select("id").eq("driver_id", uid).in("status", active));
     if (!driver.is_online && !ongoing.length) {
       if (!body.destinationArrival) return { ok: true, ignored: true };
@@ -1256,6 +1269,10 @@ export async function handleVtc(input, context) {
         p_driver: uid, p_action: "arrival", p_target: { lat: body.lat, lng: body.lng },
       }));
       return { ok: true };
+    }
+    const { fakeGps } = await getSecuritySettings(admin);
+    if (fakeGps.enabled && fakeGps.serverKinematicCheck && !plausibleDriverLocation(driver.location, body)) {
+      return { ok: false, ignored: true, error: "Position GPS anormale rejetée" };
     }
     // Track observed approach segments only while this driver is assigned.
     if (ongoing.length) {
@@ -1415,6 +1432,12 @@ export async function handleVtc(input, context) {
     const favorite = body.favorite === true ? await resolveFavorite() : null;
     const vehicleType = favorite ? favorite.vehicleType : body.vehicleType;
     const { fare, route } = await quoteRide({ ...body, vehicleType });
+    if (paymentMethod === "cash") {
+      const { financialSafety } = await getSecuritySettings(admin);
+      if (financialSafety.enabled && financialSafety.cashFareCap && fare.total > 30) {
+        throw new Error("Les paiements en espèces sont limités aux courses de 30 € maximum.");
+      }
+    }
     let paymentMeta = { method: paymentMethod };
     let holdIntentId = null;
     if (paymentMethod === "card") {
@@ -1491,6 +1514,8 @@ export async function handleVtc(input, context) {
     ) {
       me = await withDriverGold(admin, me);
     }
+    const cash = rs.some((ride) => ride.payment?.method === "cash")
+      ? (await getSecuritySettings(admin)).financialSafety : null;
     const fresh = [];
     for (const r of rs) fresh.push(await assignOffer(admin, r, pool));
     const goldPool = fresh.some((ride) => ride.route?.goldReturn && ride.status === "searching")
@@ -1498,6 +1523,7 @@ export async function handleVtc(input, context) {
       : pool;
     const goldMe = goldPool.find((driver) => driver.user_id === uid);
     let r = fresh
+      .filter((ride) => !cash || cashRideAllowed(ride, profile.balance, cash))
       .filter((ride) =>
         ride.route?.goldReturn
           ? canSeeOffer(ride, goldMe, Date.now(), goldPool)
@@ -1603,7 +1629,7 @@ export async function handleVtc(input, context) {
       if (body.destinationExpiresAt && (r.dispatch_phase !== "destination" || body.destinationExpiresAt !== r.offer_expires_at))
         throw new Error("Cette demande n’est plus disponible");
       if (!r.is_test && await isPairBlocked(admin, r.rider_id, uid)) throw new Error("Cette mise en relation est indisponible.");
-      const approval = required(await admin.from("drivers").select("is_approved").eq("user_id", uid).single());
+      const approval = required(await admin.from("drivers").select("is_approved,location").eq("user_id", uid).single());
       const { driverAccess } = await import("./driver-warnings.server");
       if ((await driverAccess(admin, uid, approval)).suspended) throw new Error("DRIVER_SUSPENDED");
       if (!approval.is_approved && (await reportedRideCount(admin, uid)) >= 3)
@@ -1631,10 +1657,21 @@ export async function handleVtc(input, context) {
       }
       if ((r.messages || []).length) await closeRideChat(admin, id, { allowSearching: true });
       const fare = await fareForDriver(admin, r, uid);
+      if (!r.is_test && r.payment?.method === "cash") {
+        const [{ financialSafety }, balanceRow] = await Promise.all([
+          getSecuritySettings(admin),
+          admin.from("profiles").select("balance").eq("id", uid).single(),
+        ]);
+        if (!cashRideAllowed({ ...r, fare }, required(balanceRow).balance, financialSafety)) {
+          throw new Error("Course en espèces indisponible. Vérifiez le plafond de 30 € et votre redevance.");
+        }
+      }
       let claim = admin
         .from("rides")
         .update({
-          fare,
+          fare: !r.is_test && validLocation(approval.location)
+            ? { ...fare, securityPickupOrigin: { lat: approval.location.lat, lng: approval.location.lng } }
+            : fare,
           driver_id: uid,
           status: "accepted",
           accepted_at: new Date().toISOString(),
@@ -1775,6 +1812,10 @@ export async function handleVtc(input, context) {
         const fare = { ...settleDriverEarnings(r.fare, r.route.distanceMeters, activitySeconds), completedAt: new Date().toISOString() };
         required(await admin.from("rides").update({ fare }).eq("id", id).eq("status", "in_progress"));
         required(await admin.rpc("settle_ride", { _id: id, _actor: uid }));
+        if (r.payment?.method === "cash") {
+          await warnCashDebt(admin, r, profile, context.claims?.email).catch((error) =>
+            console.error("Échec du message de redevance espèces", error.message));
+        }
       } else {
         const now = new Date().toISOString();
         const patch = action === "arrive"
@@ -1816,7 +1857,7 @@ export async function handleVtc(input, context) {
               offer_expires_at: null,
               dispatch_phase: null,
               accepted_at: null,
-              fare: restoreGoldCommission({ ...r.fare, approachTracking: null }),
+              fare: restoreGoldCommission({ ...r.fare, approachTracking: null, securityPickupOrigin: null }),
               declined: [...r.declined, uid],
             })
             .eq("id", id)
@@ -1834,8 +1875,12 @@ export async function handleVtc(input, context) {
           ? (await admin.from("drivers").select("location").eq("user_id", r.driver_id).single()).data?.location
           : null;
         const progress = evaluateDriverProgress(r, driverLoc);
+        const { driverInertia } = !r.is_test && r.driver_id
+          ? await getSecuritySettings(admin) : { driverInertia: {} };
+        const stationary = driverInertia.enabled && driverInertia.waiveAfterThreeMinutes &&
+          stationaryBeforePickup(r, driverLoc);
 
-        if (!r.is_test && !r.payment?.intent_id && paymentMethodOf(r.payment?.method) !== "cash" &&
+        if (!stationary && !r.is_test && !r.payment?.intent_id && paymentMethodOf(r.payment?.method) !== "cash" &&
           r.driver_id && r.fare?.total >= 14.55 && r.fare?.approachTracking?.meters > 10000) {
           const result = await admin.rpc("cancel_ride_long_approach", { _ride: id, _rider: uid });
           if (result.error?.code === "PGRST202") throw new Error("Le barème d’annulation longue approche n’est pas encore activé.");
@@ -1853,7 +1898,7 @@ export async function handleVtc(input, context) {
           r.status === "arrived" &&
           !r.is_test &&
           paymentMethodOf(r.payment?.method) !== "cash" &&
-          !progress.canCancelFree
+          !progress.canCancelFree && !stationary
         ) {
           required(await admin.rpc("wallet_entry", { _user: uid, _amount: -3, _type: "cancellation_fee", _ride: id }));
           if (r.driver_id)
@@ -1986,6 +2031,34 @@ export async function handleVtc(input, context) {
     const testRide = required(await admin.from("rides").select("*").eq("id", r.id).single());
     await pushRideOffer(admin, testRide, [d.user_id]);
     return { ok: true, rideId: r.id, expiresInSeconds: TEST_OFFER_SECONDS, driverOnline: Boolean(d.is_online) };
+  }
+  if (p === "/api/security/sos" && method === "GET") {
+    const { physicalSafety } = await getSecuritySettings(admin);
+    return physicalSafety;
+  }
+  if (p === "/api/admin/security-settings") {
+    if (method === "GET") return { settings: await getSecuritySettings(admin) };
+    if (method !== "PUT") throw new Error("Méthode non autorisée");
+    const { section, option, value } = body;
+    if (!Object.hasOwn(SECURITY_CONTROLS, section) || typeof value !== "boolean" ||
+        (option !== "enabled" && !Object.hasOwn(SECURITY_CONTROLS[section].options, option))) {
+      throw new Error("Paramètre de sécurité invalide");
+    }
+    const row = required(await admin.from("pricing_rules").select("rule")
+      .eq("vehicle_type", "security_settings").maybeSingle());
+    const settings = sanitizeSecuritySettings(row?.rule);
+    settings[section][option] = value;
+    if (row) {
+      const saved = required(await admin.from("pricing_rules").update({ rule: settings })
+        .eq("vehicle_type", "security_settings").eq("rule", JSON.stringify(row.rule))
+        .select("vehicle_type").maybeSingle());
+      if (!saved) throw new Error("Les réglages ont changé. Rechargez la page.");
+    } else {
+      required(await admin.from("pricing_rules").insert({
+        vehicle_type: "security_settings", is_active: false, rule: settings,
+      }));
+    }
+    return { settings };
   }
   if (p === "/api/admin/address-search-provider") {
     if (method === "GET") {
@@ -2393,6 +2466,15 @@ async function assignOffer(db, r, pool, skipDestination = false) {
   const blocked = ["42P01", "PGRST205"].includes(blockResult.error?.code) ? [] : required(blockResult);
   const excluded = new Set(blocked.map((b) => b.blocker_id === r.rider_id ? b.blocked_id : b.blocker_id));
   drivers = drivers.filter((d) => !excluded.has(d.user_id));
+  if (r.payment?.method === "cash" && drivers.length) {
+    const { financialSafety } = await getSecuritySettings(db);
+    if (financialSafety.enabled && (financialSafety.cashFareCap || financialSafety.cashDebtLimit)) {
+      const balances = required(await db.from("profiles").select("id,balance")
+        .in("id", drivers.map((driver) => driver.user_id)));
+      const byId = new Map(balances.map(({ id, balance }) => [id, balance]));
+      drivers = drivers.filter((driver) => cashRideAllowed(r, byId.get(driver.user_id), financialSafety));
+    }
+  }
   let route = r.route;
   if (!r.dispatch_phase && !route?.goldReturn) {
     const candidates = availableFor(r, drivers);
@@ -2441,6 +2523,12 @@ export async function publicVtc(input) {
   }
   const path = String(input?.path || "");
   const url = new URL(path, "http://app");
+  if (url.pathname === "/api/public/signup-email-check") {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { financialSafety } = await getSecuritySettings(supabaseAdmin);
+    return { allowed: !financialSafety.enabled || !financialSafety.blockDisposableEmails ||
+      !hasDisposableEmail(input.body?.email) };
+  }
   if (url.pathname === "/api/geo/search") {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const setting = required(await supabaseAdmin.from("pricing_rules").select("rule").eq("vehicle_type", "address_search_provider").maybeSingle());

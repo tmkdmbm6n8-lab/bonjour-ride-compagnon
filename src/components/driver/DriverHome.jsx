@@ -1,6 +1,7 @@
 import { useDriverGold } from "@/components/DriverLayout";
 "use client";
 import { useEffect, useState, useRef } from "react";
+import useSosSettings from "@/hooks/useSosSettings";
 import useDriverData from "@/hooks/useDriverData";
 import Link from "@/lib/archive-navigation";
 import {
@@ -88,6 +89,7 @@ export default function DriverHome({
   }, [online, waiting]);
   const [feedback, setFeedback] = useState(null);
   const [sosOpen, setSosOpen] = useState(false);
+  const sos = useSosSettings(sosOpen);
   const { position: localPosition } = useGeolocation({ watch: online, maxAge: online ? 0 : undefined });
   const mapCenter = position || localPosition || center;
 
@@ -363,6 +365,9 @@ export default function DriverHome({
 
       {feedback && <DriverFeedback key={feedback} kind={feedback} onClose={() => setFeedback(null)} />}
       <Modal open={sosOpen} onClose={() => setSosOpen(false)} title="SOS — Urgences en France" portal keyboardSafe sheetOnMobile={false}>
+        {sos.enabled && sos.silentMode && (
+          <p className="drv-sos-intro"><strong>Mode discret.</strong> StrasDrive n’avertit pas le passager lorsque vous utilisez ces raccourcis d’urgence.</p>
+        )}
         <p className="drv-sos-intro">StrasDrive ne contacte pas les secours à votre place. Pour votre sécurité, arrêtez-vous dès que possible dans un endroit sûr.</p>
         <div className="drv-sos-list">
           {[
@@ -373,7 +378,10 @@ export default function DriverHome({
             ["Urgence par SMS", "Personnes sourdes, malentendantes ou ne pouvant pas parler", "114", "sms"],
             ["Enfance en danger", "Enfant en danger ou en risque de l’être", "119"],
             ["Prévention du suicide", "Détresse psychologique", "3114"],
-          ].map(([name, description, number, scheme = "tel"]) => (
+          ].filter(([, , number]) => {
+            const option = { "17": "call17", "112": "call112", "114": "sms114" }[number];
+            return !option || (sos.enabled && sos[option]);
+          }).map(([name, description, number, scheme = "tel"]) => (
             <a key={number} className="drv-sos-row" href={`${scheme}:${number}`} aria-label={`${name} : ${number}${scheme === "sms" ? " par SMS" : ""}`}>
               <span className="drv-sos-service"><strong>{name}</strong><small>{description}</small></span>
               <span className="drv-sos-number">{number}{scheme === "sms" && <small>SMS</small>}</span>

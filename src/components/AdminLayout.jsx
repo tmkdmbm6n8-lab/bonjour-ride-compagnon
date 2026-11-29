@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutDashboard, Route, Car, Users, DollarSign, Inbox, MessagesSquare, Activity, Archive, Lightbulb, TriangleAlert } from 'lucide-react';
+import { LayoutDashboard, Route, Car, Users, DollarSign, Inbox, MessagesSquare, Activity, Archive, Lightbulb, TriangleAlert, ShieldAlert } from 'lucide-react';
 
 import { useEffect } from 'react';
 import { registerDriverPush } from '@/lib/native-push';
@@ -11,6 +11,7 @@ import { prefetchAdminScreens } from '@/lib/offline-prefetch';
 const NAV = [
   { href: '/admin/dashboard', label: 'Vue d’ensemble', icon: LayoutDashboard },
   { href: '/admin/monitoring', label: 'Charge du site', icon: Activity },
+  { href: '/admin/security', label: 'Sécurité & Fraude', icon: ShieldAlert },
   { href: '/admin/rides', label: 'Courses', icon: Route },
   { href: '/admin/drivers', label: 'Chauffeurs', icon: Car },
   { href: '/admin/users', label: 'Utilisateurs', icon: Users },

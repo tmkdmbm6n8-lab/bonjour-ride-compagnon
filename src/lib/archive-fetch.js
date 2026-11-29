@@ -30,6 +30,8 @@ export async function apiFetch(path,options={}) {
   let body=options.body?JSON.parse(options.body):{};
   let data;
   if(path==='/api/auth/signup'){
+   const check = await publicVtcRequest({data:{path:'/api/public/signup-email-check',body:{email:body.email}}});
+   if (!check.allowed) return json({error:'Les adresses e-mail jetables ne sont pas autorisées.',field:'email'},400);
    const {data:result,error}=await supabase.auth.signUp({email:body.email,password:body.password,options:{emailRedirectTo:window.location.origin+'/login',data:{name:body.name,username:body.username,role:body.role,consent:{termsVersion:LEGAL_VERSION,privacyVersion:LEGAL_VERSION,acceptedAt:new Date().toISOString()}}}});if(error)throw error;data={ok:true,needsConfirmation:!result.session};
   }else if(path==='/api/contact')data=await contactRequest({data:body});
   // Address search is a public map service: never tied to the session, so an expired token cannot break it.

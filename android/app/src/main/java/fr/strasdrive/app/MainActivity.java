@@ -43,6 +43,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(QrBrightnessPlugin.class);
+        registerPlugin(StrasDriveSecurityPlugin.class);
         super.onCreate(savedInstanceState);
         createDestinationChannel();
         getBridge().addWebViewListener(new WebViewListener() {

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4F2AA1642FA520000075B004 /* StrasDriveSecurityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */; };
 		0B18578B30BA2C4F000FC265 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B18578A30BA2C4F000FC265 /* WidgetKit.framework */; };
 		0B18578D30BA2C4F000FC265 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B18578C30BA2C4F000FC265 /* SwiftUI.framework */; };
 		0B18579A30BA2C50000FC265 /* StrasDriveLiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0B18578830BA2C4F000FC265 /* StrasDriveLiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -47,6 +48,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrasDriveSecurityPlugin.swift; sourceTree = "<group>"; };
 		0B18578830BA2C4F000FC265 /* StrasDriveLiveActivityExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StrasDriveLiveActivityExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B18578A30BA2C4F000FC265 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		0B18578C30BA2C4F000FC265 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -143,6 +145,7 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				18AE9160CBAD4C4F85060002 /* destination_gold.wav */,
@@ -279,6 +282,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				4F2AA1642FA520000075B004 /* StrasDriveSecurityPlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

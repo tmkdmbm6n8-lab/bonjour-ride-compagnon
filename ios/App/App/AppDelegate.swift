@@ -52,6 +52,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 // Controller unique pour enregistrer les plugins Capacitor
 class StrasDriveBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(StrasDriveSecurityPlugin())
         #if canImport(LiveActivityPlugin)
         bridge?.registerPluginInstance(StrasDriveOffersPlugin())
         #endif

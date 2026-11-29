@@ -1,3 +1,4 @@
+import useSosSettings from "@/hooks/useSosSettings";
 import { useState } from "react";
 import { ShieldCheck, Share2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
@@ -6,6 +7,7 @@ import { shareRideText } from "@/lib/ride-documents";
 
 export default function RideSafety({ ride }) {
   const [open, setOpen] = useState(false);
+  const sos = useSosSettings(open);
   const [message, setMessage] = useState("");
   const [copyText, setCopyText] = useState("");
   async function share() {
@@ -40,19 +42,27 @@ export default function RideSafety({ ride }) {
         <ShieldCheck size={22} strokeWidth={2.3} aria-hidden="true" />
       </button>
       <Modal portal keyboardSafe sheetOnMobile={false} open={open} onClose={() => setOpen(false)} title="Sécurité et assistance">
+        {sos.enabled && sos.silentMode && (
+          <p className="small mb-4"><strong>Mode discret.</strong> StrasDrive n’avertit pas le chauffeur lorsque vous utilisez ces raccourcis d’urgence.</p>
+        )}
         <p className="small mb-4">
           En cas de danger immédiat, appelez les secours. StrasDrive ne contacte pas les secours à
           votre place.
         </p>
-        <a href="tel:112" className="btn btn-danger btn-full mb-3">
+        {sos.enabled && sos.call17 && (
+          <a href="tel:17" className="btn btn-danger btn-full mb-3">Appeler la police ou la gendarmerie au 17</a>
+        )}
+        {sos.enabled && sos.call112 && <a href="tel:112" className="btn btn-danger btn-full mb-3">
           Appeler le 112
-        </a>
+        </a>}
+        {sos.enabled && sos.sms114 && <>
         <a href="sms:114" className="btn btn-secondary btn-full mb-3">
           Contacter le 114 par SMS
         </a>
         <p className="tiny muted mb-4">
-          Le 114 est accessible par SMS, notamment aux personnes sourdes ou malentendantes.
+          Le 114 est accessible par SMS si vous ne pouvez pas parler.
         </p>
+        </>}
         <button type="button" className="btn btn-secondary btn-full mb-3" onClick={share}>
           <Share2 size={16} />
           Partager le résumé du trajet

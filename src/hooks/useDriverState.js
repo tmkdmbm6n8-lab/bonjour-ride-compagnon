@@ -1,3 +1,4 @@
+import { nativeSecuritySignals } from "@/lib/security-native";
 import { playSound } from '@/lib/sounds';
 import {apiFetch as fetch} from '@/lib/archive-fetch';
 'use client';
@@ -241,10 +242,11 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     setBusy(true);
     try {
       const location = await getFix();
+      const securitySignals = await nativeSecuritySignals();
       const res = await fetch('/api/drivers/me/status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ online: true, location }),
+        body: JSON.stringify({ online: true, location, securitySignals }),
       });
       const data = await res.json();
       if (!res.ok) {
