@@ -83,6 +83,35 @@ export default function DriverHome({
   const [helpOpen, setHelpOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const availabilityTouch = useRef(0);
+  const radarStatusRef = useRef(null);
+  const radarSweepRef = useRef(null);
+  useEffect(() => {
+    if (!online || !waiting || loading || needsVehicle) return;
+    const status = radarStatusRef.current;
+    const sweep = radarSweepRef.current;
+    if (!status || !sweep) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame;
+    let start;
+    const tick = (now) => {
+      if (start === undefined) start = now;
+      const phase = ((now - start) % 4000) / 4000;
+      const angle = phase * 360;
+      sweep.setAttribute("transform", "rotate(" + angle + " 120 120)");
+      const progress = (phase - .5) / .32;
+      const active = progress >= 0 && progress < 1;
+      status.style.setProperty("--sd-wave-x", (active ? 45 - 145 * progress : 100) + "%");
+      status.style.setProperty("--sd-wave-opacity", active ? String(Math.min(1, (1 - progress) * 2)) : "0");
+      frame = requestAnimationFrame(tick);
+    };
+    if (!reduced.matches) frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      status.style.removeProperty("--sd-wave-x");
+      status.style.removeProperty("--sd-wave-opacity");
+      sweep.removeAttribute("transform");
+    };
+  }, [online, waiting, loading, needsVehicle]);
   useEffect(() => { if (!statusOpen) return; const close = e => { if (e.key === "Escape") setStatusOpen(false); }; window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close); }, [statusOpen]);
   useEffect(() => {
     if (!online || !waiting) setStatusOpen(false);
@@ -113,27 +142,17 @@ export default function DriverHome({
         .sd-online-signature.is-searching .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .sd-availability-indicator { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; flex: 0 0 32px; }
         .sd-search-radar { display: block; width: 30px; height: 30px; flex: 0 0 30px; color: #ffd329; filter: drop-shadow(0 0 2px rgba(255, 211, 41, .32)); pointer-events: none; }
-        @property --sd-radar-phase {
-          syntax: "<number>";
-          inherits: true;
-          initial-value: 0;
-        }
-        .drv-online-status.sd-online-signature.is-searching { animation: sdRadarClock 4s linear infinite; }
-        @keyframes sdRadarClock { from { --sd-radar-phase: 0; } to { --sd-radar-phase: 1; } }
-        .sd-search-radar-sweep { transform-origin: 50% 50%; transform: rotate(calc(var(--sd-radar-phase, 0) * 360deg)); }
         .drv-online-status.sd-online-signature.is-searching::after {
           content: "";
           position: absolute;
           inset: 0;
           pointer-events: none;
           z-index: -1;
-          --sd-wave-progress: clamp(0, calc((var(--sd-radar-phase, 0) - .5) * 3.333333), 1);
-          background: linear-gradient(90deg, transparent 0%, rgba(255, 211, 41, .025) 28%, rgba(255, 211, 41, .14) 49%, rgba(255, 211, 41, .035) 68%, transparent 100%);
-          transform: translateX(calc(45% - var(--sd-wave-progress) * 145%));
-          opacity: clamp(0, min(calc((var(--sd-radar-phase, 0) - .5) * 40), calc((.8 - var(--sd-radar-phase, 0)) * 10)), 1);
+          background: linear-gradient(90deg, transparent, rgba(255, 211, 41, .16) 50%, transparent);
+          transform: translateX(var(--sd-wave-x, 100%));
+          opacity: var(--sd-wave-opacity, 0);
         }
         @media (prefers-reduced-motion: reduce) {
-          .drv-online-status.sd-online-signature.is-searching { animation: none; }
           .drv-online-status.sd-online-signature.is-searching::after { content: none; }
         }
 
@@ -324,6 +343,7 @@ export default function DriverHome({
         ) : online ? (
           <button
             type="button"
+            ref={radarStatusRef}
             className={`drv-online-status sd-online-signature ${waiting ? "is-searching" : ""}`}
             onClick={() => waiting && setStatusOpen(v => !v)}
             onTouchStart={e => { availabilityTouch.current = e.touches[0].clientY; }}
@@ -342,7 +362,7 @@ export default function DriverHome({
                   <circle cx="120" cy="120" r="36" /><circle cx="120" cy="120" r="72" /><circle cx="120" cy="120" r="108" />
                   <path d="M12 120H228 M120 12V228" strokeOpacity=".13" />
                 </g>
-                <g className="sd-search-radar-sweep">
+                <g ref={radarSweepRef} className="sd-search-radar-sweep">
                   <path d="M120 120 L90 16.25 A108 108 0 0 1 228 120 Z" fill="url(#sd-search-radar-fade)" />
                   <path d="M120 120 H228" stroke="currentColor" strokeWidth="4" />
                 </g>
