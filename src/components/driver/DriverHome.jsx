@@ -113,25 +113,29 @@ export default function DriverHome({
         .sd-online-signature.is-searching .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .sd-availability-indicator { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; flex: 0 0 32px; }
         .sd-search-radar { display: block; width: 30px; height: 30px; flex: 0 0 30px; color: #ffd329; filter: drop-shadow(0 0 2px rgba(255, 211, 41, .32)); pointer-events: none; }
-        .sd-search-radar-sweep { transform-origin: 50% 50%; animation: sdSearchRadarSpin 4s linear infinite; }
-        @keyframes sdSearchRadarSpin { to { transform: rotate(360deg); } }
+        @property --sd-radar-phase {
+          syntax: "<number>";
+          inherits: true;
+          initial-value: 0;
+        }
+        .drv-online-status.sd-online-signature.is-searching { animation: sdRadarClock 4s linear infinite; }
+        @keyframes sdRadarClock { from { --sd-radar-phase: 0; } to { --sd-radar-phase: 1; } }
+        .sd-search-radar-sweep { transform-origin: 50% 50%; transform: rotate(calc(var(--sd-radar-phase, 0) * 360deg)); }
         .drv-online-status.sd-online-signature.is-searching::after {
           content: "";
           position: absolute;
           inset: 0;
           pointer-events: none;
           z-index: -1;
+          --sd-wave-progress: clamp(0, calc((var(--sd-radar-phase, 0) - .5) * 3.333333), 1);
           background: linear-gradient(90deg, transparent 0%, rgba(255, 211, 41, .025) 28%, rgba(255, 211, 41, .14) 49%, rgba(255, 211, 41, .035) 68%, transparent 100%);
-          animation: sdSearchRadarWave 4s linear infinite;
+          transform: translateX(calc(45% - var(--sd-wave-progress) * 145%));
+          opacity: clamp(0, min(calc((var(--sd-radar-phase, 0) - .5) * 40), calc((.8 - var(--sd-radar-phase, 0)) * 10)), 1);
         }
-        @keyframes sdSearchRadarWave {
-          0% { transform: translateX(100%); opacity: 0; }
-          5% { opacity: 1; }
-          38% { transform: translateX(-100%); opacity: 0; }
-          39%, 100% { transform: translateX(-100%); opacity: 0; }
+        @media (prefers-reduced-motion: reduce) {
+          .drv-online-status.sd-online-signature.is-searching { animation: none; }
+          .drv-online-status.sd-online-signature.is-searching::after { content: none; }
         }
-        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature.is-searching::after { animation: none; content: none; } }
-        @media (prefers-reduced-motion: reduce) { .sd-search-radar-sweep { animation: none; } }
 
         /* Signature availability sheet: same surface and typography as the online strip. */
         .modal-portal-root .drv-online-sheet { background: #0c0d12 !important; border: 0 !important; box-shadow: none !important; color: #f1f7f5; border-radius: 12px 12px 0 0; }
