@@ -1,0 +1,1 @@
+ALTER TABLE public.lucky_wheel_settings ADD COLUMN min_completed_rides integer NOT NULL DEFAULT 1;

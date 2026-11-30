@@ -169,6 +169,20 @@
       "when": 1795807912885,
       "tag": "0023_scope_live_activity_tokens_to_device",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796082881391,
+      "tag": "0024_lucky_wheel",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796082910473,
+      "tag": "0025_lucky_wheel_min_rides",
+      "breakpoints": true
     }
   ]
 }

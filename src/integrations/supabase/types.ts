@@ -505,6 +505,102 @@ export type Database = {
         }
         Relationships: []
       }
+      lucky_wheel_settings: {
+        Row: {
+          after_win_hours: number
+          after_win_mode: string
+          block_hours: number
+          daily_budget: number
+          enabled: boolean
+          id: number
+          max_fare: number
+          min_completed_rides: number
+          monthly_budget: number
+          updated_at: string
+        }
+        Insert: {
+          after_win_hours?: number
+          after_win_mode?: string
+          block_hours?: number
+          daily_budget?: number
+          enabled?: boolean
+          id?: number
+          max_fare?: number
+          min_completed_rides?: number
+          monthly_budget?: number
+          updated_at?: string
+        }
+        Update: {
+          after_win_hours?: number
+          after_win_mode?: string
+          block_hours?: number
+          daily_budget?: number
+          enabled?: boolean
+          id?: number
+          max_fare?: number
+          min_completed_rides?: number
+          monthly_budget?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      lucky_wheel_spins: {
+        Row: {
+          created_at: string
+          device_id: string | null
+          driver_cost: number
+          dropoff: Json
+          fare_total: number
+          id: string
+          landed_index: number
+          next_available_at: string
+          pickup: Json
+          ride_id: string | null
+          segments: number
+          status: string
+          user_id: string
+          vehicle_type: string
+          winning_index: number
+          won: boolean
+        }
+        Insert: {
+          created_at?: string
+          device_id?: string | null
+          driver_cost?: number
+          dropoff: Json
+          fare_total: number
+          id?: string
+          landed_index: number
+          next_available_at: string
+          pickup: Json
+          ride_id?: string | null
+          segments: number
+          status?: string
+          user_id: string
+          vehicle_type: string
+          winning_index: number
+          won: boolean
+        }
+        Update: {
+          created_at?: string
+          device_id?: string | null
+          driver_cost?: number
+          dropoff?: Json
+          fare_total?: number
+          id?: string
+          landed_index?: number
+          next_available_at?: string
+          pickup?: Json
+          ride_id?: string | null
+          segments?: number
+          status?: string
+          user_id?: string
+          vehicle_type?: string
+          winning_index?: number
+          won?: boolean
+        }
+        Relationships: []
+      }
       payouts: {
         Row: {
           amount: number
@@ -1715,6 +1811,48 @@ export type Database = {
       }
       finish_withdrawal_request: { Args: { _request: string }; Returns: Json }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
+      lucky_wheel_insert: {
+        Args: {
+          _day_start: string
+          _device: string
+          _driver_cost: number
+          _dropoff: Json
+          _expected_last: string
+          _fare: number
+          _landed: number
+          _month_start: string
+          _next: string
+          _pickup: Json
+          _segments: number
+          _user: string
+          _vehicle: string
+          _winning: number
+        }
+        Returns: {
+          created_at: string
+          device_id: string | null
+          driver_cost: number
+          dropoff: Json
+          fare_total: number
+          id: string
+          landed_index: number
+          next_available_at: string
+          pickup: Json
+          ride_id: string | null
+          segments: number
+          status: string
+          user_id: string
+          vehicle_type: string
+          winning_index: number
+          won: boolean
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lucky_wheel_spins"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       manage_favorite_driver: {
         Args: {
           p_action: string
