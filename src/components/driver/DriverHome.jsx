@@ -109,10 +109,10 @@ export default function DriverHome({
         .sd-online-signature .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .drv-online-copy strong { font-weight: 550; font-size: 14px; }
         .sd-online-signature .drv-online-copy small { font-size: 11px; }
-        .drv-online-status.sd-online-signature.is-searching { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: auto; min-height: 100px; padding-block: 8px; }
-        .sd-online-signature.is-searching .drv-online-copy { flex: none; text-align: center; }
-        .sd-online-signature.is-searching .sd-availability-chevron { position: absolute; right: 20px; top: calc(50% - 10px); }
-        .sd-search-radar { display: block; width: 52px; height: 52px; flex: 0 0 52px; color: var(--gold-500, #eab308); pointer-events: none; }
+        .drv-online-status.sd-online-signature.is-searching { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; height: auto; min-height: 64px; padding-block: 6px; }
+        .sd-online-signature.is-searching .drv-online-copy { flex: 1; text-align: left; }
+        .sd-online-signature .sd-availability-indicator { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; flex: 0 0 32px; }
+        .sd-search-radar { display: block; width: 30px; height: 30px; flex: 0 0 30px; color: var(--gold-500, #eab308); pointer-events: none; }
         .sd-search-radar-sweep { transform-origin: 50% 50%; animation: sdSearchRadarSpin 4s linear infinite; }
         @keyframes sdSearchRadarSpin { to { transform: rotate(360deg); } }
         @media (prefers-reduced-motion: reduce) { .sd-search-radar-sweep { animation: none; } }
@@ -311,8 +311,12 @@ export default function DriverHome({
             aria-controls="sd-availability-panel"
             aria-expanded={statusOpen}
           >
-            {waiting ? (
-              <svg className="sd-search-radar" viewBox="0 0 240 240" aria-hidden="true" focusable="false">
+            {!waiting && <span className="sd-signature-dot" aria-hidden="true" />}
+            <span className="drv-online-copy"><strong>Vous êtes en ligne</strong><small>{waiting ? "En attente d’une course" : "Une course vous est proposée"}</small></span>
+            <span className="sd-availability-indicator" aria-hidden="true">
+            <ChevronUp size={20} className="sd-availability-chevron" aria-hidden="true" />
+              {waiting && (
+                <svg className="sd-search-radar" viewBox="0 0 240 240" aria-hidden="true" focusable="false">
                 <defs><linearGradient id="sd-search-radar-fade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0" /><stop offset="100%" stopColor="currentColor" stopOpacity=".35" /></linearGradient></defs>
                 <g fill="none" stroke="currentColor" strokeOpacity=".23" strokeWidth="2">
                   <circle cx="120" cy="120" r="36" /><circle cx="120" cy="120" r="72" /><circle cx="120" cy="120" r="108" />
@@ -323,9 +327,8 @@ export default function DriverHome({
                   <path d="M120 120 H228" stroke="currentColor" strokeWidth="3" />
                 </g>
               </svg>
-            ) : <span className="sd-signature-dot" aria-hidden="true" />}
-            <span className="drv-online-copy"><strong>Vous êtes en ligne</strong><small>{waiting ? "En attente d’une course" : "Une course vous est proposée"}</small></span>
-            <ChevronUp size={20} className="sd-availability-chevron" aria-hidden="true" />
+              )}
+            </span>
           </button>
         ) : (
           <button
