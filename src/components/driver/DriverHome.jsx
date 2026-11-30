@@ -104,27 +104,18 @@ export default function DriverHome({
           .drv-cockpit-bottom-bar > .drv-online-status.sd-online-signature { width: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; background: #0c0d12; box-shadow: none; padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); }
         }
         .drv-online-status.sd-online-signature::before { content: none; animation: none; }
-        .drv-online-status.sd-online-signature::after {
-          content: "";
-          position: absolute;
-          --beam-width: 72px;
-          left: calc(-1 * var(--beam-width));
-          bottom: 1px;
-          width: var(--beam-width);
-          height: 12px;
-          background: radial-gradient(ellipse at center, rgba(234, 179, 8, 0.62), rgba(234, 179, 8, 0.18) 38%, transparent 72%);
-          pointer-events: none;
-          animation: sdOnlineBeam 2s linear infinite;
-        }
+        .drv-online-status.sd-online-signature::after { content: none; animation: none; }
         .sd-online-signature .sd-signature-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--gold-500, #eab308); color: var(--gold-500, #eab308); }
         .sd-online-signature .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .drv-online-copy strong { font-weight: 550; font-size: 14px; }
         .sd-online-signature .drv-online-copy small { font-size: 11px; }
-        @keyframes sdOnlineBeam {
-          0%, 50%, 100% { left: calc(-1 * var(--beam-width)); }
-          22.5%, 27.5% { left: 100%; }
-        }
-        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature::after { animation: none; left: calc(50% - var(--beam-width) / 2); } }
+        .drv-online-status.sd-online-signature.is-searching { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: auto; min-height: 100px; padding-block: 8px; }
+        .sd-online-signature.is-searching .drv-online-copy { flex: none; text-align: center; }
+        .sd-online-signature.is-searching .sd-availability-chevron { position: absolute; right: 20px; top: calc(50% - 10px); }
+        .sd-search-radar { display: block; width: 52px; height: 52px; flex: 0 0 52px; color: var(--gold-500, #eab308); pointer-events: none; }
+        .sd-search-radar-sweep { transform-origin: 50% 50%; animation: sdSearchRadarSpin 4s linear infinite; }
+        @keyframes sdSearchRadarSpin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .sd-search-radar-sweep { animation: none; } }
 
         /* Signature availability sheet: same surface and typography as the online strip. */
         .modal-portal-root .drv-online-sheet { background: #0c0d12 !important; border: 0 !important; box-shadow: none !important; color: #f1f7f5; border-radius: 12px 12px 0 0; }
@@ -320,7 +311,19 @@ export default function DriverHome({
             aria-controls="sd-availability-panel"
             aria-expanded={statusOpen}
           >
-            <span className="sd-signature-dot" aria-hidden="true" />
+            {waiting ? (
+              <svg className="sd-search-radar" viewBox="0 0 240 240" aria-hidden="true" focusable="false">
+                <defs><linearGradient id="sd-search-radar-fade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0" /><stop offset="100%" stopColor="currentColor" stopOpacity=".35" /></linearGradient></defs>
+                <g fill="none" stroke="currentColor" strokeOpacity=".23" strokeWidth="2">
+                  <circle cx="120" cy="120" r="36" /><circle cx="120" cy="120" r="72" /><circle cx="120" cy="120" r="108" />
+                  <path d="M12 120H228 M120 12V228" strokeOpacity=".13" />
+                </g>
+                <g className="sd-search-radar-sweep">
+                  <path d="M120 120 L90 16.25 A108 108 0 0 1 228 120 Z" fill="url(#sd-search-radar-fade)" />
+                  <path d="M120 120 H228" stroke="currentColor" strokeWidth="3" />
+                </g>
+              </svg>
+            ) : <span className="sd-signature-dot" aria-hidden="true" />}
             <span className="drv-online-copy"><strong>Vous êtes en ligne</strong><small>{waiting ? "En attente d’une course" : "Une course vous est proposée"}</small></span>
             <ChevronUp size={20} className="sd-availability-chevron" aria-hidden="true" />
           </button>
