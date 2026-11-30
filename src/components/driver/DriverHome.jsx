@@ -112,9 +112,25 @@ export default function DriverHome({
         .drv-online-status.sd-online-signature.is-searching { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; height: auto; min-height: 64px; padding-block: 6px; }
         .sd-online-signature.is-searching .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .sd-availability-indicator { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; flex: 0 0 32px; }
-        .sd-search-radar { display: block; width: 30px; height: 30px; flex: 0 0 30px; color: var(--gold-500, #eab308); pointer-events: none; }
+        .sd-search-radar { display: block; width: 30px; height: 30px; flex: 0 0 30px; color: #ffd329; filter: drop-shadow(0 0 2px rgba(255, 211, 41, .32)); pointer-events: none; }
         .sd-search-radar-sweep { transform-origin: 50% 50%; animation: sdSearchRadarSpin 4s linear infinite; }
         @keyframes sdSearchRadarSpin { to { transform: rotate(360deg); } }
+        .drv-online-status.sd-online-signature.is-searching::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          z-index: -1;
+          background: linear-gradient(90deg, transparent 0%, rgba(255, 211, 41, .025) 28%, rgba(255, 211, 41, .14) 49%, rgba(255, 211, 41, .035) 68%, transparent 100%);
+          animation: sdSearchRadarWave 4s linear infinite;
+        }
+        @keyframes sdSearchRadarWave {
+          0% { transform: translateX(100%); opacity: 0; }
+          5% { opacity: 1; }
+          38% { transform: translateX(-100%); opacity: 0; }
+          39%, 100% { transform: translateX(-100%); opacity: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature.is-searching::after { animation: none; content: none; } }
         @media (prefers-reduced-motion: reduce) { .sd-search-radar-sweep { animation: none; } }
 
         /* Signature availability sheet: same surface and typography as the online strip. */
@@ -317,14 +333,14 @@ export default function DriverHome({
             <ChevronUp size={20} className="sd-availability-chevron" aria-hidden="true" />
               {waiting && (
                 <svg className="sd-search-radar" viewBox="0 0 240 240" aria-hidden="true" focusable="false">
-                <defs><linearGradient id="sd-search-radar-fade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0" /><stop offset="100%" stopColor="currentColor" stopOpacity=".35" /></linearGradient></defs>
-                <g fill="none" stroke="currentColor" strokeOpacity=".23" strokeWidth="2">
+                <defs><linearGradient id="sd-search-radar-fade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0" /><stop offset="100%" stopColor="currentColor" stopOpacity=".45" /></linearGradient></defs>
+                <g fill="none" stroke="currentColor" strokeOpacity=".38" strokeWidth="2">
                   <circle cx="120" cy="120" r="36" /><circle cx="120" cy="120" r="72" /><circle cx="120" cy="120" r="108" />
                   <path d="M12 120H228 M120 12V228" strokeOpacity=".13" />
                 </g>
                 <g className="sd-search-radar-sweep">
                   <path d="M120 120 L90 16.25 A108 108 0 0 1 228 120 Z" fill="url(#sd-search-radar-fade)" />
-                  <path d="M120 120 H228" stroke="currentColor" strokeWidth="3" />
+                  <path d="M120 120 H228" stroke="currentColor" strokeWidth="4" />
                 </g>
               </svg>
               )}
