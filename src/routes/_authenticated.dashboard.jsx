@@ -42,6 +42,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Avatar, Stars, StarPicker, VEHICLE_LABELS, money } from "@/components/ui/bits";
 import useRiderRide from "@/hooks/useRiderRide";
 import { bookingPaymentProblem, paymentMethodLabel } from "@/lib/vtc-pricing";
+import LuckyWheel from "@/components/ride/LuckyWheel";
 import FavoriteQuoteRow from "@/components/private-clients/FavoriteQuoteRow";
 import FavoriteRideChoice from "@/components/private-clients/FavoriteRideChoice";
 import { readPendingClaim } from "@/lib/private-client-claim";
@@ -89,6 +90,7 @@ function RiderDashboard() {
   const [pickupText, setPickupText] = useState("");
   const [dropoffText, setDropoffText] = useState("");
   const [estimate, setEstimate] = useState(null); // {route, estimates}
+  const [luckyWin, setLuckyWin] = useState(null); // gain confirmé par le serveur pour ce trajet
   const [estimating, setEstimating] = useState(false);
   const [vehicleType, setVehicleType] = useState("economy");
   // True only when the rider explicitly picks her favorite driver; any other row means ordinary dispatch.
@@ -328,7 +330,8 @@ function RiderDashboard() {
     const bookedType = favoriteChosen ? estimate.favorite.vehicleType : vehicleType;
     setBooking(true);
     try {
-      await book({ pickup, dropoff, vehicleType: bookedType, paymentMethod, favorite: Boolean(favoriteChosen) });
+      await book({ pickup, dropoff, vehicleType: bookedType, paymentMethod, favorite: Boolean(favoriteChosen), luckySpinId: freeRide ? luckyWin.id : undefined });
+      setLuckyWin(null);
       setUnread(0);
       setLastMsg(null);
       toast("Recherche d’un chauffeur en cours…", "success");
@@ -417,11 +420,13 @@ function RiderDashboard() {
 
   const favoriteChosen = favoriteSelected && estimate?.favorite?.status === "available" && estimate.favorite.fare;
   const selectedFare = favoriteChosen ? estimate.favorite.fare : estimate?.estimates?.[vehicleType];
+  const bookedVehicle = favoriteChosen ? estimate?.favorite?.vehicleType : vehicleType;
+  const freeRide = Boolean(luckyWin && luckyWin.vehicleType === bookedVehicle);
   const surge = selectedFare?.surgeMultiplier > 1;
   const selectedAvailability = availability?.[vehicleType];
   const noDriverForSelected = !favoriteChosen && selectedAvailability != null && selectedAvailability.count === 0;
   const payProblem =
-    walletBalance != null && selectedFare
+    !freeRide && walletBalance != null && selectedFare
       ? bookingPaymentProblem(paymentMethod, walletBalance, selectedFare.total)
       : null;
   const insufficientWallet = Boolean(payProblem);
@@ -735,6 +740,16 @@ function RiderDashboard() {
                   </div>
                 )}
 
+                {selectedFare && (
+                  <LuckyWheel
+                    pickup={{ lat: pickup.lat, lng: pickup.lng }}
+                    dropoff={{ lat: dropoff.lat, lng: dropoff.lng }}
+                    vehicleType={bookedVehicle}
+                    fareTotal={selectedFare.total}
+                    onResult={setLuckyWin}
+                  />
+                )}
+
                 {/* Mode de paiement — Symétrie parfaite Carte & Espèces */}
                 <div className="rider-payment-options mt-4" role="radiogroup" aria-label="Mode de paiement">
                   {[
@@ -801,6 +816,10 @@ function RiderDashboard() {
                     <>Aucun chauffeur disponible</>
                   ) : insufficientWallet ? (
                     <>Solde à compléter</>
+                  ) : freeRide ? (
+                    <>
+                      <span>Réserver ma course offerte</span><span className="booking-button-amount"><s style={{ opacity: 0.6, marginRight: 6 }}>{money(selectedFare?.total || 0)}</s>{money(0)}</span>
+                    </>
                   ) : paymentMethod === "card" ? (
                     <>
                       <CreditCard size={18} /><span>Payer et réserver</span><span className="booking-button-amount">{money(selectedFare?.total || 0)}</span>
@@ -1007,9 +1026,10 @@ function RiderDashboard() {
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="muted">Tarif (portefeuille)</span>
+                <span className="muted">{ride.fare?.luckyWheel?.free ? "Course offerte par StrasDrive" : "Tarif (portefeuille)"}</span>
                 <span className="mono-nums" style={{ fontWeight: 700 }}>
-                  {money(ride.fare?.total)}
+                  {ride.fare?.luckyWheel?.free && <s className="muted" style={{ marginRight: 6, fontWeight: 400 }}>{money(ride.fare?.total)}</s>}
+                  {money(ride.fare?.luckyWheel?.free ? 0 : ride.fare?.total)}
                 </span>
               </div>
             </div>
@@ -1145,8 +1165,11 @@ function RiderDashboard() {
                 className="flex items-center justify-between mt-2"
                 style={{ borderTop: "1px solid var(--border)", paddingTop: 10, fontWeight: 700 }}
               >
-                <span>Total ({paymentMethodLabel(completedRide.payment?.method)})</span>
-                <span className="mono-nums">{money(completedRide.fare?.total)}</span>
+                <span>{completedRide.payment?.free === "lucky_wheel" ? "Total (offert par StrasDrive)" : `Total (${paymentMethodLabel(completedRide.payment?.method)})`}</span>
+                <span className="mono-nums">
+                  {completedRide.payment?.free === "lucky_wheel" && <s className="muted" style={{ marginRight: 6, fontWeight: 400 }}>{money(completedRide.fare?.total)}</s>}
+                  {money(completedRide.payment?.free === "lucky_wheel" ? 0 : completedRide.fare?.total)}
+                </span>
               </div>
             </div>
 
