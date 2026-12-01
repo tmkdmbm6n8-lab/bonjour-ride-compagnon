@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { money } from "@/components/ui/bits";
 import { apiFetch } from "@/lib/archive-fetch";
 
-const SPIN_MS = 5600;
+const SPIN_MS = 500;
 
 function useCountdown(target) {
   const [now, setNow] = useState(() => Date.now());
@@ -17,25 +17,54 @@ function useCountdown(target) {
   return { done: left === 0, label: `${h} h ${String(m).padStart(2, "0")} min ${String(s).padStart(2, "0")} s` };
 }
 
-const CELL = 42;
-function Wheel({ segments, winningIndex, rotation, spinning }) {
-  const count = Math.max(2, Number(segments) || 2);
-  const target = Math.max(0, Math.round(rotation));
-  const slices = useMemo(() => Array.from({ length: Math.max(count * 5 + 12, 32) }, (_, i) => i), [count]);
-  return (
-    <div aria-hidden="true" style={{ position: "relative", height: 46, overflow: "hidden", borderRadius: 9, background: "#0c0d10", margin: "8px 0" }}>
-      <div style={{ position: "absolute", left: "50%", top: 5, display: "flex", transform: `translateX(${-target * CELL - CELL / 2}px)`, transition: spinning ? `transform ${SPIN_MS}ms cubic-bezier(.12,.72,.12,1)` : "none" }}>
-        {slices.map(i => {
-          const win = i % count === winningIndex;
-          return <div key={i} style={{ flex: `0 0 ${CELL}px`, width: CELL, padding: "0 2px", boxSizing: "border-box" }}>
-            <div style={{ height: 36, display: "grid", placeItems: "center", transform: "skewX(-12deg)", borderRadius: 5, background: win ? "#eab308" : "#25262c", color: win ? "#171717" : "#777", fontWeight: 700, fontSize: 17 }}>{win ? "★" : "×"}</div>
-          </div>;
+function Notes({ segments, spin, selected, spinning, revealed, canPlay, onSelect }) {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const n = Math.max(1, Number(segments) || 1);
+  const gap = n > 60 ? 2 : 4;
+  let best = { w: 0, rows: 1 };
+  for (let rows = 1; rows <= n; rows++) {
+    const cols = Math.ceil(n / rows);
+    const w = Math.min(110, (width - (cols - 1) * gap) / cols, (130 - (rows - 1) * gap) / (rows * 47 / 90));
+    if (w > best.w) best = { w, rows };
+  }
+  const base = Math.floor(n / best.rows), extra = n % best.rows;
+  let index = 0;
+  return <div ref={ref} style={{ height: 130, margin: "8px 0", display: "flex", flexDirection: "column", justifyContent: "center", gap, overflow: "hidden" }}>
+    {width > 0 && Array.from({ length: best.rows }, (_, row) => {
+      const count = base + (row >= Math.floor((best.rows - extra) / 2) && row < Math.floor((best.rows - extra) / 2) + extra ? 1 : 0);
+      return <div key={row} style={{ display: "flex", justifyContent: "center", gap, flexShrink: 0 }}>
+        {Array.from({ length: count }, () => {
+          const i = index++;
+          const open = revealed && spin && (!spin.won || i === selected);
+          const win = open && i === spin.winningIndex;
+          const fg = win ? "#151515" : "#eab308";
+          return <button key={i} type="button" aria-label={`Billet ${i + 1}${open ? win ? ", gagnant" : ", perdant" : ""}`} disabled={!canPlay || spinning} onClick={() => onSelect(i)} style={{ width: best.w, flex: "0 0 auto", padding: 0, border: 0, borderRadius: 4, background: "transparent", opacity: open && !win ? .5 : 1, boxShadow: win ? "0 0 9px #eab30888" : "none", animation: spinning && i === selected ? "sd-note-flip 500ms ease" : open ? "sd-note-reveal 350ms ease both" : undefined, animationDelay: open && !spin.won ? `${Math.min(25, 800 / n) * i}ms` : undefined }}>
+            <svg viewBox="0 0 90 47" width="100%" style={{ display: "block" }} aria-hidden="true">
+              <rect x="1" y="1" width="88" height="45" rx="4" fill={win ? "#eab308" : "#25262a"} stroke={open && !win ? "#555" : "#eab308"} />
+              <rect x="5" y="5" width="80" height="37" rx="2" fill="none" stroke={fg} opacity=".45" />
+              <path d="M7 10L23 38M12 7L28 38M67 8L83 36M62 8L78 39" stroke={fg} opacity=".13" />
+              <ellipse cx="45" cy="24" rx="17" ry="15" fill="none" stroke={fg} opacity=".5" />
+              <text x="8" y="12" fill={fg} fontSize="5.5" fontWeight="700">STRASDRIVE</text>
+              <text x="45" y="30" textAnchor="middle" fill={open && !win ? "#888" : fg} fontSize={open ? 17 : 23} fontWeight="800">{open ? win ? "0 €" : "×" : "€"}</text>
+              <text x="81" y="39" textAnchor="end" fill={fg} fontSize="6">{String(i + 1).padStart(3, "0")}</text>
+              <text x="8" y="39" fill={fg} fontSize="5.5">{open ? win ? "GAGNANT" : "PERDU" : "EURO"}</text>
+            </svg>
+          </button>;
         })}
-      </div>
-      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "linear-gradient(90deg,#0c0d10 0%,transparent 23%,transparent 77%,#0c0d10 100%)" }} />
-      <div style={{ position: "absolute", top: 0, bottom: 0, left: "50%", width: 2, background: "#fde68a", transform: "translateX(-50%)", pointerEvents: "none" }} />
-    </div>
-  );
+      </div>;
+    })}
+    <style>{`@keyframes sd-note-flip { 0%,100% { transform: rotateY(0); } 50% { transform: rotateY(90deg); } } @keyframes sd-note-reveal { from { transform: rotateY(90deg); } to { transform: rotateY(0); } } @media (prefers-reduced-motion: reduce) { .lucky-card button { animation: none !important; } }`}</style>
+  </div>;
 }
 
 function Confetti() {
@@ -55,7 +84,7 @@ function Confetti() {
 export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, onResult }) {
   const [status, setStatus] = useState(null);
   const [spin, setSpin] = useState(null);
-  const [rotation, setRotation] = useState(3);
+  const [selected, setSelected] = useState(null);
   const [spinning, setSpinning] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +94,7 @@ export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, on
   useEffect(() => {
     let ignore = false;
     setError("");
-    if (!spinning) { setSpin(null); setRotation(3); setRevealed(false); onResult?.(null); }
+    if (!spinning) { setSpin(null); setSelected(null); setRevealed(false); onResult?.(null); }
     (async () => {
       try {
         const res = await apiFetch("/api/lucky-wheel/status", {
@@ -76,7 +105,7 @@ export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, on
         if (ignore || !res.ok) return;
         setStatus(data);
         if (data.spin) {
-          setRotation(data.spin.segments * 3 + data.spin.landedIndex);
+          setSelected(data.spin.landedIndex);
           setSpin(data.spin);
           setRevealed(true);
           onResult?.(data.spin.won ? data.spin : null);
@@ -89,45 +118,45 @@ export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, on
   const countdown = useCountdown(!spin && status?.nextAvailableAt ? status.nextAvailableAt : null);
   if (!status?.enabled) return null;
 
-  async function play() {
+  async function play(index) {
     if (busy.current) return;
     busy.current = true;
+    setSelected(index);
+    setSpinning(true);
     setError("");
     try {
       const res = await apiFetch("/api/lucky-wheel/spin", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pickup, dropoff, vehicleType }),
+        body: JSON.stringify({ pickup, dropoff, vehicleType, selectedIndex: index, expectedSegments: status.segments }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "La roue est indisponible.");
       const s = data.spin;
       const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       setSpin(s);
-      setSpinning(!reduce);
-      if (reduce) setRotation(s.segments * 3 + s.landedIndex);
-      else requestAnimationFrame(() => requestAnimationFrame(() => setRotation(s.segments * 3 + s.landedIndex)));
+      setSelected(s.landedIndex);
       setTimeout(() => {
         setSpinning(false);
         setRevealed(true);
         setStatus((st) => ({ ...st, state: s.won ? "won_pending" : "lost_pending", nextAvailableAt: s.nextAvailableAt }));
         onResult?.(s.won ? s : null);
         busy.current = false;
-      }, reduce ? 1200 : SPIN_MS + 100);
+      }, reduce ? 0 : SPIN_MS + 100);
     } catch (e) {
       setError(e.message);
+      setSpinning(false);
       busy.current = false;
     }
   }
 
   const segments = spin?.segments || status.segments;
   const canPlay = !spin && status.state === "available" && !status.reason;
-  const preview = spin ? spin.winningIndex : 0;
 
   return (
-    <section className="lucky-card mt-3" aria-label="Roue de la chance" style={{ padding: 10, minHeight: 0 }}>
+    <section className="lucky-card mt-3" aria-label="Billets de la chance" style={{ padding: 10, minHeight: 0 }}>
       {revealed && spin?.won && <Confetti />}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}><strong style={{ fontSize: 14 }}>Votre course offerte ?</strong><span style={{ color: "#eab308", fontSize: 11 }}>{status.testForceWin ? "Gain garanti · test" : `1 chance sur ${segments}`}</span></div>
-      <Wheel segments={segments} winningIndex={preview} rotation={rotation} spinning={spinning} />
+      <Notes segments={segments} spin={spin} selected={selected} spinning={spinning} revealed={revealed} canPlay={canPlay} onSelect={play} />
       {revealed && spin?.won && (
         <div className="lucky-result lucky-result--win" role="status">
           <strong>Félicitations ! Course offerte.</strong>
@@ -135,13 +164,9 @@ export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, on
         </div>
       )}
       {revealed && spin && !spin.won && (
-        <p className="lucky-result" role="status">Pas gagné cette fois. À votre prochaine course !</p>
+        <p className="lucky-result" role="status">Le billet gagnant était le n° {spin.winningIndex + 1}.</p>
       )}
-      {!spin && canPlay && (
-        <button type="button" className="btn btn-primary btn-full mt-2 lucky-play" onClick={play} disabled={spinning} style={{ minHeight: 36, padding: "7px 10px", fontSize: 13 }}>
-          Tenter ma chance
-        </button>
-      )}
+      {!revealed && (canPlay || spinning) && <p className="tiny muted text-center" role="status">{spinning ? "Vérification du billet…" : "Choisissez votre billet"}</p>}
       {!spin && !canPlay && (
         <p className="tiny muted text-center mt-2" role="status">
           {status.state === "never" ? "Vous avez déjà gagné une course offerte."
