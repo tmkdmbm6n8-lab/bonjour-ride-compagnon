@@ -1,7 +1,7 @@
 // Roue de la chance : règles pures (sans base de données), testées dans src/test/lucky-wheel.test.ts.
 export const LUCKY_DEFAULTS = Object.freeze({
   enabled: false, dailyBudget: 50, monthlyBudget: 500, maxFare: 30, blockHours: 24,
-  afterWinMode: "cooldown", afterWinHours: 168, minCompletedRides: 1,
+  afterWinMode: "cooldown", afterWinHours: 168, minCompletedRides: 0,
 });
 export const AFTER_WIN_MODES = ["immediate", "cooldown", "never"];
 const HOUR = 3600000;
@@ -56,8 +56,11 @@ export function secureUint32() {
 }
 
 /**
- * Disponibilité du client à partir de son dernier tirage et de la course liée.
- * Returns { state, nextAt } — state: available | blocked | won_pending | lost_pending | in_ride | never
+ * Disponibilité du client :
+ * - Jamais joué (compte vierge) : "available" immédiatement.
+ * - Tirage lancé sans course (ou course annulée) : "blocked" pendant 24h.
+ * - En cours de trajet : "in_ride".
+ * - Course terminée : "available" immédiatement (ou délai post-gain).
  */
 export function spinAvailability(last, ride, settings, now = Date.now()) {
   if (!last) return { state: "available", nextAt: null };
@@ -75,7 +78,7 @@ export function spinAvailability(last, ride, settings, now = Date.now()) {
     return now < until ? { state: "blocked", nextAt: new Date(until).toISOString() } : { state: "available", nextAt: null };
   }
   if (status && !ENDED_BAD.includes(status)) return { state: "in_ride", nextAt: null };
-  // Course annulée, non attribuée ou disparue : blocage à partir du tirage.
+  // Course annulée ou abandonnée : blocage 24 h.
   return now < next ? { state: "blocked", nextAt: last.next_available_at } : { state: "available", nextAt: null };
 }
 
@@ -95,7 +98,7 @@ export function matchesSpin(spin, { vehicleType, pickup, dropoff }) {
     metersBetween(spin.pickup, pickup) <= 75 && metersBetween(spin.dropoff, dropoff) <= 75;
 }
 
-/** Le prix recalculé à la réservation ne peut pas dépasser le prix tiré (petite marge pour le trafic). */
+/** Le prix recalculé à la réservation ne peut pas dépasser le prix tiré. */
 export function fareWithinSpin(spin, total) {
   return Number(total) <= Number(spin.fare_total) * 1.1 + 0.5;
 }
@@ -103,7 +106,9 @@ export function fareWithinSpin(spin, total) {
 export function spinEligibility({ settings, fareTotal, completedRides, availability }) {
   if (!settings.enabled) return "La roue de la chance est indisponible.";
   if (availability.state !== "available") return "Vous avez déjà participé.";
-  if (completedRides < settings.minCompletedRides) return "La roue s’ouvre après votre première course terminée.";
+  if (settings.minCompletedRides > 0 && completedRides < settings.minCompletedRides) {
+    return "La roue s’ouvre après votre première course terminée.";
+  }
   if (!(Number(fareTotal) > 0) || Number(fareTotal) > settings.maxFare) return "Cette course n’est pas éligible à la roue.";
   return null;
 }
