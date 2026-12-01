@@ -12,7 +12,7 @@ function required(result) {
 
 export async function luckySettings(admin) {
   const row = required(await admin.from("lucky_wheel_settings").select("*").eq("id", 1).maybeSingle());
-  return settingsFromRow(row);
+  return { ...settingsFromRow(row), controlledOfferEnabled: row?.controlled_offer_enabled === true, controlledDriverEmails: row?.controlled_driver_emails || ["world.poker74@gmail.com"] };
 }
 
 async function lastSpin(admin, uid, settings) {
@@ -129,6 +129,15 @@ export async function releaseSpin(admin, spinId) {
 
 export async function handleLuckyWheelAdmin({ admin, method, body, q }) {
   if (method === "PUT") {
+    if (body.action === "controlled_config") {
+      const emails = body.emails;
+      if (!Array.isArray(emails) || emails.length > 100 || emails.some(e => typeof e !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim()))) throw new Error("Adresses e-mail invalides.");
+      required(await admin.from("lucky_wheel_settings").update({
+        controlled_offer_enabled: false,
+        controlled_driver_emails: [...new Set(emails.map(e => e.trim().toLowerCase()))],
+        updated_at: new Date().toISOString(),
+      }).eq("id", 1));
+    } else {
     const patch = body.action === "reset_participations"
       ? { test_reset_at: new Date().toISOString() }
       : body.action === "force_win"
@@ -136,6 +145,7 @@ export async function handleLuckyWheelAdmin({ admin, method, body, q }) {
         : { ...settingsPatch(body), ...(body.enabled === false ? { test_force_win: false } : {}) };
     patch.updated_at = new Date().toISOString();
     required(await admin.from("lucky_wheel_settings").update(patch).eq("id", 1));
+    }
   }
   const settings = await luckySettings(admin);
   const all = required(await admin.from("lucky_wheel_spins")
