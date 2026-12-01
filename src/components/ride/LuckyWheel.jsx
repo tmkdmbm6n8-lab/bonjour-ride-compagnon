@@ -151,7 +151,7 @@ export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, on
     <section className="lucky-card mt-3" aria-label="Roue de la chance">
       {revealed && spin?.won && <Confetti />}
       <h3 className="lucky-title">Tentez de gagner votre course !</h3>
-      <p className="tiny lucky-sub">1 case gagnante sur {segments} · chaque case a la même chance</p>
+      <p className="tiny lucky-sub">{status.testForceWin ? "Mode test · gain garanti" : `1 case gagnante sur ${segments} · chaque case a la même chance`}</p>
       <Wheel segments={segments} winningIndex={preview} rotation={rotation} spinning={spinning} />
       {revealed && spin?.won && (
         <div className="lucky-result lucky-result--win" role="status">
