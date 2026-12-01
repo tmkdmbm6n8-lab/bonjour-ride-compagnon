@@ -30,7 +30,10 @@ function AdminLuckyWheel() {
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Erreur de chargement");
       setData(d); setForm(d.settings);
-      if (method === "PUT") setSaved("Réglages enregistrés.");
+      if (method === "PUT") {
+        if (body?.action === "force_win" && d.settings?.testForceWin !== body.value) throw new Error("Le serveur n’a pas confirmé le mode test. Vérifiez la migration SQL et le déploiement.");
+        setSaved(body?.action === "force_win" ? (body.value ? "Gain garanti activé à 100 %." : "Gain garanti désactivé.") : "Réglages enregistrés.");
+      }
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   useEffect(() => { load(); }, []);
@@ -61,9 +64,12 @@ function AdminLuckyWheel() {
             <section style={{ ...card, borderColor: form.testForceWin ? "#dc2626" : "rgba(255,255,255,.08)" }}>
               <h2 style={{ fontSize: 16, margin: "0 0 8px" }}>Mode test</h2>
               <p style={{ fontSize: 13, color: "#fca5a5" }}>Réservé aux tests : les gains peuvent financer de vraies courses. Les plafonds et budgets restent applicables.</p>
+              <p role="status" style={{ fontWeight: 700, color: form.testForceWin ? "#86efac" : "#a8a29e" }}>Gain garanti : {form.testForceWin ? "ACTIF · 100 %" : "DÉSACTIVÉ"}</p>
+              {!form.enabled && <p style={{ color: "#fca5a5", fontSize: 13 }}>Activez d’abord la roue globalement.</p>}
               <button type="button" className="btn btn-primary btn-full mt-2" disabled={busy || !form.enabled} aria-pressed={!!form.testForceWin}
+                style={form.testForceWin ? { background: "#b91c1c", color: "#fff", borderColor: "#b91c1c" } : undefined}
                 onClick={() => { if (form.testForceWin || window.confirm("Activer les gains garantis pour tous les clients éligibles ?")) load("PUT", { action: "force_win", value: !form.testForceWin }); }}>
-                {form.testForceWin ? "Gain garanti ACTIF — Désactiver" : "Activer le gain garanti à 100 %"}
+                {busy ? "Veuillez patienter…" : form.testForceWin ? "Désactiver le gain garanti" : "Activer le gain garanti à 100 %"}
               </button>
               <button type="button" className="btn btn-full mt-2" disabled={busy} style={{ color: "#fca5a5", border: "1px solid #dc2626" }}
                 onClick={() => { if (window.confirm("Réinitialiser les participations de tous les clients ? Les gains non réservés seront invalidés. L’historique et les courses réservées seront conservés.")) load("PUT", { action: "reset_participations" }); }}>
