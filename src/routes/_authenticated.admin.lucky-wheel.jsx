@@ -58,6 +58,19 @@ function AdminLuckyWheel() {
                 <span className={`drv-switch ${form.enabled ? "on" : ""}`}><span className="knob" /></span>
               </button>
             </section>
+            <section style={{ ...card, borderColor: form.testForceWin ? "#dc2626" : "rgba(255,255,255,.08)" }}>
+              <h2 style={{ fontSize: 16, margin: "0 0 8px" }}>Mode test</h2>
+              <p style={{ fontSize: 13, color: "#fca5a5" }}>Réservé aux tests : les gains peuvent financer de vraies courses. Les plafonds et budgets restent applicables.</p>
+              <button type="button" className="btn btn-primary btn-full mt-2" disabled={busy || !form.enabled} aria-pressed={!!form.testForceWin}
+                onClick={() => { if (form.testForceWin || window.confirm("Activer les gains garantis pour tous les clients éligibles ?")) load("PUT", { action: "force_win", value: !form.testForceWin }); }}>
+                {form.testForceWin ? "Gain garanti ACTIF — Désactiver" : "Activer le gain garanti à 100 %"}
+              </button>
+              <button type="button" className="btn btn-full mt-2" disabled={busy} style={{ color: "#fca5a5", border: "1px solid #dc2626" }}
+                onClick={() => { if (window.confirm("Réinitialiser les participations de tous les clients ? Les gains non réservés seront invalidés. L’historique et les courses réservées seront conservés.")) load("PUT", { action: "reset_participations" }); }}>
+                Réinitialiser toutes les participations
+              </button>
+              {form.testResetAt && <p style={{ fontSize: 12, color: "#a8a29e" }}>Dernière réinitialisation : {dt(form.testResetAt)}</p>}
+            </section>
             <section style={card}>
               <h2 style={{ fontSize: 16, margin: "0 0 6px" }}>Réglages</h2>
               <label style={label}>Budget quotidien (€, coût chauffeur)<input style={input} type="number" min="0" step="1" value={form.dailyBudget} onChange={set("dailyBudget")} /></label>
