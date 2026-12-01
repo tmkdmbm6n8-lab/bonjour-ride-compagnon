@@ -21,6 +21,7 @@ function AdminLuckyWheel() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
+  const [driverEmail, setDriverEmail] = useState("");
 
   async function load(method = "GET", body) {
     setBusy(true); setError(""); setSaved("");
@@ -60,6 +61,13 @@ function AdminLuckyWheel() {
                 <span><strong>Activation globale</strong><br /><span style={{ color: form.enabled ? "#eab308" : "#a8a29e", fontSize: 12, fontWeight: 700 }}>{form.enabled ? "ACTIVE" : "DÉSACTIVÉE"}</span></span>
                 <span className={`drv-switch ${form.enabled ? "on" : ""}`}><span className="knob" /></span>
               </button>
+            </section>
+            <section style={card}>
+              <h2 style={{ fontSize: 16 }}>Chauffeurs autorisés — courses offertes</h2>
+              <p style={{ color: "#a8a29e", fontSize: 13 }}>Configuration préparatoire. Attribution contrôlée inactive jusqu’à validation du verrouillage serveur. Plafond prévu : 30 €.</p>
+              {(form.controlledDriverEmails || []).map(email => <div key={email} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 0", alignItems: "center" }}><span style={{ overflowWrap: "anywhere" }}>{email}</span><button type="button" disabled={busy} className="btn" onClick={() => load("PUT", { action: "controlled_config", emails: form.controlledDriverEmails.filter(e => e !== email) })}>Supprimer</button></div>)}
+              <input type="email" aria-label="Adresse du chauffeur" placeholder="Adresse e-mail du chauffeur" style={input} value={driverEmail} onChange={e => setDriverEmail(e.target.value)} />
+              <button type="button" className="btn btn-primary btn-full mt-2" disabled={busy || !driverEmail.trim()} onClick={() => load("PUT", { action: "controlled_config", emails: [...(form.controlledDriverEmails || []), driverEmail.trim()] })}>Ajouter le chauffeur</button>
             </section>
             <section style={{ ...card, borderColor: form.testForceWin ? "#dc2626" : "rgba(255,255,255,.08)" }}>
               <h2 style={{ fontSize: 16, margin: "0 0 8px" }}>Mode test</h2>
