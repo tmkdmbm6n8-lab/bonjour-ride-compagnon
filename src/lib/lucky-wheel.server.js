@@ -71,8 +71,12 @@ export async function handleLuckyWheel({ admin, uid, p, method, body, quoteRide 
       .in("status", ["searching", "accepted", "arrived", "in_progress"]).limit(1));
     if (active.length) throw new Error("Vous avez déjà une course en cours.");
     const segments = wheelSegments(fare.total);
-    const winning = uniformIndex(segments, secureUint32);
-    const landed = settings.testForceWin ? winning : uniformIndex(segments, secureUint32);
+    const chosen = body.selectedIndex;
+    if (chosen !== undefined && (!Number.isInteger(chosen) || chosen < 0 || chosen >= segments || body.expectedSegments !== segments)) {
+      throw new Error("Le tarif a changé. Actualisez votre trajet avant de participer.");
+    }
+    const winning = settings.testForceWin && chosen !== undefined ? chosen : uniformIndex(segments, secureUint32);
+    const landed = chosen !== undefined ? chosen : settings.testForceWin ? winning : uniformIndex(segments, secureUint32);
     const now = Date.now();
     const today = parisDay(new Date(now));
     const result = await admin.rpc("lucky_wheel_insert", {
