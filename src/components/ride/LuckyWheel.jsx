@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { money } from "@/components/ui/bits";
+import { apiFetch } from "@/lib/archive-fetch";
 
-// Roue de la chance : le résultat vient toujours du serveur, l'animation ne fait que le représenter.
 const SPIN_MS = 5600;
 
 function useCountdown(target) {
@@ -90,7 +90,7 @@ export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, on
     if (!spinning) { setSpin(null); setRevealed(false); onResult?.(null); }
     (async () => {
       try {
-        const res = await fetch("/api/lucky-wheel/status", {
+        const res = await apiFetch("/api/lucky-wheel/status", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pickup, dropoff, vehicleType, fareTotal }),
         });
@@ -107,7 +107,7 @@ export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, on
       } catch { /* la roue reste masquée hors connexion */ }
     })();
     return () => { ignore = true; };
-  }, [tripKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tripKey]);
 
   const countdown = useCountdown(!spin && status?.nextAvailableAt ? status.nextAvailableAt : null);
   if (!status?.enabled) return null;
@@ -117,7 +117,7 @@ export default function LuckyWheel({ pickup, dropoff, vehicleType, fareTotal, on
     busy.current = true;
     setError("");
     try {
-      const res = await fetch("/api/lucky-wheel/spin", {
+      const res = await apiFetch("/api/lucky-wheel/spin", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pickup, dropoff, vehicleType }),
       });
