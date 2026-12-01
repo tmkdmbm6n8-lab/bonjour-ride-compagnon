@@ -12,6 +12,8 @@ const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n)
 export function settingsFromRow(row = {}) {
   return {
     enabled: row?.enabled === true,
+    testForceWin: row?.test_force_win === true,
+    testResetAt: row?.test_reset_at || null,
     dailyBudget: num(row?.daily_budget, LUCKY_DEFAULTS.dailyBudget, 0, 100000),
     monthlyBudget: num(row?.monthly_budget, LUCKY_DEFAULTS.monthlyBudget, 0, 1000000),
     maxFare: num(row?.max_fare, LUCKY_DEFAULTS.maxFare, 0, 10000),
