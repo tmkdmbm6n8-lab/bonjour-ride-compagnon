@@ -15,9 +15,11 @@ export async function luckySettings(admin) {
   return settingsFromRow(row);
 }
 
-async function lastSpin(admin, uid) {
-  const rows = required(await admin.from("lucky_wheel_spins").select("*")
-    .eq("user_id", uid).order("created_at", { ascending: false }).limit(1));
+async function lastSpin(admin, uid, settings) {
+  settings ||= await luckySettings(admin);
+  let query = admin.from("lucky_wheel_spins").select("*").eq("user_id", uid);
+  if (settings.testResetAt) query = query.gt("created_at", settings.testResetAt);
+  const rows = required(await query.order("created_at", { ascending: false }).limit(1));
   const last = rows[0] || null;
   const ride = last?.ride_id
     ? required(await admin.from("rides").select("status,completed_at").eq("id", last.ride_id).maybeSingle())
@@ -53,7 +55,7 @@ export async function handleLuckyWheel({ admin, uid, p, method, body, quoteRide 
       reason = spinEligibility({ settings, fareTotal, completedRides: completed, availability });
     }
     return {
-      enabled: true, state: availability.state, nextAvailableAt: availability.nextAt, reason,
+      enabled: true, testForceWin: settings.testForceWin, state: availability.state, nextAvailableAt: availability.nextAt, reason,
       segments: wheelSegments(fareTotal), spin: pendingHere ? publicSpin(last) : null,
     };
   }
@@ -70,7 +72,7 @@ export async function handleLuckyWheel({ admin, uid, p, method, body, quoteRide 
     if (active.length) throw new Error("Vous avez déjà une course en cours.");
     const segments = wheelSegments(fare.total);
     const winning = uniformIndex(segments, secureUint32);
-    const landed = uniformIndex(segments, secureUint32);
+    const landed = settings.testForceWin ? winning : uniformIndex(segments, secureUint32);
     const now = Date.now();
     const today = parisDay(new Date(now));
     const result = await admin.rpc("lucky_wheel_insert", {
@@ -123,7 +125,12 @@ export async function releaseSpin(admin, spinId) {
 
 export async function handleLuckyWheelAdmin({ admin, method, body, q }) {
   if (method === "PUT") {
-    const patch = { ...settingsPatch(body), updated_at: new Date().toISOString() };
+    const patch = body.action === "reset_participations"
+      ? { test_reset_at: new Date().toISOString() }
+      : body.action === "force_win"
+        ? { test_force_win: body.value === true }
+        : { ...settingsPatch(body), ...(body.enabled === false ? { test_force_win: false } : {}) };
+    patch.updated_at = new Date().toISOString();
     required(await admin.from("lucky_wheel_settings").update(patch).eq("id", 1));
   }
   const settings = await luckySettings(admin);
