@@ -37,6 +37,16 @@ function TermsPage() {
         <li>Les contrats de transport de passagers relèvent de l’exclusion prévue à l’article L221-2, 9°, du Code de la consommation. Le délai général de rétractation de quatorze jours ne s’applique donc pas à la course ; les règles d’annulation indiquées ici restent applicables. Les droits éventuellement applicables à une recharge de portefeuille sont distincts.</li>
       </ul>
 
+      <h2>3 bis. Roue de la chance — offre promotionnelle</h2>
+      <p>Les dispositions suivantes s’appliqueront à compter du lancement public de la version aléatoire de cette offre. Elles ne décrivent pas les essais privés précédant son lancement. La participation est facultative et sans frais de participation.</p>
+      <ul>
+        <li>Pour chaque trajet éligible, le nombre de billets correspond au prix TTC estimé de la course, arrondi à l’euro le plus proche, avec un minimum de deux billets. Un seul billet est gagnant. Le tirage est effectué aléatoirement côté serveur, sans intervention humaine sur le résultat. Chaque billet a la même probabilité de gain, soit une chance sur le nombre de billets affiché.</li>
+        <li>En cas de gain, StrasDrive prend en charge le prix de la course éligible et finance la rémunération du chauffeur. En cas de perte, le prix initial reste inchangé et le passager demeure libre de réserver ou non.</li>
+        <li>Le gain est personnel, non cessible, non échangeable contre de l’argent et réservé au trajet et à la gamme sélectionnés. Les conditions tarifaires et le plafond d’éligibilité sont indiqués avant la participation.</li>
+        <li>Une seule participation est autorisée pour un même trajet. Une participation non suivie d’une course terminée entraîne un délai de blocage de 24 heures à compter du tirage. Après une course terminée, les conditions de nouvelle participation, notamment après un gain, sont indiquées avant de jouer.</li>
+        <li>L’offre est soumise aux plafonds tarifaires et aux budgets promotionnels annoncés. Lorsque le budget est épuisé, les nouvelles participations sont suspendues ; les probabilités des tirages autorisés ne sont pas modifiées. Les gains valablement acquis restent honorés selon leurs conditions d’utilisation.</li>
+      </ul>
+
       <h2>4. Portefeuille et paiement</h2>
       <ul>
         <li>Les courses sont payées avec le solde de votre portefeuille StrasDrive (que vous rechargez du montant de votre choix, entre 5 € et 1 000 €), en espèces au chauffeur, ou par carte bancaire au moment de la commande. Une course payée par carte est créditée sur votre portefeuille puis débitée à la fin de la course ; si elle est annulée, le montant reste sur votre portefeuille. Les paiements par carte passent par notre prestataire Stripe : StrasDrive ne voit ni ne conserve votre numéro de carte.</li>
