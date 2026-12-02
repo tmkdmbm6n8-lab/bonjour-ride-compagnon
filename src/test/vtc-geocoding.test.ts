@@ -40,7 +40,8 @@ describe("recherche d’adresses", () => {
     expect(url).toContain("connector-gateway.lovable.dev/google_maps/maps/api/geocode/json");
     expect(url).not.toContain("test-server-key");
     expect(options.headers).toMatchObject({ "X-Connection-Api-Key": "test-server-key" });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(url).toContain("components=country%3AFR");
+    expect(out.provider).toBe("google");
     expect(out.results[0]).toMatchObject({ address: result.formatted_address, lat: 48.58, lng: 7.73 });
   });
   it("convertit les coordonnées GPS en adresse", async () => {
@@ -48,10 +49,17 @@ describe("recherche d’adresses", () => {
     await geoSearch(new URLSearchParams({ reverse: "1", lat: "48.58", lng: "7.73" }), fetcher);
     expect(fetcher.mock.calls[0][0]).toContain("latlng=48.58%2C7.73");
   });
-  it("accepte une recherche sans résultat Google", async () => {
+  it("trouve les lieux inconnus de Google (aéroport, hôtel) dans les bases gratuites", async () => {
     const fetcher = fakeNetwork(() => Response.json({ status: "ZERO_RESULTS" }));
-    expect(await geoSearch(new URLSearchParams({ q: "inconnu" }), fetcher)).toEqual({ results: [] });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    const out = await geoSearch(new URLSearchParams({ q: "aeroport" }), fetcher);
+    expect(out.results.length).toBe(2);
+    expect(googleGeocodingPaused()).toBe(false);
+  });
+  it("écarte les résultats Google hors de la zone de Strasbourg", async () => {
+    const far = { ...result, formatted_address: "Kleine Str., Hügelsheim", geometry: { location: { lat: 48.8, lng: 8.4 } } };
+    const fetcher = fakeNetwork(() => Response.json({ status: "OK", results: [far] }));
+    const out = await geoSearch(new URLSearchParams({ q: "place kl" }), fetcher);
+    expect(out.results.map((r) => r.address)).not.toContain("Kleine Str., Hügelsheim");
   });
   it("bascule sur les secours quand le quota Google est épuisé (429)", async () => {
     const fetcher = fakeNetwork(() => new Response("Rate limit exceeded", { status: 429 }));

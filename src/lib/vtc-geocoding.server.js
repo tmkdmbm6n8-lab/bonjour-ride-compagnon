@@ -34,6 +34,7 @@ async function googleSearch({ reverse, lat, lng, text }, fetcher) {
   else {
     params.set("address", text);
     params.set("bounds", "48.22,7.2|48.93,8.3");
+    params.set("components", "country:FR");
   }
   const response = await fetcher(`${GATEWAY}/maps/api/geocode/json?${params}`, {
     headers: { Authorization: `Bearer ${token}`, "X-Connection-Api-Key": key },
@@ -59,7 +60,8 @@ async function googleSearch({ reverse, lat, lng, text }, fetcher) {
       lat: r.geometry.location.lat,
       lng: r.geometry.location.lng,
       type: r.types?.[0] || "",
-    }));
+    }))
+    .filter((r) => reverse || inBbox(r.lat, r.lng));
 }
 
 function inBbox(lat, lng) {
@@ -68,7 +70,8 @@ function inBbox(lat, lng) {
 }
 
 async function banSearch({ reverse, lat, lng, text }, fetcher) {
-  const params = new URLSearchParams({ limit: reverse ? "1" : "6" });
+  // Ask for more than shown: BAN ranks all of France, the Strasbourg-area ones are kept below.
+  const params = new URLSearchParams({ limit: reverse ? "1" : "20" });
   if (reverse) {
     params.set("lat", String(lat));
     params.set("lon", String(lng));
@@ -167,6 +170,24 @@ export async function geoSearch(q, fetcher = fetch, provider = "auto") {
   if (provider === "osm") {
     try { return { results: (await backupSearch(query, fetcher)).slice(0, limit), provider: "osm" }; }
     catch (error) { console.error("[geo] OSM indisponible:", error?.message || error); throw new Error("La recherche OpenStreetMap est momentanément indisponible"); }
+  }
+  // Text search: Google (street addresses) and the free bases (places like stations,
+  // the airport, hotels, plus every French street number) run together and are merged,
+  // so a name Google's geocoder does not know still shows up.
+  if (!reverse && provider === "auto") {
+    const [g, b] = await Promise.allSettled([
+      googleGeocodingPaused() ? Promise.resolve([]) : googleSearch(query, fetcher),
+      backupSearch(query, fetcher),
+    ]);
+    if (g.status === "rejected") console.warn("[geo] Google indisponible, bascule sur le secours:", g.reason?.message || g.reason);
+    const gr = g.status === "fulfilled" ? g.value : [];
+    const br = b.status === "fulfilled" ? b.value : [];
+    if (g.status === "rejected" && b.status === "rejected") throw new Error("La recherche d’adresse est momentanément indisponible");
+    const merged = [];
+    for (const r of [...gr.slice(0, 3), ...br, ...gr.slice(3)]) if (!merged.some((m) => near(m, r))) merged.push(r);
+    const results = merged.slice(0, limit);
+    if (results.length === 0) return { results: [] };
+    return gr.length ? { results, provider: "google" } : { results, backup: true, provider: "osm" };
   }
   if (!googleGeocodingPaused()) {
     try {
