@@ -174,7 +174,7 @@ export async function geoSearch(q, fetcher = fetch, provider = "auto") {
   // Text search: Google (street addresses) and the free bases (places like stations,
   // the airport, hotels, plus every French street number) run together and are merged,
   // so a name Google's geocoder does not know still shows up.
-  if (!reverse && provider === "auto") {
+  if (!reverse && (provider === "auto" || provider === "google")) {
     const [g, b] = await Promise.allSettled([
       googleGeocodingPaused() ? Promise.resolve([]) : googleSearch(query, fetcher),
       backupSearch(query, fetcher),
