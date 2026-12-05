@@ -6,7 +6,7 @@ import { formatEuro } from "./vtc-pricing";
 export const OFFER_CHANNEL_ID = "ride_offers";
 export const DESTINATION_OFFER_CHANNEL_ID = "destination_offers_gold";
 export const OFFER_PATH = "/driver/dashboard";
-export const APPLE_BUNDLE_ID = "fr.strasdrive.app";
+export const APPLE_BUNDLE_ID = "fr.strasdrive.ios";
 export const isApnsHexToken = (token) => /^[0-9a-f]{64,200}$/i.test(String(token || "").trim());
 
 /** Drivers who can see the ride after a dispatch step but could not before: each gets exactly one push per step. */
