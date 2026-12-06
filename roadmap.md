@@ -1,5 +1,10 @@
 # StrasDrive — import fidèle de l’archive
 
+## Préparation iPhone — 6 décembre 2026
+- [x] Ajouter les descriptions françaises pour le microphone, l’appareil photo et la photothèque.
+- [x] Aligner les identifiants iOS sur fr.strasdrive.ios (application et extension, Debug/Release) ; 12 tests réussis et fichiers plist valides. Le contrôle de tarification conserve son échec préexistant sur vtc-routing.js, non modifié.
+- [ ] Compiler et vérifier les autorisations et notifications sur iPhone — nécessite Xcode et un appareil réel ; aucune publication sans accord.
+
 ## Espèces — 29 novembre 2026
 - [x] Supprimer le plafond par course et le réglage admin ; autoriser la course de dépassement, bloquer à partir de 20 € de dette et rétablir sous 20 € (44 tests réussis, règlement Cloud vérifié sans transaction réelle).
 - [ ] Vérifier cette règle sur un parcours connecté réel — aucun accès administrateur/chauffeur autorisé disponible ; aucune course ni transaction financière créée.

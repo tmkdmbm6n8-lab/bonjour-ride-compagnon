@@ -24,6 +24,12 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>StrasDrive utilise le microphone lorsque vous enregistrez un message vocal dans une discussion de course.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>StrasDrive utilise l’appareil photo lorsque vous prenez une photo à partager dans une discussion ou pour transmettre vos documents chauffeur.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>StrasDrive vous permet de sélectionner une photo pour votre profil, une discussion de course ou vos documents chauffeur.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>StrasDrive utilise votre position pour assurer le suivi de vos courses lorsque vous êtes en ligne.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
