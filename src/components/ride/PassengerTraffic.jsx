@@ -741,7 +741,6 @@ export default function PassengerTraffic() {
                 onChange={e => setPaymentMethod(e.target.value)}
               >
                 <option value="cash">Espèces au chauffeur</option>
-                <option value="wallet">Portefeuille StrasDrive</option>
                 <option value="card">Carte bancaire</option>
               </select>
             </div>
@@ -790,7 +789,6 @@ export default function PassengerTraffic() {
                 Paiement
                 <select className="input" value={editing.paymentMethod} onChange={e => setEditing(v => ({ ...v, paymentMethod: e.target.value }))}>
                   <option value="cash">Espèces</option>
-                  <option value="wallet">Portefeuille</option>
                   <option value="card">Carte bancaire</option>
                 </select>
               </label>
