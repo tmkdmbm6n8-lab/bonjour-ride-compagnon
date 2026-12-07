@@ -8,7 +8,7 @@ const TOPICS = [
   ['general', 'Question générale'],
   ['ride_issue', 'Problème avec une course'],
   ['driver_support', 'Assistance chauffeurs'],
-  ['payments', 'Paiements et portefeuille'],
+  ['payments', 'Paiements et factures'],
   ['safety', 'Problème de sécurité'],
   ['data_request', 'Confidentialité / demande concernant les données'],
 ];
