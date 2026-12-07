@@ -18,7 +18,6 @@ import {
   PawPrint,
   Users,
   Zap,
-  Wallet,
   Banknote,
   CreditCard,
   MessageCircle,
@@ -41,7 +40,7 @@ import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { Avatar, Stars, StarPicker, VEHICLE_LABELS, money } from "@/components/ui/bits";
 import useRiderRide from "@/hooks/useRiderRide";
-import { bookingPaymentProblem, paymentMethodLabel } from "@/lib/vtc-pricing";
+import { paymentMethodLabel } from "@/lib/vtc-pricing";
 import LuckyWheel from "@/components/ride/LuckyWheel";
 import FavoriteQuoteRow from "@/components/private-clients/FavoriteQuoteRow";
 import FavoriteRideChoice from "@/components/private-clients/FavoriteRideChoice";
@@ -99,7 +98,6 @@ function RiderDashboard() {
   useEffect(() => {
     setPendingClaim(readPendingClaim());
   }, []);
-  const [walletBalance, setWalletBalance] = useState(null);
   const [booking, setBooking] = useState(false);
   const [nearby, setNearby] = useState([]);
   const [availability, setAvailability] = useState(null); // {economy:{count,etaMinutes},…}
@@ -200,22 +198,6 @@ function RiderDashboard() {
     clearRideDraft();
   }, [loadingActive, phase]);
 
-  // ── Wallet balance ──
-  const refreshWallet = useCallback(async () => {
-    try {
-      const res = await fetch("/api/users/me");
-      if (res.ok) {
-        const { user } = await res.json();
-        setWalletBalance(user.wallet?.balance ?? 0);
-      }
-    } catch {
-      /* non-blocking */
-    }
-  }, []);
-
-  useEffect(() => {
-    refreshWallet();
-  }, [refreshWallet]);
 
   // Pickup location is requested only by the explicit location button.
   const [locating, setLocating] = useState(false);
@@ -379,7 +361,6 @@ function RiderDashboard() {
       clearCompleted();
       setRating(0);
       setRatingComment("");
-      refreshWallet();
     }
   }
 
@@ -425,11 +406,6 @@ function RiderDashboard() {
   const surge = selectedFare?.surgeMultiplier > 1;
   const selectedAvailability = availability?.[vehicleType];
   const noDriverForSelected = !favoriteChosen && selectedAvailability != null && selectedAvailability.count === 0;
-  const payProblem =
-    !freeRide && walletBalance != null && selectedFare
-      ? bookingPaymentProblem(paymentMethod, walletBalance, selectedFare.total)
-      : null;
-  const insufficientWallet = Boolean(payProblem);
 
   const mapProps = useMemo(() => {
     if (phase === "active" && ride) {
@@ -785,37 +761,17 @@ function RiderDashboard() {
                   <p className="tiny muted text-center mt-1">Règlement direct en espèces au chauffeur</p>
                 )}
 
-                {insufficientWallet && paymentMethod === "card" && (
-                  <p className="booking-notice tiny mt-2" role="status">
-                    {payProblem} —{" "}
-                    <Link href="/wallet" style={{ fontWeight: 700, textDecoration: "underline" }}>
-                      ouvrir le portefeuille
-                    </Link>
-                  </p>
-                )}
 
-                {insufficientWallet && paymentMethod !== "card" && (
-                  <p className="booking-notice tiny mt-2" role="status">
-                    Solde du portefeuille insuffisant —{" "}
-                    <Link href="/wallet" style={{ fontWeight: 700, textDecoration: "underline" }}>
-                      {" "}
-                      ajoutez des fonds{" "}
-                    </Link>{" "}
-                    pour réserver cette course.
-                  </p>
-                )}
 
                 <button
                   className="btn btn-primary btn-lg btn-full mt-4 rider-book-button"
                   onClick={handleBook}
-                  disabled={booking || insufficientWallet || noDriverForSelected}
+                  disabled={booking || noDriverForSelected}
                 >
                   {booking ? (
                     <span className="spinner" />
                   ) : noDriverForSelected ? (
                     <>Aucun chauffeur disponible</>
-                  ) : insufficientWallet ? (
-                    <>Solde à compléter</>
                   ) : freeRide ? (
                     <>
                       <span>Réserver ma course offerte</span><span className="booking-button-amount"><s style={{ opacity: 0.6, marginRight: 6 }}>{money(selectedFare?.total || 0)}</s>{money(0)}</span>
@@ -1104,7 +1060,6 @@ function RiderDashboard() {
         open={Boolean(completedRide)}
         onClose={() => {
           clearCompleted();
-          refreshWallet();
         }}
         title="Course terminée"
       >
@@ -1210,7 +1165,6 @@ function RiderDashboard() {
                   ? handleRate
                   : () => {
                       clearCompleted();
-                      refreshWallet();
                     }
               }
               disabled={submittingRating}
