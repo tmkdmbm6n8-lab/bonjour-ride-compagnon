@@ -149,13 +149,6 @@ function RiderDashboard() {
       if (type === "no-drivers")
         toast("Aucun chauffeur disponible pour le moment. Veuillez réessayer dans quelques instants.", "error", 5000);
       if (type === "driver-cancelled") toast("Le chauffeur a annulé — nous vous en cherchons un autre…", "info", 5000);
-      if (type === "completed" && data?.shortfall) {
-        toast(
-          "Votre portefeuille est devenu débiteur — rechargez-le pour réserver votre prochaine course",
-          "info",
-          8000,
-        );
-      }
       if (type === "message" && data?.from === "driver") {
         whenChatMessageReady(data.rideId, data).then(() => {
           playSound("message");
@@ -1128,13 +1121,6 @@ function RiderDashboard() {
               </div>
             </div>
 
-            {completedRide.shortfall && (
-              <p className="small" style={{ color: "var(--warning)", fontWeight: 600 }}>
-                {" "}
-                Le montant de cette course a dépassé le solde de votre portefeuille. Rechargez-le pour régler le montant
-                dû avant votre prochaine course.{" "}
-              </p>
-            )}
 
             <div className="text-center">
               <p className="small muted mb-2">
