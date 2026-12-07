@@ -689,7 +689,6 @@ function RiderDashboard() {
                     {(favoriteChosen ? estimate.favorite.vehicleType : vehicleType) === "pet"
                       ? "0,72 € à 0,98 € par minute selon la catégorie du véhicule"
                       : `${money(waitingRate(favoriteChosen ? estimate.favorite.vehicleType : vehicleType) / 100)} par minute`}.
-                    {paymentMethod === "card" && " Le supplément est prélevé sur le portefeuille StrasDrive."}
                   </p>
                 )}
 
@@ -975,7 +974,7 @@ function RiderDashboard() {
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="muted">{ride.fare?.luckyWheel?.free ? "Course offerte par StrasDrive" : "Tarif (portefeuille)"}</span>
+                <span className="muted">{ride.fare?.luckyWheel?.free ? "Course offerte par StrasDrive" : `Tarif (${paymentMethodLabel(ride.payment?.method)})`}</span>
                 <span className="mono-nums" style={{ fontWeight: 700 }}>
                   {ride.fare?.luckyWheel?.free && <s className="muted" style={{ marginRight: 6, fontWeight: 400 }}>{money(ride.fare?.total)}</s>}
                   {money(ride.fare?.luckyWheel?.free ? 0 : ride.fare?.total)}
