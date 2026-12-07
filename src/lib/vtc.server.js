@@ -1479,7 +1479,7 @@ export async function handleVtc(input, context) {
         .select("id, stripe_payment_method_id, brand, last4").eq("user_id", uid)
         .order("is_default", { ascending: false }).order("created_at", { ascending: false }).limit(1));
       const card = cards[0];
-      if (!card) throw new Error("Veuillez d'abord enregistrer une carte bancaire dans votre portefeuille.");
+      if (!card) throw new Error("Veuillez d'abord renseigner une carte bancaire valide.");
       const { holdRideFare } = await import("./vtc-card-hold.server.js");
       const hold = await holdRideFare(admin, {
         userId: uid, rideId: crypto.randomUUID(), fareEuros: fare.total,
