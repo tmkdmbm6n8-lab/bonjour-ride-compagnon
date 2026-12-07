@@ -208,9 +208,11 @@ export default function ProfileCard({ children, mode = 'rider' }) {
               user.email || <span className="muted">Non renseigné</span>
             )}
           </FieldRow>
-          <FieldRow label="Portefeuille">
-            <span className="mono-nums" style={{ fontWeight: 700 }}>{money(user.wallet?.balance)}</span>
-          </FieldRow>
+          {mode === 'driver' && (
+            <FieldRow label="Portefeuille">
+              <span className="mono-nums" style={{ fontWeight: 700 }}>{money(user.wallet?.balance)}</span>
+            </FieldRow>
+          )}
           <FieldRow label="Membre depuis">
             {new Date(user.createdAt).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
           </FieldRow>
