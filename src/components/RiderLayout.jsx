@@ -1,6 +1,6 @@
 "use client";
 
-import { Navigation, Heart, CalendarClock, Repeat2, Wallet, Menu } from "lucide-react";
+import { Navigation, Heart, CalendarClock, Repeat2, Menu } from "lucide-react";
 
 import { useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
@@ -13,7 +13,6 @@ const NAV = [
   { href: "/favorite", label: "Favori", icon: Heart },
   { href: "/transport", label: "Réservation", icon: CalendarClock },
   { href: "/recurring", label: "Récurrents", icon: Repeat2 },
-  { href: "/wallet", label: "Portefeuille", icon: Wallet },
   { href: "/profile", label: "Menu", icon: Menu },
 ];
 
