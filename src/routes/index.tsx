@@ -97,7 +97,7 @@ const STEPS = [
   {
     n: "03",
     title: "Montez et partez",
-    text: "Validez avec votre code PIN, profitez du trajet et payez avec votre portefeuille.",
+    text: "Validez avec votre code PIN, profitez du trajet et payez par carte ou en espèces.",
   },
 ];
 
