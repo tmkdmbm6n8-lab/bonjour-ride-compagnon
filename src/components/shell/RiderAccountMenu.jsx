@@ -2,17 +2,16 @@ import AccountModeSwitch from '@/components/shell/AccountModeSwitch';
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LifeBuoy, Wallet, ReceiptText, Tag, Info } from "lucide-react";
+import { ChevronDown, LifeBuoy, ReceiptText, Tag, Info } from "lucide-react";
 import Link, { usePathname } from "@/lib/archive-navigation";
 import { apiFetch } from "@/lib/archive-fetch";
 import { signOut } from "@/lib/archive-auth";
-import { Avatar, money } from "@/components/ui/bits";
+import { Avatar } from "@/components/ui/bits";
 import Modal from "@/components/ui/Modal";
 
 export default function RiderAccountMenu({ user }) {
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState(null);
-  const [balance, setBalance] = useState(null);
   const [verifiedDriver,setVerifiedDriver] = useState(null);
   const root = useRef(null);
   const trigger = useRef(null);
@@ -30,10 +29,9 @@ export default function RiderAccountMenu({ user }) {
         if (!res.ok) throw new Error();
         const data = await res.json();
         if (!cancelled) setVerifiedDriver({userId:user?.id,allowed:data.user?.canDrive===true || data.user?.role==='driver'});
-        if (!cancelled) setBalance(data.user?.wallet?.balance ?? null);
       })
       .catch(() => {
-        if (!cancelled) setBalance(null);
+        if (!cancelled) setVerifiedDriver(null);
       });
     const outside = (event) => {
       if (!root.current?.contains(event.target)) setOpen(false);
@@ -102,19 +100,11 @@ export default function RiderAccountMenu({ user }) {
               <LifeBuoy size={23} />
               Aide
             </button>
-            <Link href="/wallet">
-              <Wallet size={23} />
-              Portefeuille
-            </Link>
             <Link href="/rides">
               <ReceiptText size={23} />
               Activité
             </Link>
           </div>
-          <Link href="/wallet" className="rider-account-balance">
-            <span>StrasDrive Cash</span>
-            <strong>{balance === null ? "—" : money(balance)}</strong>
-          </Link>
           {isDriver && <AccountModeSwitch mode="driver"/>}
           {user?.role === "admin" && <Link href="/admin/dashboard" className="btn btn-secondary btn-full">Administration</Link>}
           <div className="rider-account-links">
