@@ -55,6 +55,22 @@ export default function useRiderRide({ onEvent } = {}) {
     };
   }, []);
 
+  // Relais passager automatique pour les paliers du dispatch.
+  useEffect(() => {
+    if (!ride?.id || ride.status !== 'searching') return undefined;
+    const sync = () => {
+      fetch('/api/rides/active?view=rider', {
+        headers: { 'Cache-Control': 'no-cache' },
+      }).catch(() => {});
+    };
+    const t1 = setTimeout(sync, 3200);
+    const t2 = setTimeout(sync, 13200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [ride?.id, ride?.status]);
+
   // ── Socket wiring ──
   useEffect(() => {
     if (!socket) return undefined;
