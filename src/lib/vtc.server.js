@@ -139,9 +139,7 @@ import {
   findMergeTarget,
   alertShape,
 } from "./vtc-road-alerts";
-// Queued rides are reserved, not active transport. Keep the existing active-driver guard.
 const active = ["searching", "accepted", "arrived", "in_progress"];
-const nextRideSchemaEnabled = () => process.env.NEXT_RIDE_SCHEMA_READY === "true";
 function required(result) {
   if (result.error) throw new Error(result.error.message);
   return result.data;
@@ -1875,11 +1873,6 @@ export async function handleVtc(input, context) {
         const fare = { ...settleDriverEarnings(r.fare, r.route.distanceMeters, activitySeconds), completedAt: new Date().toISOString() };
         required(await admin.from("rides").update({ fare }).eq("id", id).eq("status", "in_progress"));
         required(await admin.rpc("settle_ride", { _id: id, _actor: uid }));
-        if (nextRideSchemaEnabled()) {
-          // Promotion is owned by the Lovable-managed SQL transaction.
-          const promotion = await admin.rpc("promote_queued_ride", { _driver_id: uid });
-          if (promotion.error) console.error("Promotion prochaine course", promotion.error.message);
-        }
         if (r.payment?.method === "cash") {
           await warnCashDebt(admin, r, profile, context.claims?.email).catch((error) =>
             console.error("Échec du message de redevance espèces", error.message));
