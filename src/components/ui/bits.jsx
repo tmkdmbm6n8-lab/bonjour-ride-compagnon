@@ -89,6 +89,7 @@ export function Empty({ icon: Icon, title, hint, action }) {
 
 const STATUS_BADGE = {
   searching: ["badge-info", "Recherche d’un chauffeur"],
+  queued: ["badge-gold", "Course suivante réservée"],
   accepted: ["badge-gold", "Chauffeur en route"],
   arrived: ["badge-gold", "Chauffeur arrivé"],
   in_progress: ["badge-info", "En cours"],

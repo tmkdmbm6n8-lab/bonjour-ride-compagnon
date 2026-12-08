@@ -20,7 +20,10 @@ export const DESTINATION_ARRIVAL_METERS = 300;
 const iso = (ms) => new Date(ms).toISOString();
 
 export function distanceToPickupKm(ride, driver) {
-  if (!driver?.location || !ride?.pickup) return Infinity;
+  if (!ride?.pickup) return Infinity;
+  // Chained candidates compete on their real cumulative ETA, never as if they were already free.
+  if (driver?.nextRide) return driver.nextRide.estimatedPickupWaitSeconds / 3600 * 25;
+  if (!driver?.location) return Infinity;
   return haversineDistance(driver.location.lat, driver.location.lng, ride.pickup.lat, ride.pickup.lng);
 }
 

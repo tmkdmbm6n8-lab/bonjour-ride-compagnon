@@ -78,6 +78,126 @@ export type Database = {
           },
         ]
       }
+      chained_ride_offers: {
+        Row: {
+          approach_distance_meters: number
+          approach_seconds: number
+          created_at: string
+          current_ride_id: string
+          driver_id: string
+          eta_seconds: number
+          offer_expires_at: string | null
+          offered_at: string | null
+          promoted_at: string | null
+          release_reason: string | null
+          released_at: string | null
+          remaining_seconds: number
+          reserved_at: string | null
+          ride_id: string
+          route_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approach_distance_meters: number
+          approach_seconds: number
+          created_at?: string
+          current_ride_id: string
+          driver_id: string
+          eta_seconds: number
+          offer_expires_at?: string | null
+          offered_at?: string | null
+          promoted_at?: string | null
+          release_reason?: string | null
+          released_at?: string | null
+          remaining_seconds: number
+          reserved_at?: string | null
+          ride_id: string
+          route_at: string
+          updated_at?: string
+        }
+        Update: {
+          approach_distance_meters?: number
+          approach_seconds?: number
+          created_at?: string
+          current_ride_id?: string
+          driver_id?: string
+          eta_seconds?: number
+          offer_expires_at?: string | null
+          offered_at?: string | null
+          promoted_at?: string | null
+          release_reason?: string | null
+          released_at?: string | null
+          remaining_seconds?: number
+          reserved_at?: string | null
+          ride_id?: string
+          route_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chained_ride_offers_current_ride_id_fkey"
+            columns: ["current_ride_id"]
+            isOneToOne: false
+            referencedRelation: "rides"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chained_ride_offers_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chained_ride_offers_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "rides"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chained_ride_settings: {
+        Row: {
+          allowed_driver_ids: string[]
+          delay_grace_seconds: number
+          delay_release_seconds: number
+          enabled: boolean
+          id: number
+          max_approach_seconds: number
+          max_remaining_seconds: number
+          route_max_age_seconds: number
+          test_only: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_driver_ids?: string[]
+          delay_grace_seconds?: number
+          delay_release_seconds?: number
+          enabled?: boolean
+          id?: number
+          max_approach_seconds?: number
+          max_remaining_seconds?: number
+          route_max_age_seconds?: number
+          test_only?: boolean
+          updated_at?: string
+        }
+        Update: {
+          allowed_driver_ids?: string[]
+          delay_grace_seconds?: number
+          delay_release_seconds?: number
+          enabled?: boolean
+          id?: number
+          max_approach_seconds?: number
+          max_remaining_seconds?: number
+          route_max_age_seconds?: number
+          test_only?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       contact_messages: {
         Row: {
           created_at: string
@@ -1718,6 +1838,7 @@ export type Database = {
         Args: { _limit: number }
         Returns: Json[]
       }
+      promote_chained_ride: { Args: { _driver: string }; Returns: Json }
       purge_expired_personal_data: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -1730,8 +1851,21 @@ export type Database = {
         Args: { _actor: string; _request: string }
         Returns: Json
       }
+      release_chained_ride: {
+        Args: {
+          _cancel?: boolean
+          _driver: string
+          _reason: string
+          _ride: string
+        }
+        Returns: Json
+      }
       request_withdrawal: {
         Args: { _debit: number; _driver: string; _fee: number }
+        Returns: Json
+      }
+      reserve_chained_ride: {
+        Args: { _current: string; _driver: string; _ride: string }
         Returns: Json
       }
       sd_fleet: { Args: { action?: string; payload?: Json }; Returns: Json }

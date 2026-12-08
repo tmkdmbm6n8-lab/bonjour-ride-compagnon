@@ -95,6 +95,10 @@ export default function useRiderRide({ onEvent } = {}) {
         socket.emit('ride:subscribe', { rideId: data.ride.id });
         notify('accepted', data);
       },
+      'ride:queued': (data) => {
+        setRide(data.ride);
+        setDriverPosition(null);
+      },
       'ride:no-drivers': (data) => {
         setRide(null);
         setOffersSent(0);

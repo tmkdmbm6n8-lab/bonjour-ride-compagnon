@@ -10,7 +10,7 @@ import { isPairBlocked } from "./user-blocks.server";
 import { validLocation } from "./vtc-access";
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const ACTIVE = ["accepted", "arrived", "in_progress"];
+const ACTIVE = ["accepted", "arrived", "in_progress", "queued"];
 
 function required(result) {
   if (result.error) throw new Error(result.error.message);

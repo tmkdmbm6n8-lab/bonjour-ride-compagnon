@@ -2,7 +2,7 @@
 // Compléter avec les informations légales vérifiées avant toute soumission App Store.
 // Ne jamais remplacer les crochets par des données inventées.
 export const LEGAL_VERSION = '2026-11-24';
-export const LEGAL_UPDATED_LABEL = '7 décembre 2026';
+export const LEGAL_UPDATED_LABEL = '8 décembre 2026';
 
 export const COMPANY = {
   brand: 'StrasDrive',

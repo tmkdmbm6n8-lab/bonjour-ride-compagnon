@@ -48,6 +48,18 @@ describe('notifications de course sur le téléphone', () => {
     expect(isStaleTokenError(500, 'internal')).toBe(false);
     expect(validPushToken('court')).toBeNull();
   });
+
+  it('annonce une prochaine course avec les deux durées et son attente cumulée', () => {
+    const message = buildOfferMessage(ride({
+      dropoff: { ...pickup, address: 'Gare de Strasbourg' },
+      offer_expires_at: new Date(NOW + 10_000).toISOString(),
+      chained: { remainingSeconds: 120, approachAfterDropoffSeconds: 240, estimatedPickupWaitSeconds: 360 },
+    }), NOW);
+    expect(message.notification.title).toContain('Prochaine course');
+    expect(message.notification.body).toContain('Dépose actuelle : 2 min');
+    expect(message.notification.body).toContain('Approche après dépose : 4 min');
+    expect(message.notification.body).toContain('Prise en charge estimée : 6 min');
+  });
 });
 
 describe('notifications Destination', () => {

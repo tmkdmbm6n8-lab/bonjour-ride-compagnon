@@ -25,6 +25,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   useEffect(() => { setNativeOnlineIndicator(online); }, [online]);
   const [offer, setOffer] = useState(null); // incoming ride offer
   const [ride, setRide] = useState(null); // active serialized ride
+  const [nextRide, setNextRide] = useState(null); // queued reservation, never a second active ride
   const [position, setPosition] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
@@ -48,19 +49,20 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   // ── Initial active ride; the profile poll already runs immediately ──
   useEffect(() => {
     if (!enabled) {
-      setProfile(null); setOffer(null); setRide(null); setOnline(false); setPosition(null); setLoadingRide(true); setLoadingProfile(true);
+      setProfile(null); setOffer(null); setRide(null); setNextRide(null); setOnline(false); setPosition(null); setLoadingRide(true); setLoadingProfile(true);
       return;
     }
     setLoadingRide(true);
     setLoadingProfile(true);
-    setProfile(null); setOffer(null); setRide(null); setOnline(false);
+    setProfile(null); setOffer(null); setRide(null); setNextRide(null); setOnline(false);
     let ignore = false;
     (async () => {
       try {
         const activeRes = await fetch('/api/rides/active?view=driver');
         if (activeRes.ok) {
-          const { ride: active } = await activeRes.json();
+          const { ride: active, nextRide: queued } = await activeRes.json();
           if (!ignore && active) setRide(active);
+          if (!ignore) setNextRide(queued || null);
         }
       } catch { /* offline — retry on action */ }
       finally {
@@ -168,10 +170,13 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
 
     const handlers = {
       'ride:offer': (data) => {
-        // Ignore offers while already on a trip (stale cascade edge)
-        if (rideRef.current) return;
+        // Only an explicitly chained offer may appear over an in-progress trip.
+        if (rideRef.current && !(rideRef.current.status === 'in_progress' && data.isChained)) return;
         setOffer({ ...data, receivedAt: Date.now() });
         notify('offer', data);
+      },
+      'ride:next': (data) => {
+        setNextRide(data.nextRide || null);
       },
       'ride:offer-updated': (data) => {
         // Enrich the current offer without restarting the countdown or ringing.
@@ -356,7 +361,8 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     const version = offer.phase === 'destination' ? { destinationExpiresAt: offer.expiresAt } : undefined;
     const data = await act(offer.rideId, 'accept', version);
     setOffer(null);
-    setRide(data.ride);
+    if (data.ride.status === 'queued') setNextRide(data.ride);
+    else setRide(data.ride);
     socketRef.current?.emit('ride:subscribe', { rideId: data.ride.id });
     return data.ride;
   }, [offer, act]);
@@ -385,13 +391,15 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
 
   const complete = useCallback(async () => {
     const data = await act(rideRef.current.id, 'complete');
-    setRide(null);
+    setRide(data.nextRide || null);
+    setNextRide(null);
     return data.ride;
   }, [act]);
 
   const cancelTrip = useCallback(async (reason) => {
     await act(rideRef.current.id, reason === 'rider_no_show' ? 'cancel_no_show' : 'cancel', { reason });
     setRide(null);
+    setNextRide(null);
   }, [act]);
 
   return {
@@ -402,6 +410,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     position,
     offer,
     ride,
+    nextRide,
     busy,
     isConnected,
     networkDown,

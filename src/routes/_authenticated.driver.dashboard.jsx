@@ -4,6 +4,7 @@ import CloseControl from "@/components/ui/CloseControl";
 import { ShieldAlert } from "lucide-react";
 import RidePauseButton from "@/components/driver/RidePauseButton";
 import FinishRideButton from "@/components/driver/FinishRideButton";
+import DriverNextRideCard from "@/components/driver/DriverNextRideCard";
 import RideSafety from "@/components/ride/RideSafety";
 import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
@@ -103,6 +104,7 @@ function DriverDashboard() {
     position,
     offer,
     ride,
+    nextRide,
     busy,
     isConnected,
     goOnline,
@@ -408,6 +410,7 @@ function DriverDashboard() {
 
             {/* 4. Tout en bas : Volet rétractable d'informations centré */}
             <div className="drv-bottom-sheet is-minimal">
+              <DriverNextRideCard ride={nextRide} />
               <div className="drv-sheet-header">
                 <div>
                   <span className="drv-sheet-stage">

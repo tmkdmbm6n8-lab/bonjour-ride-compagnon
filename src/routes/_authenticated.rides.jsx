@@ -9,7 +9,7 @@ import MapView from "@/components/ArchiveMap";
 import { drawableRoute } from "@/lib/utils/route-display";
 import Modal from "@/components/ui/Modal";
 
-const ACTIVE = ["searching", "accepted", "arrived", "in_progress"];
+const ACTIVE = ["searching", "queued", "accepted", "arrived", "in_progress"];
 
 function JourneyBanner() {
   return (

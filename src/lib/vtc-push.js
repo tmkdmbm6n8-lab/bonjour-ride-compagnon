@@ -46,7 +46,7 @@ function formatMin(seconds) {
 export function buildOfferMessage(ride, now = Date.now()) {
   const amount = Number(ride?.fare?.driverEarnings);
   const destination = ride?.dispatch_phase === "destination";
-  const label = destination ? "Course Destination" : "Nouvelle course";
+  const label = ride?.chained ? "Prochaine course" : destination ? "Course Destination" : "Nouvelle course";
   const title = Number.isFinite(amount) ? `${label} — ${formatEuro(amount)}` : label;
 
   // 2. Départ : adresse + distance / temps d'approche du chauffeur
@@ -67,7 +67,10 @@ export function buildOfferMessage(ride, now = Date.now()) {
   const tripMetrics = [tripKm, tripMin].filter(Boolean).join(" / ");
 
   const lines = [];
-  if (pickupMetrics) lines.push(`Approche : ${pickupMetrics}`);
+  if (ride?.chained) {
+    lines.push(`Dépose actuelle : ${formatMin(ride.chained.remainingSeconds) || "—"} · Approche après dépose : ${formatMin(ride.chained.approachAfterDropoffSeconds) || "—"}`);
+    lines.push(`Prise en charge estimée : ${formatMin(ride.chained.estimatedPickupWaitSeconds) || "—"}`);
+  } else if (pickupMetrics) lines.push(`Approche : ${pickupMetrics}`);
   if (tripMetrics) lines.push(`Trajet : ${tripMetrics}`);
   const rawName = ride?.rider_name || ride?.rider?.name;
   const firstName = typeof rawName === "string" ? rawName.trim().split(/\s+/)[0] : "";

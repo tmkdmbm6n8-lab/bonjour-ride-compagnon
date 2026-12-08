@@ -118,6 +118,21 @@ import {
 import { sanitizeTripPrefs, tripPrefsOf, riderAverage } from "./vtc-trip-prefs";
 import { evaluateDriverProgress } from "./vtc-tracking";
 import { newlyOfferedDriverIds, validPushToken } from "./vtc-push";
+import { chainedDriverAllowed } from "./chained-rides";
+import {
+  chainingForSerialization,
+  chainedOfferFor,
+  chainedRideAdmin,
+  getChainedRideSettings,
+  markChainedOffers,
+  preliminaryChainedCandidate,
+  prepareChainedDrivers,
+  promoteChainedRide,
+  queuedRideForDriver,
+  releaseChainedRide,
+  releaseQueuedForDriver,
+  reserveChainedRide,
+} from "./chained-rides.server";
 import { individualDeadline, individualOffer, individualSecondsLeft, nextDispatchDeadline } from "./dispatch-windows";
 import {
   validLiveActivityDeviceId,
@@ -129,6 +144,7 @@ import {
   endRideOfferLiveActivities,
   endDeviceLiveActivities,
   registerLiveActivityUpdateToken,
+  pushUsers,
 } from "./vtc-push.server";
 import {
   ALERT_KINDS,
@@ -139,7 +155,8 @@ import {
   findMergeTarget,
   alertShape,
 } from "./vtc-road-alerts";
-const active = ["searching", "accepted", "arrived", "in_progress"];
+const active = ["searching", "accepted", "arrived", "in_progress", "queued"];
+const transporting = ["accepted", "arrived", "in_progress"];
 function required(result) {
   if (result.error) throw new Error(result.error.message);
   return result.data;
@@ -207,7 +224,8 @@ async function serialize(db, r, actor, raw = false) {
       rating: (await accountRating(db, r.driver_id, "driver")).average ?? 5,
       totalTrips: d.stats.totalTrips,
       vehicle: { ...d.vehicle, type: driverClass(d) },
-      location: d.location,
+      // A queued rider gets an ETA, never the previous passenger's detailed live trip.
+      location: r.status === "queued" ? null : d.location,
       isPriority: isPriorityDriver,
     };
   }
@@ -280,6 +298,8 @@ async function serialize(db, r, actor, raw = false) {
     }
   }
 
+  if (r.status === "queued") out.chaining = await chainingForSerialization(db, r);
+
   if (raw) {
     const p = required(await db.from("profiles").select("id,name,username").eq("id", r.rider_id).single());
     out.riderId = p;
@@ -346,10 +366,21 @@ async function liveRoute(admin, r) {
   const [original, osm] = await Promise.all([routeBetween(d.location, target), osmNavigationRoute(d.location, target)]);
   // Keep the displayed geometry and distance from the same itinerary.
   const route = osm || original;
-  const value = { ...route, status: r.status, target: target.kind, at: new Date().toISOString() };
+  const value = { ...route, status: r.status, target: target.kind, at: new Date().toISOString(),
+    // Keep the traffic-aware Google leg separately when OSRM supplies the displayed geometry.
+    trafficRoute: original ? { ...original, status: r.status, target: target.kind, at: new Date().toISOString() } : null,
+  };
   required(await admin.from("rides").update({ live_route: value }).eq("id", r.id).eq("status", r.status));
   return value;
 }
+async function notifyChainedPromotion(admin, ride) {
+  await pushUsers(admin, [ride.rider_id], {
+    notification: { title: "Votre chauffeur est en route", body: "La course précédente est terminée. Votre chauffeur se dirige maintenant vers vous." },
+    data: { type: "ride_accepted", rideId: String(ride.id), path: "/dashboard" },
+    android: { priority: "high", notification: { channel_id: "ride_offers", tag: `ride_accepted_${ride.id}` } },
+  }).catch((error) => console.error("Notification de promotion enchaînée", error?.message || error));
+}
+
 // === src/lib/vtc.server.js (autour de la ligne 229) ===
 export async function estimates(db, a, b) {
   const route = await routeBetween(a, b);
@@ -617,8 +648,8 @@ export async function handleVtc(input, context) {
     // Fail closed before any irreversible Stripe operation. The database RPC
     // must enforce the same rules transactionally (see Supabase migration).
     const linkedChecks = [
-      ["rides", "rider_id", ["accepted", "arrived", "in_progress"]],
-      ["rides", "driver_id", ["accepted", "arrived", "in_progress"]],
+      ["rides", "rider_id", ["accepted", "arrived", "in_progress", "queued"]],
+      ["rides", "driver_id", ["accepted", "arrived", "in_progress", "queued"]],
     ];
     for (const [table, column, statuses] of linkedChecks) {
       const { data, error } = await admin.from(table).select("id").eq(column, uid).in("status", statuses).eq("is_test", false).limit(1);
@@ -689,7 +720,7 @@ export async function handleVtc(input, context) {
     const quote = await estimates(admin, body.pickup, body.dropoff);
     const { favoriteForQuote } = await import("./private-clients.server");
     const favorite = await favoriteForQuote(admin, uid, validPoint(body.pickup), quote, {
-      loadPool: () => dispatchPool(admin),
+      loadPool: async () => (await dispatchPool(admin)).filter((driver) => !driver.chainCandidate),
       routeBetween,
     }).catch(() => null);
     // Only an admin-designated priority driver, using the authenticated
@@ -1213,8 +1244,9 @@ export async function handleVtc(input, context) {
     if (method !== "POST") throw new Error("Méthode non autorisée");
     if (typeof body.online !== "boolean") throw new Error("Statut invalide");
     const d = required(await db.from("drivers").select("*").eq("user_id", uid).single());
-    const current = required(await db.from("rides").select("id").eq("driver_id", uid).in("status", active));
+    const current = required(await db.from("rides").select("id").eq("driver_id", uid).in("status", transporting));
     if (!body.online && current.length) throw new Error("Terminez votre course avant de passer hors ligne");
+    const releasedQueued = !body.online ? await releaseQueuedForDriver(admin, uid, "driver_offline") : null;
     if (body.online) {
       if (await hasPassengerRide(admin, uid)) throw new Error("Vous avez une course passager en cours");
       if (!d.is_approved) {
@@ -1255,6 +1287,7 @@ export async function handleVtc(input, context) {
         updated_at: new Date().toISOString(),
       },
     });
+    if (releasedQueued) await assignOffer(admin, releasedQueued);
     if (!body.online) await refreshDriverDestinationOffers(admin, uid);
     return { ok: true };
   }
@@ -1318,8 +1351,8 @@ export async function handleVtc(input, context) {
       lng = parseFloat(q.get("lng"));
     const at = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
     return {
-      drivers: ds.filter((d) => d.location).map((d) => ({ id: d.id, location: d.location })),
-      availability: availabilityByClass(ds, at),
+      drivers: ds.filter((d) => !d.chainCandidate && d.location).map((d) => ({ id: d.id, location: d.location })),
+      availability: availabilityByClass(ds.filter((driver) => !driver.chainCandidate), at),
     };
   }
   if (p === "/api/wallet") {
@@ -1527,20 +1560,33 @@ export async function handleVtc(input, context) {
     }
   }
   if (p === "/api/rides/active") {
-    const list = required(
-      await db
-        .from("rides")
-        .select("*")
-        .eq(rideOwnerColumn(role, q.get("view"), canDrive), uid)
-        .in("status", active)
-        .limit(1),
-    );
+    const driverView = rideOwnerColumn(role, q.get("view"), canDrive) === "driver_id";
+    if (driverView) {
+      let rows = required(await admin.from("rides").select("*").eq("driver_id", uid).in("status", transporting).limit(1));
+      let nextRide = await queuedRideForDriver(admin, uid);
+      // Recovery after a network interruption: completion and promotion remain separate and idempotent.
+      if (!rows.length && nextRide) {
+        const promoted = await promoteChainedRide(admin, uid);
+        if (promoted) { rows = [promoted]; nextRide = null; await notifyChainedPromotion(admin, promoted); }
+        else {
+          const released = await releaseChainedRide(admin, nextRide.id, uid, "promotion_unavailable");
+          nextRide = null;
+          if (released) await assignOffer(admin, released);
+        }
+      }
+      const current = rows[0];
+      return {
+        ride: await serialize(admin, current, uid),
+        nextRide: await serialize(admin, nextRide, uid),
+      };
+    }
+    const list = required(await db.from("rides").select("*").eq("rider_id", uid).in("status", active).limit(1));
     const r = list[0];
     if (r?.status === "searching") {
       const fresh = await assignOffer(admin, r);
-      return { ride: fresh.status === "no_drivers" ? null : await serialize(admin, fresh, uid) };
+      return { ride: fresh.status === "no_drivers" ? null : await serialize(admin, fresh, uid), nextRide: null };
     }
-    return { ride: await serialize(admin, r, uid) };
+    return { ride: await serialize(admin, r, uid), nextRide: null };
   }
   if (p === "/api/drivers/offers") {
     if (!canDrive) throw new Error("Accès refusé");
@@ -1602,10 +1648,20 @@ export async function handleVtc(input, context) {
       profit = {
         ...profitability(expected, approachSeconds, tripSeconds),
         expectedEarnings: expected,
-        approachSeconds: Math.round(approachSeconds),
+        approachSeconds: Math.round(chainedApproachSeconds ?? approachSeconds),
       };
     }
     const rider = required(await admin.from("profiles").select("name").eq("id", r.rider_id).single());
+    const chainedOffer = await chainedOfferFor(admin, r.id, uid);
+    const chained = chainedOffer?.offered_at && !chainedOffer.released_at ? {
+      remainingSeconds: chainedOffer.remaining_seconds,
+      approachAfterDropoffSeconds: chainedOffer.approach_seconds,
+      approachDistanceMeters: chainedOffer.approach_distance_meters,
+      estimatedPickupWaitSeconds: chainedOffer.eta_seconds,
+      currentRideId: chainedOffer.current_ride_id,
+    } : null;
+    const chainedApproachSeconds = chained?.approachAfterDropoffSeconds;
+    const chainedEtaMinutes = chained ? Math.max(1, Math.round(chained.estimatedPickupWaitSeconds / 60)) : null;
     return {
       offer: {
         airportReturn: r.route.goldReturn || null,
@@ -1624,9 +1680,15 @@ export async function handleVtc(input, context) {
         offerIssuedAt: individualOffer(r, uid)?.issuedAt,
         ownClass: driverClass(me),
         lowerClass: isLowerClassRide(me, r.vehicle_type),
-        distanceToPickupMeters: approachMeters ?? 0,
-        etaMinutes: approachMeters == null ? 1 : Math.max(1, Math.round(approachSecondsFor(approachMeters) / 60)),
-        profitability: profit,
+        distanceToPickupMeters: chained?.approachDistanceMeters ?? approachMeters ?? 0,
+        etaMinutes: chainedEtaMinutes ?? (approachMeters == null ? 1 : Math.max(1, Math.round(approachSecondsFor(approachMeters) / 60))),
+        isChained: Boolean(chained),
+        nextRide: chained,
+        profitability: chained ? {
+          ...profitability(offerFare.driverEarnings, chained.estimatedPickupWaitSeconds, r.route.durationSeconds || 0),
+          expectedEarnings: offerFare.driverEarnings,
+          approachSeconds: chained.estimatedPickupWaitSeconds,
+        } : profit,
         isTest: Boolean(r.is_test),
         testPin: r.is_test ? r.pin : undefined,
         paymentMethod: paymentMethodOf(r.payment?.method),
@@ -1717,6 +1779,25 @@ export async function handleVtc(input, context) {
           throw new Error("Course en espèces indisponible. Votre redevance doit être inférieure à 20 €.");
         }
       }
+      const currentForDriver = required(await admin.from("rides").select("*").eq("driver_id", uid)
+        .in("status", transporting).limit(1))[0];
+      if (currentForDriver?.status === "in_progress") {
+        const reserved = await reserveChainedRide(admin, id, uid, currentForDriver.id);
+        required(await admin.from("rides").update({
+          fare: validLocation(approval.location)
+            ? { ...fare, securityPickupOrigin: { lat: approval.location.lat, lng: approval.location.lng } }
+            : fare,
+        }).eq("id", id).eq("driver_id", uid).eq("status", "queued"));
+        await endRideOfferLiveActivities(admin, id).catch((error) => {
+          console.error("Fermeture de l’offre enchaînée après réservation", error?.message || error);
+        });
+        return {
+          ride: await serialize(admin, required(await admin.from("rides").select("*").eq("id", reserved.id).single()), uid),
+          currentRide: await serialize(admin, currentForDriver, uid),
+        };
+      }
+      if (currentForDriver) throw new Error("Terminez votre course actuelle avant d’en accepter une autre");
+
       let claim = admin
         .from("rides")
         .update({
@@ -1842,6 +1923,7 @@ export async function handleVtc(input, context) {
       if (!participant) throw new Error("Accès refusé");
       return { route: await liveRoute(admin, r) };
     }
+    let promotedNext = null;
     if (action === "arrive" || action === "start" || action === "complete") {
       const previous = { arrive: "accepted", start: "arrived", complete: "in_progress" }[action];
       if (r.driver_id !== uid || r.status !== previous) throw new Error("Action non autorisée");
@@ -1873,6 +1955,9 @@ export async function handleVtc(input, context) {
         const fare = { ...settleDriverEarnings(r.fare, r.route.distanceMeters, activitySeconds), completedAt: new Date().toISOString() };
         required(await admin.from("rides").update({ fare }).eq("id", id).eq("status", "in_progress"));
         required(await admin.rpc("settle_ride", { _id: id, _actor: uid }));
+        // The first ride is settled once; promotion never settles or captures the next ride.
+        promotedNext = await promoteChainedRide(admin, uid);
+        if (promotedNext) await notifyChainedPromotion(admin, promotedNext);
         if (r.payment?.method === "cash") {
           await warnCashDebt(admin, r, profile, context.claims?.email).catch((error) =>
             console.error("Échec du message de redevance espèces", error.message));
@@ -1903,11 +1988,32 @@ export async function handleVtc(input, context) {
         }
       }
     } else if (action === "cancel") {
-      if (!participant || !["searching", "accepted", "arrived"].includes(r.status))
+      if (!participant || !["searching", "accepted", "arrived", "queued"].includes(r.status))
         throw new Error("Annulation impossible");
+
+      if (r.status === "queued") {
+        const released = await releaseChainedRide(admin, id, r.driver_id,
+          r.driver_id === uid ? "driver_cancelled" : "rider_cancelled", r.rider_id === uid);
+        if (!released) throw new Error("La réservation a déjà changé de statut.");
+        if (r.rider_id === uid && r.payment?.method === "card" && r.payment?.intent_id) {
+          try {
+            const { cancelRideHold } = await import("./vtc-card-hold.server.js");
+            await cancelRideHold(admin, { paymentIntentId: r.payment.intent_id });
+            required(await admin.from("rides").update({ payment: { ...r.payment, status: "canceled" } })
+              .eq("id", id).eq("status", "cancelled"));
+          } catch (error) {
+            console.error("Impossible de libérer l’empreinte de la réservation enchaînée", error);
+          }
+        }
+        await closeRideChat(admin, id, { allowSearching: true });
+        if (r.driver_id === uid) await assignOffer(admin, released);
+        return { ride: await serialize(admin, released, uid) };
+      }
 
       // ── A. Le CHAUFFEUR annule (remise en recherche + mémorisation du motif) ──
       if (r.driver_id === uid) {
+        // Cancelling the current trip also releases its reserved next trip; the other rider is redispatched.
+        const queued = await queuedRideForDriver(admin, uid);
         required(
           await admin
             .from("rides")
@@ -1924,6 +2030,10 @@ export async function handleVtc(input, context) {
             .eq("id", id)
             .eq("status", r.status),
         );
+        if (queued) {
+          const released = await releaseChainedRide(admin, queued.id, uid, "current_ride_cancelled");
+          if (released) await assignOffer(admin, released);
+        }
       } else {
         // ── B. Le CLIENT annule ──
         const patch = {
@@ -2030,6 +2140,11 @@ export async function handleVtc(input, context) {
           .eq("id", id),
       );
     } else throw new Error("Action inconnue");
+    if (action === "cancel" && r.rider_id === uid && r.driver_id && ["accepted", "arrived"].includes(r.status)) {
+      // The driver is free after the current rider cancels: recover a valid queued reservation.
+      const promoted = await promoteChainedRide(admin, r.driver_id);
+      if (promoted) await notifyChainedPromotion(admin, promoted);
+    }
     if (action === "cancel" || action === "cancel_no_show") await closeRideChat(admin, id, { allowSearching: true });
     // A rider cancelling during search closes every driver's offer bubble right away.
     if (action === "cancel" && r.status === "searching" && r.driver_id !== uid) {
@@ -2037,7 +2152,10 @@ export async function handleVtc(input, context) {
         console.error("Fermeture Live Activity après annulation", error?.message || error);
       });
     }
-    return { ride: await serialize(admin, required(await admin.from("rides").select("*").eq("id", id).single()), uid) };
+    return {
+      ride: await serialize(admin, required(await admin.from("rides").select("*").eq("id", id).single()), uid),
+      nextRide: promotedNext ? await serialize(admin, promotedNext, uid) : undefined,
+    };
   }
   if (p === "/api/admin/test-ride" && method === "POST") {
     // Fictitious ride sent to one chosen driver only, to test the request notification. No payment, no stats.
@@ -2096,6 +2214,20 @@ export async function handleVtc(input, context) {
   if (p === "/api/security/sos" && method === "GET") {
     const { physicalSafety } = await getSecuritySettings(admin);
     return physicalSafety;
+  }
+  if (p === "/api/admin/chained-rides") {
+    const result = await chainedRideAdmin(admin, method, body);
+    if (method === "PUT") {
+      const released = [...result.released];
+      const queued = required(await admin.from("rides").select("id,driver_id").eq("status", "queued"));
+      for (const row of queued) {
+        if (chainedDriverAllowed(result.settings, row.driver_id)) continue;
+        const ride = await releaseChainedRide(admin, row.id, row.driver_id, "driver_no_longer_allowed");
+        if (ride) released.push(ride);
+      }
+      for (const ride of released) await assignOffer(admin, ride);
+    }
+    return result;
   }
   if (p === "/api/admin/security-settings") {
     if (method === "GET") return { settings: await getSecuritySettings(admin) };
@@ -2174,7 +2306,7 @@ export async function handleVtc(input, context) {
       const c = driverCompliance(
         required(await admin.from("driver_documents").select("doc_type,status,valid_until").eq("user_id", doc.user_id)),
       );
-      if (!c.canDrive)
+      if (!c.canDrive) {
         required(
           await admin
             .from("drivers")
@@ -2182,6 +2314,9 @@ export async function handleVtc(input, context) {
             .eq("user_id", doc.user_id)
             .eq("documents_override", false),
         );
+        const released = await releaseQueuedForDriver(admin, doc.user_id, "documents_non_compliant");
+        if (released) await assignOffer(admin, released);
+      }
       return { ok: true };
     }
     const d = required(await admin.from("drivers").select("user_id").eq("id", q.get("driverId")).single());
@@ -2231,6 +2366,10 @@ export async function handleVtc(input, context) {
         const target = required(await admin.from("drivers").select("user_id").eq("id", body.driverId).single());
         const { recordDriverAccess } = await import("./driver-warnings.server");
         await recordDriverAccess(admin, target.user_id, body.isApproved !== true);
+        if (body.isApproved !== true) {
+          const released = await releaseQueuedForDriver(admin, target.user_id, "driver_suspended");
+          if (released) await assignOffer(admin, released);
+        }
       }
       return { ok: true };
     }
@@ -2415,13 +2554,19 @@ async function pendingTestOffer(db, uid) {
 }
 async function dispatchPool(db) {
   const ds = required(await db.from("drivers").select("*").eq("is_online", true).eq("is_approved", true));
-  const busy = new Set(
-    required(await db.from("rides").select("driver_id,rider_id").in("status", active)).flatMap((b) =>
-      [b.driver_id, b.rider_id].filter(Boolean),
-    ),
-  );
-  const free = ds.filter((d) => !busy.has(d.user_id));
-  if (!free.length) return free;
+  const rows = required(await db.from("rides").select("id,driver_id,rider_id,status,dropoff,live_route,is_test").in("status", active));
+  const busy = new Set(rows.flatMap((ride) => [ride.driver_id, ride.rider_id].filter(Boolean)));
+  const queuedDrivers = new Set(rows.filter((ride) => ride.status === "queued").map((ride) => ride.driver_id));
+  const currentByDriver = new Map(rows.filter((ride) => transporting.includes(ride.status) && ride.driver_id)
+    .map((ride) => [ride.driver_id, ride]));
+  const free = ds.filter((driver) => !busy.has(driver.user_id));
+  const settings = await getChainedRideSettings(db);
+  const chained = settings.enabled ? ds.filter((driver) => {
+    const current = currentByDriver.get(driver.user_id);
+    return current?.status === "in_progress" && !queuedDrivers.has(driver.user_id) && !rows.some((ride) => ride.rider_id === driver.user_id);
+  }).map((driver) => preliminaryChainedCandidate(driver, currentByDriver.get(driver.user_id), settings)).filter(Boolean) : [];
+  const candidates = [...free, ...chained];
+  if (!candidates.length) return candidates;
   // Today's net earnings (Paris day) for the fair-share rule.
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
   const since = new Date(Date.parse(`${day}T00:00:00Z`) - 2 * 3600e3).toISOString();
@@ -2431,14 +2576,11 @@ async function dispatchPool(db) {
       .select("driver_id,fare,completed_at")
       .eq("status", "completed")
       .eq("is_test", false)
-      .in(
-        "driver_id",
-        free.map((d) => d.user_id),
-      )
+      .in("driver_id", candidates.map((d) => d.user_id))
       .gte("completed_at", since),
   );
   const modesResult = await db.from("driver_destination_modes").select("user_id,activation_id,target")
-    .in("user_id", free.map((d) => d.user_id)).not("activation_id", "is", null);
+    .in("user_id", candidates.map((d) => d.user_id)).not("activation_id", "is", null);
   const modes = modesResult.error?.code === "PGRST205" || modesResult.error?.code === "42P01"
     ? [] : required(modesResult);
   const modesByDriver = new Map(modes.map((mode) => [mode.user_id, mode]));
@@ -2448,7 +2590,7 @@ async function dispatchPool(db) {
       continue;
     earned[x.driver_id] = (earned[x.driver_id] || 0) + (Number(x.fare?.driverEarnings) || 0);
   }
-  return free.map((d) => {
+  return candidates.map((d) => {
     const mode = modesByDriver.get(d.user_id);
     return { ...d, earned_today: Math.round((earned[d.user_id] || 0) * 100) / 100,
       destination_mode: mode ? { active: true, activationId: mode.activation_id, target: mode.target } : null };
@@ -2487,9 +2629,10 @@ async function destinationMatchesFor(ride, drivers) {
   if (trip.approximate || !Number.isFinite(trip.distanceMeters)) return matches;
   await Promise.all(candidates.map(async (driver) => {
     const target = driver.destination_mode.target;
+    const origin = driver.chainCandidate?.currentRide?.dropoff || driver.location;
     const [direct, approach, remaining] = await Promise.all([
-      routeBetween(driver.location, target),
-      routeBetween(driver.location, ride.pickup),
+      routeBetween(origin, target),
+      routeBetween(origin, ride.pickup),
       routeBetween(ride.dropoff, target),
     ]);
     if ([direct, approach, remaining].some((leg) => leg.approximate || !Number.isFinite(leg.distanceMeters))) return;
@@ -2545,6 +2688,8 @@ async function assignOffer(db, r, pool, skipDestination = false) {
       drivers = drivers.filter((driver) => cashRideAllowed(r, byId.get(driver.user_id), financialSafety));
     }
   }
+  // Enrich only the candidates near drop-off; a failed/approximate route removes them, never free drivers.
+  drivers = await prepareChainedDrivers(db, r, drivers, googleRoute);
   let route = r.route;
   if (!r.dispatch_phase && !route?.goldReturn) {
     const candidates = availableFor(r, drivers);
@@ -2577,6 +2722,7 @@ async function assignOffer(db, r, pool, skipDestination = false) {
   const won = required(await q.select("*"))[0];
   // Only the request whose phase-guarded update succeeded sends the pushes, so each step notifies once.
   if (won) {
+    await markChainedOffers(db, r, won, drivers);
     await pushRideOffer(db, won, newlyOfferedDriverIds(r, won, drivers));
     if (won.status === "no_drivers") await endRideOfferLiveActivities(db, won.id);
     return won;

@@ -1,0 +1,2 @@
+ALTER TABLE public.rides DROP CONSTRAINT rides_status_check;
+ALTER TABLE public.rides ADD CONSTRAINT rides_status_check CHECK (status IN ('searching','queued','accepted','arrived','in_progress','completed','cancelled','no_drivers'));

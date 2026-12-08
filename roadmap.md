@@ -105,7 +105,14 @@
 - [ ] Attente d’un favori déjà en course (file d’attente) — non demandé pour l’instant : un favori en course est affiché « En course » et ne peut pas être choisi
 
 ## Dispatch simultané — 8 décembre 2026
-- [x] Implémenter les fenêtres individuelles, transitions et notifications sans doublons (version préparée, non activée).
+- [x] Implémenter les fenêtres individuelles, transitions et notifications sans doublons (version active avec relais au mieux effort, sans garantie hors ligne).
 - [x] Préparer la protection transactionnelle et vérifier les tests réellement exécutés (134 tests, dont 8 appels SQL réels sans écriture).
 - [ ] Activer le déclenchement serveur durable à +3 s — bloqué : rester sur Lovable sans service supplémentaire, choix confirmé ; aucun mécanisme disponible ne garantit cette échéance.
 - [x] Fournir le rapport et vérifier la non-régression ; protection tarifaire en échec préexistant sur vtc-routing.js, non modifié.
+
+## Courses enchaînées — 8 décembre 2026
+- [x] Sécuriser la réservation anticipée et la promotion atomique sans affaiblir `one_active_driver`.
+- [x] Connecter l’éligibilité Google Routes, le dispatch, les annulations et la reprise après interruption.
+- [x] Ajouter les écrans chauffeur/passager, les notifications et le réglage admin désactivé par défaut.
+- [x] Exécuter les tests ciblés, SQL isolés et la non-régression, puis livrer le rapport du Travail n°6 (94 tests ciblés et 17 contrôles SQL réussis ; huit échecs hors périmètre documentés).
+- [ ] Vérifier les notifications et le parcours complet sur appareils réels — validation utilisateur nécessaire après publication ; fonctionnalité désactivée par défaut.

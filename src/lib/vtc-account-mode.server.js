@@ -1,4 +1,4 @@
-const ACTIVE = ["searching", "accepted", "arrived", "in_progress"];
+const ACTIVE = ["searching", "accepted", "arrived", "in_progress", "queued"];
 function required(result) {
   if (result.error) throw new Error("Impossible de vérifier les courses en cours");
   return result.data || [];
@@ -24,7 +24,7 @@ export async function preparePassengerBooking(
       .from("rides")
       .select("id")
       .eq("driver_id", uid)
-      .in("status", ["accepted", "arrived", "in_progress"])
+      .in("status", ["accepted", "arrived", "in_progress", "queued"])
       .limit(1),
   );
   if (driving.length)

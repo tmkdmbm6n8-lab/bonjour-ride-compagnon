@@ -74,15 +74,20 @@ export function SocketProvider({ children }) {
         if (stopped) return;
         if (!res.ok) { setConnected(false); return; }
         setConnected(true);
-        const { ride } = await res.json();
+        const { ride, nextRide } = await res.json();
+        if (view === "driver") fire("ride:next", { nextRide: nextRide || null });
         if (ride) {
           if (ride.status !== previous?.status) {
             const events = {
               accepted: "ride:accepted",
               arrived: "ride:driver-arrived",
               in_progress: "ride:started",
+              queued: "ride:queued",
             };
             if (events[ride.status]) fire(events[ride.status], { ride });
+            if (ride.status === "searching" && previous && previous.status !== "searching") {
+              fire("ride:driver-cancelled", { rideId: ride.id });
+            }
           }
           if (ride.driver?.location) fire("driver:location", { location: ride.driver.location });
           const oldCount =

@@ -28,6 +28,7 @@ import { Route as AuthenticatedRidesRouteImport } from './routes/_authenticated.
 import { Route as AuthenticatedTransportRouteImport } from './routes/_authenticated.transport'
 import { Route as AuthenticatedWalletRouteImport } from './routes/_authenticated.wallet'
 import { Route as AuthenticatedAdminAlertsRouteImport } from './routes/_authenticated.admin.alerts'
+import { Route as AuthenticatedAdminChainedRidesRouteImport } from './routes/_authenticated.admin.chained-rides'
 import { Route as AuthenticatedAdminChatEvidenceRouteImport } from './routes/_authenticated.admin.chat-evidence'
 import { Route as AuthenticatedAdminContentReportsRouteImport } from './routes/_authenticated.admin.content-reports'
 import { Route as AuthenticatedAdminDashboardRouteImport } from './routes/_authenticated.admin.dashboard'
@@ -156,6 +157,12 @@ const AuthenticatedAdminAlertsRoute =
   AuthenticatedAdminAlertsRouteImport.update({
     id: '/admin/alerts',
     path: '/admin/alerts',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminChainedRidesRoute =
+  AuthenticatedAdminChainedRidesRouteImport.update({
+    id: '/admin/chained-rides',
+    path: '/admin/chained-rides',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAdminChatEvidenceRoute =
@@ -371,6 +378,7 @@ export interface FileRoutesByFullPath {
   '/transport': typeof AuthenticatedTransportRoute
   '/wallet': typeof AuthenticatedWalletRoute
   '/admin/alerts': typeof AuthenticatedAdminAlertsRoute
+  '/admin/chained-rides': typeof AuthenticatedAdminChainedRidesRoute
   '/admin/chat-evidence': typeof AuthenticatedAdminChatEvidenceRoute
   '/admin/content-reports': typeof AuthenticatedAdminContentReportsRoute
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
@@ -424,6 +432,7 @@ export interface FileRoutesByTo {
   '/transport': typeof AuthenticatedTransportRoute
   '/wallet': typeof AuthenticatedWalletRoute
   '/admin/alerts': typeof AuthenticatedAdminAlertsRoute
+  '/admin/chained-rides': typeof AuthenticatedAdminChainedRidesRoute
   '/admin/chat-evidence': typeof AuthenticatedAdminChatEvidenceRoute
   '/admin/content-reports': typeof AuthenticatedAdminContentReportsRoute
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
@@ -479,6 +488,7 @@ export interface FileRoutesById {
   '/_authenticated/transport': typeof AuthenticatedTransportRoute
   '/_authenticated/wallet': typeof AuthenticatedWalletRoute
   '/_authenticated/admin/alerts': typeof AuthenticatedAdminAlertsRoute
+  '/_authenticated/admin/chained-rides': typeof AuthenticatedAdminChainedRidesRoute
   '/_authenticated/admin/chat-evidence': typeof AuthenticatedAdminChatEvidenceRoute
   '/_authenticated/admin/content-reports': typeof AuthenticatedAdminContentReportsRoute
   '/_authenticated/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
@@ -534,6 +544,7 @@ export interface FileRouteTypes {
     | '/transport'
     | '/wallet'
     | '/admin/alerts'
+    | '/admin/chained-rides'
     | '/admin/chat-evidence'
     | '/admin/content-reports'
     | '/admin/dashboard'
@@ -587,6 +598,7 @@ export interface FileRouteTypes {
     | '/transport'
     | '/wallet'
     | '/admin/alerts'
+    | '/admin/chained-rides'
     | '/admin/chat-evidence'
     | '/admin/content-reports'
     | '/admin/dashboard'
@@ -641,6 +653,7 @@ export interface FileRouteTypes {
     | '/_authenticated/transport'
     | '/_authenticated/wallet'
     | '/_authenticated/admin/alerts'
+    | '/_authenticated/admin/chained-rides'
     | '/_authenticated/admin/chat-evidence'
     | '/_authenticated/admin/content-reports'
     | '/_authenticated/admin/dashboard'
@@ -831,6 +844,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/alerts'
       fullPath: '/admin/alerts'
       preLoaderRoute: typeof AuthenticatedAdminAlertsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/chained-rides': {
+      id: '/_authenticated/admin/chained-rides'
+      path: '/admin/chained-rides'
+      fullPath: '/admin/chained-rides'
+      preLoaderRoute: typeof AuthenticatedAdminChainedRidesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin/chat-evidence': {
@@ -1088,6 +1108,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTransportRoute: typeof AuthenticatedTransportRoute
   AuthenticatedWalletRoute: typeof AuthenticatedWalletRoute
   AuthenticatedAdminAlertsRoute: typeof AuthenticatedAdminAlertsRoute
+  AuthenticatedAdminChainedRidesRoute: typeof AuthenticatedAdminChainedRidesRoute
   AuthenticatedAdminChatEvidenceRoute: typeof AuthenticatedAdminChatEvidenceRoute
   AuthenticatedAdminContentReportsRoute: typeof AuthenticatedAdminContentReportsRoute
   AuthenticatedAdminDashboardRoute: typeof AuthenticatedAdminDashboardRoute
@@ -1123,6 +1144,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedTransportRoute: AuthenticatedTransportRoute,
   AuthenticatedWalletRoute: AuthenticatedWalletRoute,
   AuthenticatedAdminAlertsRoute: AuthenticatedAdminAlertsRoute,
+  AuthenticatedAdminChainedRidesRoute: AuthenticatedAdminChainedRidesRoute,
   AuthenticatedAdminChatEvidenceRoute: AuthenticatedAdminChatEvidenceRoute,
   AuthenticatedAdminContentReportsRoute: AuthenticatedAdminContentReportsRoute,
   AuthenticatedAdminDashboardRoute: AuthenticatedAdminDashboardRoute,

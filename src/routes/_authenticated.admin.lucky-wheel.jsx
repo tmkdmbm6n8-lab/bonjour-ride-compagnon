@@ -13,7 +13,7 @@ const card = { background: "#14161d", border: "1px solid rgba(255,255,255,.08)",
 const label = { display: "grid", gridTemplateColumns: "minmax(0,1fr) 120px", gap: 10, alignItems: "center", padding: "8px 0", color: "#e7e5e4", fontSize: 14 };
 const input = { background: "#0c0a09", color: "#fafaf9", border: "1px solid rgba(255,255,255,.16)", borderRadius: 10, padding: "8px 10px", width: "100%", fontSize: 16 };
 const dt = (v) => (v ? new Date(v).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }) : "—");
-const STATUS = { completed: "Terminée", cancelled: "Annulée", no_drivers: "Sans chauffeur", searching: "Recherche", accepted: "Acceptée", arrived: "Chauffeur arrivé", in_progress: "En cours" };
+const STATUS = { completed: "Terminée", cancelled: "Annulée", no_drivers: "Sans chauffeur", searching: "Recherche", queued: "Course suivante réservée", accepted: "Acceptée", arrived: "Chauffeur arrivé", in_progress: "En cours" };
 
 function AdminLuckyWheel() {
   const [data, setData] = useState(null);

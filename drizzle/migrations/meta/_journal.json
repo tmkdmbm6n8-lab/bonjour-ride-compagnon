@@ -197,6 +197,27 @@
       "when": 1796738578140,
       "tag": "0027_validate_individual_dispatch_deadlines",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796749392073,
+      "tag": "0028_chained_rides_atomic_reservations",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796749600558,
+      "tag": "0029_allow_queued_chained_ride_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796749667639,
+      "tag": "0030_purge_chained_ride_technical_data",
+      "breakpoints": true
     }
   ]
 }

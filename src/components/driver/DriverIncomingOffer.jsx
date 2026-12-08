@@ -28,7 +28,7 @@ export default function DriverIncomingOffer() {
   const ringing = useRef(null);
   const handled = useRef(new Set());
   const [now, setNow] = useState(Date.now());
-  const allowed = enabled && !loading && !ride && !profile?.isReportSuspended;
+  const allowed = enabled && !loading && (!ride || (ride.status === 'in_progress' && offer?.isChained)) && !profile?.isReportSuspended;
   const incoming = allowed ? offer || (online ? reservation : null) : null;
   const isDestination = incoming?.phase === 'destination';
   const isReservation = Boolean(incoming && !incoming.rideId);
@@ -140,10 +140,10 @@ export default function DriverIncomingOffer() {
   const pickup = isReservation ? incoming.pickup_address : incoming.pickup?.address;
   const dropoff = isReservation ? incoming.dropoff_address : incoming.dropoff?.address;
   const Icon = isReservation ? incoming.transport_type === 'flight' ? Plane : TrainFront : CalendarClock;
-  return <Modal open portal fullScreen closable={false} onClose={dismiss} className="driver-incoming-modal">
+  return <Modal open portal fullScreen={!incoming.isChained} closable={false} onClose={dismiss} className={`driver-incoming-modal${incoming.isChained ? ' is-chained-offer' : ''}`}>
     <section className={`driver-incoming-card${isDestination ? " is-destination-offer" : ""}`} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
       <header className="driver-incoming-heading">
-        <span><Icon size={20} />{isReservation ? 'Réservation' : incoming.airportReturn ? 'Course Gold' : VEHICLE_LABELS[incoming.rideClass] || 'Nouvelle course'}</span>
+        <span><Icon size={20} />{isReservation ? 'Réservation' : incoming.isChained ? 'Prochaine course' : incoming.airportReturn ? 'Course Gold' : VEHICLE_LABELS[incoming.rideClass] || 'Nouvelle course'}</span>
         <span className={`driver-incoming-payment ${payment === 'cash' ? 'is-cash' : ''}`} aria-label={payment === 'cash' ? 'Paiement en espèces' : payment === 'card' ? 'Paiement par carte' : 'Paiement portefeuille'}>
           {payment === 'cash' ? <Banknote size={25} /> : <CreditCard size={25} />}
         </span>
@@ -152,6 +152,9 @@ export default function DriverIncomingOffer() {
       <div className="driver-incoming-price"><span>{isReservation ? 'Tarif estimé' : 'Net chauffeur'}</span><strong style={isDestination ? {color:"#C9A227"} : undefined}>{price != null && Number.isFinite(Number(price)) ? money(Number(price)) : 'Non disponible'}</strong></div>
       {scheduledAt && <p className="driver-incoming-date">{new Date(scheduledAt).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})}</p>}
       {!isReservation && <p className="driver-incoming-approach">Prise en charge à {incoming.etaMinutes ?? '—'} min · {formatDistance(incoming.distanceToPickupMeters)}</p>}
+      {incoming.nextRide && <p className="driver-incoming-approach" role="note">
+        Dépose actuelle : {formatDuration(incoming.nextRide.remainingSeconds)} · Approche après dépose : {formatDuration(incoming.nextRide.approachAfterDropoffSeconds)}
+      </p>}
       <div className="driver-incoming-address"><MapPin size={17} /><div><small>Départ</small><p>{pickup}</p></div></div>
       <div className="driver-incoming-address is-destination"><Flag size={17} /><div><small>Arrivée</small><p>{dropoff}</p></div></div>
       {!isReservation && <p className="driver-incoming-distance">{formatDistance(incoming.distanceMeters)} · {formatDuration(incoming.durationSeconds)}</p>}

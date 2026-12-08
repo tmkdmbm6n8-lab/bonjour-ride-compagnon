@@ -827,7 +827,13 @@ function RiderDashboard() {
                 </button>
               </div>
             )}
-            <div className="rider-active-chat flex gap-2 mb-3">
+            {ride.status === "queued" && <div className="rider-chained-notice" role="status">
+              <strong>Votre chauffeur termine actuellement une course à proximité.</strong>
+              <p>Il se dirigera ensuite vers vous{ride.chaining?.estimatedPickupWaitSeconds != null
+                ? `, dans environ ${Math.max(1, Math.round(ride.chaining.estimatedPickupWaitSeconds / 60))} minutes`
+                : ""}.</p>
+            </div>}
+            {ride.status !== "queued" && <div className="rider-active-chat flex gap-2 mb-3">
               <button
                 type="button"
                 className={`btn flex-1 ${unread > 0 ? "chat-btn-unread" : "btn-secondary"}`}
@@ -843,10 +849,11 @@ function RiderDashboard() {
                 {unread > 0 && <span className="chat-unread-badge mono-nums">{unread}</span>}
               </button>
 
-            </div>
+            </div>}
 
             <div className="flex items-center justify-between mb-3 wrap gap-2">
               <span className={`badge badge-dot ${ride.status === "in_progress" ? "badge-info" : "badge-gold"}`}>
+                {ride.status === "queued" && "Chauffeur réservé · fin de la course précédente"}
                 {ride.status === "accepted" &&
                   (liveTrip
                     ? `Chauffeur à ${liveTrip.approximate ? "~" : ""}${liveTrip.minutes} min`

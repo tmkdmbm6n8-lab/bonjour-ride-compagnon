@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutDashboard, Route, Car, Users, DollarSign, Inbox, MessagesSquare, Activity, Archive, Lightbulb, TriangleAlert, ShieldAlert, Gift } from 'lucide-react';
+import { LayoutDashboard, Route, Car, Users, DollarSign, Inbox, MessagesSquare, Activity, Archive, Lightbulb, TriangleAlert, ShieldAlert, Gift, Repeat2 } from 'lucide-react';
 
 import { useEffect } from 'react';
 import { registerDriverPush } from '@/lib/native-push';
@@ -13,6 +13,7 @@ const NAV = [
   { href: '/admin/monitoring', label: 'Charge du site', icon: Activity },
   { href: '/admin/security', label: 'Sécurité & Fraude', icon: ShieldAlert },
   { href: '/admin/lucky-wheel', label: 'Roue de la chance', icon: Gift },
+  { href: '/admin/chained-rides', label: 'Courses enchaînées', icon: Repeat2 },
   { href: '/admin/rides', label: 'Courses', icon: Route },
   { href: '/admin/drivers', label: 'Chauffeurs', icon: Car },
   { href: '/admin/users', label: 'Utilisateurs', icon: Users },

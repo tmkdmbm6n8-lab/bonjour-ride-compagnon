@@ -9,7 +9,7 @@ import { Route as RouteIcon } from 'lucide-react';
 import { RideStatusBadge, Loading, Empty, VEHICLE_LABELS, money } from '@/components/ui/bits';
 import { formatDate } from '@/lib/utils/geo';
 
-const STATUSES = ['', 'searching', 'accepted', 'arrived', 'in_progress', 'completed', 'cancelled', 'no_drivers'];
+const STATUSES = ['', 'searching', 'queued', 'accepted', 'arrived', 'in_progress', 'completed', 'cancelled', 'no_drivers'];
 
 function AdminRidesPage() {
   const [rides, setRides] = useState(null);

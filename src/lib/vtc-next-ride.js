@@ -6,7 +6,7 @@ export const NEXT_RIDE_MAX_REMAINING_SECONDS = 3 * 60;
 export const NEXT_RIDE_MAX_APPROACH_SECONDS = 5 * 60;
 export const NEXT_RIDE_ROUTE_MAX_AGE_MS = 45 * 1000;
 
-function freshTrafficRoute(route, now) {
+function freshTrafficRoute(route, now, maxAgeMs = NEXT_RIDE_ROUTE_MAX_AGE_MS) {
   const at = Date.parse(route?.at || "");
   return (
     route?.source === "google" &&
@@ -16,7 +16,7 @@ function freshTrafficRoute(route, now) {
     route.durationSeconds >= 0 &&
     Number.isFinite(at) &&
     at <= now &&
-    now - at <= NEXT_RIDE_ROUTE_MAX_AGE_MS
+    now - at <= maxAgeMs
   );
 }
 
@@ -27,6 +27,7 @@ export function canReceiveNextRide({
   liveRoute,
   hasQueuedRide,
   now = Date.now(),
+  settings = null,
 }) {
   if (!driver?.user_id || !driver.is_online || !driver.is_approved || hasQueuedRide !== false)
     return false;
@@ -38,12 +39,12 @@ export function canReceiveNextRide({
   )
     return false;
   if (
-    !freshTrafficRoute(liveRoute, now) ||
+    !freshTrafficRoute(liveRoute, now, (settings?.routeMaxAgeSeconds ?? NEXT_RIDE_ROUTE_MAX_AGE_MS / 1000) * 1000) ||
     liveRoute.status !== "in_progress" ||
     liveRoute.target !== "dropoff"
   )
     return false;
-  return liveRoute.durationSeconds <= NEXT_RIDE_MAX_REMAINING_SECONDS;
+  return liveRoute.durationSeconds <= (settings?.maxRemainingSeconds ?? NEXT_RIDE_MAX_REMAINING_SECONDS);
 }
 
 /**
@@ -59,8 +60,9 @@ export function nextRideEligibility({
   approachRoute,
   hasQueuedRide,
   now = Date.now(),
+  settings = null,
 }) {
-  if (!canReceiveNextRide({ driver, currentRide, liveRoute, hasQueuedRide, now })) return null;
+  if (!canReceiveNextRide({ driver, currentRide, liveRoute, hasQueuedRide, now, settings })) return null;
   if (
     !nextRide?.id ||
     nextRide.id === currentRide.id ||
@@ -76,7 +78,7 @@ export function nextRideEligibility({
   )
     return null;
   if (
-    !freshTrafficRoute(approachRoute, now) ||
+    !freshTrafficRoute(approachRoute, now, (settings?.routeMaxAgeSeconds ?? NEXT_RIDE_ROUTE_MAX_AGE_MS / 1000) * 1000) ||
     approachRoute.fromRideId !== currentRide.id ||
     approachRoute.toRideId !== nextRide.id
   )
@@ -86,7 +88,7 @@ export function nextRideEligibility({
     !samePoint(approachRoute.destination, nextRide.pickup)
   )
     return null;
-  if (approachRoute.durationSeconds > NEXT_RIDE_MAX_APPROACH_SECONDS) return null;
+  if (approachRoute.durationSeconds > (settings?.maxApproachSeconds ?? NEXT_RIDE_MAX_APPROACH_SECONDS)) return null;
   return {
     currentRideId: currentRide.id,
     nextRideId: nextRide.id,

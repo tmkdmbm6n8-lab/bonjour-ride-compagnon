@@ -254,11 +254,13 @@ export async function pushRideOffer(admin, ride, userIds) {
       connKey = process.env.FIREBASE_MESSAGING_API_KEY;
 
     // Récupérer les jetons, la position des chauffeurs et le profil passager
-    const [{ data: rows, error }, { data: drivers }, riderProfile, riderHistory] = await Promise.all([
+    const [{ data: rows, error }, { data: drivers }, riderProfile, riderHistory, chainedOffers] = await Promise.all([
       admin.from("push_tokens").select("token,user_id").in("user_id", ids),
       admin.from("drivers").select("user_id,location").in("user_id", ids),
       ride.rider_id ? admin.from("profiles").select("name").eq("id", ride.rider_id).maybeSingle() : Promise.resolve({ data: null }),
       ride.rider_id ? admin.from("rides").select("rating").eq("rider_id", ride.rider_id).eq("status", "completed").eq("is_test", false).order("completed_at", { ascending: false }).limit(200) : Promise.resolve({ data: [] }),
+      admin.from("chained_ride_offers").select("driver_id,remaining_seconds,approach_seconds,eta_seconds,offered_at,released_at")
+        .eq("ride_id", ride.id).in("driver_id", ids),
     ]);
 
     if (error || !rows?.length) return;
@@ -267,6 +269,8 @@ export async function pushRideOffer(admin, ride, userIds) {
     const ratings = (riderHistory?.data || []).map((r) => Number(r.rating?.byDriver)).filter((n) => Number.isFinite(n) && n >= 1 && n <= 5);
     const riderRating = ratings.length ? ratings.reduce((sum, n) => sum + n, 0) / ratings.length : ride.rider_rating ?? null;
     const driverMap = new Map((drivers || []).map((d) => [d.user_id, d]));
+    const chainedMap = new Map((chainedOffers.data || []).filter((offer) => offer.offered_at && !offer.released_at)
+      .map((offer) => [offer.driver_id, offer]));
 
     const favorite = ride.is_test ? null : await favoriteDriverId(admin, ride.rider_id);
     const privateFare = favorite && ids.includes(favorite) ? await fareForDriver(admin, ride, favorite).catch(() => null) : null;
@@ -309,14 +313,20 @@ export async function pushRideOffer(admin, ride, userIds) {
       }
 
       const driverFare = row.user_id === favorite && privateFare ? privateFare : ride.fare;
+      const chained = chainedMap.get(row.user_id);
       const driverRide = {
         ...ride,
         offer_expires_at: individualDeadline(ride, row.user_id),
         fare: driverFare,
         rider_name: riderName,
         rider_rating: riderRating,
-        approach_km: approachKm,
-        approach_min: approachMin,
+        approach_km: chained ? null : approachKm,
+        approach_min: chained ? null : approachMin,
+        chained: chained ? {
+          remainingSeconds: chained.remaining_seconds,
+          approachAfterDropoffSeconds: chained.approach_seconds,
+          estimatedPickupWaitSeconds: chained.eta_seconds,
+        } : null,
       };
 
       const message = buildOfferMessage(driverRide);

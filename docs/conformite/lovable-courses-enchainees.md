@@ -6,7 +6,7 @@ Proposer une nouvelle demande au chauffeur pendant une course réellement en cou
 
 ## État de cette livraison
 
-`src/lib/vtc-next-ride.js` contient les critères purs et testés, sans effet de bord ni modification des tarifs. Cette règle n’est pas branchée sur l’attribution existante : le schéma interdit actuellement plusieurs courses actives par chauffeur et il n’existe pas de file atomique. La fonctionnalité n’est donc PAS active en production. Ne pas supprimer simplement l’index `one_active_driver` et ne pas simuler une réservation avec un état uniquement dans le navigateur.
+L’intégration est désormais branchée : `queued` est une réservation distincte, les fonctions SQL `reserve_chained_ride`, `promote_chained_ride` et `release_chained_ride` sont réservées au serveur, et `one_active_driver` reste inchangé. Le dispatch calcule l’approche Google depuis la dépose actuelle avec un cache de 45 secondes. Les écrans chauffeur/passager, les notifications et la page `/admin/chained-rides` sont connectés. La fonctionnalité reste **désactivée par défaut**, en mode chauffeurs de test autorisés uniquement ; les seuils de réattribution automatique pour retard sont enregistrés mais non appliqués tant que la règle métier n’est pas validée.
 
 ## Schéma et transactions à réaliser via Lovable
 

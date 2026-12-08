@@ -11950,6 +11950,17 @@ body:has(.mobile-ride-chat input:focus) {
 /* Bandeau discret hors connexion (non bloquant) */
 .sd-offline-banner { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 9999; padding: 6px 12px; text-align: center; font-size: 13px; background: var(--drv-surface, #17212d); color: var(--drv-gold, #eab308); pointer-events: none; }
 
+/* Courses enchaînées : la réservation reste compacte et secondaire à la course actuelle. */
+.drv-next-ride-card { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--drv-gold, #ca9d43); border-radius: 14px; background: var(--drv-surface, #17212d); color: var(--drv-text, #f8fafc); text-align: left; }
+.drv-next-ride-heading { display: flex; align-items: center; gap: 8px; color: var(--drv-gold, #ca9d43); font-size: 13px; }
+.drv-next-ride-heading strong { flex: 1; }
+.drv-next-ride-heading button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.drv-next-ride-card p { display: flex; align-items: flex-start; gap: 7px; margin: 8px 0 4px; font-size: 13px; overflow-wrap: anywhere; }
+.drv-next-ride-card small { color: var(--drv-muted, #a8b2c3); font-size: 12px; }
+.rider-chained-notice { margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--gold-600); border-radius: 12px; background: var(--gold-50); color: var(--text); }
+.rider-chained-notice p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.driver-incoming-modal.is-chained-offer > .modal-body { align-items: end; }
+
 /* Roue de la chance (espace client) */
 .lucky-card { position: relative; overflow: hidden; border-radius: 18px; padding: 16px; background: linear-gradient(160deg, #1c1917, #0c0a09); color: #fafaf9; border: 1px solid rgba(202, 138, 4, 0.45); text-align: center; }
 .lucky-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: #fde68a; }
