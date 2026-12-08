@@ -1,6 +1,7 @@
 import { distanceToPickupKm, approachSecondsFor } from "./vtc-dispatch";
 import { fareForDriver } from "./driver-ride-fare.server";
 import { favoriteDriverId } from "./private-clients.server";
+import { individualDeadline, individualOffer, individualSecondsLeft } from "./dispatch-windows";
 // Sends ride-offer notifications to drivers' phones through Firebase Cloud Messaging (connector gateway).
 import { buildOfferMessage, isStaleTokenError, isApnsHexToken, APPLE_BUNDLE_ID } from "./vtc-push";
 import {
@@ -284,7 +285,17 @@ export async function pushRideOffer(admin, ride, userIds) {
       if (!current.data) return;
     }
 
-    const results = await Promise.all(rows.map(async (row) => {
+    if (ride.dispatch_windows?.version === 2) {
+      const current = await admin.from("rides").select("status").eq("id", ride.id).maybeSingle();
+      if (current.error || current.data?.status !== "searching") return;
+    }
+    const results = [];
+    for (let offset = 0; offset < rows.length; offset += 6) {
+      const batch = await Promise.all(rows.slice(offset, offset + 6).map(async (row) => {
+      if (ride.dispatch_windows?.version === 2 && (!individualOffer(ride, row.user_id)
+        || individualSecondsLeft(ride, row.user_id) <= 0 || ride.declined?.includes(row.user_id))) {
+        return { ok: false, token: row.token };
+      }
       const d = driverMap.get(row.user_id);
       let approachKm = null;
       let approachMin = null;
@@ -300,6 +311,7 @@ export async function pushRideOffer(admin, ride, userIds) {
       const driverFare = row.user_id === favorite && privateFare ? privateFare : ride.fare;
       const driverRide = {
         ...ride,
+        offer_expires_at: individualDeadline(ride, row.user_id),
         fare: driverFare,
         rider_name: riderName,
         rider_rating: riderRating,
@@ -309,7 +321,9 @@ export async function pushRideOffer(admin, ride, userIds) {
 
       const message = buildOfferMessage(driverRide);
       return { ...await sendOne(row.token, message, headers), token: row.token };
-    }));
+      }));
+      results.push(...batch);
+    }
 
     const stale = results.filter((x) => x.stale).map((x) => x.token);
     if (stale.length) await admin.from("push_tokens").delete().in("token", stale);

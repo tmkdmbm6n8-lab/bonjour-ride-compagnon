@@ -118,6 +118,7 @@ import {
 import { sanitizeTripPrefs, tripPrefsOf, riderAverage } from "./vtc-trip-prefs";
 import { evaluateDriverProgress } from "./vtc-tracking";
 import { newlyOfferedDriverIds, validPushToken } from "./vtc-push";
+import { individualDeadline, individualOffer, individualSecondsLeft, nextDispatchDeadline } from "./dispatch-windows";
 import {
   validLiveActivityDeviceId,
   validLiveActivityReference,
@@ -1608,8 +1609,9 @@ export async function handleVtc(input, context) {
         routeQuality: routeQualityLabel(r.route),
         routeGeometry: r.route?.geometry || null,
         surgeMultiplier: r.fare.surgeMultiplier,
-        expiresInSeconds: Math.max(0, Math.ceil((new Date(r.offer_expires_at) - Date.now()) / 1000)),
-        expiresAt: r.offer_expires_at,
+        expiresInSeconds: individualSecondsLeft(r, uid),
+        expiresAt: individualDeadline(r, uid),
+        offerIssuedAt: individualOffer(r, uid)?.issuedAt,
         ownClass: driverClass(me),
         lowerClass: isLowerClassRide(me, r.vehicle_type),
         distanceToPickupMeters: approachMeters ?? 0,
@@ -1718,11 +1720,17 @@ export async function handleVtc(input, context) {
           offer_expires_at: null,
         })
         .eq("id", id)
-        .eq("status", "searching")
-        .eq("dispatch_phase", r.dispatch_phase)
-        .eq("offer_expires_at", r.offer_expires_at)
-        .gt("offer_expires_at", new Date().toISOString());
-      claim = r.offer_driver_id ? claim.eq("offer_driver_id", r.offer_driver_id) : claim.is("offer_driver_id", null);
+        .eq("status", "searching");
+      const individual = r.dispatch_windows?.version === 2 && ["priority", "nearest", "broadcast"].includes(r.dispatch_phase)
+        ? individualOffer(r, uid) : null;
+      if (individual) {
+        // A close driver can accept across the broadcast transition; SQL checks his own deadline at commit.
+        claim = claim.contains("dispatch_windows", { version: 2, offers: { [uid]: individual } });
+      } else {
+        claim = claim.eq("dispatch_phase", r.dispatch_phase).eq("offer_expires_at", r.offer_expires_at)
+          .gt("offer_expires_at", new Date().toISOString());
+        claim = r.offer_driver_id ? claim.eq("offer_driver_id", r.offer_driver_id) : claim.is("offer_driver_id", null);
+      }
       claim = claim.eq("declined", `{${(r.declined || []).join(",")}}`);
       // En phase nearest, le plus proche peut accepter tout de suite ;
       // les autres attendent le passage à la phase broadcast.
@@ -1751,6 +1759,10 @@ export async function handleVtc(input, context) {
       } else {
         if (body.destinationExpiresAt) return { ok: true };
         required(await admin.rpc("decline_ride_offer", { _ride: id, _driver: uid }));
+        if (r.dispatch_windows?.version === 2) {
+          const fresh = required(await admin.from("rides").select("*").eq("id", id).single());
+          await assignOffer(admin, fresh);
+        }
       }
       // A refusal closes only the declining driver's bubble.
       await endRideOfferLiveActivities(admin, id, uid).catch((error) => {
@@ -2482,6 +2494,15 @@ async function destinationMatchesFor(ride, drivers) {
   return matches;
 }
 
+export async function advanceIndividualDispatch(db, rideId, expectedAt) {
+  const ride = required(await db.from("rides").select("*").eq("id", rideId).single());
+  const due = nextDispatchDeadline(ride);
+  if (!due || due !== expectedAt) return { advanced: false, stale: true };
+  if (Date.parse(due) > Date.now()) return { advanced: false, early: true };
+  const fresh = await assignOffer(db, ride);
+  return { advanced: fresh !== ride, status: fresh.status, nextAt: nextDispatchDeadline(fresh) };
+}
+
 async function assignOffer(db, r, pool, skipDestination = false) {
   if (r.status !== "searching") return r;
   if (r.is_test) {
@@ -2541,11 +2562,13 @@ async function assignOffer(db, r, pool, skipDestination = false) {
   q = r.dispatch_phase ? q.eq("dispatch_phase", r.dispatch_phase) : q.is("dispatch_phase", null);
   q = r.offer_driver_id ? q.eq("offer_driver_id", r.offer_driver_id) : q.is("offer_driver_id", null);
   q = r.offer_expires_at ? q.eq("offer_expires_at", r.offer_expires_at) : q.is("offer_expires_at", null);
+  if (r.dispatch_windows?.version === 2) q = q.eq("dispatch_windows", JSON.stringify(r.dispatch_windows));
   q = q.eq("declined", `{${(r.declined || []).join(",")}}`);
   const won = required(await q.select("*"))[0];
   // Only the request whose phase-guarded update succeeded sends the pushes, so each step notifies once.
   if (won) {
     await pushRideOffer(db, won, newlyOfferedDriverIds(r, won, drivers));
+    if (won.status === "no_drivers") await endRideOfferLiveActivities(db, won.id);
     return won;
   }
   const fresh = required(await db.from("rides").select("*").eq("id", r.id).single());

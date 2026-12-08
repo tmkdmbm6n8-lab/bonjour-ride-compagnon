@@ -11,7 +11,7 @@ vi.mock('@/components/ui/Modal',()=>({default:({open,children,fullScreen}:any)=>
 vi.mock('@/lib/sounds',()=>({startRinging:(kind:string)=>{fixture.ring(kind);return fixture.stopRing;},playSound:vi.fn()}));
 vi.mock('@/lib/live-activity-native',()=>({syncLiveActivity:vi.fn(),stopLiveActivity:fixture.stopActivity,setNativeOnlineIndicator:vi.fn()}));
 vi.mock('@/context/SocketProvider',()=>({useSocket:()=>({isConnected:true,socket:socket})}));
-const socket={on:(event:string,fn:any)=>{if(!fixture.listeners.has(event))fixture.listeners.set(event,new Set());fixture.listeners.get(event)!.add(fn);},off:(event:string,fn:any)=>fixture.listeners.get(event)?.delete(fn),emit:vi.fn()};
+const socket={on:(event:string,fn:any)=>{if(!fixture.listeners.has(event))fixture.listeners.set(event,new Set());fixture.listeners.get(event)?.add(fn);},off:(event:string,fn:any)=>fixture.listeners.get(event)?.delete(fn),emit:vi.fn()};
 import { DriverActivityProvider, useDriverActivity } from '../context/DriverActivityProvider';
 function Probe(){fixture.activity=useDriverActivity();return <div>{fixture.activity.loading?'Chargement':fixture.activity.online?'En ligne':'GO'}<span>Page {fixture.path}</span></div>;}
 const offer=()=>({rideId:'ride-a',phase:'broadcast',expiresAt:new Date(Date.now()+45000).toISOString(),expiresInSeconds:45,earnings:25,pickup:{address:'Départ test'},dropoff:{address:'Arrivée test'},distanceMeters:5000,durationSeconds:600,distanceToPickupMeters:300,etaMinutes:2,paymentMethod:'cash'});
@@ -81,5 +81,20 @@ describe('persistent driver activity and shared incoming offers',()=>{
   expect(screen.getByText('Départ réservé')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/Accepter/}));await flush();
   expect(fixture.push).toHaveBeenCalledWith('/driver/reservations?accepted=reservation-a');
+ });
+ it('keeps one ring and the close driver deadline when broadcast starts at 3 seconds',async()=>{
+  render(<DriverActivityProvider><Probe/></DriverActivityProvider>);await flush();
+  const issuedAt=new Date(Date.now()).toISOString();
+  const expiresAt=new Date(Date.now()+10000).toISOString();
+  const payload={...offer(),phase:'nearest',offerIssuedAt:issuedAt,expiresAt,expiresInSeconds:10};
+  await act(async()=>{for(const fn of fixture.listeners.get('ride:offer')||[])fn(payload);});await flush();
+  expect(fixture.ring).toHaveBeenCalledTimes(1);
+  await flush(3000);
+  await act(async()=>{for(const fn of fixture.listeners.get('ride:offer')||[])fn({...payload,phase:'broadcast',expiresInSeconds:7});});await flush();
+  expect(fixture.ring).toHaveBeenCalledTimes(1);
+  expect(fixture.activity.offer.expiresAt).toBe(expiresAt);
+  expect(screen.getByRole('button',{name:/Accepter · 7 s/})).toBeTruthy();
+  await flush(7000);
+  expect(screen.queryByRole('dialog')).toBeNull();
  });
 });

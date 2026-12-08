@@ -992,6 +992,7 @@ export type Database = {
           destination_activation_id: string | null
           destination_driver_id: string | null
           dispatch_phase: string | null
+          dispatch_windows: Json | null
           driver_id: string | null
           dropoff: NonNullable<Json>
           fare: NonNullable<Json>
@@ -1025,6 +1026,7 @@ export type Database = {
           destination_activation_id?: string | null
           destination_driver_id?: string | null
           dispatch_phase?: string | null
+          dispatch_windows?: Json | null
           driver_id?: string | null
           dropoff: NonNullable<Json>
           fare: NonNullable<Json>
@@ -1057,6 +1059,7 @@ export type Database = {
           destination_activation_id?: string | null
           destination_driver_id?: string | null
           dispatch_phase?: string | null
+          dispatch_windows?: Json | null
           driver_id?: string | null
           dropoff?: NonNullable<Json>
           fare?: NonNullable<Json>
@@ -1652,6 +1655,15 @@ export type Database = {
       }
       finish_withdrawal_request: { Args: { _request: string }; Returns: Json }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
+      individual_dispatch_offer_open: {
+        Args: {
+          _declined: string[]
+          _driver: string
+          _now: string
+          _windows: Json
+        }
+        Returns: boolean
+      }
       lucky_wheel_insert: {
         Args: {
           _day_start: string

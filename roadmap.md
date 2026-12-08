@@ -103,3 +103,9 @@
 - [x] Scan du QR avant inscription (invitation gardée 24 h), paiement carte qui garde le choix du favori
 - [x] Politique de confidentialité et nettoyage nocturne des invitations
 - [ ] Attente d’un favori déjà en course (file d’attente) — non demandé pour l’instant : un favori en course est affiché « En course » et ne peut pas être choisi
+
+## Dispatch simultané — 8 décembre 2026
+- [x] Implémenter les fenêtres individuelles, transitions et notifications sans doublons (version préparée, non activée).
+- [x] Préparer la protection transactionnelle et vérifier les tests réellement exécutés (134 tests, dont 8 appels SQL réels sans écriture).
+- [ ] Activer le déclenchement serveur durable à +3 s — bloqué : rester sur Lovable sans service supplémentaire, choix confirmé ; aucun mécanisme disponible ne garantit cette échéance.
+- [x] Fournir le rapport et vérifier la non-régression ; protection tarifaire en échec préexistant sur vtc-routing.js, non modifié.

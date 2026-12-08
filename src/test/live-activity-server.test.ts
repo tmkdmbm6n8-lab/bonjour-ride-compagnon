@@ -58,7 +58,7 @@ describe('envoi Apple Dynamic Island', () => {
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe(`https://api.sandbox.push.apple.com/3/device/${token}`);
     expect(init.headers['apns-push-type']).toBe('liveactivity');
-    expect(init.headers['apns-topic']).toBe('fr.strasdrive.app.push-type.liveactivity');
+    expect(init.headers['apns-topic']).toBe('fr.strasdrive.ios.push-type.liveactivity');
     expect(init.headers['apns-collapse-id']).toBe(`ride-${ride.id}`);
     expect(JSON.parse(init.body).aps['attributes-type']).toBe('GenericAttributes');
   });

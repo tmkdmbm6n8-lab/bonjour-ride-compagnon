@@ -1,6 +1,7 @@
 import { haversineDistance } from "./utils/geo";
 import { canServe } from "./vtc-classes";
 import { tripPrefsAllow } from "./vtc-trip-prefs";
+import { individualOffer, planIndividualWindows } from "./dispatch-windows";
 
 // Ride dispatch, in three steps:
 // 1. "priority": every available priority driver sees the ride at once, whatever the distance; first to accept wins.
@@ -70,7 +71,9 @@ function hasDestinationOffer(ride, driver) {
     Boolean(ride.destination_activation_id) && driver.destination_mode.activationId === ride.destination_activation_id;
 }
 
-/** Returns the update to apply to a searching ride, or null when its current step is still running. */
+/** Returns the update to apply to a searching ride, or null when its current step is still running.
+ * @returns {{ status?: string, dispatch_phase?: string | null, offer_driver_id?: string | null, offer_expires_at?: string | null, dispatch_windows?: any, destination_driver_id?: string, destination_activation_id?: string } | null}
+ */
 export function planDispatch(ride, drivers, now = Date.now(), destinationMatches = null) {
   if (ride.status !== "searching") return null;
   const pool = availableFor(ride, drivers);
@@ -122,6 +125,11 @@ export function planDispatch(ride, drivers, now = Date.now(), destinationMatches
   }
   if (ride.route?.goldReturn && !pool.length) {
     return { status: "no_drivers", dispatch_phase: null, offer_driver_id: null, offer_expires_at: null };
+  }
+  if (ride.dispatch_windows?.version === 2) {
+    const close = pool.filter((d) => isDriverInCloseZone(ride, d))
+      .sort((a, b) => distanceToPickupKm(ride, a) - distanceToPickupKm(ride, b));
+    return planIndividualWindows(ride, pool, close.map((d) => d.user_id), now);
   }
   if (phase === "priority" && running && pool.some((d) => d.is_priority)) return null;
   if (phase === "nearest" && running && pool.some((d) => d.user_id === ride.offer_driver_id)) return null;
@@ -176,6 +184,10 @@ export function canSeeOffer(ride, driver, now = Date.now(), pool = null) {
   if (!availableFor(ride, all).some((d) => d.user_id === driver.user_id)) return false;
 
   if (ride.dispatch_phase === "destination") return ride.offer_driver_id === driver.user_id && hasDestinationOffer(ride, driver);
+  if (ride.dispatch_windows?.version === 2) {
+    const offer = individualOffer(ride, driver.user_id);
+    return Boolean(offer && Date.parse(offer.issuedAt) <= now && Date.parse(offer.expiresAt) > now);
+  }
 
   // Phase prioritaires (chauffeurs VIP)
   if (ride.dispatch_phase === "priority") return Boolean(driver.is_priority);

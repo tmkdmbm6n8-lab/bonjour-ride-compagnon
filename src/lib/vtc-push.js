@@ -1,6 +1,7 @@
 // Pure rules for ride-offer push notifications (unit-tested in src/test/vtc-push.test.ts).
 import { canSeeOffer } from "./vtc-dispatch";
 import { formatEuro } from "./vtc-pricing";
+import { individualOffer } from "./dispatch-windows";
 
 /** Android channel shown as a heads-up banner with sound; created by the app on first launch. */
 export const OFFER_CHANNEL_ID = "ride_offers";
@@ -15,6 +16,7 @@ export function newlyOfferedDriverIds(before, after, pool, now = Date.now()) {
   return pool
     .filter((d) => canSeeOffer(after, d, now, pool)
       && (after.dispatch_phase === "destination" || after.destination_driver_id !== d.user_id)
+      && !(before?.dispatch_windows?.version === 2 && individualOffer(before, d.user_id))
       && !(before && canSeeOffer(before, d, now, pool)))
     .map((d) => d.user_id);
 }

@@ -183,6 +183,20 @@
       "when": 1796082910473,
       "tag": "0025_lucky_wheel_min_rides",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796738417002,
+      "tag": "0026_prepare_individual_dispatch_windows",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796738578140,
+      "tag": "0027_validate_individual_dispatch_deadlines",
+      "breakpoints": true
     }
   ]
 }
