@@ -77,7 +77,7 @@ export default function DriverLayout({ children }) {
     };
   }, []);
 
-  // Préchargement automatique de tous les onglets en arrière-plan comme Uber
+  // Préchargement automatique de tous les onglets en arrière-plan
   useEffect(() => {
     const timer = setTimeout(() => {
       void prefetchDriverAssets(router);
