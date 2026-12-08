@@ -1412,6 +1412,7 @@ export async function handleVtc(input, context) {
           payment,
           rider_rating: riderRating,
           favorite_driver_id: favoriteDriverId,
+          dispatch_windows: { version: 2, offers: {} },
         })
         .select("*")
         .single(),
@@ -1420,8 +1421,17 @@ export async function handleVtc(input, context) {
       const { linkSpinRide } = await import("./lucky-wheel.server");
       await linkSpinRide(admin, luckyClaim.spinId, r.id);
     }
-    await assignOffer(admin, r);
-    return serialize(admin, r, uid);
+    const assigned = await assignOffer(admin, r);
+    if (assigned.dispatch_windows?.version === 2 && assigned.dispatch_phase === "nearest") {
+      const dueAt = assigned.dispatch_windows.broadcastDueAt;
+      if (dueAt && Number.isFinite(Date.parse(dueAt))) {
+        setTimeout(() => {
+          advanceIndividualDispatch(admin, assigned.id, dueAt).catch((error) =>
+            console.error("Relais dispatch", error?.message || error));
+        }, Math.max(0, Date.parse(dueAt) - Date.now()) + 100);
+      }
+    }
+    return serialize(admin, assigned, uid);
   };
   if (p.startsWith("/api/lucky-wheel/")) {
     const { handleLuckyWheel } = await import("./lucky-wheel.server");
