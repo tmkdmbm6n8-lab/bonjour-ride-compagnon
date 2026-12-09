@@ -33,9 +33,18 @@ async function handleWebhook(req: Request, env: StripeEnv) {
       await syncGoldEvent(supabaseAdmin, env, event);
       break;
     }
-    case "checkout.session.async_payment_failed":
-      console.log("Card payment failed after checkout:", event.data.object?.id);
+    case "checkout.session.expired":
+    case "checkout.session.async_payment_failed": {
+      const session = event.data.object;
+      if (session.metadata?.kind === "ride" && session.metadata.bookingId &&
+          session.payment_status !== "paid" && session.livemode === (env === "live") &&
+          process.env.PAYMENTS_STRIPE_ENV === env) {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { releaseAbandonedCompensation } = await import("@/lib/vtc-checkout.server");
+        await releaseAbandonedCompensation(supabaseAdmin, session.metadata.bookingId, session.id);
+      }
       break;
+    }
     default:
       console.log("Unhandled event:", event.type);
   }
