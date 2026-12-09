@@ -1,5 +1,5 @@
 import { cancellationPolicy, cancellationSettings, cancelRideV2, compensatedQuote, observeApproach, fraudAdmin, drainCancellationNotifications, processCancellationOperation, captureCompensatedCompletion } from "./cancellation.server";
-import { compensationDriverAllowed, ADVANCE_REFUSAL } from "./cancellation-rules";
+import { compensationDriverAllowed, ADVANCE_REFUSAL, advanceCashAllowed } from "./cancellation-rules";
 import { SECURITY_CONTROLS, sanitizeSecuritySettings } from "./security-config";
 import { cashRideAllowed, getSecuritySettings, hasDisposableEmail, plausibleDriverLocation, stationaryBeforePickup, warnCashDebt } from "./security.server";
 import { DRIVER_FEEDBACK_TOPICS, driverFeedbackTopic } from "./driver-feedback";
@@ -1758,7 +1758,7 @@ export async function handleVtc(input, context) {
         if (r.driver_id) { const promoted = await promoteChainedRide(admin, r.driver_id); if (promoted) await notifyChainedPromotion(admin, promoted); }
         return { ride: await serialize(admin, required(await admin.from("rides").select("*").eq("id", id).single()), uid), operation };
       }
-      if (body.reason === ADVANCE_REFUSAL) throw new Error("Ce motif n’est pas encore activé");
+      if (body.reason === ADVANCE_REFUSAL && (action !== "cancel" || r.driver_id !== uid || !advanceCashAllowed(r))) throw new Error("Motif indisponible");
     }
     if (action === "accept") {
       if (!compensationDriverAllowed(r, uid)) throw new Error("Cette compensation exclut ce chauffeur pour cette course");
@@ -2059,7 +2059,7 @@ export async function handleVtc(input, context) {
               dispatch_phase: null,
               accepted_at: null,
               arrived_at: null,
-              cancellation_v2: { actor: "driver", reason: String(body.reason || "driver_cancelled").slice(0, 500), at: new Date().toISOString() },
+              cancellation_v2: { actor: "driver", reason: body.reason === ADVANCE_REFUSAL ? "advance_refused" : String(body.reason || "driver_cancelled").slice(0, 500), at: new Date().toISOString() },
               fare: restoreGoldCommission({ ...r.fare, approachTracking: null, securityPickupOrigin: null }),
               declined: [...r.declined, uid],
             })
