@@ -229,6 +229,21 @@ function FraudPage() {
                         </tbody>
                       </table>
                     </div>
+                    {row.facts.length >= 100 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="mt-2 text-xs"
+                        onClick={() => {
+                          apiFetch(`/api/admin/fraud?facts_driver=${row.driver_id}&page=${page}&status=${status}`)
+                            .then((res) => res.json())
+                            .then((res) => setData(res))
+                            .catch(() => {});
+                        }}
+                      >
+                        Charger l'historique étendu (jusqu'à 500 faits)
+                      </Button>
+                    )}
                     <label className="block text-sm">
                       Décision
                       <select
