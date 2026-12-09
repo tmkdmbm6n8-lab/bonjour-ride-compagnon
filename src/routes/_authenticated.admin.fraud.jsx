@@ -229,7 +229,7 @@ function FraudPage() {
                         </tbody>
                       </table>
                     </div>
-                    {row.facts.length >= 100 && (
+                    {!row.factsPagination && row.facts.length >= 100 && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -241,8 +241,27 @@ function FraudPage() {
                             .catch(() => {});
                         }}
                       >
-                        Charger l'historique étendu (jusqu'à 500 faits)
+                        Parcourir l’historique complet
                       </Button>
+                    )}
+                    {row.factsPagination && (
+                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-border text-xs">
+                        <Button variant="ghost" size="sm" disabled={row.factsPagination.page <= 1}
+                          onClick={() => {
+                            apiFetch(`/api/admin/fraud?facts_driver=${row.driver_id}&facts_page=${row.factsPagination.page - 1}&page=${page}&status=${status}`)
+                              .then(r => r.json()).then(setData).catch(() => {});
+                          }}>
+                          Faits précédents
+                        </Button>
+                        <span>Page faits {row.factsPagination.page} / {Math.ceil(row.factsPagination.total / 100) || 1}</span>
+                        <Button variant="ghost" size="sm" disabled={!row.factsPagination.hasMore}
+                          onClick={() => {
+                            apiFetch(`/api/admin/fraud?facts_driver=${row.driver_id}&facts_page=${row.factsPagination.page + 1}&page=${page}&status=${status}`)
+                              .then(r => r.json()).then(setData).catch(() => {});
+                          }}>
+                          Faits suivants
+                        </Button>
+                      </div>
                     )}
                     <label className="block text-sm">
                       Décision
