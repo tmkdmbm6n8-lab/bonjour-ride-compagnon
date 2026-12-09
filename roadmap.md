@@ -1,5 +1,15 @@
 # StrasDrive — import fidèle de l’archive
 
+## Annulations, dédommagements et suspicion de fraude — 9 décembre 2026
+- [x] Lire le cahier des charges intégral et identifier les règles et fonctions financières existantes sans modifier les données réelles.
+- [ ] Implémenter les règles serveur d’annulation, d’approche anormale et d’attente avec horodatages fiables.
+- [ ] Ajouter les opérations financières atomiques et leur réconciliation Stripe, désactivées en production jusqu’à autorisation explicite.
+- [ ] Ajouter les compensations de 10 % et l’exclusion temporaire du chauffeur dans tous les circuits d’attribution.
+- [ ] Ajouter les deux dispositifs antifraude indépendants et la page admin avec décisions journalisées.
+- [ ] Adapter les écrans, les notifications, l’actualisation des courses enchaînées et les documents juridiques.
+- [ ] Exécuter et documenter individuellement les 106 scénarios, les contrôles SQL isolés, Stripe test et la non-régression ; distinguer les essais physiques non réalisés.
+- [ ] Obtenir la validation des seuils d’écart non définis, des points juridiques et l’autorisation d’activation financière — en attente de l’utilisateur.
+
 ## Préparation iPhone — 6 décembre 2026
 - [x] Ajouter les descriptions françaises pour le microphone, l’appareil photo et la photothèque.
 - [x] Aligner les identifiants iOS sur fr.strasdrive.ios (application et extension, Debug/Release) ; 12 tests réussis et fichiers plist valides. Le contrôle de tarification conserve son échec préexistant sur vtc-routing.js, non modifié.
