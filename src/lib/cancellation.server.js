@@ -418,19 +418,24 @@ export async function fraudAdmin(db, uid, method, body, query) {
   const cases = [];
   for (const row of rows) {
     const summary = required(await db.rpc("fraud_driver_summary", { _driver: row.driver_id }));
-    const factsLimit = query.get("facts_driver") === row.driver_id ? 500 : 100;
-    const facts = required(
-      await db
-        .from("driver_ride_facts")
-        .select("*")
-        .eq("driver_id", row.driver_id)
-        .order("accepted_at", { ascending: false })
-        .limit(factsLimit),
-    );
+    const isTargetDriver = query.get("facts_driver") === row.driver_id;
+    const factsPage = isTargetDriver ? Math.max(1, parseInt(query.get("facts_page"), 10) || 1) : 1;
+    const factsLimit = 100;
+    const factsOffset = (factsPage - 1) * factsLimit;
+    const factsQuery = db
+      .from("driver_ride_facts")
+      .select("*", { count: "exact" })
+      .eq("driver_id", row.driver_id)
+      .order("accepted_at", { ascending: false });
+    const factsResult = isTargetDriver
+      ? await factsQuery.range(factsOffset, factsOffset + factsLimit - 1)
+      : await factsQuery.limit(100);
+    const facts = required(factsResult);
     cases.push({
       ...row,
       profile: profiles.find((p) => p.id === row.driver_id),
       facts,
+      factsPagination: isTargetDriver ? { page: factsPage, total: factsResult.count ?? 0, hasMore: factsOffset + factsLimit < (factsResult.count ?? 0) } : null,
       summary,
       totalRides: summary.total,
       cashRate: summary.cashArrived ? (summary.cashCancelled / summary.cashArrived) * 100 : 0,
