@@ -14,6 +14,165 @@ export type Database = {
   }
   public: {
     Tables: {
+      cancellation_notifications: {
+        Row: {
+          attempts: number
+          created_at: string
+          event_key: string
+          id: string
+          kind: string
+          lease_token: string | null
+          lease_until: string | null
+          payload: NonNullable<Json>
+          ride_id: string | null
+          sent_at: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          event_key: string
+          id?: string
+          kind: string
+          lease_token?: string | null
+          lease_until?: string | null
+          payload?: NonNullable<Json>
+          ride_id?: string | null
+          sent_at?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          event_key?: string
+          id?: string
+          kind?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          payload?: NonNullable<Json>
+          ride_id?: string | null
+          sent_at?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      cancellation_operations: {
+        Row: {
+          actor: string
+          amount_cents: number
+          attempts: number
+          commission_cents: number
+          completed_at: string | null
+          created_at: string
+          driver_cents: number
+          driver_id: string | null
+          environment: string
+          failure: string | null
+          fare_snapshot: NonNullable<Json>
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          payment_method: string
+          payment_snapshot: NonNullable<Json>
+          platform_cost_cents: number
+          provider_result: Json | null
+          reason: string
+          ride_id: string
+          rider_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor: string
+          amount_cents: number
+          attempts?: number
+          commission_cents: number
+          completed_at?: string | null
+          created_at?: string
+          driver_cents: number
+          driver_id?: string | null
+          environment: string
+          failure?: string | null
+          fare_snapshot: NonNullable<Json>
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          payment_method: string
+          payment_snapshot: NonNullable<Json>
+          platform_cost_cents?: number
+          provider_result?: Json | null
+          reason: string
+          ride_id: string
+          rider_id: string
+          status?: string
+        }
+        Update: {
+          actor?: string
+          amount_cents?: number
+          attempts?: number
+          commission_cents?: number
+          completed_at?: string | null
+          created_at?: string
+          driver_cents?: number
+          driver_id?: string | null
+          environment?: string
+          failure?: string | null
+          fare_snapshot?: NonNullable<Json>
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          payment_method?: string
+          payment_snapshot?: NonNullable<Json>
+          platform_cost_cents?: number
+          provider_result?: Json | null
+          reason?: string
+          ride_id?: string
+          rider_id?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      cancellation_settings: {
+        Row: {
+          approach_enabled: boolean
+          cash_monitor_enabled: boolean
+          commission_monitor_enabled: boolean
+          compensation_enabled: boolean
+          deviation_thresholds: Json | null
+          finance_enabled: boolean
+          id: number
+          live_authorized: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approach_enabled?: boolean
+          cash_monitor_enabled?: boolean
+          commission_monitor_enabled?: boolean
+          compensation_enabled?: boolean
+          deviation_thresholds?: Json | null
+          finance_enabled?: boolean
+          id?: number
+          live_authorized?: boolean
+          updated_at?: string
+        }
+        Update: {
+          approach_enabled?: boolean
+          cash_monitor_enabled?: boolean
+          commission_monitor_enabled?: boolean
+          compensation_enabled?: boolean
+          deviation_thresholds?: Json | null
+          finance_enabled?: boolean
+          id?: number
+          live_authorized?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       card_bookings: {
         Row: {
           created_at: string
@@ -344,6 +503,82 @@ export type Database = {
           },
         ]
       }
+      driver_fraud_cases: {
+        Row: {
+          cash_warned_at: string | null
+          cash_watch_days: NonNullable<Json>
+          commission_after_cents: number
+          commission_before_cents: number
+          commission_total_cents: number
+          commission_warned_at: string | null
+          driver_id: string
+          referred_at: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cash_warned_at?: string | null
+          cash_watch_days?: NonNullable<Json>
+          commission_after_cents?: number
+          commission_before_cents?: number
+          commission_total_cents?: number
+          commission_warned_at?: string | null
+          driver_id: string
+          referred_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          cash_warned_at?: string | null
+          cash_watch_days?: NonNullable<Json>
+          commission_after_cents?: number
+          commission_before_cents?: number
+          commission_total_cents?: number
+          commission_warned_at?: string | null
+          driver_id?: string
+          referred_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_fraud_cases_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      driver_fraud_decisions: {
+        Row: {
+          action: string
+          admin_id: string
+          created_at: string
+          driver_id: string
+          id: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          admin_id: string
+          created_at?: string
+          driver_id: string
+          id?: string
+          reason: string
+        }
+        Update: {
+          action?: string
+          admin_id?: string
+          created_at?: string
+          driver_id?: string
+          id?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       driver_gold_subscriptions: {
         Row: {
           can_manage: boolean
@@ -491,6 +726,57 @@ export type Database = {
           {
             foreignKeyName: "driver_private_invitations_used_by_rider_id_fkey"
             columns: ["used_by_rider_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      driver_ride_facts: {
+        Row: {
+          accepted_at: string
+          arrived_at: string | null
+          cancellation_actor: string | null
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          driver_id: string
+          final_status: string
+          payment_method: string
+          potential_commission_cents: number
+          received_commission_cents: number
+          ride_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at: string
+          arrived_at?: string | null
+          cancellation_actor?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          driver_id: string
+          final_status: string
+          payment_method: string
+          potential_commission_cents?: number
+          received_commission_cents?: number
+          ride_id: string
+        }
+        Update: {
+          accepted_at?: string
+          arrived_at?: string | null
+          cancellation_actor?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          driver_id?: string
+          final_status?: string
+          payment_method?: string
+          potential_commission_cents?: number
+          received_commission_cents?: number
+          ride_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_ride_facts_driver_id_fkey"
+            columns: ["driver_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -882,6 +1168,56 @@ export type Database = {
         }
         Relationships: []
       }
+      ride_approach_anomalies: {
+        Row: {
+          detected_at: string
+          driver_id: string
+          evidence: NonNullable<Json>
+          reason: string
+          ride_id: string
+          rider_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          detected_at?: string
+          driver_id: string
+          evidence: NonNullable<Json>
+          reason: string
+          ride_id: string
+          rider_id: string
+        }
+        Update: {
+          detected_at?: string
+          driver_id?: string
+          evidence?: NonNullable<Json>
+          reason?: string
+          ride_id?: string
+          rider_id?: string
+        }
+        Relationships: []
+      }
+      ride_approach_samples: {
+        Row: {
+          driver_id: string
+          ride_id: string
+          samples: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          driver_id: string
+          ride_id: string
+          samples?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          driver_id?: string
+          ride_id?: string
+          samples?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ride_archive_access: {
         Row: {
           action: string
@@ -956,6 +1292,46 @@ export type Database = {
           ride_id?: string
           sealed_at?: string
           version?: number
+        }
+        Relationships: []
+      }
+      rider_compensations: {
+        Row: {
+          created_at: string
+          excluded_driver_id: string
+          id: string
+          rate: number
+          reserved_booking_id: string | null
+          rider_id: string
+          source_ride_id: string
+          status: string
+          used_at: string | null
+          used_ride_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          excluded_driver_id: string
+          id?: string
+          rate?: number
+          reserved_booking_id?: string | null
+          rider_id: string
+          source_ride_id: string
+          status?: string
+          used_at?: string | null
+          used_ride_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          excluded_driver_id?: string
+          id?: string
+          rate?: number
+          reserved_booking_id?: string | null
+          rider_id?: string
+          source_ride_id?: string
+          status?: string
+          used_at?: string | null
+          used_ride_id?: string | null
         }
         Relationships: []
       }
@@ -1106,6 +1482,8 @@ export type Database = {
         Row: {
           accepted_at: string | null
           arrived_at: string | null
+          cancellation_v2: Json | null
+          compensation_id: string | null
           completed_at: string | null
           created_at: string
           declined: string[]
@@ -1140,6 +1518,8 @@ export type Database = {
         Insert: {
           accepted_at?: string | null
           arrived_at?: string | null
+          cancellation_v2?: Json | null
+          compensation_id?: string | null
           completed_at?: string | null
           created_at?: string
           declined?: string[]
@@ -1173,6 +1553,8 @@ export type Database = {
         Update: {
           accepted_at?: string | null
           arrived_at?: string | null
+          cancellation_v2?: Json | null
+          compensation_id?: string | null
           completed_at?: string | null
           created_at?: string
           declined?: string[]

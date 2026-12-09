@@ -218,6 +218,13 @@
       "when": 1796749667639,
       "tag": "0030_purge_chained_ride_technical_data",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796779709747,
+      "tag": "0031_cancellation_fraud_foundations",
+      "breakpoints": true
     }
   ]
 }
