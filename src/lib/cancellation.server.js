@@ -398,20 +398,25 @@ export async function fraudAdmin(db, uid, method, body, query) {
       await recordDriverAccess(db, body.driverId, body.action !== "reactivate");
     }
   } else if (method !== "GET") throw new Error("Méthode non autorisée");
-  const page = Math.max(1, Math.min(1000, parseInt(query.get("page"), 10) || 1));
+  const page = Math.max(1, parseInt(query.get("page"), 10) || 1);
+  const limit = 50;
+  const offset = (page - 1) * limit;
   let lookup = db
     .from("driver_fraud_cases")
-    .select("*")
+    .select("*", { count: "exact" })
     .order("updated_at", { ascending: false })
-    .range((page - 1) * 25, page * 25);
+    .order("driver_id", { ascending: true })
+    .range(offset, offset + limit - 1);
   if (query.get("status")) lookup = lookup.eq("status", query.get("status"));
-  const rows = required(await lookup);
-  const ids = rows.slice(0, 25).map((r) => r.driver_id);
+  const result = await lookup;
+  const rows = required(result);
+  const total = result.count ?? 0;
+  const ids = rows.map((r) => r.driver_id);
   const profiles = ids.length
     ? required(await db.from("profiles").select("id,name,created_at").in("id", ids))
     : [];
   const cases = [];
-  for (const row of rows.slice(0, 25)) {
+  for (const row of rows) {
     const summary = required(await db.rpc("fraud_driver_summary", { _driver: row.driver_id }));
     const facts = required(
       await db
@@ -438,7 +443,7 @@ export async function fraudAdmin(db, uid, method, body, query) {
       ),
     });
   }
-  return { settings: await cancellationSettings(db), cases, page, hasMore: rows.length > 25 };
+  return { settings: await cancellationSettings(db), cases, page, hasMore: offset + limit < total, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 }
 
 export async function captureCompensatedCompletion(ride) {
