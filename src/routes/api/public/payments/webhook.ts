@@ -35,13 +35,13 @@ async function handleWebhook(req: Request, env: StripeEnv) {
     }
     case "checkout.session.expired":
     case "checkout.session.async_payment_failed": {
-      const session = event.data.object;
-      if (session.metadata?.kind === "ride" && session.metadata.bookingId &&
+      const session = event.data.object as any;
+      if (session.metadata?.["kind"] === "ride" && session.metadata?.["bookingId"] &&
           session.payment_status !== "paid" && session.livemode === (env === "live") &&
-          process.env.PAYMENTS_STRIPE_ENV === env) {
+          process.env["PAYMENTS_STRIPE_ENV"] === env) {
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { releaseAbandonedCompensation } = await import("@/lib/vtc-checkout.server");
-        await releaseAbandonedCompensation(supabaseAdmin, session.metadata.bookingId, session.id);
+        await releaseAbandonedCompensation(supabaseAdmin, session.metadata["bookingId"], session.id);
       }
       break;
     }
