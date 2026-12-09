@@ -24,6 +24,7 @@ vi.mock("@/components/shell/AppShell", () => ({
 }));
 vi.mock("@/lib/archive-navigation", () => ({
   useRouter:()=>({push:vi.fn()}),
+  useSearchParams: () => new URLSearchParams(),
   default: ({ href, children, ...props }: any) => (
     <a href={href} {...props}>
       {children}
