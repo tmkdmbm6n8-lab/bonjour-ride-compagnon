@@ -71,6 +71,25 @@ export default function useRiderRide({ onEvent } = {}) {
     };
   }, [ride?.id, ride?.status]);
 
+  // Rafraîchissement de l'ETA toutes les 45 secondes pour un passager en course enchaînée
+  useEffect(() => {
+    if (!ride?.id || ride.status !== 'queued') return undefined;
+    const interval = setInterval(() => {
+      fetch('/api/rides/active?view=rider', {
+        headers: { 'Cache-Control': 'no-cache' },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.ride) {
+            setRide((r) => (r && r.status === 'queued' ? { ...r, ...data.ride } : r));
+            if (data.ride.etaMinutes !== undefined) setEtaMinutes(data.ride.etaMinutes);
+          }
+        })
+        .catch(() => {});
+    }, 45000);
+    return () => clearInterval(interval);
+  }, [ride?.id, ride?.status]);
+
   // ── Socket wiring ──
   useEffect(() => {
     if (!socket) return undefined;
