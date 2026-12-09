@@ -112,7 +112,7 @@ function StartupLogo({ ready, onDone }: { ready: boolean; onDone: () => void }) 
     const path = road.current;
     const marker = arrow.current;
     if (!path || !marker) return;
-    const length = path.getTotalLength();
+    const length = typeof path.getTotalLength === "function" ? path.getTotalLength() : 0;
     const start = Math.max(0, length - 5.2);
     const initial = progress.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
