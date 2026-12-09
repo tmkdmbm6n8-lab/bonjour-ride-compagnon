@@ -7,6 +7,7 @@ import {
   sanitizeChainedRideSettings,
 } from "./chained-rides";
 import { individualDeadline, individualOffer } from "./dispatch-windows";
+import { compensationDriverAllowed } from "./cancellation-rules";
 
 function required(result) {
   if (result.error) throw new Error(result.error.message);
@@ -38,6 +39,7 @@ export function preliminaryChainedCandidate(driver, currentRide, settings, now =
  * One row per next ride/driver caches Google for at most 45 s, including failures.
  */
 export async function prepareChainedDrivers(db, nextRide, drivers, googleRoute, now = Date.now()) {
+  drivers = drivers.filter(driver => compensationDriverAllowed(nextRide, driver.user_id));
   const candidates = drivers.filter((driver) => driver.chainCandidate);
   if (!candidates.length) return drivers;
   const settings = candidates[0]?.chainCandidate.settings || await getChainedRideSettings(db);
@@ -176,9 +178,27 @@ export async function releaseAllQueuedRides(db, reason) {
   return released;
 }
 
-export async function chainingForSerialization(db, ride) {
+export async function chainingForSerialization(db, ride, refreshCurrent, googleRoute) {
   if (ride.status !== "queued" || !ride.driver_id) return null;
-  const offer = await chainedOfferFor(db, ride.id, ride.driver_id);
+  let offer = await chainedOfferFor(db, ride.id, ride.driver_id);
+  if (offer && refreshCurrent && googleRoute && Date.now() - Date.parse(offer.route_at) >= 45000) {
+    const claimed = required(await db.rpc("claim_chained_eta_refresh", { _ride: ride.id, _driver: ride.driver_id }));
+    if (claimed?.ride_id) {
+      try {
+        const current = required(await db.from("rides").select("*").eq("id", offer.current_ride_id).eq("driver_id", ride.driver_id).eq("status", "in_progress").maybeSingle());
+        if (current) {
+          const [live, approach] = await Promise.all([refreshCurrent(current), googleRoute(current.dropoff, ride.pickup)]);
+          const remaining = live?.trafficRoute || live;
+          if (remaining?.source === "google" && approach?.source === "google") {
+            const at = new Date().toISOString();
+            const updated = required(await db.from("chained_ride_offers").update({remaining_seconds: Math.round(remaining.durationSeconds), approach_seconds: Math.round(approach.durationSeconds), approach_distance_meters: Math.round(approach.distanceMeters), eta_seconds: Math.round(remaining.durationSeconds + approach.durationSeconds), route_at: at, updated_at: at})
+              .eq("ride_id", ride.id).eq("driver_id", ride.driver_id).is("released_at", null).is("promoted_at", null).select("*").maybeSingle());
+            if (updated) offer = updated;
+          }
+        }
+      } catch(error) { console.error("Actualisation attente enchaînée", error?.message); }
+    }
+  }
   return publicChainingInfo(offer);
 }
 

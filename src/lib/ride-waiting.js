@@ -20,12 +20,13 @@ export function addPickupWaiting(fare, arrivedAt, startedAt) {
   const waiting = pickupWaiting(arrivedAt, startedAt, fare.pickupWaitingRate);
   const amount = waiting.cents / 100;
   const totalCents = Math.round(fare.total * 100) + waiting.cents;
-  const feeCents = Math.round(totalCents * fare.platformCommission / 100);
+  const baseCents = fare.compensation ? Math.round(fare.compensation.originalTotal * 100) + waiting.cents : totalCents;
+  const feeCents = Math.round(baseCents * fare.platformCommission / 100);
   return {
     ...fare,
     pickupWaiting: { ...waiting, rate: fare.pickupWaitingRate, amount },
     total: totalCents / 100,
     platformFee: feeCents / 100,
-    driverEarnings: (totalCents - feeCents) / 100,
+    driverEarnings: (baseCents - feeCents) / 100,
   };
 }

@@ -2,6 +2,7 @@ import { haversineDistance } from "./utils/geo";
 import { canServe } from "./vtc-classes";
 import { tripPrefsAllow } from "./vtc-trip-prefs";
 import { individualOffer, planIndividualWindows } from "./dispatch-windows";
+import { compensationDriverAllowed } from "./cancellation-rules";
 
 // Ride dispatch, in three steps:
 // 1. "priority": every available priority driver sees the ride at once, whatever the distance; first to accept wins.
@@ -51,7 +52,7 @@ function allowsGoldRide(ride, driver) {
 export function availableFor(ride, drivers) {
   const declined = ride.declined || [];
   const pool = drivers.filter(
-    (d) => allowsGoldRide(ride, d) && d.user_id !== ride.rider_id && canServe(d, ride.vehicle_type) && !declined.includes(d.user_id) && tripPrefsAllow(d, ride),
+    (d) => compensationDriverAllowed(ride, d.user_id) && allowsGoldRide(ride, d) && d.user_id !== ride.rider_id && canServe(d, ride.vehicle_type) && !declined.includes(d.user_id) && tripPrefsAllow(d, ride),
   );
   const fair = pool.filter((d) => !isThrottled(d, pool));
   return fair.length ? fair : pool;
@@ -61,6 +62,7 @@ export function availableFor(ride, drivers) {
 export function favoriteCanTake(ride, driver) {
   return Boolean(
     driver &&
+      compensationDriverAllowed(ride, driver.user_id) &&
       (driver.is_priority === true || driver.gold_active === true) &&
       driver.user_id !== ride.rider_id &&
       canServe(driver, ride.vehicle_type) &&
@@ -180,7 +182,7 @@ export function isDriverInCloseZone(ride, driver) {
 /** Whether this driver (online, approved, free) may see and accept the ride right now. */
 /** @param {any} ride @param {any} driver @param {number} [now] @param {any[] | null} [pool] */
 export function canSeeOffer(ride, driver, now = Date.now(), pool = null) {
-  if (!driver || !allowsGoldRide(ride, driver) || ride.status !== "searching" || !ride.dispatch_phase) return false;
+  if (!driver || !compensationDriverAllowed(ride, driver.user_id) || !allowsGoldRide(ride, driver) || ride.status !== "searching" || !ride.dispatch_phase) return false;
   if (!ride.offer_expires_at || new Date(ride.offer_expires_at).getTime() <= now) return false;
   if (ride.dispatch_phase === "private") return ride.offer_driver_id === driver.user_id && favoriteCanTake(ride, driver);
   const all = pool && pool.some((d) => d.user_id === driver.user_id) ? pool : [driver];

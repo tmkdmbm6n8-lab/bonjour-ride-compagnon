@@ -1,5 +1,6 @@
 import { publishRefresh } from "@/lib/live-refresh";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
+import { ADVANCE_REFUSAL } from "@/lib/cancellation-rules";
 import CloseControl from "@/components/ui/CloseControl";
 import { ShieldAlert } from "lucide-react";
 import RidePauseButton from "@/components/driver/RidePauseButton";
@@ -515,12 +516,12 @@ function DriverDashboard() {
                     arrivedAt={ride.arrived_at}
                     rate={ride.fare?.pickupWaitingRate}
                     disabled={actionBusy}
-                    onNoShow={!ride.isTest && ride.payment?.method !== "cash" ? async () => {
+                    onNoShow={!ride.isTest && (ride.payment?.method !== "cash" || ride.cancellationPolicy?.enabled) ? async () => {
                       if (!window.confirm("Confirmer l’absence du passager et annuler la course ? Le passager sera facturé selon le barème d’annulation.")) return;
                       setActionBusy(true);
                       try {
-                        await cancelTrip("rider_no_show");
-                        toast("Course annulée. Compensation créditée.", "success");
+                        const result = await cancelTrip("rider_no_show");
+                        toast(result?.operation?.state && result.operation.state !== "succeeded" ? "Course annulée. Dédommagement en cours de vérification." : "Course annulée. Compensation créditée.", "success");
                       } catch (error) {
                         toast(error.message, "error");
                       } finally {
@@ -624,6 +625,7 @@ function DriverDashboard() {
         </p>
 
         {[
+          ...(ride?.cancellationPolicy?.advanceAllowed ? [ADVANCE_REFUSAL] : []),
           "Passager introuvable au point de rendez-vous",
           "Problème ou panne mécanique du véhicule",
           "Raison de sécurité",

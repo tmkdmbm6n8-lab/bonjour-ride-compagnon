@@ -106,7 +106,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       // The favorite choice is kept with the paid booking so the ride never changes circuit after payment.
       const favorite = body.favorite === true ? await resolveFavorite() : null;
       const vehicleType = favorite ? favorite.vehicleType : body.vehicleType;
-      const { fare, route } = await quoteRide({ ...body, vehicleType });
+      let { fare, route } = await quoteRide({ ...body, vehicleType });
       const payProblem = cardBookingProblem(fare);
       if (payProblem) return { error: payProblem };
       const { data: booking, error } = await admin
@@ -115,6 +115,13 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
         .select("id")
         .single();
       if (error) return { error: "La réservation n’a pas pu être préparée" };
+      if (fare.compensation) {
+        const reserved = await admin.rpc("reserve_rider_compensation", { _rider: uid, _booking: booking.id });
+        if (reserved.error || reserved.data?.id !== fare.compensation.id) return { error: "Cette compensation a déjà été réservée. Relancez votre devis." };
+        fare = { ...fare, compensation: { ...fare.compensation, bookingId: booking.id } };
+        const updated = await admin.from("card_bookings").update({ fare }).eq("id", booking.id).eq("status", "pending");
+        if (updated.error) return { error: "Compensation réservée ; paiement non démarré. Contactez l’assistance." };
+      }
       const customer = await resolveOrCreateCustomer(stripe, { email, userId: uid });
       const metadata = { userId: uid, kind: "ride", bookingId: booking.id };
       const session = await embeddedSession(stripe, {

@@ -225,6 +225,62 @@
       "when": 1796779709747,
       "tag": "0031_cancellation_fraud_foundations",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796779851498,
+      "tag": "0032_cancellation_atomic_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796779988427,
+      "tag": "0033_cancellation_compensation_and_summary_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796780154080,
+      "tag": "0034_cancellation_confirmation_and_refresh_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796780550721,
+      "tag": "0035_cancellation_retention_and_fee_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796780581978,
+      "tag": "0036_cancellation_approach_baseline_and_nightly_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796780627194,
+      "tag": "0037_compensated_ride_financial_settlement",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796780986927,
+      "tag": "0038_cancellation_reassignment_and_closed_account_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796781074184,
+      "tag": "0039_authorized_card_completion_without_rider_debt",
+      "breakpoints": true
     }
   ]
 }

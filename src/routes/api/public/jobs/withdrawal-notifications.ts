@@ -6,6 +6,9 @@ export const Route = createFileRoute('/api/public/jobs/withdrawal-notifications'
     if (failure) return failure;
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { retryWithdrawalNotifications } = await import('@/lib/withdrawal-notifications.server');
-    return Response.json(await retryWithdrawalNotifications(supabaseAdmin));
+    const { retryCancellationWork } = await import('@/lib/vtc.server');
+    const withdrawals = await retryWithdrawalNotifications(supabaseAdmin);
+    const cancellations = await retryCancellationWork(supabaseAdmin);
+    return Response.json({ ...withdrawals, cancellations });
   } } },
 });

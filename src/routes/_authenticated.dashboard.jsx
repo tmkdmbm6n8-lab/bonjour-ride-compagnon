@@ -1,5 +1,6 @@
 import { waitingRate } from "@/lib/ride-waiting";
 import CloseControl from "@/components/ui/CloseControl";
+import CancellationPolicyNotice from "@/components/ride/CancellationPolicyNotice";
 import ReportDriverButton from "@/components/ride/ReportDriverButton";
 import RideSafety from '@/components/ride/RideSafety';
 import { createFileRoute } from "@tanstack/react-router";
@@ -104,6 +105,7 @@ function RiderDashboard() {
   const [chatOpen, setChatOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [cancelPolicy, setCancelPolicy] = useState(null);
   const [rating, setRating] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
   const [submittingRating, setSubmittingRating] = useState(false);
@@ -320,7 +322,8 @@ function RiderDashboard() {
   async function handleCancel(reason) {
     setCancelling(true);
     try {
-      await cancel(reason);
+      if (cancelPolicy?.enabled) await cancel(reason, Math.round(cancelPolicy.fee * 100));
+      else await cancel(reason);
       setCancelOpen(false);
       toast("Course annulée", "info");
     } catch (err) {
@@ -1035,16 +1038,17 @@ function RiderDashboard() {
 
       {/* Cancel confirm */}
       <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title="Annuler cette course ?">
-        {ride?.status === "arrived" && (
+        <CancellationPolicyNotice rideId={ride?.id} open={cancelOpen} onPolicy={setCancelPolicy} />
+        {!cancelPolicy?.enabled && ride?.status === "arrived" && (
           <p className="small mb-3">Des frais d’annulation tardive peuvent s’appliquer : 3,00 € selon les conditions de la course.</p>
         )}
         <div className="flex-col gap-2">
           {CANCEL_REASONS.map((r) => (
-            <button key={r} className="vehicle-row" onClick={() => handleCancel(r)} disabled={cancelling}>
+            <button key={r} className="vehicle-row" onClick={() => handleCancel(r)} disabled={cancelling || !cancelPolicy}>
               <span className="small">{r}</span>
             </button>
           ))}
-          <button className="btn btn-danger btn-full mt-2" onClick={() => handleCancel("")} disabled={cancelling}>
+          <button className="btn btn-danger btn-full mt-2" onClick={() => handleCancel("")} disabled={cancelling || !cancelPolicy}>
             {cancelling ? <span className="spinner" /> : "Annuler sans motif"}
           </button>
           <button className="btn btn-ghost btn-full" onClick={() => setCancelOpen(false)}>

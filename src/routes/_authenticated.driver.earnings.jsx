@@ -120,6 +120,10 @@ function EarningsPage() {
         </button>
       </div>
       <DriverRatings open={ratingsOpen} onClose={() => setRatingsOpen(false)} />
+      {!!data.cancellationCompensations?.length && <section className="mb-5 border-y border-border py-4" aria-label="Dédommagements d’annulation">
+        <h2 className="mb-3 font-semibold">Dédommagements d’annulation</h2>
+        {data.cancellationCompensations.map(item => <div key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm"><span>{item.reason === 'no_show' ? 'Absence du passager' : 'Annulation du passager'} · {item.status === 'succeeded' ? 'Crédité' : 'En cours de vérification'}</span><strong>{money(item.driver_cents / 100)}</strong></div>)}
+      </section>}
       <section className="earnings-daily-rides" aria-label="Courses du jour">
         {rides.length === 0 && <p className="muted">Aucune course terminée le {date(day)}.</p>}
         <div className="flex-col gap-3">

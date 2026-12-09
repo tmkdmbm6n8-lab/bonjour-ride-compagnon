@@ -177,13 +177,13 @@ export default function useRiderRide({ onEvent } = {}) {
     setRide(next);
   }, []);
 
-  const cancel = useCallback(async (reason) => {
+  const cancel = useCallback(async (reason, expectedCancellationCents) => {
     const current = rideRef.current;
     if (!current) return;
     const res = await fetch(`/api/rides/${current.id}/cancel`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, expectedCancellationCents }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Échec de l’annulation');

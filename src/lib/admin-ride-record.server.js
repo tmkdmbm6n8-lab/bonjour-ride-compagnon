@@ -38,8 +38,9 @@ export async function adminRideRecord(admin, id, role, actor) {
     return clean;
   }));
   const reservation=parts.erased?null:{...buildWaybill(ride,parts.rider,parts.operator,parts.documents),source:parts.reservationSource};
+  const cancellationOperation=checked(await admin.from('cancellation_operations').select('id,status,reason,amount_cents,driver_cents,commission_cents,platform_cost_cents,created_at,completed_at').eq('ride_id',id).maybeSingle());
   return {ride:{id:ride.id,status:ride.status,createdAt:ride.created_at,acceptedAt:ride.accepted_at,arrivedAt:ride.arrived_at,completedAt:ride.completed_at,pickup:ride.pickup,dropoff:ride.dropoff,vehicleType:ride.vehicle_type,route:ride.route,fare:ride.fare,payment:ride.payment,rating:ride.rating,isTest:ride.is_test},
-    rider:parts.rider,driver:parts.driver,vehicle:parts.vehicle,messages:media,
+    rider:parts.rider,driver:parts.driver,vehicle:parts.vehicle,messages:media,cancellationOperation,
     reservation,reservationSource:parts.reservationSource,
     invoiceRequests:contacts.filter(row=>row.topic==='payments'&&row.message.startsWith(`Demande de facture — course ${id}.`)).map(row=>({id:row.id,createdAt:row.created_at})),
     current:sealed?currentDiff(current,ride):undefined,

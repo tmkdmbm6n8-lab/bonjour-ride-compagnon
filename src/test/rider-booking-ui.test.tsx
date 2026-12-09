@@ -6,6 +6,7 @@ import { readRideDraft, saveRideDraft, clearRideDraft } from '@/lib/ride-draft';
 const state = vi.hoisted(() => ({
   ride: null as any, phase: 'idle', vv: null as any,
   cancel: vi.fn(async () => {}), book: vi.fn(async () => {}), toast: vi.fn(),
+  cancellationPolicy: { enabled: false, fee: 0 },
 }));
 vi.mock('@/components/RiderLayout', () => ({ default: ({ children }: any) => children }));
 vi.mock('@/components/ArchiveMap', () => ({ default: ({ userPosition }: any) => <div data-testid="map" data-user-lat={userPosition?.lat}>Carte</div> }));
@@ -21,7 +22,7 @@ vi.mock('@/hooks/useRiderRide', () => ({ default: () => ({
   phase: state.phase, ride: state.ride, loadingActive: false, cancel: state.cancel, book: state.book,
 }) }));
 vi.mock('@/lib/archive-fetch', () => ({ apiFetch: vi.fn(async (url: string) => {
-  const data = url.includes('/geo/search') ? { results: [{ name: 'Gare', address: 'Gare Strasbourg', lat: 48.58, lng: 7.73 }] }
+  const data = url.includes('/cancellation-policy') ? state.cancellationPolicy : url.includes('/geo/search') ? { results: [{ name: 'Gare', address: 'Gare Strasbourg', lat: 48.58, lng: 7.73 }] }
     : url.includes('/estimate') ? { route: { distanceMeters: 1000, durationSeconds: 300 }, estimates: { economy: { total: 12 } } }
     : url.includes('/nearby') ? { drivers: [], availability: {} }
     : { user: { wallet: { balance: 100 } } };
@@ -29,7 +30,7 @@ vi.mock('@/lib/archive-fetch', () => ({ apiFetch: vi.fn(async (url: string) => {
 }) }));
 
 const Dashboard = Route.options.component as any;
-beforeEach(() => { state.phase = 'idle'; state.ride = null; state.vv = null; state.cancel.mockClear(); state.book.mockClear(); });
+beforeEach(() => { state.phase = 'idle'; state.ride = null; state.vv = null; state.cancellationPolicy = { enabled: false, fee: 0 }; state.cancel.mockClear(); state.book.mockClear(); });
 afterEach(() => { cleanup(); clearRideDraft(); vi.restoreAllMocks(); });
 
 describe('réservation client', () => {
@@ -116,7 +117,18 @@ describe('réservation client', () => {
     render(<Dashboard />);
     fireEvent.click(screen.getByRole('button', { name: 'Annuler la course' }));
     expect(state.cancel).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Annuler sans motif' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Annuler sans motif' }));
     await waitFor(() => expect(state.cancel).toHaveBeenCalledWith(''));
+  });
+  it('confirme exactement les 7,27 € fournis par le serveur avant annulation', async () => {
+    state.phase = 'active';
+    state.cancellationPolicy = { enabled: true, fee: 7.27 };
+    state.ride = { id: 'ride-1', status: 'accepted', pickup: { lat: 48, lng: 7, address: 'Départ' }, dropoff: { lat: 49, lng: 8, address: 'Arrivée' }, fare: { total: 12 }, driver: null };
+    render(<Dashboard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler la course' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Annuler sans motif' })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler sans motif' }));
+    await waitFor(() => expect(state.cancel).toHaveBeenCalledWith('', 727));
   });
 });

@@ -1,6 +1,6 @@
 /** Security checks independent from pricing, dispatch and fare calculations. */
 export function assertRideActionMethod(action, method) {
-  const readOnly = ["route", "radars", "media"];
+  const readOnly = ["route", "radars", "media", "cancellation-policy"];
   const mutations = [
     "accept",
     "decline",

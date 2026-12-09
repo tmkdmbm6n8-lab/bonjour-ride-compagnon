@@ -397,9 +397,10 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   }, [act]);
 
   const cancelTrip = useCallback(async (reason) => {
-    await act(rideRef.current.id, reason === 'rider_no_show' ? 'cancel_no_show' : 'cancel', { reason });
+    const result = await act(rideRef.current.id, reason === 'rider_no_show' ? 'cancel_no_show' : 'cancel', { reason });
     setRide(null);
     setNextRide(null);
+    return result;
   }, [act]);
 
   return {

@@ -244,6 +244,7 @@ export type Database = {
           created_at: string
           current_ride_id: string
           driver_id: string
+          eta_refresh_at: string | null
           eta_seconds: number
           offer_expires_at: string | null
           offered_at: string | null
@@ -263,6 +264,7 @@ export type Database = {
           created_at?: string
           current_ride_id: string
           driver_id: string
+          eta_refresh_at?: string | null
           eta_seconds: number
           offer_expires_at?: string | null
           offered_at?: string | null
@@ -281,6 +283,7 @@ export type Database = {
           created_at?: string
           current_ride_id?: string
           driver_id?: string
+          eta_refresh_at?: string | null
           eta_seconds?: number
           offer_expires_at?: string | null
           offered_at?: string | null
@@ -576,6 +579,46 @@ export type Database = {
           driver_id?: string
           id?: string
           reason?: string
+        }
+        Relationships: []
+      }
+      driver_fraud_lifetime_totals: {
+        Row: {
+          after_arrival: number
+          before_arrival: number
+          by_driver: number
+          by_rider: number
+          card: number
+          cash: number
+          cash_arrived: number
+          cash_cancelled: number
+          driver_id: string
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          after_arrival?: number
+          before_arrival?: number
+          by_driver?: number
+          by_rider?: number
+          card?: number
+          cash?: number
+          cash_arrived?: number
+          cash_cancelled?: number
+          driver_id: string
+          total?: number
+        }
+        Update: {
+          after_arrival?: number
+          before_arrival?: number
+          by_driver?: number
+          by_rider?: number
+          card?: number
+          cash?: number
+          cash_arrived?: number
+          cash_cancelled?: number
+          driver_id?: string
+          total?: number
         }
         Relationships: []
       }
@@ -1196,8 +1239,40 @@ export type Database = {
         }
         Relationships: []
       }
+      ride_approach_anomaly_history: {
+        Row: {
+          detected_at: string
+          driver_id: string
+          evidence: NonNullable<Json>
+          id: string
+          reason: string
+          ride_id: string
+          rider_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          detected_at: string
+          driver_id: string
+          evidence: NonNullable<Json>
+          id?: string
+          reason: string
+          ride_id: string
+          rider_id: string
+        }
+        Update: {
+          detected_at?: string
+          driver_id?: string
+          evidence?: NonNullable<Json>
+          id?: string
+          reason?: string
+          ride_id?: string
+          rider_id?: string
+        }
+        Relationships: []
+      }
       ride_approach_samples: {
         Row: {
+          baseline_route: Json | null
           driver_id: string
           ride_id: string
           samples: NonNullable<Json>
@@ -1205,12 +1280,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          baseline_route?: Json | null
           driver_id: string
           ride_id: string
           samples?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
+          baseline_route?: Json | null
           driver_id?: string
           ride_id?: string
           samples?: NonNullable<Json>
@@ -1292,6 +1369,37 @@ export type Database = {
           ride_id?: string
           sealed_at?: string
           version?: number
+        }
+        Relationships: []
+      }
+      ride_compensation_funding: {
+        Row: {
+          compensation_id: string
+          created_at: string
+          driver_earnings_cents: number
+          original_total_cents: number
+          platform_commission_cents: number
+          ride_id: string
+          rider_discount_cents: number
+        }
+        ComputedFields: never
+        Insert: {
+          compensation_id: string
+          created_at?: string
+          driver_earnings_cents: number
+          original_total_cents: number
+          platform_commission_cents: number
+          ride_id: string
+          rider_discount_cents: number
+        }
+        Update: {
+          compensation_id?: string
+          created_at?: string
+          driver_earnings_cents?: number
+          original_total_cents?: number
+          platform_commission_cents?: number
+          ride_id?: string
+          rider_discount_cents?: number
         }
         Relationships: []
       }
@@ -2111,6 +2219,67 @@ export type Database = {
         Args: { _driver: string; _ride: string }
         Returns: undefined
       }
+      claim_cancellation_operation: {
+        Args: { _id: string }
+        Returns: {
+          actor: string
+          amount_cents: number
+          attempts: number
+          commission_cents: number
+          completed_at: string | null
+          created_at: string
+          driver_cents: number
+          driver_id: string | null
+          environment: string
+          failure: string | null
+          fare_snapshot: NonNullable<Json>
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          payment_method: string
+          payment_snapshot: NonNullable<Json>
+          platform_cost_cents: number
+          provider_result: Json | null
+          reason: string
+          ride_id: string
+          rider_id: string
+          status: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cancellation_operations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      claim_chained_eta_refresh: {
+        Args: { _driver: string; _ride: string }
+        Returns: {
+          approach_distance_meters: number
+          approach_seconds: number
+          created_at: string
+          current_ride_id: string
+          driver_id: string
+          eta_refresh_at: string | null
+          eta_seconds: number
+          offer_expires_at: string | null
+          offered_at: string | null
+          promoted_at: string | null
+          release_reason: string | null
+          released_at: string | null
+          remaining_seconds: number
+          reserved_at: string | null
+          ride_id: string
+          route_at: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "chained_ride_offers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       claim_uber_random_addresses: {
         Args: {
           p_dropoff_key: string
@@ -2123,6 +2292,10 @@ export type Database = {
           p_pickup_name: string
         }
         Returns: boolean
+      }
+      consume_rider_compensation: {
+        Args: { _booking: string; _compensation: string; _ride: string }
+        Returns: undefined
       }
       create_payout: {
         Args: {
@@ -2146,6 +2319,39 @@ export type Database = {
         Args: { fix: Json; target: Json }
         Returns: boolean
       }
+      finish_cancellation_operation: {
+        Args: { _id: string; _lease: string; _result: Json }
+        Returns: {
+          actor: string
+          amount_cents: number
+          attempts: number
+          commission_cents: number
+          completed_at: string | null
+          created_at: string
+          driver_cents: number
+          driver_id: string | null
+          environment: string
+          failure: string | null
+          fare_snapshot: NonNullable<Json>
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          payment_method: string
+          payment_snapshot: NonNullable<Json>
+          platform_cost_cents: number
+          provider_result: Json | null
+          reason: string
+          ride_id: string
+          rider_id: string
+          status: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cancellation_operations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       finish_payout: {
         Args: {
           _failure?: string
@@ -2156,6 +2362,16 @@ export type Database = {
         Returns: undefined
       }
       finish_withdrawal_request: { Args: { _request: string }; Returns: Json }
+      fraud_admin_decision: {
+        Args: {
+          _action: string
+          _admin: string
+          _driver: string
+          _reason: string
+        }
+        Returns: undefined
+      }
+      fraud_driver_summary: { Args: { _driver: string }; Returns: Json }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
       individual_dispatch_offer_open: {
         Args: {
@@ -2220,7 +2436,92 @@ export type Database = {
         Args: { _limit: number }
         Returns: Json[]
       }
+      prepare_confirmed_ride_cancellation: {
+        Args: {
+          _actor: string
+          _environment: string
+          _expected: number
+          _reason: string
+          _ride: string
+        }
+        Returns: {
+          actor: string
+          amount_cents: number
+          attempts: number
+          commission_cents: number
+          completed_at: string | null
+          created_at: string
+          driver_cents: number
+          driver_id: string | null
+          environment: string
+          failure: string | null
+          fare_snapshot: NonNullable<Json>
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          payment_method: string
+          payment_snapshot: NonNullable<Json>
+          platform_cost_cents: number
+          provider_result: Json | null
+          reason: string
+          ride_id: string
+          rider_id: string
+          status: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cancellation_operations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      prepare_ride_cancellation: {
+        Args: {
+          _actor: string
+          _environment: string
+          _reason: string
+          _ride: string
+        }
+        Returns: {
+          actor: string
+          amount_cents: number
+          attempts: number
+          commission_cents: number
+          completed_at: string | null
+          created_at: string
+          driver_cents: number
+          driver_id: string | null
+          environment: string
+          failure: string | null
+          fare_snapshot: NonNullable<Json>
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          payment_method: string
+          payment_snapshot: NonNullable<Json>
+          platform_cost_cents: number
+          provider_result: Json | null
+          reason: string
+          ride_id: string
+          rider_id: string
+          status: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cancellation_operations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       promote_chained_ride: { Args: { _driver: string }; Returns: Json }
+      purge_cancellation_data: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      purge_cancellation_history: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       purge_expired_personal_data: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -2250,6 +2551,27 @@ export type Database = {
         Args: { _current: string; _driver: string; _ride: string }
         Returns: Json
       }
+      reserve_rider_compensation: {
+        Args: { _booking: string; _rider: string }
+        Returns: {
+          created_at: string
+          excluded_driver_id: string
+          id: string
+          rate: number
+          reserved_booking_id: string | null
+          rider_id: string
+          source_ride_id: string
+          status: string
+          used_at: string | null
+          used_ride_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rider_compensations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       sd_fleet: { Args: { action?: string; payload?: Json }; Returns: Json }
       sd_fleet_desk: { Args: { action: string; p?: Json }; Returns: Json }
       sd_refresh_shift: { Args: { who: string }; Returns: undefined }
@@ -2259,6 +2581,14 @@ export type Database = {
       }
       set_driver_destination: {
         Args: { p_action: string; p_driver: string; p_target?: Json }
+        Returns: Json
+      }
+      settle_authorized_card_ride: {
+        Args: { _actor: string; _bank_result: Json; _id: string }
+        Returns: Json
+      }
+      settle_compensated_ride: {
+        Args: { _actor: string; _bank_result: Json; _id: string }
         Returns: Json
       }
       settle_ride: { Args: { _actor: string; _id: string }; Returns: Json }

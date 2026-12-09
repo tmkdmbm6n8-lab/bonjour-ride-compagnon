@@ -34,6 +34,7 @@ import { Route as AuthenticatedAdminContentReportsRouteImport } from './routes/_
 import { Route as AuthenticatedAdminDashboardRouteImport } from './routes/_authenticated.admin.dashboard'
 import { Route as AuthenticatedAdminDriverFeedbackRouteImport } from './routes/_authenticated.admin.driver-feedback'
 import { Route as AuthenticatedAdminDriversRouteImport } from './routes/_authenticated.admin.drivers'
+import { Route as AuthenticatedAdminFraudRouteImport } from './routes/_authenticated.admin.fraud'
 import { Route as AuthenticatedAdminLuckyWheelRouteImport } from './routes/_authenticated.admin.lucky-wheel'
 import { Route as AuthenticatedAdminMonitoringRouteImport } from './routes/_authenticated.admin.monitoring'
 import { Route as AuthenticatedAdminPricingRouteImport } from './routes/_authenticated.admin.pricing'
@@ -53,6 +54,7 @@ import { Route as AuthenticatedDriverReservationsRouteImport } from './routes/_a
 import { Route as AuthenticatedDriverTripsRouteImport } from './routes/_authenticated.driver.trips'
 import { Route as AuthenticatedDriverWalletRouteImport } from './routes/_authenticated.driver.wallet'
 import { Route as AuthenticatedRidesIdRouteImport } from './routes/_authenticated.rides.$id'
+import { Route as ApiPublicJobsCancellationReconciliationRouteImport } from './routes/api/public/jobs/cancellation-reconciliation'
 import { Route as ApiPublicJobsChatRetentionRouteImport } from './routes/api/public/jobs/chat-retention'
 import { Route as ApiPublicJobsDestinationOffersRouteImport } from './routes/api/public/jobs/destination-offers'
 import { Route as ApiPublicJobsDispatchWindowRouteImport } from './routes/api/public/jobs/dispatch-window'
@@ -195,6 +197,11 @@ const AuthenticatedAdminDriversRoute =
     path: '/admin/drivers',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAdminFraudRoute = AuthenticatedAdminFraudRouteImport.update({
+  id: '/admin/fraud',
+  path: '/admin/fraud',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedAdminLuckyWheelRoute =
   AuthenticatedAdminLuckyWheelRouteImport.update({
     id: '/admin/lucky-wheel',
@@ -305,6 +312,12 @@ const AuthenticatedRidesIdRoute = AuthenticatedRidesIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AuthenticatedRidesRoute,
 } as any)
+const ApiPublicJobsCancellationReconciliationRoute =
+  ApiPublicJobsCancellationReconciliationRouteImport.update({
+    id: '/api/public/jobs/cancellation-reconciliation',
+    path: '/api/public/jobs/cancellation-reconciliation',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicJobsChatRetentionRoute =
   ApiPublicJobsChatRetentionRouteImport.update({
     id: '/api/public/jobs/chat-retention',
@@ -384,6 +397,7 @@ export interface FileRoutesByFullPath {
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/admin/drivers': typeof AuthenticatedAdminDriversRoute
+  '/admin/fraud': typeof AuthenticatedAdminFraudRoute
   '/admin/lucky-wheel': typeof AuthenticatedAdminLuckyWheelRoute
   '/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/admin/pricing': typeof AuthenticatedAdminPricingRoute
@@ -403,6 +417,7 @@ export interface FileRoutesByFullPath {
   '/driver/trips': typeof AuthenticatedDriverTripsRoute
   '/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/rides/$id': typeof AuthenticatedRidesIdRoute
+  '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
@@ -438,6 +453,7 @@ export interface FileRoutesByTo {
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/admin/drivers': typeof AuthenticatedAdminDriversRoute
+  '/admin/fraud': typeof AuthenticatedAdminFraudRoute
   '/admin/lucky-wheel': typeof AuthenticatedAdminLuckyWheelRoute
   '/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/admin/pricing': typeof AuthenticatedAdminPricingRoute
@@ -457,6 +473,7 @@ export interface FileRoutesByTo {
   '/driver/trips': typeof AuthenticatedDriverTripsRoute
   '/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/rides/$id': typeof AuthenticatedRidesIdRoute
+  '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
@@ -494,6 +511,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/_authenticated/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/_authenticated/admin/drivers': typeof AuthenticatedAdminDriversRoute
+  '/_authenticated/admin/fraud': typeof AuthenticatedAdminFraudRoute
   '/_authenticated/admin/lucky-wheel': typeof AuthenticatedAdminLuckyWheelRoute
   '/_authenticated/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/_authenticated/admin/pricing': typeof AuthenticatedAdminPricingRoute
@@ -513,6 +531,7 @@ export interface FileRoutesById {
   '/_authenticated/driver/trips': typeof AuthenticatedDriverTripsRoute
   '/_authenticated/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/_authenticated/rides/$id': typeof AuthenticatedRidesIdRoute
+  '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
@@ -550,6 +569,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/driver-feedback'
     | '/admin/drivers'
+    | '/admin/fraud'
     | '/admin/lucky-wheel'
     | '/admin/monitoring'
     | '/admin/pricing'
@@ -569,6 +589,7 @@ export interface FileRouteTypes {
     | '/driver/trips'
     | '/driver/wallet'
     | '/rides/$id'
+    | '/api/public/jobs/cancellation-reconciliation'
     | '/api/public/jobs/chat-retention'
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
@@ -604,6 +625,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/driver-feedback'
     | '/admin/drivers'
+    | '/admin/fraud'
     | '/admin/lucky-wheel'
     | '/admin/monitoring'
     | '/admin/pricing'
@@ -623,6 +645,7 @@ export interface FileRouteTypes {
     | '/driver/trips'
     | '/driver/wallet'
     | '/rides/$id'
+    | '/api/public/jobs/cancellation-reconciliation'
     | '/api/public/jobs/chat-retention'
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
@@ -659,6 +682,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/dashboard'
     | '/_authenticated/admin/driver-feedback'
     | '/_authenticated/admin/drivers'
+    | '/_authenticated/admin/fraud'
     | '/_authenticated/admin/lucky-wheel'
     | '/_authenticated/admin/monitoring'
     | '/_authenticated/admin/pricing'
@@ -678,6 +702,7 @@ export interface FileRouteTypes {
     | '/_authenticated/driver/trips'
     | '/_authenticated/driver/wallet'
     | '/_authenticated/rides/$id'
+    | '/api/public/jobs/cancellation-reconciliation'
     | '/api/public/jobs/chat-retention'
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
@@ -700,6 +725,7 @@ export interface RootRouteChildren {
   RecoverAccountRoute: typeof RecoverAccountRoute
   SignupRoute: typeof SignupRoute
   TermsRoute: typeof TermsRoute
+  ApiPublicJobsCancellationReconciliationRoute: typeof ApiPublicJobsCancellationReconciliationRoute
   ApiPublicJobsChatRetentionRoute: typeof ApiPublicJobsChatRetentionRoute
   ApiPublicJobsDestinationOffersRoute: typeof ApiPublicJobsDestinationOffersRoute
   ApiPublicJobsDispatchWindowRoute: typeof ApiPublicJobsDispatchWindowRoute
@@ -888,6 +914,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminDriversRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin/fraud': {
+      id: '/_authenticated/admin/fraud'
+      path: '/admin/fraud'
+      fullPath: '/admin/fraud'
+      preLoaderRoute: typeof AuthenticatedAdminFraudRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/lucky-wheel': {
       id: '/_authenticated/admin/lucky-wheel'
       path: '/admin/lucky-wheel'
@@ -1021,6 +1054,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRidesIdRouteImport
       parentRoute: typeof AuthenticatedRidesRoute
     }
+    '/api/public/jobs/cancellation-reconciliation': {
+      id: '/api/public/jobs/cancellation-reconciliation'
+      path: '/api/public/jobs/cancellation-reconciliation'
+      fullPath: '/api/public/jobs/cancellation-reconciliation'
+      preLoaderRoute: typeof ApiPublicJobsCancellationReconciliationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/chat-retention': {
       id: '/api/public/jobs/chat-retention'
       path: '/api/public/jobs/chat-retention'
@@ -1114,6 +1154,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminDashboardRoute: typeof AuthenticatedAdminDashboardRoute
   AuthenticatedAdminDriverFeedbackRoute: typeof AuthenticatedAdminDriverFeedbackRoute
   AuthenticatedAdminDriversRoute: typeof AuthenticatedAdminDriversRoute
+  AuthenticatedAdminFraudRoute: typeof AuthenticatedAdminFraudRoute
   AuthenticatedAdminLuckyWheelRoute: typeof AuthenticatedAdminLuckyWheelRoute
   AuthenticatedAdminMonitoringRoute: typeof AuthenticatedAdminMonitoringRoute
   AuthenticatedAdminPricingRoute: typeof AuthenticatedAdminPricingRoute
@@ -1150,6 +1191,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminDashboardRoute: AuthenticatedAdminDashboardRoute,
   AuthenticatedAdminDriverFeedbackRoute: AuthenticatedAdminDriverFeedbackRoute,
   AuthenticatedAdminDriversRoute: AuthenticatedAdminDriversRoute,
+  AuthenticatedAdminFraudRoute: AuthenticatedAdminFraudRoute,
   AuthenticatedAdminLuckyWheelRoute: AuthenticatedAdminLuckyWheelRoute,
   AuthenticatedAdminMonitoringRoute: AuthenticatedAdminMonitoringRoute,
   AuthenticatedAdminPricingRoute: AuthenticatedAdminPricingRoute,
@@ -1185,6 +1227,8 @@ const rootRouteChildren: RootRouteChildren = {
   RecoverAccountRoute: RecoverAccountRoute,
   SignupRoute: SignupRoute,
   TermsRoute: TermsRoute,
+  ApiPublicJobsCancellationReconciliationRoute:
+    ApiPublicJobsCancellationReconciliationRoute,
   ApiPublicJobsChatRetentionRoute: ApiPublicJobsChatRetentionRoute,
   ApiPublicJobsDestinationOffersRoute: ApiPublicJobsDestinationOffersRoute,
   ApiPublicJobsDispatchWindowRoute: ApiPublicJobsDispatchWindowRoute,

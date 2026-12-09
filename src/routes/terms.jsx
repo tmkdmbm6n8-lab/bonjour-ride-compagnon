@@ -83,8 +83,19 @@ function TermsPage() {
         <li>Les notes et messages doivent être honnêtes et appropriés.</li>
       </ul>
 
-      <h2>8. Suspension et résiliation</h2>
-      <p> Nous pouvons suspendre un compte qui enfreint les présentes Conditions ou présente un risque pour la sécurité, après vous en avoir informé et en vous permettant de présenter vos observations, sauf urgence. Vous pouvez fermer votre compte à tout moment depuis votre profil. </p>
+      <h2>8. Suspension, restriction et fermeture des comptes</h2>
+      <p>StrasDrive se réserve le droit de restreindre, de suspendre temporairement ou de résilier définitivement le compte d’un chauffeur ou d’un passager en cas de fraude, de suspicion raisonnablement étayée de fraude, d’utilisation abusive de la plateforme, de manquement aux obligations contractuelles ou de comportement portant atteinte à la sécurité des utilisateurs.</p>
+      <p>Lorsque la gravité ou l’urgence de la situation le justifie, ces mesures peuvent être prises sans avertissement préalable, dans les limites autorisées par la réglementation applicable. StrasDrive se réserve le droit de préserver la confidentialité de ses méthodes de détection, de ses paramètres de sécurité et de ses mécanismes de lutte contre la fraude, sous réserve de ses obligations légales d’information et de motivation. L’utilisateur concerné peut demander le réexamen de la décision auprès du service d’assistance de StrasDrive.</p>
+      <p>Un indicateur statistique d’annulations constitue une suspicion, pas une preuve certaine de fraude. Les nouveaux dispositifs de surveillance ne suspendent pas automatiquement le compte. Une décision administrative est motivée et journalisée. Les droits du chauffeur sur les revenus légitimement acquis et les droits impératifs de recours sont préservés. Vous pouvez demander la fermeture de votre compte depuis votre profil.</p>
+
+      <h2>Projet de nouvelles conditions d’annulation — non encore en vigueur</h2>
+      <p>Les règles suivantes sont préparées pour validation juridique et activation ultérieure. Elles ne remplacent pas les conditions actuellement en vigueur décrites à la section 3 tant que leur entrée en vigueur ne vous a pas été annoncée.</p>
+      <ul>
+        <li>Annulation gratuite pendant la recherche et pendant les trois premières minutes suivant l’acceptation effective du chauffeur ; à partir de trois minutes, frais de 7,27 €, sauf anomalie d’approche confirmée. Un retard seul n’ouvre pas de gratuité. Une réservation enchaînée encore en attente reste annulable gratuitement.</li>
+        <li>L’arrivée doit être validée au point de prise en charge. Les deux premières minutes d’attente sont gratuites, les cinq suivantes payantes aux tarifs annoncés. Après sept minutes, l’absence permet l’annulation chauffeur ; pour un trajet client d’au moins 10 km, la base de dédommagement est de 50 % du prix de course, sans plafond ajouté.</li>
+        <li>Les sommes dues pour une course carte sont traitées par le prestataire bancaire : capture du montant admissible ou remboursement partiel d’un paiement déjà encaissé. Aucun solde fictif débiteur du passager ne remplace ce traitement. Pour une course espèces, le dédommagement admissible est financé par StrasDrive et non présenté comme encaissé auprès du client.</li>
+        <li>Pour une course espèces d’au moins 10 km, le chauffeur arrivé peut demander le paiement intégral avant démarrage et signaler le refus du passager sans dédommagement spécifique. S’il transporte sans paiement préalable et qu’un impayé survient à destination, aucune prise en charge volontaire de cet impayé n’est prévue ; les obligations légales et responsabilités impératives demeurent applicables.</li>
+      </ul>
 
       <h2>9. Responsabilité</h2>
       <p> StrasDrive met en œuvre les moyens nécessaires au bon fonctionnement du service. En tant que centrale de réservation, elle répond envers le client de la bonne exécution des obligations du contrat de transport dans les conditions de l’article L3142-3 du Code des transports, y compris lorsque la prestation est réalisée par un chauffeur partenaire. Les possibilités d’exonération sont celles prévues par ce texte. Cette responsabilité est distincte des obligations de l’exploitant et de ses assurances ; aucune clause ne limite les droits impératifs du consommateur. </p>
