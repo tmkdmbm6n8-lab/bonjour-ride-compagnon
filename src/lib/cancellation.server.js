@@ -418,13 +418,14 @@ export async function fraudAdmin(db, uid, method, body, query) {
   const cases = [];
   for (const row of rows) {
     const summary = required(await db.rpc("fraud_driver_summary", { _driver: row.driver_id }));
+    const factsLimit = query.get("facts_driver") === row.driver_id ? 500 : 100;
     const facts = required(
       await db
         .from("driver_ride_facts")
         .select("*")
         .eq("driver_id", row.driver_id)
         .order("accepted_at", { ascending: false })
-        .limit(100),
+        .limit(factsLimit),
     );
     cases.push({
       ...row,
