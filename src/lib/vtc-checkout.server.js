@@ -45,6 +45,23 @@ export async function creditPaidSession(admin, session) {
   return true;
 }
 
+// Expire only the matching booking; a claimed or completed ride cannot be released.
+export async function releaseAbandonedCompensation(admin, bookingId, sessionId) {
+  const expired = await admin.from("card_bookings").update({ status: "expired" })
+    .eq("id", bookingId).eq("stripe_session_id", sessionId).eq("status", "pending").select("id");
+  if (expired.error) throw new Error(expired.error.message);
+  // Retry safely after a partial failure, without releasing another booking's reservation.
+  const booking = await admin.from("card_bookings").select("id,status")
+    .eq("id", bookingId).eq("stripe_session_id", sessionId).maybeSingle();
+  if (booking.error) throw new Error(booking.error.message);
+  if (booking.data?.status !== "expired") return false;
+  const released = await admin.from("rider_compensations")
+    .update({ status: "available", reserved_booking_id: null })
+    .eq("reserved_booking_id", bookingId).eq("status", "reserved");
+  if (released.error) throw new Error(released.error.message);
+  return true;
+}
+
 function embeddedSession(stripe, { uid, customer, amount, name, returnUrl, metadata }) {
   return stripe.checkout.sessions.create({
     mode: "payment",
@@ -149,9 +166,8 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       if (booking.ride_id) return { paid: true, booked: true, ride: await serializeRide(booking.ride_id) };
       if (booking.status !== "pending") return { paid: true, booked: false, processing: booking.status === "booking" };
       if (cardBookingExpired(booking.created_at)) {
-        const expired = await admin.from("card_bookings").update({ status: "expired" }).eq("id", booking.id).eq("status", "pending").select("id");
-        if (expired.error) return { paid: true, booked: false, error: "Expiration de la réservation non enregistrée. Contactez le support." };
-        if (expired.data?.length !== 1) return { paid: true, booked: false, processing: true };
+        const expired = await releaseAbandonedCompensation(admin, booking.id, session.id);
+        if (!expired) return { paid: true, booked: false, processing: true };
         return { paid: true, booked: false, expired: true };
       }
       // Only one confirmation (return page or callback) may create the ride.
