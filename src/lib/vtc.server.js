@@ -2088,7 +2088,7 @@ export async function handleVtc(input, context) {
           stationaryBeforePickup(r, driverLoc);
 
         if (!stationary && !r.is_test && !r.payment?.intent_id && paymentMethodOf(r.payment?.method) !== "cash" &&
-          r.driver_id && r.fare?.total >= 14.55 && r.fare?.approachTracking?.meters > 10000) {
+          r.driver_id && (Number(r.route?.distanceMeters) >= 10000 || r.fare?.approachTracking?.meters > 10000)) {
           const result = await admin.rpc("cancel_ride_long_approach", { _ride: id, _rider: uid });
           if (result.error?.code === "PGRST202") throw new Error("Le barème d’annulation longue approche n’est pas encore activé.");
           required(result);
