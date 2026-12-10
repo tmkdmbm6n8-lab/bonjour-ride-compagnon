@@ -1,5 +1,11 @@
 # StrasDrive — import fidèle de l’archive
 
+## Stripe Connect — 10 décembre 2026
+- [ ] Intégrer les versements bancaires instantanés avec autorisation réelle désactivée, distincts des transferts Connect.
+- [ ] Conserver les frais validés séparés des frais Stripe constatés ; ne jamais facturer un frais estimé comme réel.
+- [ ] Ajouter les statuts bancaires, journal durable, rapprochement automatique et gestion des contestations sans débit automatique.
+- [ ] Vérifier création Connect, tests et parcours ; rendre compte des blocages Stripe et de publication sans déplacer d’argent.
+
 ## Annulations, dédommagements et suspicion de fraude — 9 décembre 2026
 - [x] Intégrer le seuil de détour validé : écart supérieur à 500 m maintenu pendant trois minutes ; exclusions GPS testées unitairement.
 - [x] Lire le cahier des charges intégral et identifier les règles et fonctions financières existantes sans modifier les données réelles.

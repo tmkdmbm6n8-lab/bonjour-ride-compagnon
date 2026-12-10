@@ -363,6 +363,147 @@ export type Database = {
         }
         Relationships: []
       }
+      connect_bank_events: {
+        Row: {
+          account_id: string | null
+          environment: string
+          event_id: string
+          event_type: string
+          object_id: string
+          processed_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id?: string | null
+          environment: string
+          event_id: string
+          event_type: string
+          object_id: string
+          processed_at?: string
+        }
+        Update: {
+          account_id?: string | null
+          environment?: string
+          event_id?: string
+          event_type?: string
+          object_id?: string
+          processed_at?: string
+        }
+        Relationships: []
+      }
+      connect_bank_operations: {
+        Row: {
+          account_id: string
+          actual_fee_cents: number | null
+          amount_cents: number
+          bank_payout_id: string | null
+          bank_status: string
+          created_at: string
+          environment: string
+          failure: string | null
+          fee_transaction_id: string | null
+          last_checked_at: string | null
+          method: string
+          payout_id: string
+          transfer_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          actual_fee_cents?: number | null
+          amount_cents: number
+          bank_payout_id?: string | null
+          bank_status?: string
+          created_at?: string
+          environment: string
+          failure?: string | null
+          fee_transaction_id?: string | null
+          last_checked_at?: string | null
+          method: string
+          payout_id: string
+          transfer_id?: string | null
+        }
+        Update: {
+          account_id?: string
+          actual_fee_cents?: number | null
+          amount_cents?: number
+          bank_payout_id?: string | null
+          bank_status?: string
+          created_at?: string
+          environment?: string
+          failure?: string | null
+          fee_transaction_id?: string | null
+          last_checked_at?: string | null
+          method?: string
+          payout_id?: string
+          transfer_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "connect_bank_operations_payout_id_fkey"
+            columns: ["payout_id"]
+            isOneToOne: true
+            referencedRelation: "payouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      connect_disputes: {
+        Row: {
+          account_id: string
+          amount_cents: number
+          charge_id: string
+          currency: string
+          dispute_id: string
+          environment: string
+          evidence_due_at: string | null
+          last_checked_at: string
+          reason: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id?: string
+          amount_cents: number
+          charge_id: string
+          currency: string
+          dispute_id: string
+          environment: string
+          evidence_due_at?: string | null
+          last_checked_at?: string
+          reason: string
+          status: string
+        }
+        Update: {
+          account_id?: string
+          amount_cents?: number
+          charge_id?: string
+          currency?: string
+          dispute_id?: string
+          environment?: string
+          evidence_due_at?: string | null
+          last_checked_at?: string
+          reason?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      connect_payout_settings: {
+        Row: {
+          id: number
+          live_authorized: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          id: number
+          live_authorized?: boolean
+        }
+        Update: {
+          id?: number
+          live_authorized?: boolean
+        }
+        Relationships: []
+      }
       contact_messages: {
         Row: {
           created_at: string
@@ -2529,6 +2670,18 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      finish_connect_bank_operation: {
+        Args: {
+          _bank: string
+          _failure: string
+          _fee: number
+          _fee_ref: string
+          _payout: string
+          _status: string
+          _transfer: string
+        }
+        Returns: undefined
       }
       finish_payout: {
         Args: {
