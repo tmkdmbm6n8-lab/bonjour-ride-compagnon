@@ -1,4 +1,6 @@
 export const FREE_WAIT_SECONDS = 120;
+// At most five paid minutes; the timer keeps running but adds nothing beyond.
+export const MAX_PAID_WAIT_SECONDS = 300;
 export const PICKUP_WAIT_RATE = { economy: 72, comfort: 98, xl: 98 };
 
 export function waitingRate(category, driverClass) {
@@ -11,7 +13,7 @@ export function pickupWaiting(start, end, rate) {
   const endMs = typeof end === "number" ? end : Date.parse(end);
   const seconds = Number.isFinite(startMs) && Number.isFinite(endMs)
     ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : 0;
-  const billableSeconds = Math.max(0, seconds - FREE_WAIT_SECONDS);
+  const billableSeconds = Math.min(MAX_PAID_WAIT_SECONDS, Math.max(0, seconds - FREE_WAIT_SECONDS));
   return { seconds, billableSeconds, cents: Math.floor(billableSeconds * rate / 60) };
 }
 

@@ -142,6 +142,7 @@ export type Database = {
           cash_monitor_enabled: boolean
           commission_monitor_enabled: boolean
           compensation_enabled: boolean
+          debt_enabled: boolean
           deviation_thresholds: Json | null
           finance_enabled: boolean
           id: number
@@ -154,6 +155,7 @@ export type Database = {
           cash_monitor_enabled?: boolean
           commission_monitor_enabled?: boolean
           compensation_enabled?: boolean
+          debt_enabled?: boolean
           deviation_thresholds?: Json | null
           finance_enabled?: boolean
           id?: number
@@ -165,6 +167,7 @@ export type Database = {
           cash_monitor_enabled?: boolean
           commission_monitor_enabled?: boolean
           compensation_enabled?: boolean
+          debt_enabled?: boolean
           deviation_thresholds?: Json | null
           finance_enabled?: boolean
           id?: number
@@ -393,6 +396,45 @@ export type Database = {
           topic?: string
         }
         Relationships: []
+      }
+      device_restrictions: {
+        Row: {
+          created_at: string
+          debt_id: string
+          device_hash: string
+          lifted_at: string | null
+          rider_id: string
+          source: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          debt_id: string
+          device_hash: string
+          lifted_at?: string | null
+          rider_id: string
+          source?: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          debt_id?: string
+          device_hash?: string
+          lifted_at?: string | null
+          rider_id?: string
+          source?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "device_restrictions_debt_id_fkey"
+            columns: ["debt_id"]
+            isOneToOne: false
+            referencedRelation: "rider_debts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       driver_applications: {
         Row: {
@@ -1443,6 +1485,123 @@ export type Database = {
         }
         Relationships: []
       }
+      rider_debt_events: {
+        Row: {
+          actor: string | null
+          amount_cents: number
+          created_at: string
+          debt_id: string
+          id: string
+          kind: string
+          provider_ref: string | null
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          amount_cents?: number
+          created_at?: string
+          debt_id: string
+          id?: string
+          kind: string
+          provider_ref?: string | null
+          reason?: string
+        }
+        Update: {
+          actor?: string | null
+          amount_cents?: number
+          created_at?: string
+          debt_id?: string
+          id?: string
+          kind?: string
+          provider_ref?: string | null
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rider_debt_events_debt_id_fkey"
+            columns: ["debt_id"]
+            isOneToOne: false
+            referencedRelation: "rider_debts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rider_debts: {
+        Row: {
+          advanced_cents: number
+          captured_cents: number
+          created_at: string
+          environment: string
+          final_cents: number
+          id: string
+          initial_cents: number
+          regularization_fee_cents: number | null
+          regularization_fee_source: string | null
+          repaid_cents: number
+          ride_id: string
+          rider_id: string
+          settled_at: string | null
+          status: string
+          stripe_refs: NonNullable<Json>
+          rider_debt_due_cents: number | null
+        }
+        ComputedFields: "rider_debt_due_cents"
+        Insert: {
+          advanced_cents: number
+          captured_cents: number
+          created_at?: string
+          environment: string
+          final_cents: number
+          id?: string
+          initial_cents: number
+          regularization_fee_cents?: number | null
+          regularization_fee_source?: string | null
+          repaid_cents?: number
+          ride_id: string
+          rider_id: string
+          settled_at?: string | null
+          status?: string
+          stripe_refs?: NonNullable<Json>
+        }
+        Update: {
+          advanced_cents?: number
+          captured_cents?: number
+          created_at?: string
+          environment?: string
+          final_cents?: number
+          id?: string
+          initial_cents?: number
+          regularization_fee_cents?: number | null
+          regularization_fee_source?: string | null
+          repaid_cents?: number
+          ride_id?: string
+          rider_id?: string
+          settled_at?: string | null
+          status?: string
+          stripe_refs?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      rider_devices: {
+        Row: {
+          device_hash: string
+          last_seen_at: string
+          rider_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          device_hash: string
+          last_seen_at?: string
+          rider_id: string
+        }
+        Update: {
+          device_hash?: string
+          last_seen_at?: string
+          rider_id?: string
+        }
+        Relationships: []
+      }
       rider_favorite_drivers: {
         Row: {
           created_at: string
@@ -2207,6 +2366,25 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_rider_debt_action: {
+        Args: {
+          _action: string
+          _admin: string
+          _amount_cents: number
+          _debt: string
+          _reason: string
+        }
+        Returns: Json
+      }
+      apply_rider_debt_payment: {
+        Args: {
+          _amount_cents: number
+          _debt: string
+          _provider: string
+          _rider: string
+        }
+        Returns: Json
+      }
       approve_withdrawal: {
         Args: { _actor: string; _request: string }
         Returns: Json
@@ -2530,6 +2708,10 @@ export type Database = {
         Args: { _email_ok: boolean; _push_ok: boolean; _request: string }
         Returns: undefined
       }
+      refresh_rider_debt_restrictions: {
+        Args: { _rider: string }
+        Returns: undefined
+      }
       reject_withdrawal: {
         Args: { _actor: string; _request: string }
         Returns: Json
@@ -2572,6 +2754,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      rider_debt_due_cents: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["rider_debts"]["Row"],
+            Database["public"]["Tables"]["rider_debts"]["ComputedFields"]
+          >
+        }
+        Returns: number
+      }
       sd_fleet: { Args: { action?: string; payload?: Json }; Returns: Json }
       sd_fleet_desk: { Args: { action: string; p?: Json }; Returns: Json }
       sd_refresh_shift: { Args: { who: string }; Returns: undefined }
@@ -2584,6 +2775,10 @@ export type Database = {
         Returns: Json
       }
       settle_authorized_card_ride: {
+        Args: { _actor: string; _bank_result: Json; _id: string }
+        Returns: Json
+      }
+      settle_card_ride_with_advance: {
         Args: { _actor: string; _bank_result: Json; _id: string }
         Returns: Json
       }

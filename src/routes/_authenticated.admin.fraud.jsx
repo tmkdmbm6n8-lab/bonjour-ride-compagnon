@@ -41,6 +41,7 @@ const switches = {
   compensation_enabled: "Compensation passager",
   commission_monitor_enabled: "Commissions potentielles",
   cash_monitor_enabled: "Annulations en espèces",
+  debt_enabled: "Impayés et avance StrasDrive",
 };
 function FraudPage() {
   const [data, setData] = useState(null),

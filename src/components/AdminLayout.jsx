@@ -13,6 +13,7 @@ const NAV = [
   { href: '/admin/monitoring', label: 'Charge du site', icon: Activity },
   { href: '/admin/security', label: 'Sécurité & Fraude', icon: ShieldAlert },
   { href: '/admin/fraud', label: 'Suspicion de fraude', icon: TriangleAlert },
+  { href: '/admin/debts', label: 'Impayés', icon: TriangleAlert },
   { href: '/admin/lucky-wheel', label: 'Roue de la chance', icon: Gift },
   { href: '/admin/chained-rides', label: 'Courses enchaînées', icon: Repeat2 },
   { href: '/admin/rides', label: 'Courses', icon: Route },

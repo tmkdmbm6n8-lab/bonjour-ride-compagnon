@@ -1,3 +1,4 @@
+import { supplementOutcome } from "./rider-debts";
 import { createStripeClient } from "./stripe.server";
 import {
   CANCELLATION_MESSAGES,
@@ -359,6 +360,7 @@ export async function fraudAdmin(db, uid, method, body, query) {
       "compensation_enabled",
       "commission_monitor_enabled",
       "cash_monitor_enabled",
+      "debt_enabled",
     ];
     if (!keys.includes(body.key) || typeof body.value !== "boolean")
       throw new Error("Réglage invalide");
@@ -452,7 +454,7 @@ export async function fraudAdmin(db, uid, method, body, query) {
   return { settings: await cancellationSettings(db), cases, page, hasMore: offset + limit < total, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 }
 
-export async function captureCompensatedCompletion(ride) {
+export async function captureCompensatedCompletion(ride, { allowAdvance = false } = {}) {
   if (!ride.payment?.intent_id) return {};
   const env = process.env["PAYMENTS_STRIPE_ENV"];
   if (!["sandbox", "live"].includes(env)) throw new Error("Environnement bancaire indisponible");
@@ -478,7 +480,9 @@ export async function captureCompensatedCompletion(ride) {
   } else if (pi.status !== "succeeded" || pi.amount_received !== capture)
     throw new Error("Paiement à réconcilier");
   if (amount > capture) {
-    const extra = await stripe.paymentIntents.create(
+    let extra, failure;
+    try {
+      extra = await stripe.paymentIntents.create(
       {
         amount: amount - capture,
         currency: "eur",
@@ -490,7 +494,17 @@ export async function captureCompensatedCompletion(ride) {
       },
       { idempotencyKey: `ride-extra-${pi.id}` },
     );
-    if (extra.status !== "succeeded") throw new Error("Complément bancaire non confirmé");
+    } catch (error) {
+      failure = error;
+    }
+    const outcome = supplementOutcome(extra, failure);
+    if (outcome !== "paid") {
+      // An uncertain result is retried with the same key; only a definitive refusal is advanced.
+      if (!allowAdvance || outcome !== "declined") throw new Error("Complément bancaire non confirmé");
+      if (extra?.id && extra.status !== "canceled")
+        await stripe.paymentIntents.cancel(extra.id, {}, { idempotencyKey: `ride-extra-cancel-${extra.id}` }).catch(() => {});
+      return { status: "partial", capturedCents: capture, finalCents: amount, intentId: pi.id, extraIntentId: extra?.id || null, extraStatus: extra?.status || failure?.code || "card_error", environment: env };
+    }
   }
   return { status: "succeeded", amountCents: amount, intentId: pi.id };
 }

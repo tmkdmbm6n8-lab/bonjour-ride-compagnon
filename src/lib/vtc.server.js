@@ -414,6 +414,19 @@ export async function handleVtc(input, context) {
   if (p.startsWith("/api/drivers/me") && !canDrive) throw new Error("Accès chauffeur requis");
   // RLS has verified the role; privileged operations below use only the verified caller identity.
   const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
+  // Unpaid balances block every new booking, checked here on the server for web and native alike.
+  const guardUnpaid = async () => {
+    const debts = await import("./rider-debts.server");
+    if (await debts.debtEnabled(admin)) await debts.assertNoUnpaidBalance(admin, uid, body.deviceKey);
+  };
+  if (p === "/api/riders/me/debts" && method === "GET") {
+    const { riderDebtView } = await import("./rider-debts.server");
+    return riderDebtView(admin, uid);
+  }
+  if (p === "/api/admin/debts") {
+    const { adminDebts } = await import("./rider-debts.server");
+    return adminDebts(admin, uid, method, body, q);
+  }
   const profile = required(profileResult);
   if (!profile) throw new Error("ACCOUNT_UNAVAILABLE");
 
@@ -796,6 +809,7 @@ export async function handleVtc(input, context) {
       return { requests: rows };
     }
     if (method === "POST") {
+      await guardUnpaid();
       const kind = body.kind;
       if (!["transport", "recurring"].includes(kind)) throw new Error("Type de réservation invalide");
       const pickup = String(body.pickupAddress || "").trim().slice(0, 240);
@@ -1481,7 +1495,8 @@ export async function handleVtc(input, context) {
     const { handleLuckyWheelAdmin } = await import("./lucky-wheel.server");
     return handleLuckyWheelAdmin({ admin, method, body, q });
   }
-  if (p === "/api/wallet/checkout" || p === "/api/rides/card-checkout" || p === "/api/rides/card-confirm") {
+  if (p === "/api/rides/card-checkout" && method === "POST") await guardUnpaid();
+  if (p === "/api/wallet/checkout" || p === "/api/rides/card-checkout" || p === "/api/rides/card-confirm" || p === "/api/riders/me/debts/checkout") {
     const { handleCheckout } = await import("./vtc-checkout.server");
     return handleCheckout({
       admin,
@@ -1502,6 +1517,7 @@ export async function handleVtc(input, context) {
     });
   }
   if (p === "/api/rides" && method === "POST") {
+    await guardUnpaid();
     await preparePassengerBooking(admin, uid, canDrive);
     const paymentMethod = paymentMethodOf(body.paymentMethod);
     const favorite = body.favorite === true ? await resolveFavorite() : null;
@@ -1985,8 +2001,9 @@ export async function handleVtc(input, context) {
         } else {
           const settings = r.payment?.intent_id ? await cancellationSettings(admin) : null;
           if (settings?.finance_enabled && (process.env["PAYMENTS_STRIPE_ENV"] === "sandbox" || settings.live_authorized)) {
-            const bank = await captureCompensatedCompletion({ ...r, fare });
-            required(await admin.rpc("settle_authorized_card_ride", { _id: id, _actor: uid, _bank_result: bank }));
+            // With unpaid balances on, a refused waiting supplement no longer blocks closing the ride.
+            const bank = await captureCompensatedCompletion({ ...r, fare }, { allowAdvance: settings.debt_enabled === true });
+            required(await admin.rpc(bank.status === "partial" ? "settle_card_ride_with_advance" : "settle_authorized_card_ride", { _id: id, _actor: uid, _bank_result: bank }));
           } else required(await admin.rpc("settle_ride", { _id: id, _actor: uid }));
         }
         // The first ride is settled once; promotion never settles or captures the next ride.

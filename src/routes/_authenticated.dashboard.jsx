@@ -5,6 +5,7 @@ import ReportDriverButton from "@/components/ride/ReportDriverButton";
 import RideSafety from '@/components/ride/RideSafety';
 import { createFileRoute } from "@tanstack/react-router";
 import RiderLayout from "@/components/RiderLayout";
+import UnpaidBalanceCard from "@/components/ride/UnpaidBalanceCard";
 import { apiFetch as fetch } from "@/lib/archive-fetch";
 ("use client");
 
@@ -478,6 +479,7 @@ function RiderDashboard() {
           } : undefined
         }
       >
+        {phase === "idle" && <UnpaidBalanceCard />}
         {/* ── IDLE: booking form ── */}
         {phase === "idle" && !loadingActive && (
           <div className="card card-pad animate-in rider-booking-card">

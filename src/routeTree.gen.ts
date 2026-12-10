@@ -32,6 +32,7 @@ import { Route as AuthenticatedAdminChainedRidesRouteImport } from './routes/_au
 import { Route as AuthenticatedAdminChatEvidenceRouteImport } from './routes/_authenticated.admin.chat-evidence'
 import { Route as AuthenticatedAdminContentReportsRouteImport } from './routes/_authenticated.admin.content-reports'
 import { Route as AuthenticatedAdminDashboardRouteImport } from './routes/_authenticated.admin.dashboard'
+import { Route as AuthenticatedAdminDebtsRouteImport } from './routes/_authenticated.admin.debts'
 import { Route as AuthenticatedAdminDriverFeedbackRouteImport } from './routes/_authenticated.admin.driver-feedback'
 import { Route as AuthenticatedAdminDriversRouteImport } from './routes/_authenticated.admin.drivers'
 import { Route as AuthenticatedAdminFraudRouteImport } from './routes/_authenticated.admin.fraud'
@@ -185,6 +186,11 @@ const AuthenticatedAdminDashboardRoute =
     path: '/admin/dashboard',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAdminDebtsRoute = AuthenticatedAdminDebtsRouteImport.update({
+  id: '/admin/debts',
+  path: '/admin/debts',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedAdminDriverFeedbackRoute =
   AuthenticatedAdminDriverFeedbackRouteImport.update({
     id: '/admin/driver-feedback',
@@ -395,6 +401,7 @@ export interface FileRoutesByFullPath {
   '/admin/chat-evidence': typeof AuthenticatedAdminChatEvidenceRoute
   '/admin/content-reports': typeof AuthenticatedAdminContentReportsRoute
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
+  '/admin/debts': typeof AuthenticatedAdminDebtsRoute
   '/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/admin/drivers': typeof AuthenticatedAdminDriversRoute
   '/admin/fraud': typeof AuthenticatedAdminFraudRoute
@@ -451,6 +458,7 @@ export interface FileRoutesByTo {
   '/admin/chat-evidence': typeof AuthenticatedAdminChatEvidenceRoute
   '/admin/content-reports': typeof AuthenticatedAdminContentReportsRoute
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
+  '/admin/debts': typeof AuthenticatedAdminDebtsRoute
   '/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/admin/drivers': typeof AuthenticatedAdminDriversRoute
   '/admin/fraud': typeof AuthenticatedAdminFraudRoute
@@ -509,6 +517,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/chat-evidence': typeof AuthenticatedAdminChatEvidenceRoute
   '/_authenticated/admin/content-reports': typeof AuthenticatedAdminContentReportsRoute
   '/_authenticated/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
+  '/_authenticated/admin/debts': typeof AuthenticatedAdminDebtsRoute
   '/_authenticated/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/_authenticated/admin/drivers': typeof AuthenticatedAdminDriversRoute
   '/_authenticated/admin/fraud': typeof AuthenticatedAdminFraudRoute
@@ -567,6 +576,7 @@ export interface FileRouteTypes {
     | '/admin/chat-evidence'
     | '/admin/content-reports'
     | '/admin/dashboard'
+    | '/admin/debts'
     | '/admin/driver-feedback'
     | '/admin/drivers'
     | '/admin/fraud'
@@ -623,6 +633,7 @@ export interface FileRouteTypes {
     | '/admin/chat-evidence'
     | '/admin/content-reports'
     | '/admin/dashboard'
+    | '/admin/debts'
     | '/admin/driver-feedback'
     | '/admin/drivers'
     | '/admin/fraud'
@@ -680,6 +691,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/chat-evidence'
     | '/_authenticated/admin/content-reports'
     | '/_authenticated/admin/dashboard'
+    | '/_authenticated/admin/debts'
     | '/_authenticated/admin/driver-feedback'
     | '/_authenticated/admin/drivers'
     | '/_authenticated/admin/fraud'
@@ -898,6 +910,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/dashboard'
       fullPath: '/admin/dashboard'
       preLoaderRoute: typeof AuthenticatedAdminDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/debts': {
+      id: '/_authenticated/admin/debts'
+      path: '/admin/debts'
+      fullPath: '/admin/debts'
+      preLoaderRoute: typeof AuthenticatedAdminDebtsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin/driver-feedback': {
@@ -1152,6 +1171,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminChatEvidenceRoute: typeof AuthenticatedAdminChatEvidenceRoute
   AuthenticatedAdminContentReportsRoute: typeof AuthenticatedAdminContentReportsRoute
   AuthenticatedAdminDashboardRoute: typeof AuthenticatedAdminDashboardRoute
+  AuthenticatedAdminDebtsRoute: typeof AuthenticatedAdminDebtsRoute
   AuthenticatedAdminDriverFeedbackRoute: typeof AuthenticatedAdminDriverFeedbackRoute
   AuthenticatedAdminDriversRoute: typeof AuthenticatedAdminDriversRoute
   AuthenticatedAdminFraudRoute: typeof AuthenticatedAdminFraudRoute
@@ -1189,6 +1209,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminChatEvidenceRoute: AuthenticatedAdminChatEvidenceRoute,
   AuthenticatedAdminContentReportsRoute: AuthenticatedAdminContentReportsRoute,
   AuthenticatedAdminDashboardRoute: AuthenticatedAdminDashboardRoute,
+  AuthenticatedAdminDebtsRoute: AuthenticatedAdminDebtsRoute,
   AuthenticatedAdminDriverFeedbackRoute: AuthenticatedAdminDriverFeedbackRoute,
   AuthenticatedAdminDriversRoute: AuthenticatedAdminDriversRoute,
   AuthenticatedAdminFraudRoute: AuthenticatedAdminFraudRoute,

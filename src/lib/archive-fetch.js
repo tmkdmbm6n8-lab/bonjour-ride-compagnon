@@ -22,12 +22,17 @@ function sessionExpired(){
  if(typeof window!=='undefined'&&!redirecting&&!PUBLIC_PAGES.includes(window.location.pathname)){redirecting=true;const back=window.location.pathname+window.location.search;window.location.href=`/login?expired=1&callbackUrl=${encodeURIComponent(back)}`;}
  return new Error('Votre session a expiré : reconnectez-vous');
 }
+// Random per-install key (no hardware identifier); the server stores only its hash for unpaid-balance restrictions.
+function installKey(){
+ try{let k=localStorage.getItem('sd-install-key');if(!/^[0-9a-f]{64}$/.test(k||'')){const b=crypto.getRandomValues(new Uint8Array(32));k=Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('sd-install-key',k);}return k;}catch{return undefined;}
+}
 export async function apiFetch(path,options={}) {
  if(!String(path).startsWith('/api/'))return fetch(path,options);
  wireOffline();
  const method=options.method||'GET';
  try {
   let body=options.body?JSON.parse(options.body):{};
+  if(method==='POST'&&/^\/api\/(rides(\/card-checkout)?|riders\/me\/scheduled-requests)$/.test(String(path)))body={...body,deviceKey:installKey()};
   let data;
   if(path==='/api/auth/signup'){
    const check = await publicVtcRequest({data:{path:'/api/public/signup-email-check',body:{email:body.email}}});

@@ -17,6 +17,7 @@ describe.skipIf(!enabled)("Lovable Cloud réel — contrôles sans écriture", (
       commission_monitor_enabled: false,
       cash_monitor_enabled: false,
       live_authorized: false,
+      debt_enabled: false,
     });
   });
   it("compte inexistant a zéro courses et aucun ratio invalide", async () => {
@@ -34,6 +35,10 @@ describe.skipIf(!enabled)("Lovable Cloud réel — contrôles sans écriture", (
     "cancellation_operations",
     "driver_fraud_decisions",
     "ride_approach_samples",
+    "rider_debts",
+    "rider_debt_events",
+    "device_restrictions",
+    "rider_devices",
   ])("sans connexion, %s ne révèle aucune donnée", async (table) => {
     const url = process.env["VITE_SUPABASE_URL"];
     const key = process.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
@@ -53,5 +58,26 @@ describe.skipIf(!enabled)("Lovable Cloud réel — contrôles sans écriture", (
     const result = await client.from(table).select("*").limit(1);
     if (result.error) expect(result.error.code).toBe("42501");
     else expect(result.data).toEqual([]);
+  });
+  it("un remboursement sur une dette inexistante est refusé sans écriture", async () => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const result = await supabaseAdmin.rpc("apply_rider_debt_payment", {
+      _debt: "00000000-0000-4000-8000-000000000000",
+      _rider: "00000000-0000-4000-8000-000000000000",
+      _provider: "test:none",
+      _amount_cents: 100,
+    });
+    expect(result.error?.message).toMatch(/introuvable/);
+  });
+  it("une action administrative sans rôle admin est refusée", async () => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const result = await supabaseAdmin.rpc("admin_rider_debt_action", {
+      _admin: "00000000-0000-4000-8000-000000000000",
+      _debt: "00000000-0000-4000-8000-000000000000",
+      _action: "write_off",
+      _reason: "test sans effet",
+      _amount_cents: 0,
+    });
+    expect(result.error?.message).toMatch(/administrateur/);
   });
 });

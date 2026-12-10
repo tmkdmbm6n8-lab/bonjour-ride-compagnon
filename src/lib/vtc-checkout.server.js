@@ -23,6 +23,10 @@ export async function resolveOrCreateCustomer(stripe, options) {
 
 /** Credits the paid amount of a Checkout Session to its user's wallet. Idempotent per session (webhook + return page). */
 export async function creditPaidSession(admin, session) {
+  if (session?.metadata?.kind === "debt") {
+    const { applyDebtSession } = await import("./rider-debts.server");
+    return applyDebtSession(admin, session);
+  }
   const userId = session?.metadata?.userId;
   if (!userId || session.payment_status !== "paid") return false;
   if (!Number.isSafeInteger(session.amount_total) || session.amount_total <= 0 ||
@@ -115,6 +119,30 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       if (session.payment_status !== "paid") return { paid: false };
       if (!await creditPaidSession(admin, session)) return { paid: false, credited: false };
       return { paid: true, credited: true, amount: session.amount_total / 100 };
+    }
+    if (p === "/api/riders/me/debts/checkout" && method === "POST") {
+      const { riderDebtView } = await import("./rider-debts.server");
+      const { repaymentProblem } = await import("./rider-debts");
+      const view = await riderDebtView(admin, uid);
+      const debt = view.debts.find((d) => d.dueCents > 0);
+      const problem = repaymentProblem(debt?.dueCents);
+      if (problem) return { error: problem };
+      const origin = safeOrigin(body.origin, process.env.APP_URL || '');
+      if (!origin) return { error: "Adresse de retour invalide" };
+      const customer = await resolveOrCreateCustomer(stripe, { email, userId: uid });
+      const session = await embeddedSession(stripe, {
+        uid, customer, amount: debt.dueCents / 100, metadata: { userId: uid, kind: "debt", debtId: debt.id },
+        name: "Régularisation du solde StrasDrive",
+        returnUrl: `${origin}/dashboard?debt_session={CHECKOUT_SESSION_ID}`,
+      });
+      return { clientSecret: session.client_secret, sessionId: session.id };
+    }
+    if (p === "/api/riders/me/debts/checkout") {
+      const session = await stripe.checkout.sessions.retrieve(String(q.get("session_id") || ""));
+      if (session.metadata?.userId !== uid || session.metadata?.kind !== "debt") return { error: "Paiement inaccessible" };
+      if (session.payment_status !== "paid") return { paid: false };
+      const { applyDebtSession } = await import("./rider-debts.server");
+      return { paid: await applyDebtSession(admin, session) };
     }
     if (p === "/api/rides/card-checkout") {
       await preparePassenger();
