@@ -398,6 +398,7 @@ export type Database = {
           amount_cents: number
           bank_payout_id: string | null
           bank_status: string
+          charged_fee_cents: number | null
           created_at: string
           environment: string
           failure: string | null
@@ -405,6 +406,7 @@ export type Database = {
           last_checked_at: string | null
           method: string
           payout_id: string
+          reserved_fee_cents: number | null
           transfer_id: string | null
         }
         ComputedFields: never
@@ -414,6 +416,7 @@ export type Database = {
           amount_cents: number
           bank_payout_id?: string | null
           bank_status?: string
+          charged_fee_cents?: number | null
           created_at?: string
           environment: string
           failure?: string | null
@@ -421,6 +424,7 @@ export type Database = {
           last_checked_at?: string | null
           method: string
           payout_id: string
+          reserved_fee_cents?: number | null
           transfer_id?: string | null
         }
         Update: {
@@ -429,6 +433,7 @@ export type Database = {
           amount_cents?: number
           bank_payout_id?: string | null
           bank_status?: string
+          charged_fee_cents?: number | null
           created_at?: string
           environment?: string
           failure?: string | null
@@ -436,6 +441,7 @@ export type Database = {
           last_checked_at?: string | null
           method?: string
           payout_id?: string
+          reserved_fee_cents?: number | null
           transfer_id?: string | null
         }
         Relationships: [
@@ -2526,6 +2532,10 @@ export type Database = {
         }
         Returns: Json
       }
+      approve_connect_withdrawal: {
+        Args: { _actor: string; _environment: string; _request: string }
+        Returns: Json
+      }
       approve_withdrawal: {
         Args: { _actor: string; _request: string }
         Returns: Json
@@ -2878,6 +2888,15 @@ export type Database = {
         }
         Returns: Json
       }
+      request_connect_withdrawal: {
+        Args: {
+          _debit: number
+          _driver: string
+          _environment: string
+          _fee: number
+        }
+        Returns: Json
+      }
       request_withdrawal: {
         Args: { _debit: number; _driver: string; _fee: number }
         Returns: Json
@@ -2939,6 +2958,7 @@ export type Database = {
         Args: { _actor: string; _bank_result: Json; _id: string }
         Returns: Json
       }
+      settle_connect_bank_fee: { Args: { _payout: string }; Returns: undefined }
       settle_ride: { Args: { _actor: string; _id: string }; Returns: Json }
       uber_benchmark_hourly_summary: {
         Args: Record<PropertyKey, never>

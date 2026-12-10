@@ -295,6 +295,20 @@
       "when": 1796934303186,
       "tag": "0041_connect_bank_reconciliation",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796934900911,
+      "tag": "0042_connect_verified_fees_and_reserves",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796935311784,
+      "tag": "0043_connect_explicit_server_only_grants",
+      "breakpoints": true
     }
   ]
 }

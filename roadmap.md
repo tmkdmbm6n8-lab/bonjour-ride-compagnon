@@ -1,10 +1,13 @@
 # StrasDrive — import fidèle de l’archive
 
 ## Stripe Connect — 10 décembre 2026
-- [ ] Intégrer les versements bancaires instantanés avec autorisation réelle désactivée, distincts des transferts Connect.
-- [ ] Conserver les frais validés séparés des frais Stripe constatés ; ne jamais facturer un frais estimé comme réel.
-- [ ] Ajouter les statuts bancaires, journal durable, rapprochement automatique et gestion des contestations sans débit automatique.
-- [ ] Vérifier création Connect, tests et parcours ; rendre compte des blocages Stripe et de publication sans déplacer d’argent.
+- [x] Intégrer les versements bancaires instantanés avec autorisation réelle désactivée, distincts des transferts Connect.
+- [x] Conserver les frais validés séparés des frais Stripe constatés ; ne jamais facturer un frais estimé comme réel.
+- [x] Appliquer le choix confirmé : frais Stripe justifiés + 0,50 € de service, provision régularisée sans dépasser le total autorisé ; cinq scénarios SQL isolés réussis.
+- [x] Ajouter les statuts bancaires, journal durable, rapprochement automatique et gestion des contestations sans débit automatique.
+- [x] Vérifier création Connect de test, signatures/rejeu du webhook, accès administrateur temporaire, tests et tarifs ; rapport dans docs/lovable/stripe-connect-integration-results.md.
+- [ ] Activer en réel et vérifier la chaîne bancaire non vide — bloqué par le questionnaire Stripe, l’inscription réglementaire d’un chauffeur de test et l’autorisation de mouvement d’argent.
+- [ ] Activer la tâche horaire et les nouveaux événements réels — préparation terminée mais publication non autorisée ; tâche suspendue, webhook test configuré.
 
 ## Annulations, dédommagements et suspicion de fraude — 9 décembre 2026
 - [x] Intégrer le seuil de détour validé : écart supérieur à 500 m maintenu pendant trois minutes ; exclusions GPS testées unitairement.

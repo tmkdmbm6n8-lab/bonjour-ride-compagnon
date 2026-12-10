@@ -1,11 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { type StripeEnv, verifyWebhook } from "@/lib/stripe.server";
+import { type StripeEnv, verifyWebhook, createStripeClient } from "@/lib/stripe.server";
 
 // Stripe → StrasDrive. Security comes from the signature check; no user session is involved.
 // A paid Checkout Session (wallet top-up or card ride) credits the wallet once, even if the
 // passenger closed the page before the return screen confirmed it.
 async function handleWebhook(req: Request, env: StripeEnv) {
   const event = await verifyWebhook(req, env);
+  if (
+    event.type.startsWith("payout.") ||
+    event.type.startsWith("transfer.") ||
+    event.type.startsWith("charge.dispute.")
+  ) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { handleConnectEvent } = await import("@/lib/connect-payouts.server");
+    await handleConnectEvent(supabaseAdmin, createStripeClient(env), env, event);
+    return;
+  }
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {
@@ -35,13 +45,21 @@ async function handleWebhook(req: Request, env: StripeEnv) {
     }
     case "checkout.session.expired":
     case "checkout.session.async_payment_failed": {
-      const session = event.data.object as any;
-      if (session.metadata?.["kind"] === "ride" && session.metadata?.["bookingId"] &&
-          session.payment_status !== "paid" && session.livemode === (env === "live") &&
-          process.env["PAYMENTS_STRIPE_ENV"] === env) {
+      const session = event.data.object;
+      if (
+        session.metadata?.["kind"] === "ride" &&
+        session.metadata?.["bookingId"] &&
+        session.payment_status !== "paid" &&
+        session.livemode === (env === "live") &&
+        process.env["PAYMENTS_STRIPE_ENV"] === env
+      ) {
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { releaseAbandonedCompensation } = await import("@/lib/vtc-checkout.server");
-        await releaseAbandonedCompensation(supabaseAdmin, session.metadata["bookingId"], session.id);
+        await releaseAbandonedCompensation(
+          supabaseAdmin,
+          session.metadata["bookingId"],
+          session.id,
+        );
       }
       break;
     }

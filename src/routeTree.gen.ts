@@ -57,6 +57,7 @@ import { Route as AuthenticatedDriverWalletRouteImport } from './routes/_authent
 import { Route as AuthenticatedRidesIdRouteImport } from './routes/_authenticated.rides.$id'
 import { Route as ApiPublicJobsCancellationReconciliationRouteImport } from './routes/api/public/jobs/cancellation-reconciliation'
 import { Route as ApiPublicJobsChatRetentionRouteImport } from './routes/api/public/jobs/chat-retention'
+import { Route as ApiPublicJobsConnectReconciliationRouteImport } from './routes/api/public/jobs/connect-reconciliation'
 import { Route as ApiPublicJobsDestinationOffersRouteImport } from './routes/api/public/jobs/destination-offers'
 import { Route as ApiPublicJobsDispatchWindowRouteImport } from './routes/api/public/jobs/dispatch-window'
 import { Route as ApiPublicJobsLiveActivityExpiryRouteImport } from './routes/api/public/jobs/live-activity-expiry'
@@ -330,6 +331,12 @@ const ApiPublicJobsChatRetentionRoute =
     path: '/api/public/jobs/chat-retention',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicJobsConnectReconciliationRoute =
+  ApiPublicJobsConnectReconciliationRouteImport.update({
+    id: '/api/public/jobs/connect-reconciliation',
+    path: '/api/public/jobs/connect-reconciliation',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicJobsDestinationOffersRoute =
   ApiPublicJobsDestinationOffersRouteImport.update({
     id: '/api/public/jobs/destination-offers',
@@ -426,6 +433,7 @@ export interface FileRoutesByFullPath {
   '/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
+  '/api/public/jobs/connect-reconciliation': typeof ApiPublicJobsConnectReconciliationRoute
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
@@ -483,6 +491,7 @@ export interface FileRoutesByTo {
   '/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
+  '/api/public/jobs/connect-reconciliation': typeof ApiPublicJobsConnectReconciliationRoute
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
@@ -542,6 +551,7 @@ export interface FileRoutesById {
   '/_authenticated/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
   '/api/public/jobs/chat-retention': typeof ApiPublicJobsChatRetentionRoute
+  '/api/public/jobs/connect-reconciliation': typeof ApiPublicJobsConnectReconciliationRoute
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
@@ -601,6 +611,7 @@ export interface FileRouteTypes {
     | '/rides/$id'
     | '/api/public/jobs/cancellation-reconciliation'
     | '/api/public/jobs/chat-retention'
+    | '/api/public/jobs/connect-reconciliation'
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
     | '/api/public/jobs/live-activity-expiry'
@@ -658,6 +669,7 @@ export interface FileRouteTypes {
     | '/rides/$id'
     | '/api/public/jobs/cancellation-reconciliation'
     | '/api/public/jobs/chat-retention'
+    | '/api/public/jobs/connect-reconciliation'
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
     | '/api/public/jobs/live-activity-expiry'
@@ -716,6 +728,7 @@ export interface FileRouteTypes {
     | '/_authenticated/rides/$id'
     | '/api/public/jobs/cancellation-reconciliation'
     | '/api/public/jobs/chat-retention'
+    | '/api/public/jobs/connect-reconciliation'
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
     | '/api/public/jobs/live-activity-expiry'
@@ -739,6 +752,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   ApiPublicJobsCancellationReconciliationRoute: typeof ApiPublicJobsCancellationReconciliationRoute
   ApiPublicJobsChatRetentionRoute: typeof ApiPublicJobsChatRetentionRoute
+  ApiPublicJobsConnectReconciliationRoute: typeof ApiPublicJobsConnectReconciliationRoute
   ApiPublicJobsDestinationOffersRoute: typeof ApiPublicJobsDestinationOffersRoute
   ApiPublicJobsDispatchWindowRoute: typeof ApiPublicJobsDispatchWindowRoute
   ApiPublicJobsLiveActivityExpiryRoute: typeof ApiPublicJobsLiveActivityExpiryRoute
@@ -1087,6 +1101,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsChatRetentionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/connect-reconciliation': {
+      id: '/api/public/jobs/connect-reconciliation'
+      path: '/api/public/jobs/connect-reconciliation'
+      fullPath: '/api/public/jobs/connect-reconciliation'
+      preLoaderRoute: typeof ApiPublicJobsConnectReconciliationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/destination-offers': {
       id: '/api/public/jobs/destination-offers'
       path: '/api/public/jobs/destination-offers'
@@ -1251,6 +1272,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJobsCancellationReconciliationRoute:
     ApiPublicJobsCancellationReconciliationRoute,
   ApiPublicJobsChatRetentionRoute: ApiPublicJobsChatRetentionRoute,
+  ApiPublicJobsConnectReconciliationRoute:
+    ApiPublicJobsConnectReconciliationRoute,
   ApiPublicJobsDestinationOffersRoute: ApiPublicJobsDestinationOffersRoute,
   ApiPublicJobsDispatchWindowRoute: ApiPublicJobsDispatchWindowRoute,
   ApiPublicJobsLiveActivityExpiryRoute: ApiPublicJobsLiveActivityExpiryRoute,

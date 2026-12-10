@@ -30,4 +30,14 @@ function DriverFeedbackPage() {
   return <AdminLayout><FeedbackList key={kind} kind={kind} /></AdminLayout>;
 }
 
-export const Route = createFileRoute("/_authenticated/admin/driver-feedback")({ component: DriverFeedbackPage });
+export const Route = createFileRoute("/_authenticated/admin/driver-feedback")({
+  head: () => ({ meta: [
+    { title: "Retours chauffeurs · StrasDrive" },
+    { name: "description", content: "Administration des idées et signalements des chauffeurs StrasDrive." },
+    { property: "og:title", content: "Retours chauffeurs · StrasDrive" },
+    { property: "og:description", content: "Administration des idées et signalements des chauffeurs StrasDrive." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
+  component: DriverFeedbackPage,
+});

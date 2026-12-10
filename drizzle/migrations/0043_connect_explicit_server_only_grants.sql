@@ -1,0 +1,2 @@
+REVOKE ALL ON TABLE public.connect_bank_operations, public.connect_bank_events, public.connect_disputes, public.connect_payout_settings FROM PUBLIC,anon,authenticated;
+GRANT ALL ON TABLE public.connect_bank_operations, public.connect_bank_events, public.connect_disputes, public.connect_payout_settings TO service_role;
