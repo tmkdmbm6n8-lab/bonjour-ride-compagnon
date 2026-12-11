@@ -21,8 +21,12 @@ export default defineConfig({
         manifest: false,
         filename: "sw.js",
         devOptions: { enabled: false },
-        // Browser files live in dist/client: without this, precache URLs start with client/ and 404, so the worker never installs.
-        outDir: "dist/client",
+        // Lovable and the local Nitro preset can choose different client output paths.
+        integration: {
+          configureOptions(config, options) {
+            options.outDir = config.environments.client?.build.outDir || "dist/client";
+          },
+        },
         workbox: {
           globPatterns: ["**/*.{js,css,svg,woff2,json}"],
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
