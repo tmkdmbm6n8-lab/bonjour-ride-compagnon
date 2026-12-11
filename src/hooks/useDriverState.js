@@ -125,7 +125,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
         heading: pos.coords.heading,
         speed: pos.coords.speed,
       };
-      setPosition(point);
+      setPosition({ ...point, accuracy: pos.coords.accuracy, timestamp: pos.timestamp });
       const now = Date.now();
       if (now - lastPingRef.current >= PING_INTERVAL_MS && socketRef.current) {
         lastPingRef.current = now;

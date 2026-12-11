@@ -60,6 +60,18 @@ describe('route rendering during an active ride', () => {
     expect(map.sources.get('route').setData.mock.calls[0][0].features[0].geometry.coordinates).toEqual(remaining);
   });
 
+  it('skips identical route copies but sends a real geometry change', () => {
+    const map = mapFixture();
+    drawRoute(map, geometry);
+    for (let count = 0; count < 200; count++) {
+      drawRoute(map, geometry.map((point) => [...point]));
+    }
+    const source = map.sources.get('route');
+    expect(source.setData).not.toHaveBeenCalled();
+    drawRoute(map, [[7, 48], [7.0005, 48], [7.002, 48]]);
+    expect(source.setData).toHaveBeenCalledTimes(1);
+  });
+
   it('draws short road routes returned by a routing service', () => {
     const short = geometry.slice(1);
     expect(drawableRoute(short, 'google')).toBe(short);

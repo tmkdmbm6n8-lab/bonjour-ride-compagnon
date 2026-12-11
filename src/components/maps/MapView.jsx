@@ -112,13 +112,14 @@ export default function MapView({
 
     const ro = new ResizeObserver(() => map.resize());
     ro.observe(containerRef.current);
-    requestAnimationFrame(() => map.resize());
+    const initialResize = requestAnimationFrame(() => map.resize());
 
     mapRef.current = map;
 
     return () => {
       if (viewCacheKey) savedViews.set(viewCacheKey, { center: map.getCenter().toArray(), zoom: map.getZoom() });
       ro.disconnect();
+      cancelAnimationFrame(initialResize);
       cancelAnimationFrame(animRef.current);
       Object.values(markersRef.current).forEach(marker => marker?.remove());
       markersRef.current = { pickup: null, dropoff: null, destination: null, driver: null, user: null };
@@ -129,7 +130,15 @@ export default function MapView({
       try {
         if (viewCacheKey) {
           host.remove();
-          const timer = setTimeout(() => { retainedMaps.delete(viewCacheKey); map.remove(); }, 300000);
+          const previous = retainedMaps.get(viewCacheKey);
+          if (previous) {
+            clearTimeout(previous.timer);
+            previous.map.remove();
+          }
+          const timer = setTimeout(() => {
+            if (retainedMaps.get(viewCacheKey)?.map === map) retainedMaps.delete(viewCacheKey);
+            map.remove();
+          }, 300000);
           retainedMaps.set(viewCacheKey, { map, host, timer });
         } else map.remove();
       } catch (err) {

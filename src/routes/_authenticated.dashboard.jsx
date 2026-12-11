@@ -1,3 +1,4 @@
+import { locatePickup } from "@/lib/pickup-location";
 import { waitingRate } from "@/lib/ride-waiting";
 import CloseControl from "@/components/ui/CloseControl";
 import CancellationPolicyNotice from "@/components/ride/CancellationPolicyNotice";
@@ -197,39 +198,33 @@ function RiderDashboard() {
 
   // Pickup location is requested only by the explicit location button.
   const [locating, setLocating] = useState(false);
-  function handleLocateMe() {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      toast("La localisation n’est pas disponible sur cet appareil", "error");
-      return;
-    }
+  async function handleLocateMe() {
     const requestId = ++locationRequestRef.current;
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        if (requestId !== locationRequestRef.current) return;
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        let address = "Position actuelle";
-        try {
-          const res = await fetch(`/api/geo/search?reverse=1&lat=${lat}&lng=${lng}`);
-          const data = await res.json();
-          address = data.results?.[0]?.address || address;
-        } catch {
-          /* adresse générique */
-        }
-        if (requestId !== locationRequestRef.current) return;
-        setGeo({ lat, lng });
-        setPickup({ address, lat, lng });
-        setPickupText(address);
-        setLocating(false);
-      },
-      () => {
-        if (requestId !== locationRequestRef.current) return;
-        setLocating(false);
-        toast("Impossible d’obtenir votre position — autorisez la localisation", "error", 5000);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-    );
+    try {
+      const { lat, lng } = await locatePickup();
+      if (requestId !== locationRequestRef.current) return;
+      let address = "Position actuelle";
+      try {
+        const res = await fetch(`/api/geo/search?reverse=1&lat=${lat}&lng=${lng}`);
+        const data = await res.json();
+        address = data.results?.[0]?.address || address;
+      } catch {
+        /* adresse générique */
+      }
+      if (requestId !== locationRequestRef.current) return;
+      setGeo({ lat, lng });
+      setPickup({ address, lat, lng });
+      setPickupText(address);
+    } catch (error) {
+      if (requestId !== locationRequestRef.current) return;
+      const message = error?.message === "La localisation n’est pas disponible sur cet appareil"
+        ? error.message
+        : "Impossible d’obtenir votre position — autorisez la localisation";
+      toast(message, "error", 5000);
+    } finally {
+      if (requestId === locationRequestRef.current) setLocating(false);
+    }
   }
 
   // ── Nearby drivers (idle only, 10s poll) ──

@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { publishRefresh } from "@/lib/live-refresh";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
 import { ADVANCE_REFUSAL } from "@/lib/cancellation-rules";
@@ -117,7 +118,10 @@ function DriverDashboard() {
   } = useDriverActivity({ onEvent });
 
   // Availability and incoming offers are owned by the persistent app provider.
-  const { position: idlePosition } = useGeolocation({ watch: false });
+  const nativeShell = Capacitor.isNativePlatform();
+  const { position: idlePosition } = useGeolocation({
+    enabled: !nativeShell || (!loading && !online && !ride),
+  });
 
   async function handleToggle() {
     try {
@@ -266,7 +270,8 @@ function DriverDashboard() {
         : null
     : null;
   const navigating = Boolean(legTarget);
-  const { position: navigationFix } = useGeolocation({ watch: navigating, maxAge: 0 });
+  const { position: webNavigationFix } = useGeolocation({ enabled: !nativeShell, watch: navigating, maxAge: 0 });
+  const navigationFix = nativeShell ? position : webNavigationFix;
   const needsVehicle = profile && !profile.vehicle?.plate;
   const center = position || { lat: 48.5734, lng: 7.7521 }; // Strasbourg par défaut
 

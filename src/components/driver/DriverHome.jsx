@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { useDriverGold } from "@/components/DriverLayout";
 "use client";
 import { useEffect, useState, useRef } from "react";
@@ -119,7 +120,9 @@ export default function DriverHome({
   const [feedback, setFeedback] = useState(null);
   const [sosOpen, setSosOpen] = useState(false);
   const sos = useSosSettings(sosOpen);
-  const { position: localPosition } = useGeolocation({ watch: online, maxAge: online ? 0 : undefined });
+  const { position: localPosition } = useGeolocation({
+    enabled: !Capacitor.isNativePlatform(), watch: online, maxAge: online ? 0 : undefined,
+  });
   const mapCenter = position || localPosition || center;
 
 

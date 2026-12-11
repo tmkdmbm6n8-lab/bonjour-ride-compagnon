@@ -11,6 +11,8 @@ const LIVE_ACTIVITY_DEVICE_KEY = "sd_live_activity_device";
 const NATIVE_UPDATE_TOKEN_URL = "https://strasdrive.fr/api/public/native/live-activity-token";
 
 let started = false;
+let pushGeneration = 0;
+let classicListeners = [];
 let liveActivityListener;
 let liveActivityUpdateListener;
 let liveActivityRegistration = Promise.resolve();
@@ -91,6 +93,10 @@ function registerUpdateToken({ id, activityId, token }) {
 export async function registerDriverPush({ audience = "driver" } = {}) {
   if (started || !isNativeApp()) return;
   started = true;
+  const generation = ++pushGeneration;
+  const active = () => started && generation === pushGeneration;
+  const listeners = [];
+  classicListeners = listeners;
   try {
     const { PushNotifications } = await import("@capacitor/push-notifications");
     const platform = window.Capacitor?.getPlatform?.();
@@ -105,7 +111,28 @@ export async function registerDriverPush({ audience = "driver" } = {}) {
       lights: true,
       lightColor: "#C9A227",
     }).catch(() => {});
-    await PushNotifications.addListener("registration", async ({ value }) => {
+    // Ask before subscribing so a denial followed by a retry never leaves duplicate listeners.
+    let perm = await PushNotifications.checkPermissions();
+    if (!active()) return;
+    if (perm.receive === "prompt" || perm.receive === "prompt-with-rationale") {
+      perm = await PushNotifications.requestPermissions();
+    }
+    if (!active()) return;
+    if (perm.receive !== "granted") {
+      started = false;
+      return;
+    }
+    const listen = async (event, handler) => {
+      if (!active()) return;
+      const listener = await PushNotifications.addListener(event, (...args) => {
+        if (active()) return handler(...args);
+      });
+      if (active()) listeners.push(listener);
+      else {
+        try { await listener.remove(); } catch {}
+      }
+    };
+    await listen("registration", async ({ value }) => {
       try { localStorage.setItem(TOKEN_KEY, value); } catch {}
       await apiFetch("/api/notifications/push-token", {
         method: "POST",
@@ -117,12 +144,12 @@ export async function registerDriverPush({ audience = "driver" } = {}) {
         if (saved) void registerStartToken(saved);
       }
     });
-    await PushNotifications.addListener("registrationError", (e) => console.error("Push registration:", e?.error));
-    await PushNotifications.addListener("pushNotificationReceived", ({ data }) => {
+    await listen("registrationError", (e) => console.error("Push registration:", e?.error));
+    await listen("pushNotificationReceived", ({ data }) => {
       if (data?.type === "ride_offer") publishRefresh();
     });
     // In an existing driver tab, reveal the shared offer without losing that page.
-    await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+    await listen("pushNotificationActionPerformed", ({ notification }) => {
       if (notification?.data?.type === "ride_offer" && /^\/driver(?:\/|$)/.test(window.location.pathname)) {
         publishRefresh();
       }
@@ -131,14 +158,9 @@ export async function registerDriverPush({ audience = "driver" } = {}) {
       // Reject protocol-relative URLs (//host), backslashes and control characters from push payloads.
       if (typeof path === "string" && /^\/(?!\/)[^\\\x00-\x1F\x7F]*$/.test(path) && window.location.pathname + window.location.search !== path) window.location.assign(path);
     });
-    let perm = await PushNotifications.checkPermissions();
-    if (perm.receive === "prompt" || perm.receive === "prompt-with-rationale")
-      perm = await PushNotifications.requestPermissions();
-    if (perm.receive !== "granted") {
-      started = false; // Allow another attempt if the user changes notification permissions.
-      return;
-    }
+    if (!active()) return;
     await PushNotifications.register();
+    if (!active()) return;
 
     if (audience !== "driver" || platform !== "ios") return;
     const { LiveActivity } = await import("capacitor-live-activity");
@@ -177,15 +199,24 @@ export async function registerDriverPush({ audience = "driver" } = {}) {
       for (const item of items) void registerUpdateToken(item);
     }
   } catch (e) {
-    started = false;
+    if (active()) started = false;
+    await removeClassicListeners(listeners);
     console.error("Push setup:", e?.message || e);
   }
+}
+
+async function removeClassicListeners(listeners) {
+  await Promise.all(listeners.splice(0).map(async (listener) => {
+    try { await listener.remove(); } catch {}
+  }));
 }
 
 /** Stops offers on this phone before signing out, so the next account on it does not get them. */
 export async function unregisterDriverPush() {
   if (!isNativeApp()) return;
   started = false;
+  ++pushGeneration;
+  const removing = removeClassicListeners(classicListeners);
   const platform = window.Capacitor?.getPlatform?.();
 
   if (platform === "ios") {
@@ -210,10 +241,7 @@ export async function unregisterDriverPush() {
     } catch { /* A later sign-in will reassign the same device token safely. */ }
   }
 
-  try {
-    const { PushNotifications } = await import("@capacitor/push-notifications");
-    await PushNotifications.removeAllListeners();
-  } catch { /* sign-out must remain possible without the native plugin */ }
+  await removing;
   let token = null;
   try {
     token = localStorage.getItem(TOKEN_KEY);

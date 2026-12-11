@@ -3,6 +3,7 @@ import Capacitor
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var startupTimeout: DispatchWorkItem?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
@@ -40,10 +41,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             splash.bottomAnchor.constraint(equalTo: controller.view.bottomAnchor)
         ])
         window?.makeKeyAndVisible()
-        waitForStartupContent(controller, splash: splash, deadline: Date().addingTimeInterval(15))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self, weak splash] in
+        let timeout = DispatchWorkItem { [weak self, weak splash] in
             if let splash { self?.dismissStartupCover(splash) }
         }
+        startupTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: timeout)
+        waitForStartupContent(controller, splash: splash)
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
@@ -64,19 +67,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
+        startupTimeout?.cancel()
+        startupTimeout = nil
         // Si l'app est fermée depuis le multitâche
         StrasDriveOnlineArrow.hide()
     }
 
-    private func waitForStartupContent(_ controller: CAPBridgeViewController, splash: UIView, deadline: Date) {
-        guard splash.superview != nil else { return }
-        if Date() >= deadline {
-            dismissStartupCover(splash)
-            return
-        }
+    private func waitForStartupContent(_ controller: CAPBridgeViewController, splash: UIView) {
+        guard startupTimeout != nil, splash.superview != nil, splash.alpha == 1 else { return }
         guard let webView = controller.webView else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                self?.waitForStartupContent(controller, splash: splash, deadline: deadline)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak controller, weak splash] in
+                guard let controller, let splash else { return }
+                self?.waitForStartupContent(controller, splash: splash)
             }
             return
         }
@@ -89,14 +91,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
           return rect.width > 0 && rect.height > 0 && getComputedStyle(logo).visibility !== 'hidden';
         })()
         """
-        webView.evaluateJavaScript(script) { [weak self] result, _ in
+        webView.evaluateJavaScript(script) { [weak self, weak controller, weak splash] result, _ in
             DispatchQueue.main.async {
-                guard let self, splash.superview != nil else { return }
+                guard let self, let controller, let splash,
+                      self.startupTimeout != nil, splash.superview != nil, splash.alpha == 1 else { return }
                 if result as? Bool == true {
                     self.dismissStartupCover(splash)
                 } else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                        self?.waitForStartupContent(controller, splash: splash, deadline: deadline)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak controller, weak splash] in
+                        guard let controller, let splash else { return }
+                        self?.waitForStartupContent(controller, splash: splash)
                     }
                 }
             }
@@ -105,6 +109,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func dismissStartupCover(_ splash: UIView) {
         guard splash.superview != nil, splash.alpha == 1 else { return }
+        startupTimeout?.cancel()
+        startupTimeout = nil
         UIView.animate(withDuration: 0.4, animations: {
             splash.alpha = 0
         }, completion: { _ in splash.removeFromSuperview() })

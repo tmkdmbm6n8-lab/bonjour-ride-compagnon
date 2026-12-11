@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 /**
  * Browser geolocation with optional watch mode.
  * @param {Object} options
+ * @param {boolean} options.enabled - Whether to request a position
  * @param {boolean} options.watch - If true, continuously track position
  * @param {boolean} options.highAccuracy - Use high accuracy GPS
  * @param {number} options.maxAge - Max cached position age in ms
@@ -12,6 +13,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
  */
 export function useGeolocation({
   watch = false,
+  enabled = true,
   highAccuracy = true,
   maxAge = 10000,
   timeout = 15000,
@@ -59,6 +61,7 @@ export function useGeolocation({
   }, [handleSuccess, handleError, options]);
 
   useEffect(() => {
+    if (!enabled) return;
     if (!navigator.geolocation) {
       // Defer so we don't set state synchronously inside the effect body
       const t = setTimeout(() => {
@@ -68,23 +71,27 @@ export function useGeolocation({
       return () => clearTimeout(t);
     }
 
+    let active = true;
+    const success = (position) => { if (active) handleSuccess(position); };
+    const failure = (error) => { if (active) handleError(error); };
     if (watch) {
       watchRef.current = navigator.geolocation.watchPosition(
-        handleSuccess,
-        handleError,
+        success,
+        failure,
         options
       );
     } else {
-      navigator.geolocation.getCurrentPosition(handleSuccess, handleError, options);
+      navigator.geolocation.getCurrentPosition(success, failure, options);
     }
 
     return () => {
+      active = false;
       if (watchRef.current !== null) {
         navigator.geolocation.clearWatch(watchRef.current);
         watchRef.current = null;
       }
     };
-  }, [watch, handleSuccess, handleError, options]);
+  }, [enabled, watch, handleSuccess, handleError, options]);
 
   return { position, error, loading, getCurrentPosition };
 }
