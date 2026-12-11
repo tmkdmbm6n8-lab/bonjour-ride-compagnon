@@ -154,7 +154,8 @@ function RiderDashboard() {
         toast("Aucun chauffeur disponible pour le moment. Veuillez réessayer dans quelques instants.", "error", 5000);
       if (type === "driver-cancelled") toast("Le chauffeur a annulé — nous vous en cherchons un autre…", "info", 5000);
       if (type === "message" && data?.from === "driver") {
-        whenChatMessageReady(data.rideId, data).then(() => {
+        whenChatMessageReady(data.rideId, data).then((ready) => {
+          if (ready === false) return;
           playSound("message");
           if (chatOpenRef.current) return;
           setUnread((u) => u + 1);

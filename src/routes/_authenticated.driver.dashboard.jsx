@@ -84,7 +84,8 @@ function DriverDashboard() {
         );
       }
       if (type === "message" && data?.from === "rider") {
-        whenChatMessageReady(data.rideId, data).then(() => {
+        whenChatMessageReady(data.rideId, data).then((ready) => {
+          if (ready === false) return;
           playSound("message");
           if (!chatOpenRef.current) {
             setUnread((u) => u + 1);

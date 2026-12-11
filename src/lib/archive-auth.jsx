@@ -91,4 +91,14 @@ export function SessionProvider({children}) {
 }
 export function useSession(){return useContext(AuthContext);}
 export async function signIn(_,options){const {error}=await supabase.auth.signInWithPassword({email:options.username,password:options.password});return error?{error:'Adresse e-mail ou mot de passe incorrect',status:400}:{ok:true};}
-export async function signOut({callbackUrl='/'}){clearRideDraft();await Promise.race([import('./live-activity-native').then(m=>m.stopLiveActivitiesForSignOut()).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1000))]);await import('./native-push').then(m=>m.unregisterDriverPush()).catch(()=>{});await supabase.auth.signOut({scope:'local'});window.location.href=callbackUrl;}
+export async function signOut({ callbackUrl = '/' } = {}) {
+ clearRideDraft();
+ await import('./chat-media-cache').then(module => module.clearChatMedia()).catch(() => {});
+ await Promise.race([
+  import('./live-activity-native').then(module => module.stopLiveActivitiesForSignOut()).catch(() => {}),
+  new Promise(resolve => setTimeout(resolve, 1000)),
+ ]);
+ await import('./native-push').then(module => module.unregisterDriverPush()).catch(() => {});
+ await supabase.auth.signOut({ scope: 'local' });
+ window.location.href = callbackUrl;
+}
