@@ -54,3 +54,14 @@ it("does not bypass native permission denial", async () => {
   await expect(locatePickup()).rejects.toBe(denied);
   expect(browser).not.toHaveBeenCalled();
 });
+
+it("retains the WebView acquisition when Google Play Services cannot be used", async () => {
+  state.native = true;
+  state.available = true;
+  state.getCurrentPosition.mockRejectedValue({ code: "OS-PLUG-GLOC-0015" });
+  const browser = vi.fn((resolve) => resolve({ coords: coordinates }));
+  vi.stubGlobal("navigator", { geolocation: { getCurrentPosition: browser } });
+
+  await expect(locatePickup()).resolves.toEqual({ lat: 48.58, lng: 7.74 });
+  expect(browser).toHaveBeenCalledTimes(1);
+});

@@ -9,12 +9,18 @@ const options: PositionOptions = {
 
 /** The explicit pickup button uses the OS location service in a compatible mobile shell. */
 export async function locatePickup(): Promise<{ lat: number; lng: number }> {
-  let coordinates: { latitude: number; longitude: number };
+  let coordinates: { latitude: number; longitude: number } | undefined;
   if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("Geolocation")) {
     const { Geolocation } = await import("@capacitor/geolocation");
-    // A native refusal is authoritative. Avoid asking again through the WebView.
-    coordinates = (await Geolocation.getCurrentPosition(options)).coords;
-  } else {
+    try {
+      coordinates = (await Geolocation.getCurrentPosition(options)).coords;
+    } catch (error) {
+      // The unresolvable Play Services failure can happen on Android without GMS.
+      // Permission refusals and timeouts must never start another acquisition.
+      if ((error as { code?: string } | null)?.code !== "OS-PLUG-GLOC-0015") throw error;
+    }
+  }
+  if (!coordinates) {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       throw new Error("La localisation n’est pas disponible sur cet appareil");
     }
