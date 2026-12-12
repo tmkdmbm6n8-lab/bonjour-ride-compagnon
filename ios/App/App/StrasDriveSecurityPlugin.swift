@@ -7,7 +7,7 @@ import Foundation
 public class StrasDriveSecurityPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     public let identifier = "StrasDriveSecurityPlugin"
     public let jsName = "StrasDriveSecurity"
-    public let pluginMethods = [
+    public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "checkDeviceIntegrity", returnType: CAPPluginReturnPromise)
     ]
 

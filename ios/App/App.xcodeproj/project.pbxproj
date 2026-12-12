@@ -7,13 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		4F2AA1642FA520000075B004 /* StrasDriveSecurityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */; };
 		0B18578B30BA2C4F000FC265 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B18578A30BA2C4F000FC265 /* WidgetKit.framework */; };
 		0B18578D30BA2C4F000FC265 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B18578C30BA2C4F000FC265 /* SwiftUI.framework */; };
 		0B18579A30BA2C50000FC265 /* StrasDriveLiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0B18578830BA2C4F000FC265 /* StrasDriveLiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0BE17D0F30CDFE6900A8BB67 /* MapboxDirections in Frameworks */ = {isa = PBXBuildFile; productRef = 0BE17D0E30CDFE6900A8BB67 /* MapboxDirections */; };
+		0BE17D1130CDFE6900A8BB67 /* MapboxNavigationCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0BE17D1030CDFE6900A8BB67 /* MapboxNavigationCore */; };
+		0BE17D1330CDFE6900A8BB67 /* MapboxNavigationUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0BE17D1230CDFE6900A8BB67 /* MapboxNavigationUIKit */; };
 		18AE9160CBAD4C4F85060001 /* destination_gold.wav in Resources */ = {isa = PBXBuildFile; fileRef = 18AE9160CBAD4C4F85060002 /* destination_gold.wav */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
+		4F2AA1642FA520000075B004 /* StrasDriveSecurityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
@@ -48,13 +51,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrasDriveSecurityPlugin.swift; sourceTree = "<group>"; };
 		0B18578830BA2C4F000FC265 /* StrasDriveLiveActivityExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StrasDriveLiveActivityExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B18578A30BA2C4F000FC265 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		0B18578C30BA2C4F000FC265 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
-		18AE9160CBAD4C4F85060002 /* destination_gold.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = destination_gold.wav; sourceTree = "<group>"; };
 		0BD706EF30B797600053C61F /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		18AE9160CBAD4C4F85060002 /* destination_gold.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = destination_gold.wav; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
+		4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrasDriveSecurityPlugin.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -102,7 +105,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0BE17D1130CDFE6900A8BB67 /* MapboxNavigationCore in Frameworks */,
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+				0BE17D1330CDFE6900A8BB67 /* MapboxNavigationUIKit in Frameworks */,
+				0BE17D0F30CDFE6900A8BB67 /* MapboxDirections in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -199,6 +205,9 @@
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+				0BE17D0E30CDFE6900A8BB67 /* MapboxDirections */,
+				0BE17D1030CDFE6900A8BB67 /* MapboxNavigationCore */,
+				0BE17D1230CDFE6900A8BB67 /* MapboxNavigationUIKit */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -234,6 +243,7 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+				0BE17D0030CDFCC800A8BB67 /* XCRemoteSwiftPackageReference "mapbox-navigation-ios" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
@@ -330,7 +340,7 @@
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 4578F656PP;
+				DEVELOPMENT_TEAM = 37YLD7V8KK;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -373,7 +383,7 @@
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 4578F656PP;
+				DEVELOPMENT_TEAM = 37YLD7V8KK;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -515,21 +525,21 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				STRASDRIVE_APNS_ENVIRONMENT = development;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 4578F656PP;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = 37YLD7V8KK;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = fr.strasdrive.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRASDRIVE_APNS_ENVIRONMENT = development;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -540,20 +550,20 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				STRASDRIVE_APNS_ENVIRONMENT = production;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 4578F656PP;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = 37YLD7V8KK;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = fr.strasdrive.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRASDRIVE_APNS_ENVIRONMENT = production;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -599,7 +609,33 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		0BE17D0030CDFCC800A8BB67 /* XCRemoteSwiftPackageReference "mapbox-navigation-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/mapbox/mapbox-navigation-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.37.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		0BE17D0E30CDFE6900A8BB67 /* MapboxDirections */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0BE17D0030CDFCC800A8BB67 /* XCRemoteSwiftPackageReference "mapbox-navigation-ios" */;
+			productName = MapboxDirections;
+		};
+		0BE17D1030CDFE6900A8BB67 /* MapboxNavigationCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0BE17D0030CDFCC800A8BB67 /* XCRemoteSwiftPackageReference "mapbox-navigation-ios" */;
+			productName = MapboxNavigationCore;
+		};
+		0BE17D1230CDFE6900A8BB67 /* MapboxNavigationUIKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0BE17D0030CDFCC800A8BB67 /* XCRemoteSwiftPackageReference "mapbox-navigation-ios" */;
+			productName = MapboxNavigationUIKit;
+		};
 		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
