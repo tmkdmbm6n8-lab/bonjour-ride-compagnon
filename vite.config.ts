@@ -16,7 +16,7 @@ export default defineConfig({
       __STRASDRIVE_BUILD_ID__: JSON.stringify(new Date().toISOString()),
 
       "import.meta.env.VITE_MAPBOX_ACCESS_TOKEN": JSON.stringify(
-        [process.env.VITE_MAPBOX_ACCESS_TOKEN, process.env.MAPBOX_SERVER_TOKEN].find((token) =>
+        [process.env["VITE_MAPBOX_ACCESS_TOKEN"], process.env["MAPBOX_SERVER_TOKEN"]].find((token) =>
           token?.startsWith("pk."),
         ) || "",
       ),
