@@ -1,3 +1,4 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import SpeedLimitBadge from "@/components/driver/SpeedLimitBadge";
 import { publishRefresh } from "@/lib/live-refresh";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
@@ -50,6 +51,8 @@ import { useLiveRoute } from "@/hooks/useLiveRoute";
 import useRouteRadars from "@/hooks/useRouteRadars";
 import { routeQualityLabel } from "@/lib/vtc-routing";
 import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
+
+const StrasDriveNavigation = registerPlugin("StrasDriveNavigation");
 
 function DriverDashboard() {
   const toast = useToast();
@@ -268,6 +271,39 @@ function DriverDashboard() {
     : null;
   const navigating = Boolean(legTarget);
   const { position: navigationFix } = useGeolocation({ watch: navigating || ride?.status === "arrived", maxAge: 0 });
+  const nativeNavigation = Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("StrasDriveNavigation");
+  const navigationLegKey = legTarget && ride ? ride.id + ":" + ride.status : null;
+  const launchedLeg = useRef(null);
+  const nativeQueue = useRef(Promise.resolve());
+  const openNativeNavigation = useCallback(() => {
+    const fix = navigationFix || position;
+    if (!nativeNavigation || !legTarget || !fix) return;
+    const coordinates = [fix.lat, fix.lng, legTarget.lat, legTarget.lng].map(Number);
+    if (!coordinates.every(Number.isFinite)) return;
+    nativeQueue.current = nativeQueue.current.catch(() => {}).then(async () => {
+      await StrasDriveNavigation.stop();
+      await StrasDriveNavigation.start({
+        originLat: coordinates[0], originLng: coordinates[1],
+        destinationLat: coordinates[2], destinationLng: coordinates[3],
+      });
+    }).catch(() => toast("Navigation Mapbox indisponible. Réessayez.", "error"));
+  }, [nativeNavigation, navigationFix, position, legTarget, toast]);
+  useEffect(() => {
+    if (!nativeNavigation) return;
+    if (!navigationLegKey) {
+      if (launchedLeg.current) {
+        launchedLeg.current = null;
+        nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
+      }
+      return;
+    }
+    if (!(navigationFix || position) || launchedLeg.current === navigationLegKey) return;
+    launchedLeg.current = navigationLegKey;
+    openNativeNavigation();
+  }, [nativeNavigation, navigationLegKey, navigationFix, position, openNativeNavigation]);
+  useEffect(() => () => {
+    if (nativeNavigation) nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
+  }, [nativeNavigation]);
   const needsVehicle = profile && !profile.vehicle?.plate;
   const center = position || { lat: 48.5734, lng: 7.7521 }; // Strasbourg par défaut
 
@@ -446,6 +482,11 @@ function DriverDashboard() {
                 {ride.status === "in_progress" ? ride.dropoff.address : ride.pickup.address}
               </p>
 
+              {nativeNavigation && navigating && (
+                <button type="button" className="drv-sheet-toggle" onClick={openNativeNavigation}>
+                  Ouvrir la navigation Mapbox
+                </button>
+              )}
               {navigating && (
                 <div className="drv-sheet-summary">
                   {liveLeg && (
