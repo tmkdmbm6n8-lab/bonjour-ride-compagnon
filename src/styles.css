@@ -898,11 +898,11 @@ textarea.input {
 }
 
 /* Keep attribution legible on the dark basemap */
-.maplibregl-ctrl-attrib {
+.mapboxgl-ctrl-attrib {
   background: rgba(12, 10, 9, 0.75);
   color: #d6d3d1;
 }
-.maplibregl-ctrl-attrib a {
+.mapboxgl-ctrl-attrib a {
   color: var(--gold-500);
 }
 
@@ -1631,7 +1631,7 @@ textarea.input {
   border-radius: 0;
   z-index: 40;
 }
-.drv-map .maplibregl-ctrl-attrib {
+.drv-map .mapboxgl-ctrl-attrib {
   font-size: 10px;
 }
 .drv-map-btn {
@@ -2658,7 +2658,7 @@ a.activity-pill:hover {
 .driver-dark-map .maplibregl-ctrl-group {
   display: none;
 }
-.driver-dark-map .maplibregl-marker:not(.marker-pin):not(.marker-car) {
+.driver-dark-map .mapboxgl-marker:not(.marker-pin):not(.marker-car) {
   width: 46px !important;
   height: 46px !important;
   background: #101010 !important;
@@ -2666,7 +2666,7 @@ a.activity-pill:hover {
   border-radius: 50%;
   box-shadow: 0 0 0 2px #111 !important;
 }
-.driver-dark-map .maplibregl-marker:not(.marker-pin):not(.marker-car)::after {
+.driver-dark-map .mapboxgl-marker:not(.marker-pin):not(.marker-car)::after {
   content: "";
   position: absolute;
   inset: 8px;
@@ -4328,12 +4328,12 @@ a.activity-pill:hover {
 .driver-reference .drv-map.expanded .drv-map-btn {
   top: calc(14px + env(safe-area-inset-top));
 }
-.driver-dark-map .maplibregl-marker:not(.marker-pin):not(.marker-car) {
+.driver-dark-map .mapboxgl-marker:not(.marker-pin):not(.marker-car) {
   background: var(--drv-bg) !important;
   border: 3px solid var(--drv-accent) !important;
   box-shadow: 0 0 0 6px var(--drv-accent-soft) !important;
 }
-.driver-dark-map .maplibregl-marker:not(.marker-pin):not(.marker-car)::after {
+.driver-dark-map .mapboxgl-marker:not(.marker-pin):not(.marker-car)::after {
   background: var(--drv-accent);
 }
 .driver-reference .drv-section-head {
@@ -7098,7 +7098,7 @@ a.activity-pill:hover {
 .driver-dark-map .modern-map .maplibregl-canvas {
   filter: none;
 }
-.modern-map .maplibregl-ctrl-attrib {
+.modern-map .mapboxgl-ctrl-attrib {
   display: block;
   background: rgba(21, 28, 36, 0.92);
   color: #aebdc8;
@@ -7107,7 +7107,7 @@ a.activity-pill:hover {
     sans-serif;
   border-radius: 10px;
 }
-.modern-map .maplibregl-ctrl-attrib a {
+.modern-map .mapboxgl-ctrl-attrib a {
   color: #d5dfe6;
 }
 .modern-map .marker-driver {
@@ -7138,14 +7138,14 @@ a.activity-pill:hover {
   color: #17212d;
   border-color: #17212d;
 }
-.driver-dark-map.modern-map .maplibregl-marker:not(.marker-pin):not(.marker-car),
-.driver-dark-map .modern-map .maplibregl-marker:not(.marker-pin):not(.marker-car) {
+.driver-dark-map.modern-map .mapboxgl-marker:not(.marker-pin):not(.marker-car),
+.driver-dark-map .modern-map .mapboxgl-marker:not(.marker-pin):not(.marker-car) {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
 }
-.driver-dark-map.modern-map .maplibregl-marker::after,
-.driver-dark-map .modern-map .maplibregl-marker::after {
+.driver-dark-map.modern-map .mapboxgl-marker::after,
+.driver-dark-map .modern-map .mapboxgl-marker::after {
   content: none;
 }
 .modern-map .marker-road-alert {
@@ -7713,7 +7713,7 @@ a.activity-pill:hover {
   }
 }
 /* Text credits replace the expandable information button. */
-.modern-map .maplibregl-ctrl-attrib {
+.modern-map .mapboxgl-ctrl-attrib {
   padding: 0 5px;
   border-radius: 5px;
   font-size: 9px;
