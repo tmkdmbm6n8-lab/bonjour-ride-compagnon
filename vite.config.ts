@@ -42,11 +42,6 @@ export default defineConfig({
               handler: "CacheFirst",
               options: { cacheName: "sd-assets", expiration: { maxEntries: 300, maxAgeSeconds: 30 * 24 * 3600 } },
             },
-            {
-              urlPattern: ({ url }) => url.hostname.endsWith("openfreemap.org"),
-              handler: "StaleWhileRevalidate",
-              options: { cacheName: "sd-map", expiration: { maxEntries: 1500, maxAgeSeconds: 14 * 24 * 3600 } },
-            },
           ],
         },
       }),
