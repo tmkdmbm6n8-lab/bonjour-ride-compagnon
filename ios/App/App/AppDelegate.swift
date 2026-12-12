@@ -1,6 +1,9 @@
 import UIKit
 import Capacitor
 import ActivityKit
+import CoreLocation
+import MapboxNavigationCore
+import MapboxNavigationUIKit
 #if canImport(LiveActivityPlugin)
 import LiveActivityPlugin
 #endif
@@ -53,6 +56,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 class StrasDriveBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(StrasDriveSecurityPlugin())
+        bridge?.registerPluginInstance(StrasDriveNavigationPlugin())
         #if canImport(LiveActivityPlugin)
         bridge?.registerPluginInstance(StrasDriveOffersPlugin())
         #endif
@@ -273,5 +277,94 @@ enum StrasDriveOnlineArrow {
             done.signal()
         }
         _ = done.wait(timeout: .now() + 2)
+    }
+}
+
+@objc(StrasDriveNavigationPlugin)
+public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "StrasDriveNavigationPlugin"
+    public let jsName = "StrasDriveNavigation"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
+    ]
+
+    @MainActor private var provider: MapboxNavigationProvider?
+    @MainActor private weak var navigationController: NavigationViewController?
+    @MainActor private var generation = UUID()
+    @MainActor private var pending = false
+
+    @objc func start(_ call: CAPPluginCall) {
+        guard let a = call.getDouble("originLat"), let b = call.getDouble("originLng"),
+              let c = call.getDouble("destinationLat"), let d = call.getDouble("destinationLng"),
+              CLLocationCoordinate2DIsValid(.init(latitude: a, longitude: b)),
+              CLLocationCoordinate2DIsValid(.init(latitude: c, longitude: d)) else {
+            call.reject("Invalid coordinates"); return
+        }
+        Task { @MainActor in
+            guard !self.pending, self.navigationController == nil,
+                  let presenter = self.bridge?.viewController,
+                  presenter.viewIfLoaded?.window != nil,
+                  presenter.presentedViewController == nil else {
+                call.reject("Navigation or another screen already active"); return
+            }
+            guard let token = Bundle.main.object(forInfoDictionaryKey: "MBXAccessToken") as? String,
+                  token.hasPrefix("pk.") else {
+                call.reject("Missing Mapbox public token"); return
+            }
+            self.pending = true
+            let id = UUID()
+            self.generation = id
+            let provider = MapboxNavigationProvider(coreConfig: .init(locationSource: .live))
+            self.provider = provider
+            let navigation = provider.mapboxNavigation
+            let options = NavigationRouteOptions(coordinates: [
+                .init(latitude: a, longitude: b), .init(latitude: c, longitude: d)
+            ])
+            let request = navigation.routingProvider().calculateRoutes(options: options)
+            let result = await request.result
+            guard self.generation == id else {
+                call.reject("Navigation cancelled"); return
+            }
+            self.pending = false
+            switch result {
+            case .failure(let error):
+                self.provider = nil
+                call.reject(error.localizedDescription)
+            case .success(let routes):
+                guard presenter.viewIfLoaded?.window != nil,
+                      presenter.presentedViewController == nil else {
+                    self.provider = nil
+                    call.reject("Navigation screen unavailable"); return
+                }
+                let options = NavigationOptions(
+                    mapboxNavigation: navigation,
+                    voiceController: provider.routeVoiceController,
+                    eventsManager: provider.eventsManager()
+                )
+                let controller = NavigationViewController(navigationRoutes: routes, navigationOptions: options)
+                controller.modalPresentationStyle = .fullScreen
+                controller.routeLineTracksTraversal = true
+                self.navigationController = controller
+                presenter.present(controller, animated: true) { call.resolve() }
+            }
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            self.generation = UUID()
+            self.pending = false
+            if let controller = self.navigationController {
+                controller.dismiss(animated: true) {
+                    self.navigationController = nil
+                    self.provider = nil
+                    call.resolve()
+                }
+            } else {
+                self.provider = nil
+                call.resolve()
+            }
+        }
     }
 }
