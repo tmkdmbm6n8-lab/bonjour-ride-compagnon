@@ -213,7 +213,8 @@ export default function DriverHome({
           viewCacheKey="driver-home"
           destination={destination?.target}
           center={mapCenter}
-          zoom={14}
+          zoom={online ? 14 : 13}
+          homeZoomTransition
           userPosition={(online ? localPosition || position : position || localPosition) || undefined}
           navigationMode={online}
           followPosition={online && position ? position : undefined}
