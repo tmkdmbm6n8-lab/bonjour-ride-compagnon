@@ -1658,6 +1658,17 @@ export async function handleVtc(input, context) {
     const offerFare = await fareForDriver(admin, r, uid);
     const approachKm = distanceToPickupKm(r, me),
       approachMeters = Number.isFinite(approachKm) ? Math.round(approachKm * 1350) : null;
+    const rider = required(await admin.from("profiles").select("name").eq("id", r.rider_id).single());
+    const chainedOffer = await chainedOfferFor(admin, r.id, uid);
+    const chained = chainedOffer?.offered_at && !chainedOffer.released_at ? {
+      remainingSeconds: chainedOffer.remaining_seconds,
+      approachAfterDropoffSeconds: chainedOffer.approach_seconds,
+      approachDistanceMeters: chainedOffer.approach_distance_meters,
+      estimatedPickupWaitSeconds: chainedOffer.eta_seconds,
+      currentRideId: chainedOffer.current_ride_id,
+    } : null;
+    const chainedApproachSeconds = chained?.approachAfterDropoffSeconds;
+    const chainedEtaMinutes = chained ? Math.max(1, Math.round(chained.estimatedPickupWaitSeconds / 60)) : null;
     let profit = null;
     if (me.is_priority && approachMeters != null) {
       const approachSeconds = approachSecondsFor(approachMeters),
@@ -1673,17 +1684,6 @@ export async function handleVtc(input, context) {
         approachSeconds: Math.round(chainedApproachSeconds ?? approachSeconds),
       };
     }
-    const rider = required(await admin.from("profiles").select("name").eq("id", r.rider_id).single());
-    const chainedOffer = await chainedOfferFor(admin, r.id, uid);
-    const chained = chainedOffer?.offered_at && !chainedOffer.released_at ? {
-      remainingSeconds: chainedOffer.remaining_seconds,
-      approachAfterDropoffSeconds: chainedOffer.approach_seconds,
-      approachDistanceMeters: chainedOffer.approach_distance_meters,
-      estimatedPickupWaitSeconds: chainedOffer.eta_seconds,
-      currentRideId: chainedOffer.current_ride_id,
-    } : null;
-    const chainedApproachSeconds = chained?.approachAfterDropoffSeconds;
-    const chainedEtaMinutes = chained ? Math.max(1, Math.round(chained.estimatedPickupWaitSeconds / 60)) : null;
     return {
       offer: {
         airportReturn: r.route.goldReturn || null,
