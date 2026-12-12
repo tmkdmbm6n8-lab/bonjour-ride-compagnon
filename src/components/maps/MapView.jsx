@@ -48,6 +48,7 @@ export default function MapView({
   compact = false,
   followPosition,
   navigationMode = false,
+  homeZoomTransition = false,
   onClick,
   className = "",
   style,
@@ -235,6 +236,7 @@ export default function MapView({
     const marker = new Marker({element:node, rotationAlignment:"map"});
     let frame, displayed, last = 0, lastDraw = 0, attached = false, bearing = 0;
     let previousRoute, previousIndex = 0;
+    let cameraStart = null;
     const tick = (time) => {
       frame = requestAnimationFrame(tick);
       const fix = navFixRef.current;
@@ -259,11 +261,24 @@ export default function MapView({
         routeGeomRef.current = onRoute ? [[p.lng,p.lat], ...route.slice(snap.index+1)] : route;
         drawRoute(map,routeGeomRef.current);
       }
-      if (Date.now()-lastUserMoveRef.current >= 8000) map.jumpTo({center:[p.lng,p.lat],bearing,zoom:Math.max(map.getZoom(),16),padding:fitPadding(map)});
+      if (Date.now()-lastUserMoveRef.current >= 8000) {
+        if (homeZoomTransition && cameraStart === null) {
+          cameraStart = time;
+          map.easeTo({center:[p.lng,p.lat],bearing,zoom:Math.max(map.getZoom(),16),padding:fitPadding(map),duration:1000});
+        } else if (!homeZoomTransition || time-cameraStart >= 1000) {
+          map.jumpTo({center:[p.lng,p.lat],bearing,zoom:Math.max(map.getZoom(),16),padding:fitPadding(map)});
+        }
+      }
     };
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); marker.remove(); };
-  }, [navigationMode]);
+  }, [navigationMode, homeZoomTransition]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !homeZoomTransition || navigationMode) return;
+    map.easeTo({zoom: 13, duration: 650});
+  }, [homeZoomTransition, navigationMode]);
 
   // Cadrage d'itinéraire (hors navigation active)
   useEffect(() => {
