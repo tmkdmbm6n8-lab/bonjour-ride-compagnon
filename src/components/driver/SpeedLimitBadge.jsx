@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const CACHE_MS = 300000;
 const cache = new Map();
@@ -30,15 +30,29 @@ function limitAt(data, lat, lng, accuracy) {
 export default function SpeedLimitBadge({ position }) {
   const [tile,setTile]=useState(null);
   const [now,setNow]=useState(Date.now);
+  const previousFix=useRef(null);
+  const [estimatedSpeed,setEstimatedSpeed]=useState(null);
   const lat=position?.lat, lng=position?.lng;
   const valid=Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180&&Number.isFinite(position?.accuracy)&&position.accuracy<=25&&now-position.timestamp<12000;
   const row=valid?Math.floor(lat*200):null, col=valid?Math.floor(lng*200):null;
   const key=row===null?null:row+":"+col;
   useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),2000);return()=>clearInterval(t);},[]);
   useEffect(()=>{
+    if (!valid) { previousFix.current=null; setEstimatedSpeed(null); return; }
+    const p=previousFix.current;
+    if(p?.timestamp===position.timestamp) return;
+    previousFix.current=position;
+    const dt=p?(position.timestamp-p.timestamp)/1000:0;
+    if(!p||dt<0.5||dt>8){setEstimatedSpeed(null);return;}
+    const meters=Math.hypot((lng-p.lng)*Math.cos(lat*Math.PI/180)*111320,(lat-p.lat)*111320);
+    const uncertainty=Math.max(position.accuracy,p.accuracy);
+    setEstimatedSpeed(meters>uncertainty*2?{value:Math.max(0,meters-uncertainty)/dt*3.6,timestamp:position.timestamp}:null);
+  },[position,valid,lat,lng]);
+  const refresh=Math.floor(now/30000);
+  useEffect(()=>{
     if (!key) return;
     let cancelled=false;
-    const endpoint=import.meta.env.VITE_SPEED_LIMIT_OVERPASS_URL;
+    const endpoint=import.meta.env.VITE_SPEED_LIMIT_OVERPASS_URL || "https://overpass-api.de/api/interpreter";
     if (!endpoint) return;
     const saved=cache.get(key);
     if(saved && Date.now()-saved.at<CACHE_MS){setTile({key,...saved});return;}
@@ -50,9 +64,9 @@ export default function SpeedLimitBadge({ position }) {
       .then(d=>{if(d.remark||!Array.isArray(d.elements))return;const entry={at:Date.now(),ways:d.elements};if(cache.size>=30)cache.delete(cache.keys().next().value);cache.set(key,entry);if(!cancelled)setTile({key,...entry});})
       .catch(()=>{}).finally(()=>clearTimeout(timer));
     return()=>{cancelled=true;clearTimeout(timer);controller.abort();};
-  },[key,row,col]);
+  },[key,row,col,refresh]);
   const limit=valid&&tile?.key===key&&now-tile.at<CACHE_MS?limitAt(tile.ways,lat,lng,position.accuracy):null;
-  const speed=valid&&Number.isFinite(position.speed)&&position.speed>=0?position.speed*3.6:null;
+  const speed=valid?(Number.isFinite(position.speed)&&position.speed>=0?position.speed*3.6:estimatedSpeed?.timestamp===position.timestamp?estimatedSpeed.value:null):null;
   const over=limit!==null&&speed!==null&&speed>limit;
   return <div aria-label={limit===null?"Limitation indisponible": "Limitation indicative "+limit+" km/h"+(over?", dépassement":"")} style={{flexShrink:0,pointerEvents:"none",background:over?"#991b1b":"#111319",color:over?"#fff":"#f8fafc",border:"2px solid "+(over?"#ef4444":"#69717e"),borderRadius:14,minWidth:54,padding:"5px 8px",textAlign:"center",lineHeight:1.1}}>
     <div style={{fontSize:10}}>MAX</div><strong style={{fontSize:24,fontVariantNumeric:"tabular-nums"}}>{limit??"—"}</strong><div style={{fontSize:10}}>km/h</div>
