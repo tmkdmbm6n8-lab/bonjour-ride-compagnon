@@ -139,6 +139,14 @@ export async function registerDriverPush({ audience = "driver" } = {}) {
       return;
     }
     await PushNotifications.register();
+    const existingToken = localStorage.getItem(TOKEN_KEY);
+    if (existingToken) {
+      void apiFetch("/api/notifications/push-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: existingToken, platform: platform === "ios" ? "ios" : "android" }),
+      });
+    }
 
     if (audience !== "driver" || platform !== "ios") return;
     const { LiveActivity } = await import("capacitor-live-activity");
