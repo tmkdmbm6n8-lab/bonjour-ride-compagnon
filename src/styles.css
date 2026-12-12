@@ -11998,3 +11998,9 @@ body:has(.mobile-ride-chat input:focus) {
   width: 100%;
   font-size: 14px;
 }
+
+/* Equal vertical spacing in active ride controls. */
+.drv-ride-dock .drv-mid-actions-bar .drv-action-pill {
+  margin-top: 0;
+  margin-bottom: 0;
+}
