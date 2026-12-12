@@ -352,7 +352,7 @@ function DriverDashboard() {
       ) : ride ? (
         <div className="drv-active-ride-page">
           
-          {/* 1. Carte de course Mapbox sans guidage personnalisé */}
+          {/* 1. Carte de course OpenStreetMap en plein écran */}
           <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
             <MapView
               center={center}
@@ -363,9 +363,10 @@ function DriverDashboard() {
                 ride && ride.status === "in_progress" ? { lat: ride.dropoff.lat, lng: ride.dropoff.lng } : undefined
               }
               destination={destination?.target}
+              routeGeometry={driverRoute}
               fit
               fitTo={[position, ride.status === "in_progress" ? ride.dropoff : ride.pickup].filter(Boolean)}
-              followPosition={navigating ? navigationFix || position : undefined}
+              navigationMode={navigating}
             />
           </div>
 
