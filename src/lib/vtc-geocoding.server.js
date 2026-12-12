@@ -1,67 +1,44 @@
-// Address lookup: Google Maps (managed connector) first, then free backups when Google
-// is out of quota or unreachable — French Géoplateforme (BAN) and OpenStreetMap Photon.
+// Address lookup: Mapbox Geocoding v6 (official API, public token) first, then free backups
+// when Mapbox is out of quota or unreachable — French Géoplateforme (BAN) and OpenStreetMap Photon.
+import { geocodeUrl, mapboxServerToken, placesFromMapbox } from "./vtc-mapbox.js";
+
 export const STRASBOURG_SEARCH_CENTER = { lat: 48.5734, lng: 7.7521 };
 export const STRASBOURG_SEARCH_BBOX = [7.2, 48.22, 8.3, 48.93];
-const GATEWAY = "https://connector-gateway.lovable.dev/google_maps";
 const BAN = "https://data.geopf.fr/geocodage";
 const PHOTON = "https://photon.komoot.io";
-const USER_AGENT = "StrasDrive/1.0 (+https://bonjour-ride-compagnon.lovable.app)";
+const USER_AGENT = "StrasDrive/1.0 (+https://strasdrive.fr)";
 
-// After a quota error Google is skipped for a while so every keystroke does not burn a call.
+// After a quota error Mapbox is skipped for a while so every keystroke does not burn a call.
 const DEFAULT_COOLDOWN_MS = 10 * 60 * 1000;
 const MAX_COOLDOWN_MS = 60 * 60 * 1000;
-let googlePausedUntil = 0;
+let primaryPausedUntil = 0;
 export function resetGeocodingCooldown() {
-  googlePausedUntil = 0;
+  primaryPausedUntil = 0;
 }
-export function googleGeocodingPaused(now = Date.now()) {
-  return now < googlePausedUntil;
+export function mapboxGeocodingPaused(now = Date.now()) {
+  return now < primaryPausedUntil;
 }
-function pauseGoogle(retryAfterSeconds, now = Date.now()) {
+function pausePrimary(retryAfterSeconds, now = Date.now()) {
   const asked = Number(retryAfterSeconds) * 1000;
   const ms = Number.isFinite(asked) && asked > 0 ? Math.min(asked, MAX_COOLDOWN_MS) : DEFAULT_COOLDOWN_MS;
-  googlePausedUntil = now + ms;
+  primaryPausedUntil = now + ms;
 }
 
 class QuotaError extends Error {}
 
-async function googleSearch({ reverse, lat, lng, text }, fetcher) {
-  const token = process.env.LOVABLE_API_KEY,
-    key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!token || !key) throw new Error("La recherche Google Maps n’est pas encore configurée");
-  const params = new URLSearchParams({ language: "fr", region: "fr" });
-  if (reverse) params.set("latlng", `${lat},${lng}`);
-  else {
-    params.set("address", text);
-    params.set("bounds", "48.22,7.2|48.93,8.3");
-    params.set("components", "country:FR");
-  }
-  const response = await fetcher(`${GATEWAY}/maps/api/geocode/json?${params}`, {
-    headers: { Authorization: `Bearer ${token}`, "X-Connection-Api-Key": key },
+async function mapboxSearch(query, fetcher) {
+  const token = mapboxServerToken();
+  if (!token) throw new Error("La recherche Mapbox n’est pas encore configurée");
+  const response = await fetcher(geocodeUrl(query, token, STRASBOURG_SEARCH_BBOX, STRASBOURG_SEARCH_CENTER), {
+    headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(8000),
   });
   if (response.status === 429) {
-    pauseGoogle(response.headers?.get?.("retry-after"));
-    throw new QuotaError("Quota Google atteint");
+    pausePrimary(response.headers?.get?.("retry-after"));
+    throw new QuotaError("Quota Mapbox atteint");
   }
-  if (!response.ok) throw new Error(`Google indisponible [${response.status}]`);
-  const data = await response.json();
-  if (data.status === "ZERO_RESULTS") return [];
-  if (data.status === "OVER_QUERY_LIMIT" || data.status === "OVER_DAILY_LIMIT") {
-    pauseGoogle();
-    throw new QuotaError("Quota Google atteint");
-  }
-  if (data.status !== "OK") throw new Error(`Google indisponible [${data.status}]`);
-  return (data.results || [])
-    .filter((r) => Number.isFinite(r.geometry?.location?.lat) && Number.isFinite(r.geometry?.location?.lng))
-    .map((r) => ({
-      name: r.formatted_address?.split(",")[0] || "Adresse",
-      address: r.formatted_address || "Adresse",
-      lat: r.geometry.location.lat,
-      lng: r.geometry.location.lng,
-      type: r.types?.[0] || "",
-    }))
-    .filter((r) => reverse || inBbox(r.lat, r.lng));
+  if (!response.ok) throw new Error(`Mapbox indisponible [${response.status}]`);
+  return placesFromMapbox(await response.json()).filter((r) => query.reverse || inBbox(r.lat, r.lng));
 }
 
 function inBbox(lat, lng) {
@@ -152,7 +129,9 @@ async function backupSearch(query, fetcher) {
   return merged;
 }
 
-export async function geoSearch(q, fetcher = fetch, provider = "auto") {
+export async function geoSearch(q, fetcher = fetch, requested = "auto") {
+  // "google" is the legacy saved value of the primary provider, now Mapbox.
+  const provider = requested === "google" ? "mapbox" : requested;
   const reverse = q.get("reverse") === "1";
   const lat = Number.parseFloat(q.get("lat")),
     lng = Number.parseFloat(q.get("lng"));
@@ -171,15 +150,15 @@ export async function geoSearch(q, fetcher = fetch, provider = "auto") {
     try { return { results: (await backupSearch(query, fetcher)).slice(0, limit), provider: "osm" }; }
     catch (error) { console.error("[geo] OSM indisponible:", error?.message || error); throw new Error("La recherche OpenStreetMap est momentanément indisponible"); }
   }
-  // Text search: Google (street addresses) and the free bases (places like stations,
+  // Text search: Mapbox (street addresses) and the free bases (places like stations,
   // the airport, hotels, plus every French street number) run together and are merged,
-  // so a name Google's geocoder does not know still shows up.
-  if (!reverse && (provider === "auto" || provider === "google")) {
+  // so a name Mapbox's geocoder does not know still shows up.
+  if (!reverse && (provider === "auto" || provider === "mapbox")) {
     const [g, b] = await Promise.allSettled([
-      googleGeocodingPaused() ? Promise.resolve([]) : googleSearch(query, fetcher),
+      mapboxGeocodingPaused() ? Promise.resolve([]) : mapboxSearch(query, fetcher),
       backupSearch(query, fetcher),
     ]);
-    if (g.status === "rejected") console.warn("[geo] Google indisponible, bascule sur le secours:", g.reason?.message || g.reason);
+    if (g.status === "rejected") console.warn("[geo] Mapbox indisponible, bascule sur le secours:", g.reason?.message || g.reason);
     const gr = g.status === "fulfilled" ? g.value : [];
     const br = b.status === "fulfilled" ? b.value : [];
     if (g.status === "rejected" && b.status === "rejected") throw new Error("La recherche d’adresse est momentanément indisponible");
@@ -187,17 +166,17 @@ export async function geoSearch(q, fetcher = fetch, provider = "auto") {
     for (const r of [...gr.slice(0, 3), ...br, ...gr.slice(3)]) if (!merged.some((m) => near(m, r))) merged.push(r);
     const results = merged.slice(0, limit);
     if (results.length === 0) return { results: [] };
-    return gr.length ? { results, provider: "google" } : { results, backup: true, provider: "osm" };
+    return gr.length ? { results, provider: "mapbox" } : { results, backup: true, provider: "osm" };
   }
-  if (!googleGeocodingPaused()) {
+  if (!mapboxGeocodingPaused()) {
     try {
-      const results = (await googleSearch(query, fetcher)).slice(0, limit);
-      return results.length === 0 ? { results: [] } : { results, provider: "google" };
+      const results = (await mapboxSearch(query, fetcher)).slice(0, limit);
+      return results.length === 0 ? { results: [] } : { results, provider: "mapbox" };
     } catch (error) {
-      console.warn("[geo] Google indisponible, bascule sur le secours:", error?.message || error);
+      console.warn("[geo] Mapbox indisponible, bascule sur le secours:", error?.message || error);
     }
   }
-  if (provider === "google") throw new Error("Google Places est indisponible ou son quota est atteint. Sélectionnez OSM dans les réglages.");
+  if (provider === "mapbox") throw new Error("Mapbox est indisponible ou son quota est atteint. Sélectionnez OSM dans les réglages.");
   try {
     return { results: (await backupSearch(query, fetcher)).slice(0, limit), backup: true, provider: "osm" };
   } catch (error) {

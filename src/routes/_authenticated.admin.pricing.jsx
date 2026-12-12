@@ -75,7 +75,7 @@ function AdminPricingPage() {
     <section className="card card-pad">
       <h2>Recherche d’adresses</h2>
       <label className="block mt-3"><span className="small">Service de recherche</span><select className="input mt-1" value={provider} disabled={saving !== null} onChange={event => saveProvider(event.target.value)}>
-        <option value="auto">Automatique</option><option value="google">Google</option><option value="osm">OpenStreetMap</option>
+        <option value="auto">Automatique</option><option value="mapbox">Mapbox</option><option value="osm">OpenStreetMap</option>
       </select></label>
     </section>
   </div>;

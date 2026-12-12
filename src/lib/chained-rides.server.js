@@ -1,3 +1,4 @@
+import { isTrafficSource } from "./vtc-mapbox.js";
 import { canReceiveNextRide, nextRideEligibility } from "./vtc-next-ride";
 import {
   DEFAULT_CHAINED_RIDE_SETTINGS,
@@ -36,7 +37,7 @@ export function preliminaryChainedCandidate(driver, currentRide, settings, now =
 
 /**
  * Computes each approach from the CURRENT DROPOFF, never from the driver's GPS.
- * One row per next ride/driver caches Google for at most 45 s, including failures.
+ * One row per next ride/driver caches Mapbox for at most 45 s, including failures.
  */
 export async function prepareChainedDrivers(db, nextRide, drivers, googleRoute, now = Date.now()) {
   drivers = drivers.filter(driver => compensationDriverAllowed(nextRide, driver.user_id));
@@ -55,7 +56,7 @@ export async function prepareChainedDrivers(db, nextRide, drivers, googleRoute, 
       let approachRoute = null;
       if (previous && fresh(previous, now, settings.routeMaxAgeSeconds) && !previous.release_reason?.startsWith("route_")) {
         approachRoute = {
-          source: "google", traffic: true, approximate: false,
+          source: "mapbox", traffic: true, approximate: false,
           durationSeconds: previous.approach_seconds,
           distanceMeters: previous.approach_distance_meters,
           at: previous.route_at,
@@ -189,7 +190,7 @@ export async function chainingForSerialization(db, ride, refreshCurrent, googleR
         if (current) {
           const [live, approach] = await Promise.all([refreshCurrent(current), googleRoute(current.dropoff, ride.pickup)]);
           const remaining = live?.trafficRoute || live;
-          if (remaining?.source === "google" && approach?.source === "google") {
+          if (isTrafficSource(remaining?.source) && isTrafficSource(approach?.source)) {
             const at = new Date().toISOString();
             const updated = required(await db.from("chained_ride_offers").update({remaining_seconds: Math.round(remaining.durationSeconds), approach_seconds: Math.round(approach.durationSeconds), approach_distance_meters: Math.round(approach.distanceMeters), eta_seconds: Math.round(remaining.durationSeconds + approach.durationSeconds), route_at: at, updated_at: at})
               .eq("ride_id", ride.id).eq("driver_id", ride.driver_id).is("released_at", null).is("promoted_at", null).select("*").maybeSingle());

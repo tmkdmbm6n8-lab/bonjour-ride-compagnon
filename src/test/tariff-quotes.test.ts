@@ -10,10 +10,10 @@ function database(rows: any[] = []) {
 describe('pipeline commun des devis et réservations', () => {
   beforeEach(() => {
     vi.stubEnv('LOVABLE_API_KEY','test-connector-token');
-    vi.stubEnv('GOOGLE_MAPS_API_KEY','test-map-key');
+    vi.stubEnv('MAPBOX_SERVER_TOKEN','pk.test-map-key');
     vi.stubGlobal('fetch',vi.fn(async (url: string) => {
-      if (!String(url).startsWith('https://connector-gateway.lovable.dev/google_maps/routes/')) throw new Error('Unexpected external request');
-      return Response.json({routes:[{distanceMeters:20513.6,duration:'1550.1s',staticDuration:'1550.1s',polyline:{encodedPolyline:'_p~iF~ps|U_ulLnnqC_mqNvxq`@'}}]});
+      if (!String(url).startsWith('https://api.mapbox.com/directions/v5/mapbox/driving-traffic/')) throw new Error('Unexpected external request');
+      return Response.json({code:'Ok',routes:[{distance:20513.6,duration:1550.1,duration_typical:1550.1,geometry:{coordinates:[[7.75,48.57],[7.73,48.58]]}}]});
     }));
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -27,7 +27,7 @@ describe('pipeline commun des devis et réservations', () => {
     expect(db.filter).toHaveBeenCalledWith('vehicle_type',['economy','comfort','pet','xl']);
   });
   it('renvoie les minimums avec centimes dans les quatre devis serveur', async () => {
-    vi.stubGlobal('fetch',vi.fn(async () => Response.json({routes:[{distanceMeters:100,duration:'30s',staticDuration:'30s',polyline:{encodedPolyline:'_p~iF~ps|U_ulLnnqC_mqNvxq`@'}}]})));
+    vi.stubGlobal('fetch',vi.fn(async () => Response.json({code:'Ok',routes:[{distance:100,duration:30,duration_typical:30,geometry:{coordinates:[[7.75,48.57],[7.73,48.58]]}}]})));
     const quote=await estimates(database(),pickup,dropoff);
     expect(Object.fromEntries(Object.entries(quote.estimates).map(([key,fare]:any)=>[key,fare.total]))).toEqual({economy:11.98,comfort:17.98,pet:15.98,xl:15.98});
     expect(fetch).toHaveBeenCalledTimes(1);

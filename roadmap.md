@@ -1,5 +1,16 @@
 # StrasDrive — import fidèle de l’archive
 
+## Migration complète Mapbox — 12 décembre 2026
+- [x] Inspecter le ZIP de feat/mapbox-web et relever les anomalies ; aucun fichier natif importé.
+- [x] Enregistrer le nouveau choix : remplacer Google par Mapbox pour affichage, adresses et itinéraires ; préserver les formules tarifaires, commissions, paiements et dispatch.
+- [x] Vérifier les scopes officiels demandés par l’utilisateur : aucun scope secret fonctionnel nécessaire pour Directions/Geocoding ; styles:read et fonts:read pour la carte vectorielle, aucun accès administratif ajouté.
+- [x] Vérifier le jeton déjà dans .env sans afficher sa valeur : public (pk.), utilisable uniquement pour la carte selon les instructions du connecteur.
+- [ ] Connecter Mapbox avec les credentials serveur nécessaires — connexion refusée ; Google reste lié pour ne pas casser le service actuel. Le guide Lovable exige sk. côté serveur, alors que les APIs Directions/Geocoding Mapbox ne demandent aucun scope secret dédié : ne pas attribuer une permission administrative inutile pour obtenir ce format.
+- [ ] Remplacer les appels Google et le fond de carte, corriger marqueurs/cadrage et attributions, adapter les mentions juridiques.
+- [ ] Synchroniser dépendances Bun/npm et retirer seulement les anciennes bibliothèques inutilisées.
+- [ ] Exécuter tous les tests, la compilation et les vérifications visuelles ; documenter les limites et toute incidence du nouveau fournisseur sur les distances/durées des estimations.
+- [ ] Déconnecter Google lors de la bascule validée ; ne pas publier ni modifier les fichiers natifs.
+
 ## Stripe Connect — 10 décembre 2026
 - [x] Intégrer les versements bancaires instantanés avec autorisation réelle désactivée, distincts des transferts Connect.
 - [x] Conserver les frais validés séparés des frais Stripe constatés ; ne jamais facturer un frais estimé comme réel.

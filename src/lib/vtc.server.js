@@ -90,14 +90,11 @@ import {
 } from "./vtc-classes";
 import {
   approximateRoute,
-  routeFromGoogle,
-  routeFromOsrm,
-  googleRouteRequest,
-  GOOGLE_ROUTE_FIELDS,
   liveTarget,
   liveRouteFresh,
   routeQualityLabel,
 } from "./vtc-routing";
+import { directionsUrl, mapboxServerToken, routeFromMapbox } from "./vtc-mapbox.js";
 import {
   DOCUMENTS_BUCKET,
   documentSpec,
@@ -300,7 +297,7 @@ async function serialize(db, r, actor, raw = false) {
     }
   }
 
-  if (r.status === "queued") out.chaining = await chainingForSerialization(db, r, current => liveRoute(db, current), googleRoute);
+  if (r.status === "queued") out.chaining = await chainingForSerialization(db, r, current => liveRoute(db, current), mapboxRoute);
   if (["searching", "accepted", "arrived", "queued"].includes(r.status) && actor) out.cancellationPolicy = await cancellationPolicy(db, r, actor);
 
   if (raw) {
@@ -311,53 +308,28 @@ async function serialize(db, r, actor, raw = false) {
   return out;
 }
 
-const MAPS_GATEWAY = "https://connector-gateway.lovable.dev/google_maps";
-async function googleRoute(a, b) {
-  const lovable = process.env.LOVABLE_API_KEY,
-    maps = process.env.GOOGLE_MAPS_API_KEY;
-  if (!lovable || !maps) {
-    console.error("Google Routes: connector credentials missing");
+async function mapboxRoute(a, b) {
+  const token = mapboxServerToken();
+  if (!token) {
+    console.error("Mapbox Directions: MAPBOX_SERVER_TOKEN missing");
     return null;
   }
   try {
-    const res = await fetch(`${MAPS_GATEWAY}/routes/directions/v2:computeRoutes`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${lovable}`,
-        "X-Connection-Api-Key": maps,
-        "Content-Type": "application/json",
-        "X-Goog-FieldMask": GOOGLE_ROUTE_FIELDS,
-      },
-      body: JSON.stringify(googleRouteRequest(a, b)),
-      signal: AbortSignal.timeout(8000),
-    });
+    const res = await fetch(directionsUrl(a, b, token), { signal: AbortSignal.timeout(8000) });
     if (!res.ok) {
-      console.error(`Google Routes failed [${res.status}]: ${(await res.text()).slice(0, 500)}`);
+      console.error(`Mapbox Directions failed [${res.status}]: ${(await res.text()).slice(0, 500)}`);
       return null;
     }
-    return routeFromGoogle(await res.json());
+    return routeFromMapbox(await res.json());
   } catch (e) {
-    console.error("Google Routes error", e?.message);
+    console.error("Mapbox Directions error", e?.message);
     return null;
   }
 }
 async function routeBetween(a, b) {
   if (!validPoint(a) || !validPoint(b)) throw new Error("Adresses invalides");
-  // Google only; an outage yields an explicitly approximate estimate without a road line.
-  return (await googleRoute(a, b)) || approximateRoute(haversineDistance(a.lat, a.lng, b.lat, b.lng));
-}
-// Use OSM road geometry for navigation only, without changing fare estimates.
-async function osmNavigationRoute(a, b) {
-  const base = process.env.OSRM_BASE_URL;
-  if (!base) return null;
-  try {
-    const url = new URL(base.replace(/\/+$/, "") + "/route/v1/driving/" + a.lng + "," + a.lat + ";" + b.lng + "," + b.lat);
-    url.searchParams.set("overview", "full");
-    url.searchParams.set("geometries", "geojson");
-    url.searchParams.set("steps", "false");
-    const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
-    return response.ok ? routeFromOsrm(await response.json()) : null;
-  } catch { return null; }
+  // Mapbox driving-traffic only; an outage yields an explicitly approximate estimate without a road line.
+  return (await mapboxRoute(a, b)) || approximateRoute(haversineDistance(a.lat, a.lng, b.lat, b.lng));
 }
 /** Live leg driver → pickup/destination, shared by rider and driver through rides.live_route. */
 async function liveRoute(admin, r) {
@@ -366,12 +338,11 @@ async function liveRoute(admin, r) {
   if (liveRouteFresh(r.live_route, r.status)) return r.live_route;
   const d = required(await admin.from("drivers").select("location").eq("user_id", r.driver_id).single());
   if (!validPoint(d.location) || !validPoint(target)) return null;
-  const [original, osm] = await Promise.all([routeBetween(d.location, target), osmNavigationRoute(d.location, target)]);
-  // Keep the displayed geometry and distance from the same itinerary.
-  const route = osm || original;
-  const value = { ...route, status: r.status, target: target.kind, at: new Date().toISOString(),
-    // Keep the traffic-aware Google leg separately when OSRM supplies the displayed geometry.
-    trafficRoute: original ? { ...original, status: r.status, target: target.kind, at: new Date().toISOString() } : null,
+  // One Mapbox itinerary supplies geometry, distance and traffic-aware duration together.
+  const route = await routeBetween(d.location, target);
+  const at = new Date().toISOString();
+  const value = { ...route, status: r.status, target: target.kind, at,
+    trafficRoute: { ...route, status: r.status, target: target.kind, at },
   };
   required(await admin.from("rides").update({ live_route: value }).eq("id", r.id).eq("status", r.status));
   return value;
@@ -2310,11 +2281,13 @@ export async function handleVtc(input, context) {
   if (p === "/api/admin/address-search-provider") {
     if (method === "GET") {
       const row = required(await admin.from("pricing_rules").select("rule").eq("vehicle_type", "address_search_provider").maybeSingle());
-      return { provider: row?.rule?.provider || "auto" };
+      const saved = row?.rule?.provider || "auto";
+      return { provider: saved === "google" ? "mapbox" : saved };
     }
     if (method === "PUT") {
-      const provider = String(body.provider || "");
-      if (!["auto", "osm", "google"].includes(provider)) throw new Error("Fournisseur d'adresses invalide");
+      const asked = String(body.provider || "");
+      const provider = asked === "google" ? "mapbox" : asked;
+      if (!["auto", "osm", "mapbox"].includes(provider)) throw new Error("Fournisseur d'adresses invalide");
       required(await admin.from("pricing_rules").upsert({
         vehicle_type: "address_search_provider", is_active: false,
         rule: { provider, updatedAt: new Date().toISOString() },
@@ -2743,7 +2716,7 @@ async function assignOffer(db, r, pool, skipDestination = false) {
     }
   }
   // Enrich only the candidates near drop-off; a failed/approximate route removes them, never free drivers.
-  drivers = await prepareChainedDrivers(db, r, drivers, googleRoute);
+  drivers = await prepareChainedDrivers(db, r, drivers, mapboxRoute);
   let route = r.route;
   if (!r.dispatch_phase && !route?.goldReturn) {
     const candidates = availableFor(r, drivers);

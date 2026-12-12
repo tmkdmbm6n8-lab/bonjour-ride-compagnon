@@ -1,3 +1,4 @@
+import { isTrafficSource } from "./vtc-mapbox.js";
 import { canServe } from "./vtc-classes";
 import { tripPrefsAllow } from "./vtc-trip-prefs";
 
@@ -9,7 +10,7 @@ export const NEXT_RIDE_ROUTE_MAX_AGE_MS = 45 * 1000;
 function freshTrafficRoute(route, now, maxAgeMs = NEXT_RIDE_ROUTE_MAX_AGE_MS) {
   const at = Date.parse(route?.at || "");
   return (
-    route?.source === "google" &&
+    isTrafficSource(route?.source) &&
     route.traffic === true &&
     !route.approximate &&
     Number.isFinite(route.durationSeconds) &&

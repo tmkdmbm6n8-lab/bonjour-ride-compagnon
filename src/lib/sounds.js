@@ -290,7 +290,7 @@ export function playRadarBeep() {
    document.addEventListener('click', event => {
      if (event.defaultPrevented && !event.target?.closest?.('a,button,[role="button"]')) return;
      const el = event.target?.closest?.('button,a[href],[role="button"],[role="tab"],[role="switch"],[role="menuitem"],input[type="checkbox"],input[type="radio"],select,summary');
-     if (!el || el.closest('[disabled],[aria-disabled="true"],[data-no-click-sound],.sd-close-control,.drv-go-btn:not(.vehicle-needed),.driver-incoming-accept,.driver-incoming-refuse,.driver-desktop-status button,.mapboxgl-map,.leaflet-container,.maplibregl-map')) return;
+     if (!el || el.closest('[disabled],[aria-disabled="true"],[data-no-click-sound],.sd-close-control,.drv-go-btn:not(.vehicle-needed),.driver-incoming-accept,.driver-incoming-refuse,.driver-desktop-status button,.mapboxgl-map,.leaflet-container,.mapboxgl-map')) return;
      if (/^(retour|fermer|accepter|refuser|passer hors ligne|passer en ligne)$/i.test((el.getAttribute('aria-label')||el.textContent||'').trim())) return;
      playSound('ui-click');
    }, true);
