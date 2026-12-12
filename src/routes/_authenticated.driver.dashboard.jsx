@@ -351,7 +351,7 @@ function DriverDashboard() {
         </section>
       ) : ride ? (
         <div className="drv-active-ride-page">
-          {["accepted", "arrived", "in_progress"].includes(ride.status) && <SpeedLimitBadge key={ride.id} position={navigationFix} />}
+          
           {/* 1. Carte de course OpenStreetMap en plein écran */}
           <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
             <MapView
@@ -400,8 +400,9 @@ function DriverDashboard() {
 
           {/* 3. Au-dessus du volet bas : Pause 2 min à gauche / Annuler à droite */}
           <div className="drv-ride-dock">
-            <div className="drv-mid-actions-bar">
-              <RidePauseButton key={ride.id} rideId={ride.id} />
+            <div className="drv-mid-actions-bar" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
+              {["accepted", "arrived", "in_progress"].includes(ride.status) && <SpeedLimitBadge key={ride.id} position={navigationFix} />}
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, marginLeft: "auto" }}>
 
               {ride.status !== "in_progress" && (
                 <button className="drv-action-pill drv-cancel-pill" onClick={() => setCancelOpen(true)}>
@@ -409,6 +410,8 @@ function DriverDashboard() {
                   <span>Annuler</span>
                 </button>
               )}
+              <RidePauseButton key={ride.id} rideId={ride.id} />
+              </div>
             </div>
 
             {/* 4. Tout en bas : Volet rétractable d'informations centré */}
