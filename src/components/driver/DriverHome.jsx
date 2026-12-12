@@ -204,7 +204,7 @@ export default function DriverHome({
         .drv-go-btn.drv-online-stop:disabled::after { animation-play-state: paused; }
         @keyframes sdOfflineOrbit { 0%,100% { transform: rotate(-60deg); } 50% { transform: rotate(120deg); } }
         @media (prefers-reduced-motion: reduce) { .drv-go-btn.drv-online-stop::after { animation: none !important; } }
-        @keyframes sdGoSonar { 0% { transform: scale(.85); opacity: 0; } 20% { opacity: .8; } 100% { transform: scale(1.45); opacity: 0; } }
+        @keyframes sdGoSonar { 0% { transform: scale(.85); opacity: 0; } 20% { opacity: .6; } 100% { transform: scale(1.45); opacity: 0; } }
         @media (prefers-reduced-motion: reduce) { .drv-go-btn.sd-go-dynamic, .sd-go-beacon i { animation: none !important; } .sd-go-beacon i { opacity: 0; } }
       `}</style>
       {/* ── Carte plein écran ── */}
