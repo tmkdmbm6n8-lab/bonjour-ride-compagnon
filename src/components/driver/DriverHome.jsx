@@ -83,21 +83,6 @@ export default function DriverHome({
   const [helpOpen, setHelpOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const availabilityTouch = useRef(0);
-  const [activating, setActivating] = useState(false);
-  const requestedOnline = useRef(false);
-  const activationTimer = useRef(null);
-  useEffect(() => {
-    if (online && !loading && requestedOnline.current) {
-      requestedOnline.current = false;
-      setActivating(true);
-      activationTimer.current = setTimeout(() => setActivating(false), 320);
-    } else if (!online && !busy && !loading) {
-      requestedOnline.current = false;
-      setActivating(false);
-      clearTimeout(activationTimer.current);
-    }
-  }, [online, busy, loading]);
-  useEffect(() => () => clearTimeout(activationTimer.current), []);
   const radarStatusRef = useRef(null);
   const radarSweepRef = useRef(null);
   useEffect(() => {
@@ -141,9 +126,6 @@ export default function DriverHome({
   return (
     <div className={`drv-cockpit-root ${online ? "is-online" : ""}`}>
       <style>{`
-        .drv-online-status.sd-online-signature.sd-soft-activation { animation: sdSoftActivation 320ms ease-out both; }
-        @keyframes sdSoftActivation { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature.sd-soft-activation { animation: none; } }
         .drv-online-status.sd-online-signature { position: relative; isolation: isolate; overflow: hidden; border-radius: 12px; justify-content: flex-start; gap: 12px; box-shadow: none; animation: none; }
         @media (max-width: 900px) {
           .shell-driver:has(.drv-cockpit-bottom-bar > .sd-online-signature) > .sidebar { border-top: 0 !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -362,7 +344,7 @@ export default function DriverHome({
           <button
             type="button"
             ref={radarStatusRef}
-            className={`drv-online-status sd-online-signature ${waiting ? "is-searching" : ""} ${activating ? "sd-soft-activation" : ""}`}
+            className={`drv-online-status sd-online-signature ${waiting ? "is-searching" : ""}`}
             onClick={() => waiting && setStatusOpen(v => !v)}
             onTouchStart={e => { availabilityTouch.current = e.touches[0].clientY; }}
             onTouchEnd={e => { const dy = e.changedTouches[0].clientY - availabilityTouch.current; if (waiting && Math.abs(dy) > 45) { e.preventDefault(); setStatusOpen(dy < 0); } }}
@@ -391,7 +373,7 @@ export default function DriverHome({
         ) : (
           <button
             className={`drv-go-btn is-offline sd-go-dynamic ${busy ? "sd-go-connecting" : ""}`}
-            onClick={() => { requestedOnline.current = true; onToggle(); }}
+            onClick={onToggle}
             disabled={busy || loading}
             aria-label={busy ? "Connexion en cours" : "Passer en ligne"}
             aria-busy={busy}
