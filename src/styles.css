@@ -12004,3 +12004,24 @@ body:has(.mobile-ride-chat input:focus) {
   margin-top: 0;
   margin-bottom: 0;
 }
+
+/* SOS: keep the complete dialog inside the device safe area. */
+.modal-portal-overlay:has(.drv-sos-list) {
+  box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px) !important;
+}
+.modal-portal-overlay:has(.drv-sos-list) > .modal {
+  max-height: 100% !important;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.modal-portal-overlay:has(.drv-sos-list) .modal-header {
+  padding: 14px 18px;
+  align-items: center;
+}
+.modal-portal-overlay:has(.drv-sos-list) .modal-body {
+  padding: 16px 18px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.modal-portal-overlay:has(.drv-sos-list) .drv-sos-list { margin-bottom: 0; }
