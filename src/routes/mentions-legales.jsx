@@ -49,7 +49,7 @@ function LegalNoticePage() {
         <a href="/privacy" style={linkStyle}>politique de confidentialité</a>. Contact données personnelles : {COMPANY.dpoEmail}. Vous pouvez aussi saisir la CNIL (<a href="https://www.cnil.fr" style={linkStyle} target="_blank" rel="noreferrer">cnil.fr</a>). </p>
 
       <h2>6. Propriété intellectuelle</h2>
-      <p> La marque StrasDrive, les textes, le logo et l’interface du service sont protégés. Toute reproduction sans autorisation est interdite. Les fonds de carte sont fournis par © les contributeurs d’OpenStreetMap, sous licence ODbL (<a href="https://www.openstreetmap.org/copyright" style={linkStyle} target="_blank" rel="noreferrer">openstreetmap.org/copyright</a>). </p>
+      <p> La marque StrasDrive, les textes, le logo et l’interface du service sont protégés. Toute reproduction sans autorisation est interdite. Les fonds de carte sont fournis par Mapbox et peuvent intégrer des données © les contributeurs d’OpenStreetMap, sous licence ODbL (<a href="https://www.openstreetmap.org/copyright" style={linkStyle} target="_blank" rel="noreferrer">openstreetmap.org/copyright</a>). </p>
 
       <h2>7. Contact</h2>
       <p> Pour toute question, écrivez-nous via la{' '}
