@@ -90,8 +90,7 @@ export default function DriverHome({
     if (online && !loading && requestedOnline.current) {
       requestedOnline.current = false;
       setActivating(true);
-      activationTimer.current = setTimeout(() => setActivating(false), 1400);
-      if (typeof navigator.vibrate === "function") navigator.vibrate(35);
+      activationTimer.current = setTimeout(() => setActivating(false), 320);
     } else if (!online && !busy && !loading) {
       requestedOnline.current = false;
       setActivating(false);
@@ -142,15 +141,9 @@ export default function DriverHome({
   return (
     <div className={`drv-cockpit-root ${online ? "is-online" : ""}`}>
       <style>{`
-        .sd-activation-overlay { position: absolute; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; }
-        .sd-activation-edge { position: absolute; inset: 0; border: 2px solid #e6bd65; border-radius: 20px; box-shadow: inset 0 0 35px #e6bd6560; animation: sdActivationFlash 1.4s ease-out both; }
-        .sd-activation-center { position: absolute; top: 50%; left: 50%; width: 84px; height: 84px; transform: translate(-50%, -50%); display: grid; place-items: center; animation: sdActivationFlash 1.4s ease-out both; }
-        .sd-activation-center span { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #e6bd65; color: #151515; box-shadow: 0 0 30px #e6bd6570; }
-        .sd-activation-center i { position: absolute; inset: 0; border: 2px solid #e6bd65; border-radius: 50%; animation: sdActivationWave 1s ease-out both; }
-        .sd-activation-center i:nth-child(2) { animation-delay: .15s; } .sd-activation-center i:nth-child(3) { animation-delay: .3s; }
-        @keyframes sdActivationFlash { 0%,100% { opacity: 0; } 20%,55% { opacity: 1; } }
-        @keyframes sdActivationWave { from { transform: scale(.7); opacity: .9; } to { transform: scale(3); opacity: 0; } }
-        @media (prefers-reduced-motion: reduce) { .sd-activation-overlay { display: none; } }
+        .drv-online-status.sd-online-signature.sd-soft-activation { animation: sdSoftActivation 320ms ease-out both; }
+        @keyframes sdSoftActivation { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        @media (prefers-reduced-motion: reduce) { .drv-online-status.sd-online-signature.sd-soft-activation { animation: none; } }
         .drv-online-status.sd-online-signature { position: relative; isolation: isolate; overflow: hidden; border-radius: 12px; justify-content: flex-start; gap: 12px; box-shadow: none; animation: none; }
         @media (max-width: 900px) {
           .shell-driver:has(.drv-cockpit-bottom-bar > .sd-online-signature) > .sidebar { border-top: 0 !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -232,7 +225,6 @@ export default function DriverHome({
         @keyframes sdGoSonar { 0% { transform: scale(.85); opacity: 0; } 20% { opacity: .8; } 100% { transform: scale(1.45); opacity: 0; } }
         @media (prefers-reduced-motion: reduce) { .drv-go-btn.sd-go-dynamic, .sd-go-beacon i { animation: none !important; } .sd-go-beacon i { opacity: 0; } }
       `}</style>
-      {activating && online && <div className="sd-activation-overlay" aria-hidden="true"><div className="sd-activation-edge"/><div className="sd-activation-center"><i/><i/><i/><span><CheckCircle2 size={32}/></span></div></div>}
       {/* ── Carte plein écran ── */}
       <div className="drv-cockpit-map">
         <MapView
@@ -370,7 +362,7 @@ export default function DriverHome({
           <button
             type="button"
             ref={radarStatusRef}
-            className={`drv-online-status sd-online-signature ${waiting ? "is-searching" : ""}`}
+            className={`drv-online-status sd-online-signature ${waiting ? "is-searching" : ""} ${activating ? "sd-soft-activation" : ""}`}
             onClick={() => waiting && setStatusOpen(v => !v)}
             onTouchStart={e => { availabilityTouch.current = e.touches[0].clientY; }}
             onTouchEnd={e => { const dy = e.changedTouches[0].clientY - availabilityTouch.current; if (waiting && Math.abs(dy) > 45) { e.preventDefault(); setStatusOpen(dy < 0); } }}
