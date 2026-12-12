@@ -69,10 +69,10 @@ export default function DriverIncomingOffer() {
   }, [key]);
   useEffect(() => {
     if (!key) return;
-    const stop = startRinging(isDestination ? 'destination-offer' : 'offer');
+    const stop = startRinging(isReservation ? 'reservation-offer' : isDestination ? 'destination-offer' : 'offer');
     ringing.current = stop;
     return () => { stop(); if (ringing.current === stop) ringing.current = null; };
-  }, [key, isDestination]);
+  }, [key, isDestination, isReservation]);
   useEffect(() => {
     if (!enabled || loading) return; // A loading screen is not proof that the server offer ended.
     const activity = enabled && !loading ? driverOfferActivity(offer) : null;
