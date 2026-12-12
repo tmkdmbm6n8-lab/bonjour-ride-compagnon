@@ -9,20 +9,14 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
-import { loadEnv } from "vite";
-
-const env = loadEnv(process.env.NODE_ENV || "production", process.cwd(), [
-  "VITE_MAPBOX_ACCESS_TOKEN", "MAPBOX_SERVER_TOKEN",
-]);
 
 export default defineConfig({
   vite: {
     define: {
       "import.meta.env.VITE_MAPBOX_ACCESS_TOKEN": JSON.stringify(
-        [process.env["VITE_MAPBOX_ACCESS_TOKEN"], env.VITE_MAPBOX_ACCESS_TOKEN,
-          process.env["MAPBOX_SERVER_TOKEN"], env.MAPBOX_SERVER_TOKEN]
-          .map((token) => token?.trim())
-          .find((token) => token?.startsWith("pk.")) || "",
+        [process.env["VITE_MAPBOX_ACCESS_TOKEN"], process.env["MAPBOX_SERVER_TOKEN"]].find((token) =>
+          token?.startsWith("pk."),
+        ) || "",
       ),
     },
     plugins: [
