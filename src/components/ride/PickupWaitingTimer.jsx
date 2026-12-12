@@ -7,7 +7,20 @@ export default function PickupWaitingTimer({ arrivedAt, rate = 0, onNoShow, disa
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
-    return (
+    return () => clearInterval(timer);
+  }, []);
+
+  const wait = pickupWaiting(arrivedAt, now, rate);
+  const billable = rate > 0;
+  const free = billable && wait.seconds < FREE_WAIT_SECONDS;
+  const ready = wait.seconds >= FREE_WAIT_SECONDS + MAX_PAID_WAIT_SECONDS;
+  const stages = [
+    { label: "Gratuite", color: "#dfbc79", progress: Math.min(1, wait.seconds / FREE_WAIT_SECONDS) },
+    { label: "Payante", color: "#e99a46", progress: wait.billableSeconds / MAX_PAID_WAIT_SECONDS },
+    { label: "Annulation", color: "#4ade80", progress: ready && onNoShow ? 1 : 0 },
+  ];
+  const elapsedClock = `${String(Math.floor(wait.seconds / 60)).padStart(2, "0")}:${String(wait.seconds % 60).padStart(2, "0")}`;
+  return (
     <div className="pickup-wait-timer">
       <details style={{ background: "var(--surface-2, #202229)", borderRadius: 12, padding: "10px 12px", minWidth: 0 }}>
         <summary style={{ display: "grid", gap: 8, cursor: "pointer", listStyle: "none" }}>
