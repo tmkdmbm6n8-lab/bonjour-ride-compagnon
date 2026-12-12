@@ -54,7 +54,7 @@ export default function SpeedLimitBadge({ position }) {
   const limit=valid&&tile?.key===key&&now-tile.at<CACHE_MS?limitAt(tile.ways,lat,lng,position.accuracy):null;
   const speed=valid&&Number.isFinite(position.speed)&&position.speed>=0?position.speed*3.6:null;
   const over=limit!==null&&speed!==null&&speed>limit;
-  return <div aria-label={limit===null?"Limitation indisponible": "Limitation indicative "+limit+" km/h"+(over?", dépassement":"")} style={{position:"absolute",left:12,top:"42%",zIndex:12,pointerEvents:"none",background:over?"#991b1b":"#111319",color:over?"#fff":"#f8fafc",border:"2px solid "+(over?"#ef4444":"#69717e"),borderRadius:14,minWidth:54,padding:"5px 8px",textAlign:"center",lineHeight:1.1}}>
+  return <div aria-label={limit===null?"Limitation indisponible": "Limitation indicative "+limit+" km/h"+(over?", dépassement":"")} style={{flexShrink:0,pointerEvents:"none",background:over?"#991b1b":"#111319",color:over?"#fff":"#f8fafc",border:"2px solid "+(over?"#ef4444":"#69717e"),borderRadius:14,minWidth:54,padding:"5px 8px",textAlign:"center",lineHeight:1.1}}>
     <div style={{fontSize:10}}>MAX</div><strong style={{fontSize:24,fontVariantNumeric:"tabular-nums"}}>{limit??"—"}</strong><div style={{fontSize:10}}>km/h</div>
   </div>;
 }
