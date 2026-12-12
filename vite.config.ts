@@ -13,8 +13,6 @@ import { VitePWA } from "vite-plugin-pwa";
 export default defineConfig({
   vite: {
     define: {
-      __STRASDRIVE_BUILD_ID__: JSON.stringify(new Date().toISOString()),
-
       "import.meta.env.VITE_MAPBOX_ACCESS_TOKEN": JSON.stringify(
         [process.env["VITE_MAPBOX_ACCESS_TOKEN"], process.env["MAPBOX_SERVER_TOKEN"]].find((token) =>
           token?.startsWith("pk."),
