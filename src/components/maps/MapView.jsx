@@ -4,8 +4,6 @@ import { useEffect, useRef } from "react";
 import { Map as MLMap, Marker, LngLatBounds, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { projectRoute, predictPosition } from "@/lib/navigation-progress";
-import { drawRoute } from "@/lib/map-route";
 
 setWorkerUrl(maplibreWorkerUrl);
 
@@ -47,7 +45,6 @@ export default function MapView({
   fitKey,
   compact = false,
   followPosition,
-  navigationMode = false,
   homeZoomTransition = false,
   onClick,
   className = "",
@@ -55,15 +52,8 @@ export default function MapView({
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
-  const readyRef = useRef(false);
   const markersRef = useRef({ pickup: null, dropoff: null, destination: null, driver: null, user: null });
   const driverDotsRef = useRef(new Map());
-  const animRef = useRef(null);
-  const routeGeomRef = useRef(null);
-  const navFixRef = useRef(null);
-  const navRouteRef = useRef(null);
-  navFixRef.current = userPosition;
-  navRouteRef.current = routeGeometry;
   const lastUserMoveRef = useRef(0);
   const initialUserCenterRef = useRef(false);
   const onClickRef = useRef(onClick);
@@ -101,13 +91,6 @@ export default function MapView({
     map.on("zoomstart", markUserMove);
 
 
-    const applyRoute = () => {
-      readyRef.current = drawRoute(map, routeGeomRef.current);
-    };
-
-    map.on("load", applyRoute);
-    map.on("style.load", applyRoute);
-    map.on("idle", applyRoute);
     const click = (e) => onClickRef.current?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
     map.on("click", click);
 
@@ -120,13 +103,12 @@ export default function MapView({
     return () => {
       if (viewCacheKey) savedViews.set(viewCacheKey, { center: map.getCenter().toArray(), zoom: map.getZoom() });
       ro.disconnect();
-      cancelAnimationFrame(animRef.current);
       Object.values(markersRef.current).forEach(marker => marker?.remove());
       markersRef.current = { pickup: null, dropoff: null, destination: null, driver: null, user: null };
       driverDotsRef.current.forEach(marker => marker.remove());
       driverDotsRef.current.clear();
       map.off("dragstart", markUserMove); map.off("zoomstart", markUserMove);
-      map.off("load", applyRoute); map.off("style.load", applyRoute); map.off("idle", applyRoute); map.off("click", click);
+      map.off("click", click);
       try {
         if (viewCacheKey) {
           host.remove();
@@ -137,7 +119,6 @@ export default function MapView({
         console.warn("[MapView] map.remove() failed:", err?.message);
       }
       if (mapRef.current === map) mapRef.current = null;
-      readyRef.current = false;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -177,18 +158,17 @@ export default function MapView({
 
   // Position only: turn-by-turn guidance belongs to the selected external GPS app.
   useEffect(() => {
-    if (navigationMode) { syncMarker("user", null); return; }
     syncMarker("user", userPosition, () => el("marker-dot-simple", USER_SVG));
-  }, [userPosition?.lat, userPosition?.lng, navigationMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [userPosition?.lat, userPosition?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The first GPS fix must be visible, including while the driver is offline.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !userPosition || initialUserCenterRef.current || fit || followPosition || navigationMode) return;
+    if (!map || !userPosition || initialUserCenterRef.current || fit || followPosition) return;
     initialUserCenterRef.current = true;
     if (lastUserMoveRef.current) return;
     map.easeTo({ center: [userPosition.lng, userPosition.lat], duration: 600 });
-  }, [userPosition?.lat, userPosition?.lng, fit, Boolean(followPosition), navigationMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [userPosition?.lat, userPosition?.lng, fit, Boolean(followPosition)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Véhicules à proximité
   useEffect(() => {
@@ -218,72 +198,16 @@ export default function MapView({
     }
   }, [drivers]);
 
-  // Tracé d'itinéraire
-  useEffect(() => {
-    if (navigationMode) return;
-    routeGeomRef.current = routeGeometry || null;
-    const map = mapRef.current;
-    if (!map) return;
-    readyRef.current = drawRoute(map, routeGeomRef.current);
-  }, [routeGeometry, navigationMode, userPosition?.lat, userPosition?.lng]);
-
-  // Local animation: never send predicted positions to the server.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !navigationMode) return;
-    const node = el("marker-pin navigation-cursor", '<svg viewBox="0 0 32 32" width="32" height="32"><path d="M16 3 27 28 16 22 5 28Z" fill="#d4af37" stroke="#17212d" stroke-width="2" stroke-linejoin="round"/></svg>');
-    node.style.cssText = "width:34px;height:34px;background:transparent;border:0;box-shadow:none";
-    const marker = new Marker({element:node, rotationAlignment:"map"});
-    let frame, displayed, last = 0, lastDraw = 0, attached = false, bearing = 0;
-    let previousRoute, previousIndex = 0;
-    let cameraStart = null;
-    const tick = (time) => {
-      frame = requestAnimationFrame(tick);
-      const fix = navFixRef.current;
-      if (!fix || !Number.isFinite(fix.lat) || !Number.isFinite(fix.lng)) return;
-      const route = navRouteRef.current;
-      if (route !== previousRoute) { previousRoute = route; previousIndex = 0; }
-      const target = predictPosition(fix, Date.now());
-      const dt = last ? Math.min(100,time-last) : 16;
-      last = time;
-      const alpha = 1-Math.exp(-dt/100);
-      displayed = displayed ? {lat:displayed.lat+(target.lat-displayed.lat)*alpha,lng:displayed.lng+(target.lng-displayed.lng)*alpha} : target;
-      const snap = projectRoute(route, displayed);
-      const onRoute = snap && snap.distance <= Math.max(12, Math.min(25,fix.accuracy || 12)) && snap.index >= previousIndex;
-      const p = onRoute ? snap : displayed;
-      if (onRoute) previousIndex = snap.index;
-      marker.setLngLat([p.lng,p.lat]);
-      if (!attached) { marker.addTo(map); attached = true; }
-      if (Number.isFinite(fix.heading) && fix.speed > 0.7) bearing += (((fix.heading-bearing+540)%360)-180)*alpha;
-      marker.setRotation(bearing);
-      if (time-lastDraw >= 65) {
-        lastDraw = time;
-        routeGeomRef.current = onRoute ? [[p.lng,p.lat], ...route.slice(snap.index+1)] : route;
-        drawRoute(map,routeGeomRef.current);
-      }
-      if (Date.now()-lastUserMoveRef.current >= 8000) {
-        if (homeZoomTransition && cameraStart === null) {
-          cameraStart = time;
-          map.easeTo({center:[p.lng,p.lat],bearing,zoom:Math.max(map.getZoom(),16),padding:fitPadding(map),duration:1000});
-        } else if (!homeZoomTransition || time-cameraStart >= 1000) {
-          map.jumpTo({center:[p.lng,p.lat],bearing,zoom:Math.max(map.getZoom(),16),padding:fitPadding(map)});
-        }
-      }
-    };
-    frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); marker.remove(); };
-  }, [navigationMode, homeZoomTransition]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !homeZoomTransition || navigationMode) return;
+    if (!map || !homeZoomTransition) return;
     map.easeTo({zoom: 13, duration: 650});
-  }, [homeZoomTransition, navigationMode]);
+  }, [homeZoomTransition]);
 
   // Cadrage d'itinéraire (hors navigation active)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !fit || followPosition || navigationMode) return;
+    if (!map || !fit || followPosition) return;
 
     const points = [];
     if (fitTo) {
@@ -301,19 +225,19 @@ export default function MapView({
 
     const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
     map.fitBounds(bounds, { padding: compact ? 38 : fitPadding(map), duration: 700, maxZoom: 16 });
-  }, [fit, pickup?.lat, dropoff?.lat, routeGeometry, fitKey, Boolean(followPosition), navigationMode, compact]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fit, pickup?.lat, dropoff?.lat, routeGeometry, fitKey, Boolean(followPosition), compact]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Suivi GPS temps réel 3D (type Waze)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !followPosition || navigationMode) return;
+    if (!map || !followPosition) return;
     // Si l'utilisateur touche la carte, pause de 8 secondes avant de reprendre le suivi
     if (Date.now() - lastUserMoveRef.current < 8000) return;
 
     map.easeTo({ center: [followPosition.lng, followPosition.lat],
       zoom: Math.max(map.getZoom(), 15.5), pitch: 0, bearing: 0,
       padding: fitPadding(map), duration: 800 });
-  }, [followPosition?.lat, followPosition?.lng, followPosition?.heading, navigationMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [followPosition?.lat, followPosition?.lng, followPosition?.heading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className={`modern-map-frame ${className}`} style={{ width: "100%", height: "100%", ...style }}>
