@@ -267,7 +267,7 @@ function DriverDashboard() {
         : null
     : null;
   const navigating = Boolean(legTarget);
-  const { position: navigationFix } = useGeolocation({ watch: navigating, maxAge: 0 });
+  const { position: navigationFix } = useGeolocation({ watch: navigating || ride?.status === "arrived", maxAge: 0 });
   const needsVehicle = profile && !profile.vehicle?.plate;
   const center = position || { lat: 48.5734, lng: 7.7521 }; // Strasbourg par défaut
 
@@ -351,7 +351,7 @@ function DriverDashboard() {
         </section>
       ) : ride ? (
         <div className="drv-active-ride-page">
-          {ride.status === "in_progress" && <SpeedLimitBadge key={ride.id} position={navigationFix} />}
+          {["accepted", "arrived", "in_progress"].includes(ride.status) && <SpeedLimitBadge key={ride.id} position={navigationFix} />}
           {/* 1. Carte de course OpenStreetMap en plein écran */}
           <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
             <MapView
