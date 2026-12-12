@@ -5,7 +5,9 @@ import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 const { Map: MLMap, LngLatBounds } = mapboxgl;
-mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN || "";
+const mapboxToken = (import.meta.env.VITE_MAPBOX_ACCESS_TOKEN || "").trim();
+const hasMapboxToken = mapboxToken.startsWith("pk.");
+mapboxgl.accessToken = hasMapboxToken ? mapboxToken : "";
 export const MAPBOX_STYLE = "mapbox://styles/mapbox/dark-v11";
 
 const savedViews = new Map();
@@ -44,7 +46,7 @@ export default function MapView({
 
   // Initialisation de la carte
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return undefined;
+    if (!hasMapboxToken || !containerRef.current || mapRef.current) return undefined;
 
     const saved = viewCacheKey && savedViews.get(viewCacheKey);
     const retained = viewCacheKey && retainedMaps.get(viewCacheKey);
@@ -177,7 +179,9 @@ export default function MapView({
         className="modern-map"
         style={{ width: "100%", flex: 1, minHeight: 0 }}
         aria-label="Carte GPS"
-      />
+      >
+        {!hasMapboxToken && <p role="status" style={{ padding: 16, textAlign: "center" }}>Carte temporairement indisponible.</p>}
+      </div>
     </div>
   );
 }
