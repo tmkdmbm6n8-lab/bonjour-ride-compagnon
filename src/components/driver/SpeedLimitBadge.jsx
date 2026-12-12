@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 
 const CACHE_MS = 300000;
 const cache = new Map();
@@ -64,16 +63,8 @@ export default function SpeedLimitBadge({ position }) {
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),10000);
     const query="[out:json][timeout:8];way[highway~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"]("+(row/80-.001)+","+(col/80-.001)+","+((row+1)/80+.001)+","+((col+1)/80+.001)+");out tags geom;";
-    (async()=>{
-      try {
-        const {data,error}=await supabase.rpc("sd_speed_limit_tile",{p_row:row,p_col:col}).abortSignal(controller.signal);
-        if(!error&&Array.isArray(data)&&data.length) return {elements:data};
-      } catch { /* keep existing fallback during rollout */ }
-      if(controller.signal.aborted) throw Error("Aborted");
-      const response=await fetch(endpoint+"?"+new URLSearchParams({data:query}),{signal:controller.signal});
-      if(!response.ok) throw Error("Unavailable");
-      return response.json();
-    })()
+    fetch(endpoint+"?"+new URLSearchParams({data:query}),{signal:controller.signal})
+      .then(r=>{if(!r.ok)throw Error("Unavailable");return r.json();})
       .then(d=>{if(d.remark||!Array.isArray(d.elements))return;const entry={at:Date.now(),ways:d.elements};if(cache.size>=30)cache.delete(cache.keys().next().value);cache.set(key,entry);if(!cancelled)setTile({key,...entry});})
       .catch(()=>{}).finally(()=>clearTimeout(timer));
     return()=>{cancelled=true;clearTimeout(timer);controller.abort();};
