@@ -25,6 +25,53 @@ function log(entry) {
 }
 let jwtCache;
 
+const onWorkers = () => globalThis.navigator?.userAgent === "Cloudflare-Workers";
+
+/** HTTP/2 POST outside Cloudflare Workers; returns null when node:http2 is unavailable so fetch is used. */
+async function postHttp2(host, path, headers, body, timeoutMs) {
+  if (onWorkers()) return null;
+  let http2;
+  try {
+    const name = "node:" + "http2";
+    http2 = await import(/* @vite-ignore */ name);
+  } catch {
+    return null;
+  }
+  if (typeof http2?.connect !== "function") return null;
+  return await new Promise((resolve, reject) => {
+    const session = http2.connect("https://" + host);
+    const timer = setTimeout(() => {
+      session.destroy();
+      reject(Object.assign(new Error("APNs timeout"), { name: "AbortError" }));
+    }, timeoutMs);
+    session.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    const req = session.request({ ":method": "POST", ":path": path, ...headers });
+    let status = 0;
+    let data = "";
+    req.setEncoding("utf8");
+    req.on("response", (h) => {
+      status = Number(h[":status"]) || 0;
+    });
+    req.on("data", (chunk) => {
+      data += chunk;
+    });
+    req.on("end", () => {
+      clearTimeout(timer);
+      session.close();
+      resolve({ status, body: data });
+    });
+    req.on("error", (err) => {
+      clearTimeout(timer);
+      session.destroy();
+      reject(err);
+    });
+    req.end(body);
+  });
+}
+
 async function sendApple(token, message, options = {}) {
   const { APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY, APNS_ENV } = process.env;
   if (!APNS_KEY_ID || !APNS_TEAM_ID || !APNS_PRIVATE_KEY) {
@@ -57,7 +104,8 @@ async function sendApple(token, message, options = {}) {
     const payload = liveActivity
       ? message
       : { ...message.data, aps: { alert: message.notification, sound: "default", ...message.apns?.payload?.aps } };
-    // Cloudflare Workers has no node:http2; its fetch speaks HTTP/2 to APNs.
+    // Published app (Cloudflare Workers): fetch reaches APNs over HTTP/2. The preview/dev server's
+    // fetch is HTTP/1.1, which Apple rejects, so there node:http2 is used instead.
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), SEND_TIMEOUT_MS);
     let response;
@@ -71,13 +119,12 @@ async function sendApple(token, message, options = {}) {
         "content-type": "application/json",
       };
       if (options.collapseId) headers["apns-collapse-id"] = String(options.collapseId).slice(0, 64);
-      const res = await fetch("https://" + host + "/3/device/" + token, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload),
-        signal: ctrl.signal,
-      });
-      response = { status: res.status, body: await res.text() };
+      const url = "https://" + host + "/3/device/" + token;
+      const body = JSON.stringify(payload);
+      response = (await postHttp2(host, "/3/device/" + token, headers, body, SEND_TIMEOUT_MS)) ?? (await (async () => {
+        const res = await fetch(url, { method: "POST", headers, body, signal: ctrl.signal });
+        return { status: res.status, body: await res.text() };
+      })());
     } finally {
       clearTimeout(timer);
     }
