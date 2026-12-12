@@ -141,7 +141,6 @@ export default function DriverIncomingOffer() {
   const dropoff = isReservation ? incoming.dropoff_address : incoming.dropoff?.address;
   const Icon = CalendarClock;
   const reservationDate = scheduledAt ? new Date(scheduledAt) : null;
-  const daysUntil = reservationDate && Number.isFinite(reservationDate.getTime()) ? Math.max(0, Math.ceil((reservationDate.getTime()-now)/86400000)) : null;
   return <Modal open portal fullScreen={!incoming.isChained} closable={false} onClose={dismiss} className={`driver-incoming-modal${incoming.isChained ? ' is-chained-offer' : ''}`}>
     <section className={`driver-incoming-card${isReservation ? " is-reservation-offer" : isDestination ? " is-destination-offer" : ""}`} style={isReservation ? {borderColor:"#4388e8",background:"linear-gradient(180deg,#111b2b,#0c1018)"} : undefined} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
       <header className="driver-incoming-heading" style={isReservation ? {color:"#60a5fa"} : undefined}>
@@ -154,7 +153,7 @@ export default function DriverIncomingOffer() {
       {isReservation && <div style={{background:"#14243d",border:"1px solid #60a5fa40",borderRadius:16,padding:16,textAlign:"center",margin:"0 0 12px"}}>
         <div style={{color:"#93c5fd",fontSize:11,fontWeight:700,letterSpacing:1}}>PRISE EN CHARGE PRÉVUE</div>
         <div style={{color:"#fff",fontSize:19,fontWeight:700,marginTop:8}}>{reservationDate && Number.isFinite(reservationDate.getTime()) ? reservationDate.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Paris"}) : "Date indisponible"}</div>
-        {daysUntil !== null && <><div style={{color:"#60a5fa",fontSize:34,fontWeight:800,lineHeight:1.2}}>{reservationDate.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})}</div><div style={{color:"#93c5fd",fontSize:12,marginTop:4}}>{daysUntil===0?"Aujourd’hui":daysUntil===1?"Dans moins de 24 h":"Dans environ "+daysUntil+" jours"}</div></>}
+        {reservationDate && Number.isFinite(reservationDate.getTime()) && <><div style={{color:"#60a5fa",fontSize:34,fontWeight:800,lineHeight:1.2}}>{reservationDate.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})}</div></>}
       </div>}
       <div className="driver-incoming-price"><span>{isReservation ? 'Tarif estimé' : 'Net chauffeur'}</span><strong style={isDestination ? {color:"#C9A227"} : undefined}>{price != null && Number.isFinite(Number(price)) ? money(Number(price)) : 'Non disponible'}</strong></div>
       {!isReservation && scheduledAt && <p className="driver-incoming-date">{new Date(scheduledAt).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})}</p>}
