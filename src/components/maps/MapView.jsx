@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Map as MLMap, Marker, LngLatBounds, setWorkerUrl } from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
-import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import mapboxgl from "mapbox-gl";
+import "mapbox-gl/dist/mapbox-gl.css";
+const { Map: MLMap, Marker, LngLatBounds } = mapboxgl;
 import { projectRoute, predictPosition } from "@/lib/navigation-progress";
 import { drawRoute } from "@/lib/map-route";
 
-setWorkerUrl(maplibreWorkerUrl);
+const mapboxToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
 
 function el(className, html) {
@@ -74,7 +74,7 @@ export default function MapView({
 
   // Initialisation de la carte
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return undefined;
+    if (!containerRef.current || mapRef.current || !mapboxToken) return undefined;
 
     const saved = viewCacheKey && savedViews.get(viewCacheKey);
     const retained = viewCacheKey && retainedMaps.get(viewCacheKey);
@@ -84,11 +84,12 @@ export default function MapView({
     containerRef.current.appendChild(host);
     const map = retained?.map || new MLMap({
       container: host,
-      style: "/map-dark.json",
+      style: "mapbox://styles/mapbox/dark-v11",
+      accessToken: mapboxToken,
       center: saved?.center || [center.lng, center.lat],
       zoom: saved?.zoom ?? zoom,
       pitch: 0,
-      attributionControl: false,
+      attributionControl: true,
       cooperativeGestures: false, // un seul doigt suffit pour parcourir la carte
     });
 
@@ -318,16 +319,7 @@ export default function MapView({
   return (
     <div className={`modern-map-frame ${className}`} style={{ width: "100%", height: "100%", ...style }}>
       <div ref={containerRef} className="modern-map" style={{ width: "100%", flex: 1, minHeight: 0 }} aria-label="Carte GPS" />
-      {!compact && (
-        <details className="map-source-footer">
-          <summary>Sources</summary>
-          <span>
-          © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>
-          {" · "}<a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>
-          {" · "}<a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a>
-          </span>
-        </details>
-      )}
+      {!mapboxToken && <p role="status">Carte indisponible : configuration Mapbox manquante.</p>}
     </div>
   );
 }
