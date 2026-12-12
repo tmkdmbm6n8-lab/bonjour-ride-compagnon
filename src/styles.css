@@ -12025,3 +12025,11 @@ body:has(.mobile-ride-chat input:focus) {
   overflow-y: auto;
 }
 .modal-portal-overlay:has(.drv-sos-list) .drv-sos-list { margin-bottom: 0; }
+
+/* Compact SOS layout: retain accessible targets and fit standard phone screens. */
+.modal-portal-overlay:has(.drv-sos-list) .modal-header { padding: 8px 18px; }
+.modal-portal-overlay:has(.drv-sos-list) .modal-body { padding: 12px 18px; }
+.modal-portal-overlay:has(.drv-sos-list) .drv-sos-intro { margin-bottom: 10px; line-height: 1.4; }
+.modal-portal-overlay:has(.drv-sos-list) .drv-sos-list { gap: 6px; }
+.modal-portal-overlay:has(.drv-sos-list) .drv-sos-row { padding: 7px 12px; min-height: 48px; }
+.modal-portal-overlay:has(.drv-sos-list) .drv-sos-service small { margin-top: 2px; line-height: 1.3; }
