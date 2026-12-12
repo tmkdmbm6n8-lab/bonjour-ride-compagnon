@@ -11976,3 +11976,25 @@ body:has(.mobile-ride-chat input:focus) {
 .lucky-confetti span { position: absolute; top: -12px; width: 7px; height: 11px; border-radius: 2px; animation-name: lucky-fall; animation-timing-function: ease-in; animation-fill-mode: forwards; }
 @keyframes lucky-fall { to { top: 105%; opacity: 0.2; transform: rotate(720deg); } }
 @media (prefers-reduced-motion: reduce) { .lucky-confetti { display: none; } }
+
+
+/* Pickup waiting and PIN are full-width rows, never side-by-side. */
+.drv-ride-dock .drv-sheet-actions:has(> .pickup-wait-timer) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.drv-sheet-actions > .pickup-wait-timer {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 0;
+  border: 0;
+  gap: 8px;
+}
+.drv-sheet-actions:has(> .pickup-wait-timer) > .btn {
+  min-height: 48px;
+  height: auto;
+  width: 100%;
+  font-size: 14px;
+}
