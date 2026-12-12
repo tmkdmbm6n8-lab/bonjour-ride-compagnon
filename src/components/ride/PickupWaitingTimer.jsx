@@ -27,23 +27,23 @@ export default function PickupWaitingTimer({ arrivedAt, rate = 0, onNoShow, disa
   return (
     <div className="pickup-wait-timer">
       {billable ? (
-        <div style={{ background: "#111319", color: "#fff", borderRadius: 16, padding: 14, display: "grid", gap: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <ActiveIcon size={24} color={ready && !onNoShow ? "#a6aab5" : stages[phase].color} aria-hidden="true" />
+        <div style={{ color: "inherit", minWidth: 0, display: "grid", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+            <ActiveIcon size={18} style={{ flexShrink: 0 }} color={ready && !onNoShow ? "#a6aab5" : stages[phase].color} aria-hidden="true" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <strong>{ready ? (onNoShow ? "Annulation autorisée" : "Attente terminée") : free ? "Attente gratuite" : "Attente payante"}</strong>
+              <strong style={{ fontSize: 14, lineHeight: 1.25 }}>{ready ? (onNoShow ? "Annulation autorisée" : "Attente terminée") : free ? "Attente gratuite" : "Attente payante"}</strong>
               <div style={{ color: "#a6aab5", fontSize: 12 }}>En attente du passager</div>
             </div>
-            <time className="mono-nums" style={{ fontSize: 26, fontWeight: 700 }}>{elapsedClock}</time>
+            <time className="mono-nums" style={{ fontSize: 22, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }}>{elapsedClock}</time>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
             {stages.map(({ label, Icon, color, progress }, i) => (
-              <div key={label} style={{ minWidth: 0, display: "grid", gap: 7 }}>
-                <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} style={{ height: 9, borderRadius: 99, background: "#30333c", overflow: "hidden" }}>
+              <div key={label} style={{ minWidth: 0, display: "grid", gap: 4 }}>
+                <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} style={{ height: 5, borderRadius: 99, background: "#30333c", overflow: "hidden" }}>
                   <div style={{ height: "100%", width: `${progress * 100}%`, background: color, borderRadius: 99 }} />
                 </div>
                 <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 3, fontSize: 11, color: i <= phase && (i !== 2 || onNoShow) ? color : "#a6aab5" }}>
-                  <Icon size={12} aria-hidden="true" />{label}
+                  <Icon size={11} style={{ flexShrink: 0 }} aria-hidden="true" />{label}
                 </div>
               </div>
             ))}
@@ -57,7 +57,7 @@ export default function PickupWaitingTimer({ arrivedAt, rate = 0, onNoShow, disa
         </div>
       )}
       {billable && <>
-      <div className="flex items-center justify-between small">
+      <div className="flex items-center justify-between small" style={{ gap: 8, fontSize: 12, minWidth: 0 }}>
         <span>{money(rate / 100)} / min après 2 min</span>
         <strong>{money(wait.cents / 100)}</strong>
       </div>
