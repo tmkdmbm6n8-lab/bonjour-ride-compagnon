@@ -1,3 +1,4 @@
+import SpeedLimitBadge from "@/components/driver/SpeedLimitBadge";
 import { publishRefresh } from "@/lib/live-refresh";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
 import { ADVANCE_REFUSAL } from "@/lib/cancellation-rules";
@@ -350,6 +351,7 @@ function DriverDashboard() {
         </section>
       ) : ride ? (
         <div className="drv-active-ride-page">
+          {ride.status === "in_progress" && <SpeedLimitBadge key={ride.id} position={navigationFix} />}
           {/* 1. Carte de course OpenStreetMap en plein écran */}
           <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
             <MapView
