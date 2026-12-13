@@ -37,7 +37,11 @@ export function routeFromMapbox(json) {
   const steps = (r.legs || [])
     .flatMap((leg) => leg.steps || [])
     .filter((s) => s.maneuver?.instruction && Array.isArray(s.maneuver.location))
-    .map((s) => ({ instruction: s.maneuver.instruction, location: s.maneuver.location }));
+    .map((s) => ({
+      instruction: s.maneuver.instruction,
+      modifier: s.maneuver.modifier,
+      location: s.maneuver.location,
+    }));
   return {
     ...(steps.length ? { steps } : {}),
     distanceMeters: Number.isFinite(r.distance) ? r.distance : 0,
