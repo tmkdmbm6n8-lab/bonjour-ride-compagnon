@@ -103,6 +103,8 @@ function DriverDashboard() {
 
   // Availability and incoming offers are owned by the persistent app provider.
   const { position: idlePosition } = useGeolocation({ watch: false });
+  const currentPosition = position || idlePosition;
+  const reloadDestination = () => {};
 
   async function handleToggle() {
     try {
@@ -289,7 +291,7 @@ function DriverDashboard() {
     [nativeNavigation],
   );
   const needsVehicle = profile && !profile.vehicle?.plate;
-  const center = position || { lat: 48.5734, lng: 7.7521 };
+  const center = currentPosition || { lat: 48.5734, lng: 7.7521 };
 
   const [togglingPet, setTogglingPet] = useState(false);
   const acceptsPet = (profile?.acceptsClasses || []).includes("pet");
