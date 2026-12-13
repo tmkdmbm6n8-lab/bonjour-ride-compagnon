@@ -299,6 +299,7 @@ function DriverDashboard() {
   const blockedRef = useRef(false);
   blockedRef.current = blocked;
   const measure = () => {
+    const hasModal = typeof document !== "undefined" && Boolean(document.querySelector("[role='dialog']"));
     // Boutons web posés sur la carte (recentrer, chat, pause) : le toucher doit leur rester.
     const holes = Array.from(document.querySelectorAll("[data-hole]")).map((el) => {
       const r = el.getBoundingClientRect();
@@ -314,7 +315,7 @@ function DriverDashboard() {
       bottom: 0,
       bannerBottom: topRef.current ? Math.round(topRef.current.getBoundingClientRect().bottom) + 6 : 0,
       focus: dockRef.current ? Math.round(dockRef.current.getBoundingClientRect().top) - 8 : 0,
-      interactive: !blockedRef.current,
+      interactive: !blockedRef.current && !hasModal,
       holes,
     };
   };
@@ -458,6 +459,9 @@ function DriverDashboard() {
     document.documentElement.classList.add("native-nav");
     const update = () => StrasDriveNavigation.layout(measure()).catch(() => {});
     const observer = new ResizeObserver(update);
+    // Une fenêtre (ex. « Terminer la course ») qui s'ouvre ou se ferme : la carte native lui laisse les touchers.
+    const modalWatch = new MutationObserver(() => update());
+    modalWatch.observe(document.body, { childList: true, subtree: true });
     if (dockRef.current) observer.observe(dockRef.current);
     if (barRef.current) observer.observe(barRef.current);
     window.addEventListener("resize", update);
@@ -465,6 +469,7 @@ function DriverDashboard() {
     return () => {
       document.documentElement.classList.remove("native-nav");
       observer.disconnect();
+      modalWatch.disconnect();
       window.removeEventListener("resize", update);
     };
   }, [nativeNav]); // eslint-disable-line react-hooks/exhaustive-deps
