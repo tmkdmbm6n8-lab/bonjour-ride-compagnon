@@ -284,21 +284,27 @@ function DriverDashboard() {
   const blockedRef = useRef(false);
   blockedRef.current = blocked;
   const measure = () => {
-    const hole = recenterRef.current?.getBoundingClientRect();
+    // Boutons web posés sur la carte (recentrer, chat, pause) : le toucher doit leur rester.
+    const holes = Array.from(document.querySelectorAll("[data-hole]")).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        x: Math.round(r.left) - 4,
+        y: Math.round(r.top) - 4,
+        w: Math.round(r.width) + 8,
+        h: Math.round(r.height) + 8,
+      };
+    });
     return {
       top: 0,
       bottom: 0,
       focus: dockRef.current ? Math.round(dockRef.current.getBoundingClientRect().top) - 8 : 0,
-      interactive: !blockedRef.current, // carte tactile sauf si une fenêtre ou la fiche passager est ouverte
-      hx: hole ? Math.round(hole.left) : 0,
-      hy: hole ? Math.round(hole.top) : 0,
-      hw: hole ? Math.round(hole.width) : 0,
-      hh: hole ? Math.round(hole.height) : 0,
+      interactive: !blockedRef.current,
+      holes,
     };
   };
   useEffect(() => {
     if (nativeNav) StrasDriveNavigation.layout(measure()).catch(() => {});
-  }, [nativeNav, blocked, freeCam]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nativeNav, blocked, freeCam, slot, detailsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (
@@ -423,7 +429,7 @@ function DriverDashboard() {
 
   return (
     <div className="drv-active-ride-page">
-      <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; } html.native-nav .drv-active-ride-page { bottom: 0 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + 12px) !important; background-color: #0e1117 !important; } html.native-nav .drv-mid-actions-bar .drv-action-pill { background: #14110a !important; backdrop-filter: none !important; } html.native-nav .drv-mid-actions-bar .drv-cancel-pill { background: #1c0b0e !important; }`}</style>
+      <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; } html.native-nav .drv-active-ride-page { bottom: 0 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + 12px) !important; background-color: #0e1117 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet.drv-b { padding: 10px 14px calc(78px + env(safe-area-inset-bottom, 0px) + 10px) !important; border-radius: 24px 24px 0 0 !important; } .drv-b-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .drv-b-eta { display: flex; flex-direction: column; line-height: 1.15; } .drv-b-eta strong { font-size: 26px; font-weight: 800; color: #fff; } .drv-b-eta span { font-size: 13px; color: #aab0bd; } .drv-b-price { display: flex; align-items: center; gap: 8px; } .drv-b-price strong { font-size: 20px; font-weight: 800; color: #f5b800; } .drv-b-toggle { width: 30px; height: 30px; border-radius: 50%; background: #1a1f2a; border: 0; color: #aab0bd; display: grid; place-items: center; padding: 0; } .drv-b .drv-sheet-address { margin: 4px 0 8px; font-size: 13px; color: #aab0bd; text-align: left; } .drv-b-actions { display: flex; gap: 8px; align-items: center; } .drv-b-actions > :first-child:not(.drv-b-cancel) { flex: 1; } .drv-b-arrive { flex: 1; height: 40px; border-radius: 12px; background: #05281b; border: 1px solid #136842; color: #4ee39a; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; } .drv-b-cancel { width: 40px; height: 40px; border-radius: 50%; background: #1c0b0e; border: 1px solid #5a1d25; color: #f26d78; display: grid; place-items: center; padding: 0; flex: 0 0 auto; }`}</style>
       {!alreadyThere && (!NATIVE_NAV || nativeFailed) && (
         <div
           role="alert"
@@ -472,78 +478,112 @@ function DriverDashboard() {
         </div>
       )}
 
-      {nativeNav && freeCam && (
-        <button
-          ref={recenterRef}
-          type="button"
-          aria-label="Recentrer la carte"
-          onClick={() => {
-            setFreeCam(false);
-            StrasDriveNavigation.recenter().catch(() => {});
-          }}
-          style={{
+      {nativeNav &&
+        !blocked &&
+        (() => {
+          const w = slot ? slot.w : 49;
+          const step = (slot ? slot.h : 49) + 10;
+          const x = slot ? slot.x : typeof window !== "undefined" ? window.innerWidth - w - 10 : 300;
+          const y = slot ? slot.y : 168;
+          const base = {
             position: "absolute",
-            left: slot ? slot.x : undefined,
-            right: slot ? undefined : 10,
-            top: slot ? slot.y : 168,
-            width: slot ? slot.w : 49,
-            height: slot ? slot.h : 49,
+            left: x,
+            width: w,
+            height: w,
             borderRadius: "50%",
-            background: "#0b0d12",
-            border: "1.5px solid #f5b800",
-            color: "#f5b800",
             display: "grid",
             placeItems: "center",
             padding: 0,
-            zIndex: 5,
-          }}
-        >
-          <LocateFixed size={22} />
-        </button>
-      )}
+            zIndex: 25,
+            color: "#fff",
+          };
+          const navy = { ...base, background: "#243346", border: "none" };
+          const dark = { ...base, background: "#10131a", border: "1px solid #2a2f3c" };
+          return (
+            <>
+              <button
+                ref={recenterRef}
+                data-hole
+                type="button"
+                aria-label="Recentrer la carte"
+                onClick={() => {
+                  setFreeCam(false);
+                  StrasDriveNavigation.recenter().catch(() => {});
+                }}
+                style={{ ...navy, top: y }}
+              >
+                <LocateFixed size={22} />
+              </button>
+              <button
+                data-hole
+                type="button"
+                aria-label="Chat avec le passager"
+                onClick={openChat}
+                style={{ ...dark, top: y + 2 * step }}
+              >
+                <MessageCircle size={22} />
+                {unread > 0 && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: -2,
+                      right: -2,
+                      minWidth: 16,
+                      height: 16,
+                      borderRadius: 8,
+                      background: "#f26d78",
+                      color: "#fff",
+                      fontSize: 10,
+                      fontWeight: 700,
+                      display: "grid",
+                      placeItems: "center",
+                    }}
+                  >
+                    {unread}
+                  </span>
+                )}
+              </button>
+              <RidePauseButton key={ride.id} rideId={ride.id} compact style={{ ...dark, top: y + 3 * step }} />
+            </>
+          );
+        })()}
 
       <div className="drv-ride-dock" ref={dockRef}>
-        <div className="drv-mid-actions-bar">
-          <RidePauseButton key={ride.id} rideId={ride.id} />
-          {status !== "in_progress" && (
-            <button type="button" className="drv-action-pill drv-cancel-pill" onClick={() => setCancelOpen(true)}>
-              <X size={16} /> Annuler
-            </button>
-          )}
-        </div>
-
-        <div className="drv-bottom-sheet is-minimal">
-          <div className="drv-sheet-header">
-            <div>
-              <strong className="drv-sheet-earnings mono-nums">{money(ride.fare?.driverEarnings)}</strong>
-              <span className="drv-sheet-stage">{stage}</span>
+        <div className="drv-bottom-sheet is-minimal drv-b">
+          <div className="drv-b-header">
+            <div className="drv-b-eta">
+              {moving && route?.durationSeconds > 0 ? (
+                <>
+                  <strong>{formatDuration(route.durationSeconds)}</strong>
+                  <span>
+                    {formatDistance(route.distanceMeters || 0)} · {arrivalClock(route.durationSeconds)}
+                  </span>
+                </>
+              ) : (
+                <strong style={{ fontSize: 16 }}>{stage}</strong>
+              )}
             </div>
-            <PaymentIcon
-              size={28}
-              color="#34d399"
-              role="img"
-              aria-label={cash ? "Paiement en espèces" : "Paiement par carte"}
-            />
-            <button
-              type="button"
-              className="drv-sheet-toggle"
-              aria-expanded={detailsOpen}
-              onClick={() => setDetailsOpen((v) => !v)}
-            >
-              Détails {detailsOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-            </button>
+            <div className="drv-b-price">
+              <strong className="mono-nums">{money(ride.fare?.driverEarnings)}</strong>
+              <PaymentIcon
+                size={22}
+                color="#34d399"
+                role="img"
+                aria-label={cash ? "Paiement en espèces" : "Paiement par carte"}
+              />
+              <button
+                type="button"
+                className="drv-b-toggle"
+                aria-label="Détails"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((v) => !v)}
+              >
+                {detailsOpen ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+              </button>
+            </div>
           </div>
 
-          <p className="drv-sheet-address text-center">{target?.address}</p>
-
-          {moving && route?.durationSeconds > 0 && (
-            <div className="drv-sheet-summary">
-              <span>
-                {formatDistance(route.distanceMeters || 0)} · {formatDuration(route.durationSeconds)}
-              </span>
-              <span>Arrivée {arrivalClock(route.durationSeconds)}</span>
-            </div>
-          )}
+          <p className="drv-sheet-address">{target?.address}</p>
 
           {detailsOpen && (
             <div className="drv-sheet-details">
@@ -564,29 +604,29 @@ function DriverDashboard() {
             />
           )}
 
-          <div className="drv-sheet-actions mt-2">
+          <div className="drv-b-actions">
             {status === "accepted" && arrivalNotice && <p role="alert">{arrivalNotice}</p>}
             {status === "accepted" && (
-              <button
-                type="button"
-                className="btn btn-primary btn-full drv-arrival-button"
-                onClick={handleArrive}
-                disabled={actionBusy}
-              >
-                <Flag size={18} /> Je suis arrivé
+              <button type="button" className="drv-b-arrive" onClick={handleArrive} disabled={actionBusy}>
+                <Flag size={16} /> Je suis arrivé
               </button>
             )}
             {status === "arrived" && (
-              <button
-                type="button"
-                className="btn btn-primary btn-full"
-                onClick={() => setPinOpen(true)}
-                disabled={actionBusy}
-              >
-                <KeyRound size={18} /> Saisir le PIN pour démarrer
+              <button type="button" className="drv-b-arrive" onClick={() => setPinOpen(true)} disabled={actionBusy}>
+                <KeyRound size={16} /> Saisir le PIN pour démarrer
               </button>
             )}
             {status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
+            {status !== "in_progress" && (
+              <button
+                type="button"
+                className="drv-b-cancel"
+                aria-label="Annuler la course"
+                onClick={() => setCancelOpen(true)}
+              >
+                <X size={18} />
+              </button>
+            )}
           </div>
 
           <DriverNextRideCard ride={nextRide} />
