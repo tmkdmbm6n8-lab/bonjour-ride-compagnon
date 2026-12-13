@@ -301,7 +301,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
 
     /// Zone du guidage intégré : sous la fiche passager, au-dessus du volet web du bas.
     @MainActor private func embeddedFrame(in presenter: UIViewController) -> CGRect {
-        let area = bridge?.webView?.frame ?? presenter.view.bounds
+        let area = bridge?.webView?.bounds ?? presenter.view.bounds
         return CGRect(x: area.minX, y: area.minY + insetTop, width: area.width,
                       height: max(0, area.height - insetTop - insetBottom))
     }
@@ -416,7 +416,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     web.scrollView.backgroundColor = .clear
                     presenter.addChild(controller)
                     controller.view.frame = self.embeddedFrame(in: presenter)
-                    presenter.view.insertSubview(controller.view, belowSubview: web)
+                    // La vue du contrôleur Capacitor EST la WKWebView : on glisse le guidage tout au fond de ses sous-vues,
+                    // derrière le contenu web (rendu transparent), pour que la fiche passager et le volet restent visibles.
+                    web.insertSubview(controller.view, at: 0)
                     controller.didMove(toParent: presenter)
                     call.resolve()
                 } else {
