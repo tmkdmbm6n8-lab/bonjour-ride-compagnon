@@ -280,6 +280,16 @@ enum StrasDriveOnlineArrow {
     }
 }
 
+/// Carte sombre aux couleurs du site pour le guidage.
+final class StrasDriveStyle: StandardNightStyle {
+    required init() {
+        super.init()
+        mapStyleURL = URL(string: "mapbox://styles/mapbox/navigation-night-v1")!
+        previewMapStyleURL = mapStyleURL
+        styleType = .night
+    }
+}
+
 /// Zone de la page web où les touchers sont renvoyés à la carte native (derrière la page).
 enum NavPassThrough {
     static var rect: CGRect = .zero
@@ -355,6 +365,10 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     }
 
     /// Ne garde que le bouton du son : retire « vue d'ensemble » et « signalement » du guidage natif.
+    @MainActor private weak var soundButton: UIView?
+    @MainActor private var slotRect: CGRect = .zero
+    @MainActor private var sentSlot: CGRect = .zero
+
     @MainActor private func trimFloatingButtons() {
         guard embedded, let root = navigationController?.view else { return }
         var found: [UIView] = []
@@ -369,14 +383,65 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             }
         }
         walk(root)
-        guard found.count >= 3 else { return }
-        found.sort { $0.convert($0.bounds, to: root).minY < $1.convert($1.bounds, to: root).minY }
-        let keywords = ["mute", "volume", "voice", "sound", "son", "vocal", "audio"]
-        let keep = found.first { v in
-            let label = ((v.accessibilityLabel ?? "") + " " + (v.accessibilityIdentifier ?? "")).lowercased()
-            return keywords.contains { label.contains($0) }
-        } ?? found[1]
-        for button in found where button !== keep { button.isHidden = true }
+        func frameOf(_ v: UIView) -> CGRect { v.convert(v.bounds, to: root) }
+        found.sort { frameOf($0).minY < frameOf($1).minY }
+        if soundButton == nil {
+            guard found.count >= 3 else { return }
+            let keywords = ["mute", "volume", "voice", "sound", "son", "vocal", "audio"]
+            soundButton = found.first { v in
+                let label = ((v.accessibilityLabel ?? "") + " " + (v.accessibilityIdentifier ?? "")).lowercased()
+                return keywords.contains { label.contains($0) }
+            } ?? found[1]
+        }
+        guard let keep = soundButton else { return }
+        // Les autres boutons restent « en place » mais invisibles et intouchables : la mise en page ne bouge pas
+        // et le SDK ne peut pas les réafficher.
+        for button in found where button !== keep {
+            button.alpha = 0
+            button.isUserInteractionEnabled = false
+        }
+        // Emplacement libre juste au-dessus du bouton du son : c'est là que la page pose « Recentrer ».
+        let k = frameOf(keep)
+        let above = found.filter { $0 !== keep && frameOf($0).maxY <= k.minY + 1 }.last
+        slotRect = above.map(frameOf) ?? CGRect(x: k.minX, y: k.minY - k.height - 10, width: k.width, height: k.height)
+    }
+
+    @MainActor private func slotPayload() -> [String: Any] {
+        ["x": slotRect.minX, "y": slotRect.minY, "w": slotRect.width, "h": slotRect.height]
+    }
+
+    @MainActor private var styledMap = false
+
+    /// Carte et curseur aux couleurs du site : itinéraire doré, curseur doré.
+    @MainActor private func styleMap() {
+        guard embedded, !styledMap, let map = navigationController?.navigationMapView else { return }
+        styledMap = true
+        let gold = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
+        let orange = UIColor(red: 255 / 255, green: 140 / 255, blue: 40 / 255, alpha: 1)
+        let red = UIColor(red: 239 / 255, green: 68 / 255, blue: 68 / 255, alpha: 1)
+        let casing = UIColor(red: 120 / 255, green: 84 / 255, blue: 0, alpha: 1)
+        let colors: [(String, UIColor)] = [
+            ("trafficUnknownColor", gold), ("trafficLowColor", gold), ("trafficModerateColor", orange),
+            ("trafficHeavyColor", red), ("trafficSevereColor", red), ("routeCasingColor", casing),
+            ("traversedRouteColor", UIColor(white: 1, alpha: 0.15))
+        ]
+        for (key, color) in colors {
+            let setter = NSSelectorFromString("set" + key.prefix(1).uppercased() + key.dropFirst() + ":")
+            if map.responds(to: setter) { map.setValue(color, forKey: key) }
+        }
+        let size = CGSize(width: 56, height: 56)
+        let arrow = UIGraphicsImageRenderer(size: size).image { _ in
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: 28, y: 4))
+            path.addLine(to: CGPoint(x: 50, y: 50))
+            path.addLine(to: CGPoint(x: 28, y: 38))
+            path.addLine(to: CGPoint(x: 6, y: 50))
+            path.close()
+            gold.setFill(); path.fill()
+            UIColor(red: 8 / 255, green: 9 / 255, blue: 12 / 255, alpha: 1).setStroke()
+            path.lineWidth = 3; path.lineJoinStyle = .round; path.stroke()
+        }
+        map.puckType = .puck2D(Puck2DConfiguration(topImage: arrow, bearingImage: arrow, scale: .constant(1.0)))
     }
 
     @MainActor private var themeTimer: Timer?
@@ -442,6 +507,12 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         Task { @MainActor in
             self.navigationController?.navigationMapView?.navigationCamera.update(cameraState: .following)
             self.applyCamera()
+            self.trimFloatingButtons()
+            for delay in [0.1, 0.4, 1.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    Task { @MainActor in self?.trimFloatingButtons() }
+                }
+            }
             call.resolve()
         }
     }
@@ -454,7 +525,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             while let v = view { if v is UIControl { return }; view = v.superview }
         }
         nav.navigationMapView?.navigationCamera.stop()
-        notifyListeners("userMoved", data: [:])
+        trimFloatingButtons()
+        notifyListeners("userMoved", data: slotPayload())
     }
 
 
@@ -492,6 +564,10 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         themeTimer = nil
         NavPassThrough.enabled = false
         NavPassThrough.navView = nil
+        soundButton = nil
+        styledMap = false
+        slotRect = .zero
+        sentSlot = .zero
         if let spy = touchSpy { spy.view?.removeGestureRecognizer(spy); touchSpy = nil }
         if let tap = tapForwarder {
             bridge?.webView?.removeGestureRecognizer(tap)
@@ -590,7 +666,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 let options = NavigationOptions(
                     mapboxNavigation: navigation,
                     voiceController: provider.routeVoiceController,
-                    eventsManager: provider.eventsManager()
+                    eventsManager: provider.eventsManager(),
+                    styles: [StrasDriveStyle()]
                 )
                 let controller = NavigationViewController(navigationRoutes: routes, navigationOptions: options)
                 controller.modalPresentationStyle = .fullScreen
@@ -631,6 +708,12 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                             guard let self else { return }
                             self.themeTicks += 1
                             self.applyCamera()
+                            self.trimFloatingButtons()
+                            if self.themeTicks == 5 { self.styleMap() }
+                            if abs(self.slotRect.minY - self.sentSlot.minY) > 2 || abs(self.slotRect.minX - self.sentSlot.minX) > 2 {
+                                self.sentSlot = self.slotRect
+                                self.notifyListeners("slot", data: self.slotPayload())
+                            }
                             if !self.themeRevealed {
                                 let themed = self.themeNavigationUI()
                                 if (themed && self.themeTicks >= 6) || self.themeTicks >= 40 {
@@ -678,3 +761,5 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         }
     }
 }
+
+              
