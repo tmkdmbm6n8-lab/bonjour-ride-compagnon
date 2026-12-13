@@ -9,7 +9,18 @@ import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/archive-navigation";
-import { MessageCircle, KeyRound, Flag, FileText, ChevronUp, ChevronDown, CreditCard, Banknote, X } from "lucide-react";
+import {
+  MessageCircle,
+  KeyRound,
+  Flag,
+  FileText,
+  ChevronUp,
+  ChevronDown,
+  CreditCard,
+  Banknote,
+  X,
+  LocateFixed,
+} from "lucide-react";
 import { apiFetch } from "@/lib/archive-fetch";
 import useGeolocation from "@/hooks/useGeolocation";
 
@@ -235,6 +246,7 @@ function DriverDashboard() {
   const [nativeFailed, setNativeFailed] = useState(false);
   const [freeCam, setFreeCam] = useState(false); // le chauffeur a touché la carte : caméra libre
   const recenterRef = useRef(null);
+  const [slot, setSlot] = useState(null); // emplacement libre au-dessus du bouton du son (donné par le guidage natif)
   const barRef = useRef(null);
   const dockRef = useRef(null);
   const tLat = target?.lat;
@@ -295,8 +307,13 @@ function DriverDashboard() {
     });
     // "layout" n'existe que dans la version de l'app qui sait intégrer le guidage.
     // Une ancienne version l'ignore : on garde alors la carte web au lieu d'ouvrir une page à part.
-    const moved = StrasDriveNavigation.addListener("userMoved", () => {
-      if (!cancelled) setFreeCam(true);
+    const moved = StrasDriveNavigation.addListener("userMoved", (e) => {
+      if (cancelled) return;
+      if (e && e.w) setSlot(e);
+      setFreeCam(true);
+    });
+    const slotListener = StrasDriveNavigation.addListener("slot", (e) => {
+      if (!cancelled && e && e.w) setSlot(e);
     });
     StrasDriveNavigation.layout(measure())
       .then(() =>
@@ -325,6 +342,7 @@ function DriverDashboard() {
       StrasDriveNavigation.stop().catch(() => {});
       closed.then((h) => h.remove()).catch(() => {});
       moved.then((h) => h.remove()).catch(() => {});
+      slotListener.then((h) => h.remove()).catch(() => {});
     };
   }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin, alreadyThere]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -429,34 +447,37 @@ function DriverDashboard() {
         </div>
       )}
 
+      {nativeNav && freeCam && (
+        <button
+          ref={recenterRef}
+          type="button"
+          aria-label="Recentrer la carte"
+          onClick={() => {
+            setFreeCam(false);
+            StrasDriveNavigation.recenter().catch(() => {});
+          }}
+          style={{
+            position: "absolute",
+            left: slot ? slot.x : undefined,
+            right: slot ? undefined : 10,
+            top: slot ? slot.y : 168,
+            width: slot ? slot.w : 49,
+            height: slot ? slot.h : 49,
+            borderRadius: "50%",
+            background: "#0b0d12",
+            border: "1.5px solid #f5b800",
+            color: "#f5b800",
+            display: "grid",
+            placeItems: "center",
+            padding: 0,
+            zIndex: 5,
+          }}
+        >
+          <LocateFixed size={22} />
+        </button>
+      )}
+
       <div className="drv-ride-dock" ref={dockRef}>
-        {nativeNav && freeCam && (
-          <button
-            ref={recenterRef}
-            type="button"
-            onClick={() => {
-              setFreeCam(false);
-              StrasDriveNavigation.recenter().catch(() => {});
-            }}
-            style={{
-              position: "absolute",
-              left: "50%",
-              bottom: "100%",
-              transform: "translateX(-50%)",
-              marginBottom: 74,
-              padding: "10px 18px",
-              borderRadius: 999,
-              background: "#0e1117",
-              border: "1px solid #f5b800",
-              color: "#f5b800",
-              fontWeight: 700,
-              fontSize: 14,
-              zIndex: 5,
-            }}
-          >
-            ⌖ Recentrer
-          </button>
-        )}
         <div className="drv-mid-actions-bar">
           <RidePauseButton key={ride.id} rideId={ride.id} />
           {status !== "in_progress" && (
