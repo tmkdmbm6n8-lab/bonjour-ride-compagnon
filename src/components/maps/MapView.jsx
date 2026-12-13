@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
+import { projectRoute, predictPosition } from "@/lib/navigation-progress";
 import { drawRoute } from "@/lib/map-route";
 
 const { Map: MLMap, Marker, LngLatBounds } = mapboxgl;
@@ -53,6 +54,8 @@ export default function MapView({
   const fleetRef = useRef(new Map());
   const routeRef = useRef(routeGeometry);
   routeRef.current = routeGeometry;
+  const navFixRef = useRef(userPosition);
+  navFixRef.current = userPosition;
   const lastUserMoveRef = useRef(0);
   const initialUserCenterRef = useRef(false);
   const onClickRef = useRef(onClick);
@@ -141,7 +144,7 @@ export default function MapView({
       ["dropoff", dropoff, "marker-pin dropoff", SQUARE],
       ["destination", destination, "marker-pin driver-destination-marker", DOT],
       ["driver", driverPosition, "marker-driver", CAR],
-      ["user", userPosition, "marker-dot-simple", USER],
+      ["user", navigationMode ? null : userPosition, "marker-dot-simple", USER],
     ];
     for (const [key, pos, cls, svg] of entries) {
       let marker = markersRef.current.get(key);
@@ -152,7 +155,7 @@ export default function MapView({
       } else marker.setLngLat([pos.lng, pos.lat]);
       if (key === "destination") marker.getElement().title = pos.address || "";
     }
-  }, [pickup, dropoff, destination, driverPosition, userPosition]);
+  }, [pickup, dropoff, destination, driverPosition, userPosition, navigationMode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -173,8 +176,47 @@ export default function MapView({
   }, [drivers]);
 
   useEffect(() => {
-    if (mapRef.current) drawRoute(mapRef.current, routeGeometry);
-  }, [routeGeometry]);
+    if (!navigationMode && mapRef.current) drawRoute(mapRef.current, routeGeometry);
+  }, [routeGeometry, navigationMode]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !navigationMode) return;
+    const node = markerElement("marker-pin navigation-cursor", '<svg viewBox="0 0 32 32" width="36" height="36"><path d="M16 3 28 28 16 22 4 28Z" fill="#d4af37" stroke="#101827" stroke-width="2.5" stroke-linejoin="round"/></svg>');
+    node.style.cssText = "width:36px;height:36px;background:transparent;border:0;box-shadow:none;";
+    const marker = new Marker({ element: node, rotationAlignment: "map" });
+    let frame, displayed, last = 0, lastDraw = 0, attached = false, bearing = map.getBearing(), previousRoute, previousIndex = 0;
+    const tick = time => {
+      frame = requestAnimationFrame(tick);
+      const fix = navFixRef.current;
+      if (!valid(fix)) return;
+      const route = routeRef.current;
+      if (route !== previousRoute) { previousRoute = route; previousIndex = 0; }
+      const target = predictPosition(fix, Date.now());
+      const alpha = 1 - Math.exp(-(last ? Math.min(100, time-last) : 16)/100);
+      last = time;
+      displayed = displayed ? {lat: displayed.lat+(target.lat-displayed.lat)*alpha, lng: displayed.lng+(target.lng-displayed.lng)*alpha} : target;
+      const snap = projectRoute(route, displayed);
+      const onRoute = snap && snap.distance <= Math.max(12, Math.min(25, fix.accuracy || 12)) && snap.index >= previousIndex;
+      const pos = onRoute ? snap : displayed;
+      if (onRoute) previousIndex = snap.index;
+      marker.setLngLat([pos.lng,pos.lat]);
+      if (!attached) { marker.addTo(map); attached = true; }
+      if (Number.isFinite(fix.heading) && fix.speed > 0.7) bearing += (((fix.heading-bearing+540)%360)-180)*alpha;
+      marker.setRotation(bearing);
+      if (time-lastDraw >= 65) {
+        lastDraw = time;
+        drawRoute(map, onRoute ? [[pos.lng,pos.lat], ...route.slice(snap.index+1)] : route);
+        if (Date.now()-lastUserMoveRef.current >= 6000) map.jumpTo({center:[pos.lng,pos.lat],bearing,zoom:Math.max(map.getZoom(),16.8),pitch:45,padding:fitPadding(map)});
+      }
+    };
+    frame = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(frame); marker.remove(); };
+  }, [navigationMode]);
+
+  useEffect(() => {
+    if (!navigationMode && mapRef.current) mapRef.current.easeTo({pitch:0,bearing:0,duration:350});
+  }, [navigationMode]);
 
   // Le premier point GPS reste visible
   useEffect(() => {
@@ -187,14 +229,14 @@ export default function MapView({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !homeZoomTransition) return;
+    if (!map || !homeZoomTransition || navigationMode) return;
     map.easeTo({ zoom: 13, duration: 650 });
   }, [homeZoomTransition, navigationMode]);
 
   // Cadrage d'itinéraire (hors navigation active)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !fit || followPosition) return;
+    if (!map || !fit || followPosition || navigationMode) return;
 
     const points = [];
     if (Array.isArray(fitTo)) {
@@ -232,7 +274,7 @@ export default function MapView({
   // Suivi GPS temps réel
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !followPosition) return;
+    if (!map || !followPosition || navigationMode) return;
     if (Date.now() - lastUserMoveRef.current < 8000) return;
 
     map.easeTo({
