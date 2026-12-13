@@ -128,6 +128,9 @@ export default function DriverIncomingOffer() {
         playSound('offer-accepted');
       }
     } catch (error) {
+      ringing.current?.();
+      if (isReservation) { remember(incoming.id); setReservation(null); }
+      else { void stopLiveActivity('driver_offer', incoming.rideId).catch(() => {}); }
       if (previousOffer.current !== key) playSound('offer-dismissed');
       toast(error.message || 'Cette demande n’est plus disponible', 'error', 4500);
     }
