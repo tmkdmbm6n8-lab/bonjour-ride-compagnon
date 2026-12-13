@@ -20,6 +20,7 @@ import {
   Banknote,
   X,
   LocateFixed,
+  Navigation,
 } from "lucide-react";
 import { apiFetch } from "@/lib/archive-fetch";
 import useGeolocation from "@/hooks/useGeolocation";
@@ -33,7 +34,8 @@ import PassengerInfo from "@/components/driver/PassengerInfo";
 import { pickupZoneProblem, ARRIVAL_ZONE_METERS } from "@/lib/vtc-dispatch";
 import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { money } from "@/components/ui/bits";
+import { money, Avatar } from "@/components/ui/bits";
+import { passengerDisplayName } from "@/lib/passenger-name";
 import { useDriverActivity } from "@/context/DriverActivityProvider";
 import { formatDistance, formatDuration } from "@/lib/utils/geo";
 import { playSound } from "@/lib/sounds";
@@ -117,6 +119,9 @@ function DriverDashboard() {
   const { position: idlePosition } = useGeolocation({ watch: false });
 
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [banner, setBanner] = useState(null);
+  const topRef = useRef(null);
   const [toggling, setToggling] = useState(null); // "pet" | "cash"
 
   const status = ride?.status;
@@ -280,7 +285,7 @@ function DriverDashboard() {
   // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
   // Le guidage natif occupe tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
   // focus = haut du volet du bas : la caméra place le curseur dans la zone visible au-dessus.
-  const blocked = detailsOpen || pinOpen || cancelOpen || waybillOpen || chatOpen || !!receipt;
+  const blocked = detailsOpen || infoOpen || pinOpen || cancelOpen || waybillOpen || chatOpen || !!receipt;
   const blockedRef = useRef(false);
   blockedRef.current = blocked;
   const measure = () => {
@@ -297,11 +302,41 @@ function DriverDashboard() {
     return {
       top: 0,
       bottom: 0,
+      bannerBottom: topRef.current ? Math.round(topRef.current.getBoundingClientRect().bottom) + 6 : 0,
       focus: dockRef.current ? Math.round(dockRef.current.getBoundingClientRect().top) - 8 : 0,
       interactive: !blockedRef.current,
       holes,
     };
   };
+  // Radars de l'itinéraire : récupérés auprès du serveur puis posés sur la carte du guidage natif.
+  useEffect(() => {
+    if (!nativeNav || !ride?.id || !["accepted", "in_progress"].includes(status)) return undefined;
+    let stopped = false;
+    let timer;
+    const load = async () => {
+      let delay = 15000;
+      try {
+        const response = await apiFetch(`/api/rides/${ride.id}/radars`);
+        const result = await response.json();
+        if (!stopped && response.ok && result.available) {
+          const radars = (result.cameras || [])
+            .filter((c) => c.kind === "radar" && Number.isFinite(c.lat) && Number.isFinite(c.lng))
+            .map((c) => ({ id: String(c.id), lat: c.lat, lng: c.lng }));
+          StrasDriveNavigation.setRadars({ radars }).catch(() => {});
+          delay = 60000;
+        }
+      } catch {
+        /* nouvel essai plus tard */
+      }
+      if (!stopped) timer = setTimeout(load, delay);
+    };
+    load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      StrasDriveNavigation.setRadars({ radars: [] }).catch(() => {});
+    };
+  }, [nativeNav, ride?.id, status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (nativeNav) StrasDriveNavigation.layout(measure()).catch(() => {});
   }, [nativeNav, blocked, freeCam, slot, detailsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -339,6 +374,9 @@ function DriverDashboard() {
     const resumeListener = StrasDriveNavigation.addListener("resume", () => {
       if (!cancelled) setRestartTick((t) => t + 1);
     });
+    const bannerListener = StrasDriveNavigation.addListener("banner", (e) => {
+      if (!cancelled && e) setBanner(e);
+    });
     const slotListener = StrasDriveNavigation.addListener("slot", (e) => {
       if (!cancelled && e && e.w) setSlot(e);
     });
@@ -372,6 +410,7 @@ function DriverDashboard() {
       closed.then((h) => h.remove()).catch(() => {});
       moved.then((h) => h.remove()).catch(() => {});
       slotListener.then((h) => h.remove()).catch(() => {});
+      bannerListener.then((h) => h.remove()).catch(() => {});
       suspendedListener.then((h) => h.remove()).catch(() => {});
       resumeListener.then((h) => h.remove()).catch(() => {});
     };
@@ -429,7 +468,7 @@ function DriverDashboard() {
 
   return (
     <div className="drv-active-ride-page">
-      <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; } html.native-nav .drv-active-ride-page { bottom: 0 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + 12px) !important; background-color: #0e1117 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet.drv-b { padding: 10px 14px calc(78px + env(safe-area-inset-bottom, 0px) + 10px) !important; border-radius: 24px 24px 0 0 !important; } .drv-b-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .drv-b-eta { display: flex; flex-direction: column; line-height: 1.15; } .drv-b-eta strong { font-size: 26px; font-weight: 800; color: #fff; } .drv-b-eta span { font-size: 13px; color: #aab0bd; } .drv-b-price { display: flex; align-items: center; gap: 8px; } .drv-b-price strong { font-size: 20px; font-weight: 800; color: #f5b800; } .drv-b-toggle { width: 30px; height: 30px; border-radius: 50%; background: #1a1f2a; border: 0; color: #aab0bd; display: grid; place-items: center; padding: 0; } .drv-b .drv-sheet-address { margin: 4px 0 8px; font-size: 13px; color: #aab0bd; text-align: left; } .drv-b-actions { display: flex; gap: 8px; align-items: center; } .drv-b-actions > :first-child:not(.drv-b-cancel) { flex: 1; } .drv-b-arrive { flex: 1; height: 40px; border-radius: 12px; background: #05281b; border: 1px solid #136842; color: #4ee39a; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; } .drv-b-cancel { width: 40px; height: 40px; border-radius: 50%; background: #1c0b0e; border: 1px solid #5a1d25; color: #f26d78; display: grid; place-items: center; padding: 0; flex: 0 0 auto; }`}</style>
+      <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; } html.native-nav .drv-active-ride-page { bottom: 0 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + 12px) !important; background-color: #0e1117 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet.drv-b { padding: 10px 14px calc(78px + env(safe-area-inset-bottom, 0px) + 10px) !important; border-radius: 24px 24px 0 0 !important; } .drv-b-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .drv-b-eta { display: flex; flex-direction: column; line-height: 1.15; } .drv-b-eta strong { font-size: 26px; font-weight: 800; color: #fff; } .drv-b-eta span { font-size: 13px; color: #aab0bd; } .drv-b-price { display: flex; align-items: center; gap: 8px; } .drv-b-price strong { font-size: 20px; font-weight: 800; color: #f5b800; } .drv-b-toggle { width: 30px; height: 30px; border-radius: 50%; background: #1a1f2a; border: 0; color: #aab0bd; display: grid; place-items: center; padding: 0; } .drv-b .drv-sheet-address { margin: 4px 0 8px; font-size: 13px; color: #aab0bd; text-align: left; } .drv-b-actions { display: flex; gap: 8px; align-items: center; } .drv-b-actions > :first-child:not(.drv-b-cancel) { flex: 1; } .drv-b-arrive { flex: 1; height: 44px; border-radius: 12px; background: #05281b; border: 1px solid #136842; color: #4ee39a; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; } .drv-b-cancel { width: 44px; height: 44px; border-radius: 50%; background: #1c0b0e; border: 1px solid #5a1d25; color: #f26d78; display: grid; place-items: center; padding: 0; flex: 0 0 auto; } .drv-b-top { position: absolute; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 14px; background: #0e1117; border-radius: 0 0 26px 26px; } .drv-b-top-main { display: flex; align-items: center; gap: 12px; min-width: 0; } .drv-b-arrow { width: 38px; height: 38px; object-fit: contain; flex: 0 0 auto; } .drv-b-turn { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; } .drv-b-turn strong { font-size: 19px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .drv-b-turn span { font-size: 16px; font-weight: 800; color: #f5b800; } .drv-b-top-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; } .drv-b-round, .drv-b-avatar { position: relative; width: 42px; height: 42px; border-radius: 50%; padding: 0; display: grid; place-items: center; color: #fff; } .drv-b-round { background: #161a24; border: 1.5px solid #2e3442; } .drv-b-avatar { background: #1e1a10; border: 1.5px solid #78590a; overflow: hidden; } .drv-b-badge { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; border-radius: 8px; background: #f26d78; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; } .drv-b-actions .drv-b-pause, .drv-b-actions .drv-b-cancel { width: 44px; height: 44px; flex: 0 0 44px; } .drv-b-pause { border-radius: 50%; background: #14110a; border: 1.5px solid #f5b800; color: #f5b800; display: grid; place-items: center; padding: 0; font-size: 11px; font-weight: 700; } .drv-b-arrive { height: 44px !important; }`}</style>
       {!alreadyThere && (!NATIVE_NAV || nativeFailed) && (
         <div
           role="alert"
@@ -455,34 +494,48 @@ function DriverDashboard() {
         </div>
       )}
 
-      {detailsOpen && (
-        <div
-          ref={barRef}
-          className="drv-top-passenger-bar"
-          style={nativeNav ? { top: `calc(env(safe-area-inset-top, 0px) + ${NAV_BAR_OFFSET}px)` } : undefined}
-        >
-          <PassengerInfo ride={ride} />
-          <div className="drv-client-actions">
-            <button type="button" className="drv-circle-btn" onClick={openChat} aria-label="Chat avec le passager">
+      {nativeNav && (
+        <div className="drv-b-top" ref={topRef}>
+          <div className="drv-b-top-main">
+            {banner?.arrow ? (
+              <img className="drv-b-arrow" src={banner.arrow} alt="" />
+            ) : (
+              <Navigation size={30} color="#fff" />
+            )}
+            <div className="drv-b-turn">
+              <strong>{banner?.street || stage}</strong>
+              {banner?.distance && <span>{banner.distance}</span>}
+            </div>
+          </div>
+          <div className="drv-b-top-actions">
+            <button
+              data-hole
+              type="button"
+              className="drv-b-round"
+              aria-label="Chat avec le passager"
+              onClick={openChat}
+            >
               <MessageCircle size={20} />
+              {unread > 0 && <span className="drv-b-badge">{unread}</span>}
             </button>
             <button
+              data-hole
               type="button"
-              className="drv-circle-btn"
-              onClick={() => setWaybillOpen(true)}
-              aria-label="Bon de course"
+              className="drv-b-avatar"
+              aria-label="Informations du passager"
+              onClick={() => setInfoOpen(true)}
             >
-              <FileText size={20} />
+              <Avatar name={passengerDisplayName(ride.rider?.name)} src={ride.rider?.avatar} />
             </button>
           </div>
         </div>
       )}
+      <PassengerInfo ride={ride} hideButton open={infoOpen} onClose={() => setInfoOpen(false)} />
 
       {nativeNav &&
         !blocked &&
         (() => {
           const w = slot ? slot.w : 49;
-          const step = (slot ? slot.h : 49) + 10;
           const x = slot ? slot.x : typeof window !== "undefined" ? window.innerWidth - w - 10 : 300;
           const y = slot ? slot.y : 168;
           const base = {
@@ -497,8 +550,7 @@ function DriverDashboard() {
             zIndex: 25,
             color: "#fff",
           };
-          const navy = { ...base, background: "#243346", border: "none" };
-          const dark = { ...base, background: "#10131a", border: "1px solid #2a2f3c" };
+          const navy = { ...base, background: "#0e1117", border: "1.5px solid #2e3442" };
           return (
             <>
               <button
@@ -514,36 +566,6 @@ function DriverDashboard() {
               >
                 <LocateFixed size={22} />
               </button>
-              <button
-                data-hole
-                type="button"
-                aria-label="Chat avec le passager"
-                onClick={openChat}
-                style={{ ...dark, top: y + 2 * step }}
-              >
-                <MessageCircle size={22} />
-                {unread > 0 && (
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: -2,
-                      right: -2,
-                      minWidth: 16,
-                      height: 16,
-                      borderRadius: 8,
-                      background: "#f26d78",
-                      color: "#fff",
-                      fontSize: 10,
-                      fontWeight: 700,
-                      display: "grid",
-                      placeItems: "center",
-                    }}
-                  >
-                    {unread}
-                  </span>
-                )}
-              </button>
-              <RidePauseButton key={ride.id} rideId={ride.id} compact style={{ ...dark, top: y + 3 * step }} />
             </>
           );
         })()}
@@ -617,6 +639,7 @@ function DriverDashboard() {
               </button>
             )}
             {status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
+            <RidePauseButton key={ride.id} rideId={ride.id} compact className="drv-b-pause" />
             {status !== "in_progress" && (
               <button
                 type="button"
