@@ -321,6 +321,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
             let options = NavigationRouteOptions(coordinates: [
                 .init(latitude: a, longitude: b), .init(latitude: c, longitude: d)
             ])
+            options.locale = Locale(identifier: "fr_FR")
+            options.distanceFormatter = DistanceFormatter(approximate: true)
+            options.distanceFormatter.locale = Locale(identifier: "fr_FR")
             let request = navigation.routingProvider().calculateRoutes(options: options)
             let result = await request.result
             guard self.generation == id else {
