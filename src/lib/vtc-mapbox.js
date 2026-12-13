@@ -17,11 +17,11 @@ export function isTrafficSource(source) {
 
 const coord = (p) => `${Number(p.lng).toFixed(6)},${Number(p.lat).toFixed(6)}`;
 
-export function directionsUrl(a, b, token) {
+export function directionsUrl(a, b, token, { steps = false } = {}) {
   const u = new URL(`${MAPBOX_API}/directions/v5/${MAPBOX_PROFILE}/${coord(a)};${coord(b)}`);
   u.searchParams.set("geometries", "geojson");
   u.searchParams.set("overview", "full");
-  u.searchParams.set("steps", "false");
+  u.searchParams.set("steps", String(steps));
   u.searchParams.set("language", "fr");
   u.searchParams.set("access_token", token);
   return u.toString();
@@ -33,7 +33,13 @@ export function routeFromMapbox(json) {
   const geometry = r?.geometry?.coordinates;
   if (!r || !Number.isFinite(r.duration) || !Array.isArray(geometry) || geometry.length < 2) return null;
   const typical = Number.isFinite(r.duration_typical) ? r.duration_typical : null;
+  // Manœuvres pour le guidage intégré (présentes seulement avec steps=true).
+  const steps = (r.legs || [])
+    .flatMap((leg) => leg.steps || [])
+    .filter((s) => s.maneuver?.instruction && Array.isArray(s.maneuver.location))
+    .map((s) => ({ instruction: s.maneuver.instruction, location: s.maneuver.location }));
   return {
+    ...(steps.length ? { steps } : {}),
     distanceMeters: Number.isFinite(r.distance) ? r.distance : 0,
     durationSeconds: r.duration,
     trafficDelaySeconds: typical == null ? 0 : Math.max(0, Math.round(r.duration - typical)),
@@ -59,10 +65,12 @@ export function matrixUrl(sources, destinations, token) {
 /** Matrix JSON → [[{durationSeconds, distanceMeters}|null]] */
 export function matrixFromMapbox(json) {
   if (json?.code !== "Ok" || !Array.isArray(json.durations)) return null;
-  return json.durations.map((row, i) => row.map((d, j) => {
-    const m = json.distances?.[i]?.[j];
-    return Number.isFinite(d) ? { durationSeconds: d, distanceMeters: Number.isFinite(m) ? m : null } : null;
-  }));
+  return json.durations.map((row, i) =>
+    row.map((d, j) => {
+      const m = json.distances?.[i]?.[j];
+      return Number.isFinite(d) ? { durationSeconds: d, distanceMeters: Number.isFinite(m) ? m : null } : null;
+    }),
+  );
 }
 
 export function geocodeUrl({ reverse, lat, lng, text }, token, bbox, center) {
@@ -89,7 +97,13 @@ export function placesFromMapbox(json) {
       const [lng, lat] = f.geometry?.coordinates || [];
       const p = f.properties || {};
       const name = p.name || p.full_address?.split(",")[0] || "Adresse";
-      return { name, address: p.full_address || [name, p.place_formatted].filter(Boolean).join(", "), lat: Number(lat), lng: Number(lng), type: p.feature_type || "" };
+      return {
+        name,
+        address: p.full_address || [name, p.place_formatted].filter(Boolean).join(", "),
+        lat: Number(lat),
+        lng: Number(lng),
+        type: p.feature_type || "",
+      };
     })
     .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
 }
