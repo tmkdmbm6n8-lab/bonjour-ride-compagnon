@@ -280,6 +280,7 @@ function DriverDashboard() {
     if (!nativeNavigation || !legTarget || !fix) return;
     const coordinates = [fix.lat, fix.lng, legTarget.lat, legTarget.lng].map(Number);
     if (!coordinates.every(Number.isFinite)) return;
+    launchedLeg.current = navigationLegKey;
     nativeQueue.current = nativeQueue.current.catch(() => {}).then(async () => {
       await StrasDriveNavigation.stop();
       await StrasDriveNavigation.start({
@@ -287,20 +288,14 @@ function DriverDashboard() {
         destinationLat: coordinates[2], destinationLng: coordinates[3],
       });
     }).catch(() => toast("Navigation Mapbox indisponible. Réessayez.", "error"));
-  }, [nativeNavigation, navigationFix, position, legTarget, toast]);
+  }, [nativeNavigation, navigationFix, position, legTarget, navigationLegKey, toast]);
   useEffect(() => {
     if (!nativeNavigation) return;
-    if (!navigationLegKey) {
-      if (launchedLeg.current) {
-        launchedLeg.current = null;
-        nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
-      }
-      return;
+    if (launchedLeg.current && launchedLeg.current !== navigationLegKey) {
+      launchedLeg.current = null;
+      nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
     }
-    if (!(navigationFix || position) || launchedLeg.current === navigationLegKey) return;
-    launchedLeg.current = navigationLegKey;
-    openNativeNavigation();
-  }, [nativeNavigation, navigationLegKey, navigationFix, position, openNativeNavigation]);
+  }, [nativeNavigation, navigationLegKey]);
   useEffect(() => () => {
     if (nativeNavigation) nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
   }, [nativeNavigation]);
@@ -402,7 +397,7 @@ function DriverDashboard() {
               routeGeometry={driverRoute}
               fit
               fitTo={[position, ride.status === "in_progress" ? ride.dropoff : ride.pickup].filter(Boolean)}
-              navigationMode={navigating}
+              navigationMode={false}
             />
           </div>
 
