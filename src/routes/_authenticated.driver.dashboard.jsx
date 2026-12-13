@@ -387,7 +387,7 @@ function DriverDashboard() {
           <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
             <MapView
               center={center}
-              zoom={16.5}
+              zoom={16.8}
               userPosition={(navigating ? navigationFix || position : position) || undefined}
               pickup={ride ? { lat: ride.pickup.lat, lng: ride.pickup.lng } : undefined}
               dropoff={
@@ -395,9 +395,10 @@ function DriverDashboard() {
               }
               destination={destination?.target}
               routeGeometry={driverRoute}
-              fit
+              fit={!navigating}
               fitTo={[position, ride.status === "in_progress" ? ride.dropoff : ride.pickup].filter(Boolean)}
-              navigationMode={false}
+              navigationMode={navigating}
+              followPosition={navigating ? (navigationFix || position) : undefined}
             />
           </div>
 
