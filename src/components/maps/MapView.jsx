@@ -60,13 +60,11 @@ export default function MapView({
   const mapRef = useRef(null);
   const markersRef = useRef(new Map());
   const fleetRef = useRef(new Map());
-  const routeRef = useRef(routeGeometry);
-  routeRef.current = routeGeometry;
- const navFixRef = useRef(userPosition);
+const routeRef = useRef(routeGeometry);
+routeRef.current = routeGeometry;
+const navFixRef = useRef(userPosition);
 navFixRef.current = followPosition || userPosition;
-  const lastUserMoveRef = useRef(0);
-  const initialUserCenterRef = useRef(false);
-  const onClickRef = useRef(onClick);
+const lastUserMoveRef = useRef(0);
 
   useEffect(() => {
     onClickRef.current = onClick;
