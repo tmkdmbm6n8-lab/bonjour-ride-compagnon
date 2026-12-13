@@ -58,7 +58,6 @@ function DriverDashboard() {
   const toast = useToast();
   const [waybillOpen, setWaybillOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [lastMsg, setLastMsg] = useState(null);
   const [pinValue, setPinValue] = useState("");
   const [pinOpen, setPinOpen] = useState(false);
   const [arrivalNotice, setArrivalNotice] = useState("");
@@ -70,29 +69,50 @@ function DriverDashboard() {
   const [receipt, setReceipt] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [lastMsg, setLastMsg] = useState(null);
+  const chatOpenRef = useRef(false);
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+  }, [chatOpen]);
 
-  const onEvent = useCallback((type, payload) => {
-    if (type === "NEW_MESSAGE") {
-      setUnread((count) => count + 1);
-      whenChatMessageReady(payload.message, { role: "driver" })
-        .then((ready) => {
-          setLastMsg(ready);
+  const onEvent = useCallback(
+    (type, data) => {
+      if (type === "rider-cancelled") {
+        toast(
+          data?.compensation
+            ? `Le passager a annulé — une indemnité de ${money(data.compensation)} a été ajoutée`
+            : "Le passager a annulé la course",
+          "info",
+          5000,
+        );
+      }
+      if (type === "message" && data?.from === "rider") {
+        whenChatMessageReady(data.rideId, data).then(() => {
           playSound("message");
-        })
-        .catch(() => {});
-    }
-  }, []);
+          if (!chatOpenRef.current) {
+            setUnread((u) => u + 1);
+            setLastMsg(data);
+            if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+          }
+        });
+      }
+      if (type === "offline-sync-refused")
+        toast(data?.error || "Une action hors connexion n’a pas pu être validée", "error", 5000);
+      if (type === "rider-cancelled" || type === "offer-withdrawn") playSound("cancelled");
+    },
+    [toast],
+  );
 
   const {
+    loading,
+    profile,
     online,
+    position,
+    offer,
     ride,
     nextRide,
-    offer,
-    loading,
     busy,
     isConnected,
-    profile,
-    position,
     goOnline,
     goOffline,
     arrive,
@@ -103,8 +123,6 @@ function DriverDashboard() {
 
   // Availability and incoming offers are owned by the persistent app provider.
   const { position: idlePosition } = useGeolocation({ watch: false });
-  const currentPosition = position || idlePosition;
-  const reloadDestination = () => {};
 
   async function handleToggle() {
     try {
@@ -201,6 +219,8 @@ function DriverDashboard() {
     }
   }
 
+  // Live navigation readout — traffic-aware time from the server (Google Routes),
+  // with a rough on-device estimate until the first answer arrives.
   const liveRoute = useLiveRoute(ride?.id, ride?.status);
   const driverRoute = useMemo(
     () =>
@@ -235,6 +255,13 @@ function DriverDashboard() {
     };
   }, [ride, position, liveRoute]);
 
+  // Pickup zone: "arrived" and "start" stay disabled until the driver is close to the pickup point.
+  const zoneProblem =
+    ride && !ride.isTest && ["accepted", "arrived"].includes(ride.status)
+      ? pickupZoneProblem(position, ride.pickup)
+      : null;
+
+  // In-app navigation leg: driver → pickup, then driver → destination
   const legTarget = ride
     ? ride.status === "in_progress"
       ? { lat: ride.dropoff.lat, lng: ride.dropoff.lng }
@@ -253,7 +280,6 @@ function DriverDashboard() {
     if (!nativeNavigation || !legTarget || !fix) return;
     const coordinates = [fix.lat, fix.lng, legTarget.lat, legTarget.lng].map(Number);
     if (!coordinates.every(Number.isFinite)) return;
-    launchedLeg.current = navigationLegKey;
     nativeQueue.current = nativeQueue.current
       .catch(() => {})
       .then(async () => {
@@ -266,20 +292,23 @@ function DriverDashboard() {
         });
       })
       .catch(() => toast("Navigation Mapbox indisponible. Réessayez.", "error"));
-  }, [nativeNavigation, navigationFix, position, legTarget, navigationLegKey, toast]);
-
-  // Arrêt propre du GPS natif plein écran pour garder la carte encastrée dans le cockpit
+  }, [nativeNavigation, navigationFix, position, legTarget, toast]);
   useEffect(() => {
     if (!nativeNavigation) return;
-    if (!navigationLegKey && launchedLeg.current) {
-      launchedLeg.current = null;
-      nativeQueue.current = nativeQueue.current
-        .catch(() => {})
-        .then(() => StrasDriveNavigation.stop())
-        .catch(() => {});
+    if (!navigationLegKey) {
+      if (launchedLeg.current) {
+        launchedLeg.current = null;
+        nativeQueue.current = nativeQueue.current
+          .catch(() => {})
+          .then(() => StrasDriveNavigation.stop())
+          .catch(() => {});
+      }
+      return;
     }
-  }, [nativeNavigation, navigationLegKey]);
-
+    if (!(navigationFix || position) || launchedLeg.current === navigationLegKey) return;
+    launchedLeg.current = navigationLegKey;
+    openNativeNavigation();
+  }, [nativeNavigation, navigationLegKey, navigationFix, position, openNativeNavigation]);
   useEffect(
     () => () => {
       if (nativeNavigation)
@@ -291,7 +320,7 @@ function DriverDashboard() {
     [nativeNavigation],
   );
   const needsVehicle = profile && !profile.vehicle?.plate;
-  const center = currentPosition || { lat: 48.5734, lng: 7.7521 };
+  const center = position || { lat: 48.5734, lng: 7.7521 }; // Strasbourg par défaut
 
   const [togglingPet, setTogglingPet] = useState(false);
   const acceptsPet = (profile?.acceptsClasses || []).includes("pet");
@@ -372,27 +401,25 @@ function DriverDashboard() {
         </section>
       ) : ride ? (
         <div className="drv-active-ride-page">
-          {/* 1. Carte de course encastrée avec suivi et navigation active */}
+          {/* 1. Carte de course OpenStreetMap en plein écran */}
           <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
             <MapView
               center={center}
-              zoom={16.8}
+              zoom={16.5}
               userPosition={(navigating ? navigationFix || position : position) || undefined}
-              driverPosition={position || undefined}
               pickup={ride ? { lat: ride.pickup.lat, lng: ride.pickup.lng } : undefined}
               dropoff={
                 ride && ride.status === "in_progress" ? { lat: ride.dropoff.lat, lng: ride.dropoff.lng } : undefined
               }
               destination={destination?.target}
               routeGeometry={driverRoute}
-              fit={!navigating}
+              fit
               fitTo={[position, ride.status === "in_progress" ? ride.dropoff : ride.pickup].filter(Boolean)}
               navigationMode={navigating}
-              followPosition={navigating ? navigationFix || position : undefined}
             />
           </div>
 
-          {/* 2. Tout en haut : Fiche passager */}
+          {/* 2. Tout en haut : Fiche passager opaque */}
           <div className="drv-top-passenger-bar">
             <PassengerInfo key={ride.id} ride={ride} />
 
@@ -420,7 +447,7 @@ function DriverDashboard() {
             </div>
           </div>
 
-          {/* 3. Au-dessus du volet bas : Pause 2 min et Annuler */}
+          {/* 3. Au-dessus du volet bas : Pause 2 min à gauche / Annuler à droite */}
           <div className="drv-ride-dock">
             <div
               className="drv-mid-actions-bar"
@@ -485,7 +512,7 @@ function DriverDashboard() {
                 </button>
               </div>
               <p className="drv-sheet-address">
-                {ride.status === "in_progress" ? ride.dropoff?.address : ride.pickup?.address}
+                {ride.status === "in_progress" ? ride.dropoff.address : ride.pickup.address}
               </p>
 
               {nativeNavigation && navigating && (
@@ -527,11 +554,11 @@ function DriverDashboard() {
                   <RideSafety ride={ride} />
                   <div className="flex justify-between items-center mb-2 text-sm text-muted">
                     <span>Prise en charge :</span>
-                    <span className="text-white truncate max-w-[220px]">{ride.pickup?.address}</span>
+                    <span className="text-white truncate max-w-[220px]">{ride.pickup.address}</span>
                   </div>
                   <div className="flex justify-between items-center mb-2 text-sm text-muted">
                     <span>Destination :</span>
-                    <span className="text-white truncate max-w-[220px]">{ride.dropoff?.address}</span>
+                    <span className="text-white truncate max-w-[220px]">{ride.dropoff.address}</span>
                   </div>
                   <div className="flex justify-between items-center mb-2 text-sm text-muted">
                     <span>Mode de règlement :</span>
@@ -567,7 +594,7 @@ function DriverDashboard() {
               <div className="drv-sheet-actions">
                 {legTarget && <ExternalNavigationButton key={`${ride.id}:${ride.status}`} destination={legTarget} />}
 
-                {/* Bouton d'action principal */}
+                {/* Gros bouton d'action principal */}
                 {ride.status === "accepted" && (
                   <button
                     className="btn btn-primary btn-lg btn-full drv-arrival-button"
@@ -580,151 +607,233 @@ function DriverDashboard() {
                 {ride.status === "arrived" && (
                   <PickupWaitingTimer
                     arrivedAt={ride.arrived_at}
-                    rate={ride.fare?.pickupWaitingRate || 0}
-                    onNoShow={() => run(() => cancelTrip("rider_no_show"), "Course annulée pour absence du passager")}
+                    rate={ride.fare?.pickupWaitingRate}
                     disabled={actionBusy}
+                    onNoShow={
+                      !ride.isTest && (ride.payment?.method !== "cash" || ride.cancellationPolicy?.enabled)
+                        ? async () => {
+                            if (
+                              !window.confirm(
+                                "Confirmer l’absence du passager et annuler la course ? Le passager sera facturé selon le barème d’annulation.",
+                              )
+                            )
+                              return;
+                            setActionBusy(true);
+                            try {
+                              const result = await cancelTrip("rider_no_show");
+                              toast(
+                                result?.operation?.state && result.operation.state !== "succeeded"
+                                  ? "Course annulée. Dédommagement en cours de vérification."
+                                  : "Course annulée. Compensation créditée.",
+                                "success",
+                              );
+                            } catch (error) {
+                              toast(error.message, "error");
+                            } finally {
+                              setActionBusy(false);
+                            }
+                          }
+                        : undefined
+                    }
                   />
                 )}
                 {ride.status === "arrived" && (
                   <button
                     className="btn btn-primary btn-lg btn-full"
                     onClick={() => setPinOpen(true)}
-                    disabled={actionBusy}
+                    disabled={actionBusy || Boolean(zoneProblem)}
                   >
                     <KeyRound size={18} /> Saisir le PIN pour démarrer
                   </button>
                 )}
-                {ride.status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
+                {ride.status === "in_progress" && (
+                  <FinishRideButton key={ride.id} onConfirm={handleComplete} disabled={actionBusy} />
+                )}
               </div>
             </div>
           </div>
-
-          <MessageAlert
-            message={chatOpen ? null : lastMsg}
-            fromLabel="Passager"
-            count={unread}
-            onOpen={() => {
-              setChatOpen(true);
-              setUnread(0);
-              setLastMsg(null);
-            }}
-            onDismiss={() => setLastMsg(null)}
-          />
-
-          <Modal open={pinOpen} onClose={() => setPinOpen(false)} title="Code PIN passager">
-            <p className="small muted mb-4">Demandez au passager son code à 4 chiffres.</p>
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={4}
-              value={pinValue}
-              onChange={(e) => setPinValue(e.target.value.replace(/\D/g, "").slice(0, 4))}
-              placeholder="0000"
-              className="text-center font-mono text-2xl tracking-widest mb-4"
-              autoFocus
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                className="btn btn-primary flex-1"
-                disabled={pinValue.length !== 4 || actionBusy}
-                onClick={handleStart}
-              >
-                Valider
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setPinOpen(false)}>
-                Fermer
-              </button>
-            </div>
-          </Modal>
-
-          <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title="Annuler la course">
-            <p className="small muted mb-4">Choisissez un motif d'annulation :</p>
-            <div className="flex flex-col gap-2 mb-4">
-              {["Passager introuvable", "Véhicule en panne", "Urgence personnelle", "Autre"].map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`drv-cancel-choice ${cancelReason === r ? "selected" : ""}`}
-                  onClick={() => setCancelReason(r)}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-            {cancelReason === "Autre" && (
-              <textarea
-                className="textarea mb-4"
-                rows={2}
-                placeholder="Précisez la raison…"
-                value={customReason}
-                onChange={(e) => setCustomReason(e.target.value)}
-              />
-            )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                className="btn btn-danger flex-1"
-                disabled={!cancelReason || (cancelReason === "Autre" && !customReason.trim()) || actionBusy}
-                onClick={() => {
-                  const finalReason = cancelReason === "Autre" ? customReason.trim() : cancelReason;
-                  run(() => cancelTrip(finalReason), "Course annulée");
-                  setCancelOpen(false);
-                }}
-              >
-                Confirmer l'annulation
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setCancelOpen(false)}>
-                Retour
-              </button>
-            </div>
-          </Modal>
-
-          <ChatSheet
-            rideId={ride.id}
-            role="driver"
-            messages={ride.messages || []}
-            open={chatOpen}
-            onClose={() => setChatOpen(false)}
-            counterpartName="Passager"
-          />
         </div>
       ) : (
-        <DriverHome
-          loading={loading}
-          online={online}
-          waiting={!offer}
-          busy={busy}
-          isConnected={isConnected}
-          needsVehicle={needsVehicle}
-          position={currentPosition}
-          center={center}
-          onToggle={handleToggle}
-          acceptsPet={acceptsPet}
-          togglingPet={togglingPet}
-          onTogglePet={handleTogglePet}
-          acceptsCash={acceptsCash}
-          togglingCash={togglingCash}
-          onToggleCash={handleToggleCash}
-          onWaybill={() => setWaybillOpen(true)}
-          destination={destination}
-          reloadDestination={() => reloadDestination()}
-        />
+        <>
+          <DriverHome
+            destination={destination}
+            reloadDestination={publishRefresh}
+            onWaybill={() => setWaybillOpen(true)}
+            loading={loading}
+            online={online}
+            waiting={!offer}
+            busy={busy}
+            isConnected={isConnected}
+            needsVehicle={needsVehicle}
+            position={position || idlePosition}
+            center={center}
+            onToggle={handleToggle}
+            acceptsPet={acceptsPet}
+            togglingPet={togglingPet}
+            onTogglePet={handleTogglePet}
+            acceptsCash={acceptsCash}
+            togglingCash={togglingCash}
+            onToggleCash={handleToggleCash}
+          />
+        </>
       )}
 
       <Waybill open={waybillOpen} onClose={() => setWaybillOpen(false)} />
+      <Modal
+        open={Boolean(arrivalNotice)}
+        onClose={() => setArrivalNotice("")}
+        title="Zone de prise en charge"
+        portal
+        keyboardSafe
+        sheetOnMobile={false}
+      >
+        <p role="alert">
+          {arrivalNotice.startsWith("Rapprochez-vous")
+            ? "Vous n’êtes pas dans la zone de prise en charge. Approchez-vous à moins de 20 mètres, puis réessayez."
+            : arrivalNotice}
+        </p>
+        <button type="button" className="btn btn-secondary btn-full mt-4" onClick={() => setArrivalNotice("")}>
+          Retour
+        </button>
+      </Modal>
+      {/* ── PIN entry ── */}
+      <Modal open={pinOpen} onClose={() => setPinOpen(false)} title="Code PIN du passager" keyboardSafe>
+        <p className="small muted mb-4">Demandez au passager son code PIN à 4 chiffres pour démarrer la course.</p>
+        <input
+          className="input text-center mono-nums"
+          style={{ fontSize: "2.2rem", letterSpacing: "0.5em", fontWeight: 800, minHeight: 64, color: "var(--text)" }}
+          value={pinValue}
+          onChange={(e) => setPinValue(e.target.value.replace(/\D/g, "").slice(0, 4))}
+          inputMode="numeric"
+          maxLength={4}
+          placeholder="0000"
+          autoFocus
+          aria-label="Code PIN du passager"
+        />
+        <button
+          className="btn btn-primary btn-full mt-4"
+          onClick={handleStart}
+          disabled={pinValue.length !== 4 || actionBusy}
+        >
+          {actionBusy ? (
+            <span className="spinner" />
+          ) : (
+            <>
+              <Navigation size={17} /> Démarrer la course
+            </>
+          )}
+        </button>
+      </Modal>
 
-      {receipt && (
-        <Modal open={Boolean(receipt)} onClose={() => setReceipt(null)} title="Course terminée">
-          <div className="text-center py-4">
-            <p className="text-3xl font-extrabold text-gold mono-nums mb-1">{money(receipt.fare?.driverEarnings)}</p>
-            <p className="small muted mb-6">Gain net pour cette course</p>
-            <button type="button" className="btn btn-primary btn-full" onClick={() => setReceipt(null)}>
-              Continuer
+      {/* ── Modale d'annulation avec motifs et notification passager ── */}
+      <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title="Motif de l'annulation">
+        <p className="small muted mb-3">
+          Sélectionnez la raison de l'annulation. Le passager recevra cette information directement.
+        </p>
+
+        {[
+          ...(ride?.cancellationPolicy?.advanceAllowed ? [ADVANCE_REFUSAL] : []),
+          "Passager introuvable au point de rendez-vous",
+          "Problème ou panne mécanique du véhicule",
+          "Raison de sécurité",
+          "Adresse inaccessible ou erronée",
+          "Autre",
+        ].map((m) => (
+          <button
+            key={m}
+            type="button"
+            className={`drv-cancel-choice ${cancelReason === m ? "is-selected" : ""}`}
+            onClick={() => setCancelReason(m)}
+          >
+            {m}
+          </button>
+        ))}
+
+        {cancelReason === "Autre" && (
+          <textarea
+            className="input mb-3"
+            rows={2}
+            placeholder="Précisez la raison pour le passager..."
+            value={customReason}
+            onChange={(e) => setCustomReason(e.target.value)}
+          />
+        )}
+
+        <div className="flex-col gap-2 mt-2">
+          <button
+            className="btn btn-danger btn-full"
+            disabled={actionBusy || !cancelReason || (cancelReason === "Autre" && !customReason.trim())}
+            onClick={() =>
+              run(async () => {
+                const finalReason = cancelReason === "Autre" ? customReason.trim() : cancelReason;
+                await cancelTrip(finalReason);
+                setCancelOpen(false);
+                setCancelReason("");
+                setCustomReason("");
+              }, "Course annulée")
+            }
+          >
+            {actionBusy ? <span className="spinner" /> : "Confirmer l'annulation"}
+          </button>
+          <button
+            className="btn btn-ghost btn-full"
+            onClick={() => {
+              setCancelOpen(false);
+              setCancelReason("");
+              setCustomReason("");
+            }}
+          >
+            Conserver la course
+          </button>
+        </div>
+      </Modal>
+
+      {/* ── Completion receipt ── */}
+      <Modal open={Boolean(receipt)} onClose={() => setReceipt(null)} title="Course terminée 🎉">
+        {receipt && (
+          <div className="text-center">
+            <div style={{ fontSize: "2.4rem", fontWeight: 800 }} className="mono-nums">
+              {money(receipt.fare?.driverEarnings)}
+            </div>
+            <p className="small muted mt-1 mb-4">
+              {receipt.isTest
+                ? "Course test : rien n’a été versé sur votre portefeuille"
+                : receipt.payment?.method === "cash"
+                  ? `gagnés sur cette course · encaissez ${money(receipt.fare?.total)} en espèces, la commission est déduite de votre portefeuille`
+                  : "gagnés sur cette course · versés sur votre portefeuille"}
+            </p>
+            <button className="btn btn-primary btn-full" onClick={() => setReceipt(null)}>
+              {" "}
+              Reprendre la conduite{" "}
             </button>
           </div>
-        </Modal>
+        )}
+      </Modal>
+
+      {ride && !chatOpen && (
+        <MessageAlert
+          message={lastMsg}
+          count={unread}
+          fromLabel="Passager"
+          onOpen={() => {
+            setChatOpen(true);
+            setUnread(0);
+            setLastMsg(null);
+          }}
+          onDismiss={() => setLastMsg(null)}
+        />
+      )}
+
+      {/* Chat */}
+      {ride && (
+        <ChatSheet
+          rideId={ride.id}
+          role="driver"
+          messages={ride.messages || []}
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          counterpartName="Passager"
+        />
       )}
     </>
   );
