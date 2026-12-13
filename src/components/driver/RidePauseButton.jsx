@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { Hand } from "lucide-react";
+import { apiFetch } from "@/lib/archive-fetch";
 
 /** One non-reusable two-minute pause per ride on this browser; no fare or ride-status changes. */
-export default function RidePauseButton({ rideId, compact = false, style = undefined, className = undefined }) {
+/** Prévient le passager via le chat de la course (une seule fois, au début de la pause). */
+function notifyRider(rideId) {
+  apiFetch(`/api/rides/${rideId}/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text: "Votre chauffeur a mis la course en pause pendant 2 minutes maximum. Il reprend ensuite la route.",
+    }),
+  }).catch(() => {});
+}
+
+export default function RidePauseButton({ rideId, compact = false, style, className }) {
   const key = `strasdrive:ride-pause:${rideId}`;
   const [pause, setPause] = useState(() => {
     try {
@@ -25,6 +37,7 @@ export default function RidePauseButton({ rideId, compact = false, style = undef
     if (current && (current.stopped || Date.now() >= current.startedAt + 120000)) return;
     const next = current ? { ...current, stopped: true } : { startedAt: Date.now(), stopped: false };
     ref.current = next;
+    if (!current) notifyRider(rideId);
     setPause(next);
     setNow(Date.now());
     try {
