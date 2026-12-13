@@ -280,6 +280,35 @@ enum StrasDriveOnlineArrow {
     }
 }
 
+/// Zone de la page web où les touchers sont renvoyés à la carte native (derrière la page).
+enum NavPassThrough {
+    static var rect: CGRect = .zero
+    static var hole: CGRect = .zero
+    static var enabled = false
+    static weak var navView: UIView?
+    static var installed = false
+
+    /// Fait en sorte que la WKWebView laisse la carte native recevoir les touchers (déplacer, zoomer, pivoter)
+    /// dans la zone de carte, tout en gardant la fiche, le volet et les boutons web actifs ailleurs.
+    static func install(on webView: UIView) {
+        guard !installed else { return }
+        installed = true
+        let cls: AnyClass = type(of: webView)
+        let selector = #selector(UIView.hitTest(_:with:))
+        guard let method = class_getInstanceMethod(cls, selector) else { return }
+        typealias HitTestFn = @convention(c) (AnyObject, Selector, CGPoint, UIEvent?) -> UIView?
+        let original = unsafeBitCast(method_getImplementation(method), to: HitTestFn.self)
+        let block: @convention(block) (UIView, CGPoint, UIEvent?) -> UIView? = { view, point, event in
+            if enabled, let nav = navView, rect.contains(point), !hole.contains(point) {
+                let converted = view.convert(point, to: nav)
+                if let target = nav.hitTest(converted, with: event) { return target }
+            }
+            return original(view, selector, point, event)
+        }
+        class_replaceMethod(cls, selector, imp_implementationWithBlock(block), method_getTypeEncoding(method))
+    }
+}
+
 @objc(StrasDriveNavigationPlugin)
 public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, NavigationViewControllerDelegate, UIGestureRecognizerDelegate {
     public let identifier = "StrasDriveNavigationPlugin"
@@ -287,7 +316,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "layout", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "layout", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recenter", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor private var provider: MapboxNavigationProvider?
@@ -395,6 +425,38 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     }
 
     @MainActor private var focusLine: CGFloat = 0
+    @MainActor private var touchSpy: UILongPressGestureRecognizer?
+
+    @MainActor private func applyPassThrough(interactive: Bool, hole: CGRect) {
+        guard embedded, let web = bridge?.webView, let nav = navigationController else {
+            NavPassThrough.enabled = false; return
+        }
+        let top: CGFloat = 175
+        NavPassThrough.rect = CGRect(x: 0, y: top, width: web.bounds.width, height: max(0, focusLine - top))
+        NavPassThrough.hole = hole
+        NavPassThrough.navView = nav.view
+        NavPassThrough.enabled = interactive && focusLine > top
+    }
+
+    @objc func recenter(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            self.navigationController?.navigationMapView?.navigationCamera.update(cameraState: .following)
+            self.applyCamera()
+            call.resolve()
+        }
+    }
+
+    /// Premier toucher de la carte : la caméra arrête de suivre, la page affiche « Recentrer ».
+    @MainActor @objc private func mapTouched(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let nav = navigationController else { return }
+        if let hit = nav.view.hitTest(gesture.location(in: nav.view), with: nil) {
+            var view: UIView? = hit
+            while let v = view { if v is UIControl { return }; view = v.superview }
+        }
+        nav.navigationMapView?.navigationCamera.stop()
+        notifyListeners("userMoved", data: [:])
+    }
+
 
     /// Style Waze : le curseur reste à ~70 % de la zone visible (entre la bannière et le volet du bas),
     /// caméra fixe, sans décalage vers le virage suivant.
@@ -428,6 +490,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         }
         themeTimer?.invalidate()
         themeTimer = nil
+        NavPassThrough.enabled = false
+        NavPassThrough.navView = nil
+        if let spy = touchSpy { spy.view?.removeGestureRecognizer(spy); touchSpy = nil }
         if let tap = tapForwarder {
             bridge?.webView?.removeGestureRecognizer(tap)
             tapForwarder = nil
@@ -457,6 +522,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @objc func layout(_ call: CAPPluginCall) {
         let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
         let focus = CGFloat(call.getDouble("focus") ?? 0)
+        let interactive = call.getBool("interactive") ?? false
+        let hole = CGRect(x: call.getDouble("hx") ?? 0, y: call.getDouble("hy") ?? 0,
+                          width: call.getDouble("hw") ?? 0, height: call.getDouble("hh") ?? 0)
         Task { @MainActor in
             self.insetTop = top
             self.insetBottom = bottom
@@ -465,6 +533,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 controller.view.frame = self.embeddedFrame(in: presenter)
                 self.trimFloatingButtons()
                 self.applyCamera()
+                self.applyPassThrough(interactive: interactive, hole: hole)
             }
             call.resolve()
         }
@@ -545,11 +614,14 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     // derrière le contenu web (rendu transparent), pour que la fiche passager et le volet restent visibles.
                     controller.overrideUserInterfaceStyle = .dark
                     web.insertSubview(controller.view, at: 0)
-                    let tap = UITapGestureRecognizer(target: self, action: #selector(self.forwardTap(_:)))
-                    tap.cancelsTouchesInView = false
-                    tap.delegate = self
-                    web.addGestureRecognizer(tap)
-                    self.tapForwarder = tap
+                    NavPassThrough.install(on: web)
+                    let spy = UILongPressGestureRecognizer(target: self, action: #selector(self.mapTouched(_:)))
+                    spy.minimumPressDuration = 0
+                    spy.cancelsTouchesInView = false
+                    spy.delegate = self
+                    controller.view.addGestureRecognizer(spy)
+                    self.touchSpy = spy
+                    self.applyPassThrough(interactive: true, hole: .zero)
                     controller.view.alpha = 0 // caché jusqu'à ce que la bannière soit aux couleurs du site
                     self.themeTimer?.invalidate()
                     self.themeTicks = 0
