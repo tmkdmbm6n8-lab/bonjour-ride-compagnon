@@ -281,7 +281,7 @@ enum StrasDriveOnlineArrow {
 }
 
 @objc(StrasDriveNavigationPlugin)
-public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, NavigationViewControllerDelegate {
+public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, NavigationViewControllerDelegate, UIGestureRecognizerDelegate {
     public let identifier = "StrasDriveNavigationPlugin"
     public let jsName = "StrasDriveNavigation"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -299,6 +299,31 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @MainActor private var insetBottom: CGFloat = 0
     @MainActor private var savedWebState: (opaque: Bool, color: UIColor?, scroll: UIColor?, host: UIColor?)?
 
+    @MainActor private var tapForwarder: UITapGestureRecognizer?
+
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                                  shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    /// Le guidage est derrière la page web : un toucher sur une zone vide de la page (hors boutons web)
+    /// est transmis au bouton natif situé à cet endroit (son, vue d'ensemble, signalement…).
+    @MainActor @objc private func forwardTap(_ gesture: UITapGestureRecognizer) {
+        guard embedded, let web = bridge?.webView, let controller = navigationController else { return }
+        let p = gesture.location(in: web)
+        let js = "(function(){var e=document.elementFromPoint(\(p.x),\(p.y));return !!(e&&(e===document.documentElement||e===document.body||(e.classList&&e.classList.contains('drv-active-ride-page'))));})()"
+        web.evaluateJavaScript(js) { result, _ in
+            guard (result as? Bool) == true else { return }
+            Task { @MainActor in
+                let point = web.convert(p, to: controller.view)
+                var view = controller.view.hitTest(point, with: nil)
+                while let v = view {
+                    if let control = v as? UIControl { control.sendActions(for: .touchUpInside); return }
+                    if v === controller.view { return }
+                    view = v.superview
+                }
+            }
+        }
+    }
+
     /// Zone du guidage intégré : sous la fiche passager, au-dessus du volet web du bas.
     @MainActor private func embeddedFrame(in presenter: UIViewController) -> CGRect {
         let area = bridge?.webView?.bounds ?? presenter.view.bounds
@@ -312,6 +337,10 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             controller.willMove(toParent: nil)
             controller.view.removeFromSuperview()
             controller.removeFromParent()
+        }
+        if let tap = tapForwarder {
+            bridge?.webView?.removeGestureRecognizer(tap)
+            tapForwarder = nil
         }
         if let saved = savedWebState, let web = bridge?.webView {
             web.isOpaque = saved.opaque
@@ -419,6 +448,11 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     // La vue du contrôleur Capacitor EST la WKWebView : on glisse le guidage tout au fond de ses sous-vues,
                     // derrière le contenu web (rendu transparent), pour que la fiche passager et le volet restent visibles.
                     web.insertSubview(controller.view, at: 0)
+                    let tap = UITapGestureRecognizer(target: self, action: #selector(self.forwardTap(_:)))
+                    tap.cancelsTouchesInView = false
+                    tap.delegate = self
+                    web.addGestureRecognizer(tap)
+                    self.tapForwarder = tap
                     controller.didMove(toParent: presenter)
                     call.resolve()
                 } else {
