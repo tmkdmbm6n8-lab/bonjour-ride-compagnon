@@ -13033,27 +13033,3 @@ body:has(.mobile-ride-chat input:focus) {
 .nav-item[data-nav="reservations"].active::before {
   background: #60a5fa;
 }
-/* Onglet Réservations : même bleu que la notification de réservation (texte, icône et barre) */
-.nav-item[data-nav="reservations"],
-.nav-item[data-nav="reservations"] svg,
-.shell-dark .nav-item[data-nav="reservations"],
-.shell-dark .nav-item[data-nav="reservations"] svg,
-.nav-item[data-nav="reservations"].active svg,
-.shell-dark .nav-item[data-nav="reservations"].active svg {
-  color: #60a5fa !important;
-  stroke: #60a5fa !important;
-}
-.nav-item[data-nav="reservations"].active::before,
-.shell-dark .nav-item[data-nav="reservations"].active::before {
-  background: #60a5fa !important;
-}
-.drv-res-theme {
-  --gold-500: #60a5fa;
-  --gold-600: #60a5fa;
-  --gold-700: #3b82f6;
-}
-.drv-res-theme .btn-primary {
-  background: #3b82f6;
-  border-color: #3b82f6;
-  color: #fff;
-}

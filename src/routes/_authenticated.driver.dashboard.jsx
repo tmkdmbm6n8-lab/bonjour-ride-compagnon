@@ -1,38 +1,30 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import SpeedLimitBadge from "@/components/driver/SpeedLimitBadge";
-import { publishRefresh } from "@/lib/live-refresh";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
-import { ADVANCE_REFUSAL } from "@/lib/cancellation-rules";
-import CloseControl from "@/components/ui/CloseControl";
-import { ShieldAlert } from "lucide-react";
+import { ADVANCE_REFUSAL, advanceCashAllowed } from "@/lib/cancellation-rules";
 import RidePauseButton from "@/components/driver/RidePauseButton";
 import FinishRideButton from "@/components/driver/FinishRideButton";
 import DriverNextRideCard from "@/components/driver/DriverNextRideCard";
 import RideSafety from "@/components/ride/RideSafety";
 import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
-import { apiFetch as fetch } from "@/lib/archive-fetch";
-("use client");
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/archive-navigation";
 import {
-  Navigation,
-  Radar,
   MessageCircle,
-  X,
   KeyRound,
   Flag,
-  Phone,
   FileText,
   ChevronUp,
   ChevronDown,
   CreditCard,
   Banknote,
+  X,
+  LocateFixed,
+  Navigation,
 } from "lucide-react";
+import { apiFetch } from "@/lib/archive-fetch";
 import useGeolocation from "@/hooks/useGeolocation";
 
-import MapView from "@/components/ArchiveMap";
 import ChatSheet from "@/components/ride/ChatSheet";
 import MessageAlert from "@/components/ride/MessageAlert";
 import { whenChatMessageReady } from "@/lib/chat-media-cache";
@@ -42,17 +34,23 @@ import PassengerInfo from "@/components/driver/PassengerInfo";
 import { pickupZoneProblem, ARRIVAL_ZONE_METERS } from "@/lib/vtc-dispatch";
 import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { money, VEHICLE_LABELS } from "@/components/ui/bits";
+import { money, Avatar } from "@/components/ui/bits";
+import { passengerDisplayName } from "@/lib/passenger-name";
 import { useDriverActivity } from "@/context/DriverActivityProvider";
-import { formatDistance, formatDuration, roadDistanceMeters, etaMinutes as etaFor } from "@/lib/utils/geo";
+import { formatDistance, formatDuration } from "@/lib/utils/geo";
 import { playSound } from "@/lib/sounds";
 import ExternalNavigationButton from "@/components/driver/ExternalNavigationButton";
 import { useLiveRoute } from "@/hooks/useLiveRoute";
-import useRouteRadars from "@/hooks/useRouteRadars";
-import { routeQualityLabel } from "@/lib/vtc-routing";
-import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
+import { arrivalClock, remainingRoute } from "@/lib/utils/route-display";
+import { radarsOnRoute } from "@/lib/route-radars";
 
+// Navigation : uniquement le SDK Mapbox natif (iOS), affiché derrière la page web qui reste par-dessus.
 const StrasDriveNavigation = registerPlugin("StrasDriveNavigation");
+const NATIVE_NAV = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
+
+// Hauteur (px) sous laquelle la fiche passager se place, pour ne pas cacher la consigne du GPS natif.
+// Ajuste cette valeur si la fiche chevauche la consigne ou laisse un trou.
+const NAV_BAR_OFFSET = 150;
 
 function DriverDashboard() {
   const toast = useToast();
@@ -60,12 +58,7 @@ function DriverDashboard() {
   const [chatOpen, setChatOpen] = useState(false);
   const [pinValue, setPinValue] = useState("");
   const [pinOpen, setPinOpen] = useState(false);
-  const [arrivalNotice, setArrivalNotice] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [cancelReason, setCancelReason] = useState("");
-  const [customReason, setCustomReason] = useState("");
-
   const [receipt, setReceipt] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -119,97 +112,31 @@ function DriverDashboard() {
     start,
     complete,
     cancelTrip,
+    setProfile,
   } = useDriverActivity({ onEvent });
 
   // Availability and incoming offers are owned by the persistent app provider.
   const { position: idlePosition } = useGeolocation({ watch: false });
 
-  async function handleToggle() {
-    try {
-      if (online) await goOffline();
-      else {
-        await goOnline();
-      }
-    } catch (err) {
-      if (err.code === "NO_VEHICLE") {
-        toast("Ajoutez d’abord les informations de votre véhicule", "error", 5000);
-      } else {
-        toast(err.message, "error", 5000);
-      }
-    }
-  }
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [banner, setBanner] = useState(null);
+  const topRef = useRef(null);
+  const [toggling, setToggling] = useState(null); // "pet" | "cash"
 
-  async function run(fn, success) {
-    if (actionBusy) return;
+  const status = ride?.status;
+  const moving = status === "accepted" || status === "in_progress";
+  const currentPosition = position || idlePosition;
+  const liveRoute = useLiveRoute(ride?.id, status);
+  const route = liveRoute || (status === "in_progress" ? ride?.route : null);
+  const target = status === "in_progress" ? ride?.dropoff : ride?.pickup;
+
+  async function run(action, success) {
+    if (actionBusy) return false;
     setActionBusy(true);
     try {
-      await fn();
+      await action();
       if (success) toast(success, "success");
-    } catch (err) {
-      toast(err.message, "error", 4000);
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleStart() {
-    if (actionBusy) return;
-    setActionBusy(true);
-    try {
-      await start(pinValue);
-      setPinOpen(false);
-      setPinValue("");
-      toast("Course démarrée", "success");
-    } catch (err) {
-      toast(err.message, "error", 4000);
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleArrive() {
-    if (actionBusy || !ride) return;
-    if (position) {
-      const problem = pickupZoneProblem(position, ride.pickup, ARRIVAL_ZONE_METERS);
-      if (problem) {
-        setArrivalNotice(problem);
-        return;
-      }
-    }
-    setActionBusy(true);
-    try {
-      if (!navigator.geolocation) throw new Error("Position GPS introuvable — activez la localisation");
-      const location = await new Promise((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(
-          (fix) => resolve({ lat: fix.coords.latitude, lng: fix.coords.longitude }),
-          () => reject(new Error("Position GPS introuvable — activez la localisation et réessayez.")),
-          { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
-        ),
-      );
-      const problem = pickupZoneProblem(location, ride.pickup, ARRIVAL_ZONE_METERS);
-      if (problem) {
-        setArrivalNotice(problem);
-        return;
-      }
-      const res = await fetch("/api/drivers/location", { method: "POST", body: JSON.stringify(location) });
-      const data = await res.json();
-      if (!res.ok || data.ignored) throw new Error(data.error || "Impossible de transmettre votre position.");
-      await arrive();
-      toast("Le passager a été informé de votre arrivée", "success");
-    } catch (error) {
-      if (/GPS|localisation|prise en charge/i.test(error.message || "")) setArrivalNotice(error.message);
-      else toast(error.message || "Impossible de signaler votre arrivée", "error", 4000);
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleComplete() {
-    if (actionBusy) return;
-    setActionBusy(true);
-    try {
-      const finished = await complete();
-      setReceipt(finished);
       return true;
     } catch (err) {
       toast(err.message, "error", 4000);
@@ -219,640 +146,635 @@ function DriverDashboard() {
     }
   }
 
-  // Live navigation readout — traffic-aware time from the server (Google Routes),
-  // with a rough on-device estimate until the first answer arrives.
-  const liveRoute = useLiveRoute(ride?.id, ride?.status);
-  const driverRoute = useMemo(
-    () =>
-      drawableRoute(liveRoute?.status === ride?.status ? liveRoute?.geometry : null, liveRoute?.source) ||
-      (ride?.status === "in_progress" ? drawableRoute(ride.route?.geometry, ride.route?.source) : undefined),
-    [liveRoute, ride?.status, ride?.route],
-  );
-  const routeRadars = useRouteRadars(ride?.id, ride?.status, driverRoute, position);
-  const liveLeg = useMemo(() => {
-    if (!ride || (ride.status !== "accepted" && ride.status !== "in_progress")) return null;
-    const label = ride.status === "in_progress" ? "jusqu’à destination" : "jusqu’au point de prise en charge";
-    if (liveRoute?.status === ride.status) {
-      return {
-        meters: liveRoute.distanceMeters,
-        minutes: Math.max(1, Math.round(liveRoute.durationSeconds / 60)),
-        seconds: liveRoute.durationSeconds,
-        label,
-        quality: routeQualityLabel(liveRoute),
-        approximate: liveRoute.approximate,
-      };
-    }
-    if (!position) return null;
-    const target = ride.status === "in_progress" ? ride.dropoff : ride.pickup;
-    const meters = roadDistanceMeters(position, { lat: target.lat, lng: target.lng });
-    return {
-      meters,
-      minutes: etaFor(meters),
-      seconds: etaFor(meters) * 60,
-      label,
-      quality: "Calcul de l’itinéraire…",
-      approximate: true,
-    };
-  }, [ride, position, liveRoute]);
-
-  // Pickup zone: "arrived" and "start" stay disabled until the driver is close to the pickup point.
-  const zoneProblem =
-    ride && !ride.isTest && ["accepted", "arrived"].includes(ride.status)
-      ? pickupZoneProblem(position, ride.pickup)
-      : null;
-
-  // In-app navigation leg: driver → pickup, then driver → destination
-  const legTarget = ride
-    ? ride.status === "in_progress"
-      ? { lat: ride.dropoff.lat, lng: ride.dropoff.lng }
-      : ride.status === "accepted"
-        ? { lat: ride.pickup.lat, lng: ride.pickup.lng }
-        : null
-    : null;
-  const navigating = Boolean(legTarget);
-  const { position: navigationFix } = useGeolocation({ watch: navigating || ride?.status === "arrived", maxAge: 0 });
-  const nativeNavigation = Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("StrasDriveNavigation");
-  const navigationLegKey = legTarget && ride ? ride.id + ":" + ride.status : null;
-  const launchedLeg = useRef(null);
-  const nativeQueue = useRef(Promise.resolve());
-  const openNativeNavigation = useCallback(() => {
-    const fix = navigationFix || position;
-    if (!nativeNavigation || !legTarget || !fix) return;
-    const coordinates = [fix.lat, fix.lng, legTarget.lat, legTarget.lng].map(Number);
-    if (!coordinates.every(Number.isFinite)) return;
-    nativeQueue.current = nativeQueue.current
-      .catch(() => {})
-      .then(async () => {
-        await StrasDriveNavigation.stop();
-        await StrasDriveNavigation.start({
-          originLat: coordinates[0],
-          originLng: coordinates[1],
-          destinationLat: coordinates[2],
-          destinationLng: coordinates[3],
-        });
-      })
-      .catch(() => toast("Navigation Mapbox indisponible. Réessayez.", "error"));
-  }, [nativeNavigation, navigationFix, position, legTarget, toast]);
-  useEffect(() => {
-    if (!nativeNavigation) return;
-    if (!navigationLegKey) {
-      if (launchedLeg.current) {
-        launchedLeg.current = null;
-        nativeQueue.current = nativeQueue.current
-          .catch(() => {})
-          .then(() => StrasDriveNavigation.stop())
-          .catch(() => {});
-      }
-      return;
-    }
-    if (!(navigationFix || position) || launchedLeg.current === navigationLegKey) return;
-    launchedLeg.current = navigationLegKey;
-    openNativeNavigation();
-  }, [nativeNavigation, navigationLegKey, navigationFix, position, openNativeNavigation]);
-  useEffect(
-    () => () => {
-      if (nativeNavigation)
-        nativeQueue.current = nativeQueue.current
-          .catch(() => {})
-          .then(() => StrasDriveNavigation.stop())
-          .catch(() => {});
-    },
-    [nativeNavigation],
-  );
-  const needsVehicle = profile && !profile.vehicle?.plate;
-  const center = position || { lat: 48.5734, lng: 7.7521 }; // Strasbourg par défaut
-
-  const [togglingPet, setTogglingPet] = useState(false);
-  const acceptsPet = (profile?.acceptsClasses || []).includes("pet");
-
-  async function handleTogglePet() {
-    setTogglingPet(true);
-    const current = profile?.acceptsClasses || [];
-    const next = acceptsPet ? current.filter((c) => c !== "pet") : [...current, "pet"];
+  async function handleToggle() {
     try {
-      const res = await fetch("/api/drivers/me/classes", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acceptsClasses: next }),
-      });
-      const data = await res.json();
-      if (!res.ok) toast(data.error || "Erreur de mise à jour", "error");
+      if (online) await goOffline();
       else {
-        toast(
-          next.includes("pet")
-            ? "StrasDrive Pet activé : vous recevrez les courses avec animaux"
-            : "StrasDrive Pet désactivé",
-          "success",
-        );
-        if (!data.offline && navigator.onLine !== false) window.location.reload();
+        await goOnline();
+        toast("Vous êtes en ligne", "success");
       }
-    } catch {
-      toast("Erreur de connexion", "error");
-    } finally {
-      setTogglingPet(false);
+    } catch (err) {
+      toast(err.code === "NO_VEHICLE" ? "Ajoutez d’abord votre véhicule" : err.message, "error", 5000);
     }
   }
-  const [togglingCash, setTogglingCash] = useState(false);
+
+  async function savePreference(key, path, body) {
+    if (toggling) return;
+    setToggling(key);
+    try {
+      const res = await apiFetch(path, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Impossible d’enregistrer");
+      setProfile(data.driver);
+    } catch (err) {
+      toast(err.message, "error", 4000);
+    } finally {
+      setToggling(null);
+    }
+  }
+
+  const classes = profile?.acceptsClasses || [];
+  const petIsOwnClass = profile?.vehicleClass === "pet";
+  const acceptsPet = petIsOwnClass || classes.includes("pet");
   const acceptsCash = profile?.tripPrefs?.acceptCash !== false;
 
-  async function handleToggleCash() {
-    setTogglingCash(true);
-    const next = !acceptsCash;
+  function handleTogglePet() {
+    if (petIsOwnClass) return toast("StrasDrive Pet est votre gamme principale", "info", 3000);
+    savePreference("pet", "/api/drivers/me/classes", {
+      acceptsClasses: acceptsPet ? classes.filter((c) => c !== "pet") : [...classes, "pet"],
+    });
+  }
+
+  function handleToggleCash() {
+    savePreference("cash", "/api/drivers/me/preferences", { tripPrefs: { acceptCash: !acceptsCash } });
+  }
+
+  async function reloadDestination() {
     try {
-      const res = await fetch("/api/drivers/me/preferences", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tripPrefs: { acceptCash: next } }),
-      });
-      const data = await res.json();
-      if (!res.ok) toast(data.error || "Erreur de mise à jour", "error");
-      else {
-        toast(next ? "Paiements en espèces activés" : "Paiements en espèces désactivés", "success");
-        if (profile?.tripPrefs) profile.tripPrefs.acceptCash = next;
-      }
+      const res = await apiFetch("/api/drivers/me");
+      if (res.ok) setProfile((await res.json()).driver);
     } catch {
-      toast("Erreur de connexion", "error");
-    } finally {
-      setTogglingCash(false);
+      /* the provider refreshes the profile regularly */
     }
   }
 
-  const destination = profile?.destination;
+  function handleArrive() {
+    const problem = pickupZoneProblem(position, ride.pickup, ARRIVAL_ZONE_METERS);
+    if (problem) {
+      toast(problem, "info", 4500);
+      return;
+    }
+    run(arrive, "Le passager est prévenu de votre arrivée");
+  }
+
+  async function handleStart() {
+    const ok = await run(() => start(pinValue), "Course démarrée");
+    if (ok) {
+      document.activeElement?.blur?.();
+      setPinOpen(false);
+      setPinValue("");
+    }
+  }
+
+  async function handleComplete() {
+    return run(async () => setReceipt(await complete()));
+  }
+
+  async function handleCancel(reason) {
+    const ok = await run(() => cancelTrip(reason), "Course annulée");
+    if (ok) setCancelOpen(false);
+  }
+
+  const openChat = () => {
+    setChatOpen(true);
+    setUnread(0);
+    setLastMsg(null);
+  };
+
+  const receiptModal = (
+    <Modal
+      portal
+      sheetOnMobile={false}
+      open={Boolean(receipt)}
+      onClose={() => setReceipt(null)}
+      title="Course terminée"
+    >
+      {receipt && (
+        <div className="text-center">
+          <div className="mono-nums" style={{ fontSize: "2.4rem", fontWeight: 800 }}>
+            {money(receipt.fare?.driverEarnings)}
+          </div>
+          <p className="small muted mt-1 mb-4">Votre gain pour cette course</p>
+          <button type="button" className="btn btn-primary btn-full" onClick={() => setReceipt(null)}>
+            Continuer
+          </button>
+        </div>
+      )}
+    </Modal>
+  );
+
+  const [nativeNav, setNativeNav] = useState(false);
+  const [nativeFailed, setNativeFailed] = useState(false);
+  const [freeCam, setFreeCam] = useState(false); // le chauffeur a touché la carte : caméra libre
+  const recenterRef = useRef(null);
+  const unmountingRef = useRef(false);
+  const [restartTick, setRestartTick] = useState(0);
+  // Quitter l'onglet de course ne coupe pas le guidage : on le masque, il se réaffiche au retour.
+  useEffect(() => {
+    unmountingRef.current = false;
+    return () => {
+      unmountingRef.current = true;
+    };
+  }, []);
+  // Plus de course : on s'assure qu'aucun guidage ne reste actif.
+  useEffect(() => {
+    if (!ride) StrasDriveNavigation.stop().catch(() => {});
+  }, [ride?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [slot, setSlot] = useState(null); // emplacement libre au-dessus du bouton du son (donné par le guidage natif)
+  const barRef = useRef(null);
+  const dockRef = useRef(null);
+  const tLat = target?.lat;
+  const tLng = target?.lng;
+  const oLat = currentPosition?.lat;
+  const oLng = currentPosition?.lng;
+  const haveOrigin = Number.isFinite(oLat) && Number.isFinite(oLng);
+  useEffect(() => setNativeFailed(false), [ride?.id]);
+  // Déjà sur place (< 50 m) : le SDK afficherait aussitôt « You have arrived » en plein écran.
+  const alreadyThere =
+    haveOrigin &&
+    Number.isFinite(tLat) &&
+    Number.isFinite(tLng) &&
+    Math.hypot((oLat - tLat) * 111320, (oLng - tLng) * 111320 * Math.cos((tLat * Math.PI) / 180)) < 50;
+  const originRef = useRef(null);
+  originRef.current = haveOrigin ? { lat: oLat, lng: oLng } : null;
+
+  // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
+  // Le guidage natif occupe tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
+  // focus = haut du volet du bas : la caméra place le curseur dans la zone visible au-dessus.
+  const blocked = detailsOpen || infoOpen || pinOpen || cancelOpen || waybillOpen || chatOpen || !!receipt;
+  const blockedRef = useRef(false);
+  blockedRef.current = blocked;
+  const measure = () => {
+    // Boutons web posés sur la carte (recentrer, chat, pause) : le toucher doit leur rester.
+    const holes = Array.from(document.querySelectorAll("[data-hole]")).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        x: Math.round(r.left) - 4,
+        y: Math.round(r.top) - 4,
+        w: Math.round(r.width) + 8,
+        h: Math.round(r.height) + 8,
+      };
+    });
+    return {
+      top: 0,
+      bottom: 0,
+      bannerBottom: topRef.current ? Math.round(topRef.current.getBoundingClientRect().bottom) + 6 : 0,
+      focus: dockRef.current ? Math.round(dockRef.current.getBoundingClientRect().top) - 8 : 0,
+      interactive: !blockedRef.current,
+      holes,
+    };
+  };
+  // Radars : récupérés auprès du serveur, puis gardés seulement s'ils sont sur le chemin restant.
+  const [radarCameras, setRadarCameras] = useState([]);
+  useEffect(() => {
+    if (!nativeNav || !ride?.id || !["accepted", "in_progress"].includes(status)) {
+      setRadarCameras([]);
+      return undefined;
+    }
+    let stopped = false;
+    let timer;
+    const load = async () => {
+      let delay = 15000;
+      try {
+        const response = await apiFetch(`/api/rides/${ride.id}/radars`);
+        const result = await response.json();
+        if (!stopped && response.ok && result.available) {
+          setRadarCameras(
+            (result.cameras || []).filter(
+              (c) => c.kind === "radar" && Number.isFinite(c.lat) && Number.isFinite(c.lng),
+            ),
+          );
+          delay = 60000;
+        }
+      } catch {
+        /* nouvel essai plus tard */
+      }
+      if (!stopped) timer = setTimeout(load, delay);
+    };
+    load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      setRadarCameras([]);
+    };
+  }, [nativeNav, ride?.id, status]);
+  const radarLat = currentPosition ? Math.round(currentPosition.lat * 2000) : 0;
+  const radarLng = currentPosition ? Math.round(currentPosition.lng * 2000) : 0;
+  useEffect(() => {
+    if (!nativeNav) return;
+    const geometry = route?.geometry;
+    let list = radarCameras;
+    if (geometry?.length >= 2) {
+      const ahead = currentPosition ? remainingRoute(geometry, currentPosition, 0).geometry : geometry;
+      list = radarsOnRoute(radarCameras, ahead);
+    }
+    StrasDriveNavigation.setRadars({ radars: list.map((c) => ({ id: String(c.id), lat: c.lat, lng: c.lng })) }).catch(
+      () => {},
+    );
+    return () => {};
+  }, [nativeNav, radarCameras, route?.geometry, radarLat, radarLng]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!nativeNav) return undefined;
+    return () => {
+      StrasDriveNavigation.setRadars({ radars: [] }).catch(() => {});
+    };
+  }, [nativeNav]);
+  useEffect(() => {
+    if (nativeNav) StrasDriveNavigation.layout(measure()).catch(() => {});
+  }, [nativeNav, blocked, freeCam, slot, detailsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (
+      !NATIVE_NAV ||
+      nativeFailed ||
+      alreadyThere ||
+      !moving ||
+      !ride?.id ||
+      !Number.isFinite(tLat) ||
+      !originRef.current
+    )
+      return undefined;
+    let cancelled = false;
+    const origin = originRef.current;
+    const closed = StrasDriveNavigation.addListener("closed", () => {
+      if (cancelled) return;
+      setNativeNav(false);
+      setNativeFailed(true); // le chauffeur a fermé le guidage : retour à la carte web
+    });
+    // "layout" n'existe que dans la version de l'app qui sait intégrer le guidage.
+    // Une ancienne version l'ignore : on garde alors la carte web au lieu d'ouvrir une page à part.
+    const moved = StrasDriveNavigation.addListener("userMoved", (e) => {
+      if (cancelled) return;
+      if (e && e.w) setSlot(e);
+      setFreeCam(true);
+    });
+    const suspendedListener = StrasDriveNavigation.addListener("suspended", () => {
+      if (cancelled) return;
+      setNativeNav(false);
+      setFreeCam(false);
+    });
+    const resumeListener = StrasDriveNavigation.addListener("resume", () => {
+      if (!cancelled) setRestartTick((t) => t + 1);
+    });
+    const bannerListener = StrasDriveNavigation.addListener("banner", (e) => {
+      if (!cancelled && e) setBanner(e);
+    });
+    const slotListener = StrasDriveNavigation.addListener("slot", (e) => {
+      if (!cancelled && e && e.w) setSlot(e);
+    });
+    StrasDriveNavigation.layout(measure())
+      .then(() =>
+        StrasDriveNavigation.start({
+          originLat: origin.lat,
+          originLng: origin.lng,
+          destinationLat: tLat,
+          destinationLng: tLng,
+          embedded: true,
+          key: `${ride.id}:${tLat},${tLng}`,
+          ...measure(),
+        }),
+      )
+      .then(() => {
+        if (cancelled) StrasDriveNavigation.stop().catch(() => {});
+        else setNativeNav(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        toast(`GPS natif indisponible : ${err?.message || err}`, "error", 8000); // diagnostic
+        setNativeFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      setNativeNav(false);
+      setFreeCam(false);
+      if (unmountingRef.current) StrasDriveNavigation.hide().catch(() => {});
+      else StrasDriveNavigation.stop().catch(() => {});
+      closed.then((h) => h.remove()).catch(() => {});
+      moved.then((h) => h.remove()).catch(() => {});
+      slotListener.then((h) => h.remove()).catch(() => {});
+      bannerListener.then((h) => h.remove()).catch(() => {});
+      suspendedListener.then((h) => h.remove()).catch(() => {});
+      resumeListener.then((h) => h.remove()).catch(() => {});
+    };
+  }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin, alreadyThere, restartTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Le volet du bas change de taille (détails, minuteur, boutons) : on ajuste la zone native.
+  useEffect(() => {
+    if (!nativeNav) return undefined;
+    document.documentElement.classList.add("native-nav");
+    const update = () => StrasDriveNavigation.layout(measure()).catch(() => {});
+    const observer = new ResizeObserver(update);
+    if (dockRef.current) observer.observe(dockRef.current);
+    if (barRef.current) observer.observe(barRef.current);
+    window.addEventListener("resize", update);
+    update();
+    return () => {
+      document.documentElement.classList.remove("native-nav");
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [nativeNav]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!ride)
+    return (
+      <>
+        <DriverHome
+          loading={loading}
+          online={online}
+          waiting={!offer}
+          busy={busy}
+          isConnected={isConnected}
+          needsVehicle={Boolean(profile && !profile.vehicle?.plate)}
+          position={currentPosition}
+          center={currentPosition || { lat: 48.5734, lng: 7.7521 }}
+          onToggle={handleToggle}
+          acceptsPet={acceptsPet}
+          togglingPet={toggling === "pet"}
+          onTogglePet={handleTogglePet}
+          acceptsCash={acceptsCash}
+          togglingCash={toggling === "cash"}
+          onToggleCash={handleToggleCash}
+          onWaybill={() => setWaybillOpen(true)}
+          destination={profile?.destination}
+          reloadDestination={reloadDestination}
+        />
+        <Waybill open={waybillOpen} onClose={() => setWaybillOpen(false)} />
+        {receiptModal}
+      </>
+    );
+
+  const cash = ride.payment?.method === "cash";
+  const PaymentIcon = cash ? Banknote : CreditCard;
+  const stage =
+    status === "accepted" ? "Vers la prise en charge" : status === "arrived" ? "Passager prévenu" : "Course en cours";
 
   return (
-    <>
-      {profile?.isReportSuspended && !ride ? (
-        <section className="driver-suspension-screen" role="status">
-          <ShieldAlert size={48} aria-hidden="true" />
-          <h1>Compte chauffeur suspendu</h1>
-          <p>Votre activité chauffeur est suspendue à cause de plusieurs signalements. Contactez l’assistance.</p>
-          <Link href="/contact?topic=driver_support" className="btn btn-primary btn-full">
-            Contacter l’assistance
-          </Link>
-          <Link href="/dashboard" className="btn btn-secondary btn-full">
-            Passer en mode passager
-          </Link>
-          {ride && ["accepted", "arrived"].includes(ride.status) && (
-            <button className="btn btn-secondary btn-full" onClick={() => setCancelOpen(true)}>
-              Annuler la course en attente
-            </button>
-          )}
-          {ride?.status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
-        </section>
-      ) : ride ? (
-        <div className="drv-active-ride-page">
-          {/* 1. Carte de course OpenStreetMap en plein écran */}
-          <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
-            <MapView
-              center={center}
-              zoom={16.5}
-              userPosition={(navigating ? navigationFix || position : position) || undefined}
-              pickup={ride ? { lat: ride.pickup.lat, lng: ride.pickup.lng } : undefined}
-              dropoff={
-                ride && ride.status === "in_progress" ? { lat: ride.dropoff.lat, lng: ride.dropoff.lng } : undefined
-              }
-              destination={destination?.target}
-              routeGeometry={driverRoute}
-              fit
-              fitTo={[position, ride.status === "in_progress" ? ride.dropoff : ride.pickup].filter(Boolean)}
-              navigationMode={navigating}
-            />
-          </div>
-
-          {/* 2. Tout en haut : Fiche passager opaque */}
-          <div className="drv-top-passenger-bar">
-            <PassengerInfo key={ride.id} ride={ride} />
-
-            <div className="drv-client-actions">
-              {ride.rider?.phone && (
-                <a href={`tel:${ride.rider.phone}`} className="drv-circle-btn is-call" title="Appeler">
-                  <Phone size={18} />
-                </a>
-              )}
-              <button
-                className={`drv-circle-btn ${unread > 0 ? "has-unread" : ""}`}
-                onClick={() => {
-                  setChatOpen(true);
-                  setUnread(0);
-                  setLastMsg(null);
-                }}
-                title="Message"
-              >
-                <MessageCircle size={18} />
-                {unread > 0 && <span className="drv-badge-dot" />}
+    <div className="drv-active-ride-page">
+      <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; } html.native-nav .drv-active-ride-page { bottom: 0 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + 12px) !important; background-color: #0e1117 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet.drv-b { padding: 10px 14px calc(78px + env(safe-area-inset-bottom, 0px) + 10px) !important; border-radius: 24px 24px 0 0 !important; } .drv-b-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .drv-b-eta { display: flex; flex-direction: column; line-height: 1.15; } .drv-b-eta strong { font-size: 26px; font-weight: 800; color: #fff; } .drv-b-eta span { font-size: 13px; color: #aab0bd; } .drv-b-price { display: flex; align-items: center; gap: 8px; } .drv-b-price strong { font-size: 20px; font-weight: 800; color: #f5b800; } .drv-b-toggle { width: 30px; height: 30px; border-radius: 50%; background: #1a1f2a; border: 0; color: #aab0bd; display: grid; place-items: center; padding: 0; } .drv-b .drv-sheet-address { margin: 4px 0 8px; font-size: 13px; color: #aab0bd; text-align: left; } .drv-b-actions { display: flex; gap: 8px; align-items: center; } .drv-b-actions > :first-child:not(.drv-b-cancel) { flex: 1; } .drv-b-arrive { flex: 1; height: 44px; border-radius: 12px; background: #05281b; border: 1px solid #136842; color: #4ee39a; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; } .drv-b-cancel { width: 44px; height: 44px; border-radius: 50%; background: #1c0b0e; border: 1px solid #5a1d25; color: #f26d78; display: grid; place-items: center; padding: 0; flex: 0 0 auto; } .drv-b-top { position: absolute; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 14px; background: #0e1117; border-radius: 0 0 26px 26px; } .drv-b-top-main { display: flex; align-items: center; gap: 12px; min-width: 0; } .drv-b-arrow { width: 38px; height: 38px; object-fit: contain; flex: 0 0 auto; } .drv-b-turn { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; } .drv-b-turn strong { font-size: 19px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .drv-b-turn span { font-size: 16px; font-weight: 800; color: #f5b800; } .drv-b-top-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; } .drv-b-round, .drv-b-avatar { position: relative; width: 42px; height: 42px; border-radius: 50%; padding: 0; display: grid; place-items: center; color: #fff; } .drv-b-round { background: #161a24; border: 1.5px solid #2e3442; } .drv-b-avatar { background: #1e1a10; border: 1.5px solid #78590a; overflow: hidden; } .drv-b-badge { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; border-radius: 8px; background: #f26d78; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; } .drv-b-actions .drv-b-pause, .drv-b-actions .drv-b-cancel { width: 44px; height: 44px; flex: 0 0 44px; } .drv-b-pause { border-radius: 50%; background: #14110a; border: 1.5px solid #f5b800; color: #f5b800; display: grid; place-items: center; padding: 0; font-size: 11px; font-weight: 700; } .drv-b-arrive { height: 44px !important; }`}</style>
+      {!alreadyThere && (!NATIVE_NAV || nativeFailed) && (
+        <div
+          role="alert"
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "grid",
+            placeItems: "center",
+            padding: 24,
+            textAlign: "center",
+          }}
+        >
+          <div>
+            <p className="small muted mb-3">La navigation n’est pas disponible pour le moment.</p>
+            {NATIVE_NAV ? (
+              <button type="button" className="btn btn-secondary" onClick={() => setNativeFailed(false)}>
+                Relancer la navigation
               </button>
-              <button className="drv-circle-btn" onClick={() => setWaybillOpen(true)} title="Feuille de route légale">
-                <FileText size={18} />
-              </button>
-            </div>
-          </div>
-
-          {/* 3. Au-dessus du volet bas : Pause 2 min à gauche / Annuler à droite */}
-          <div className="drv-ride-dock">
-            <div
-              className="drv-mid-actions-bar"
-              style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}
-            >
-              {["accepted", "arrived", "in_progress"].includes(ride.status) && (
-                <SpeedLimitBadge key={ride.id} position={navigationFix} />
-              )}
-              <div
-                style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, marginLeft: "auto" }}
-              >
-                {ride.status !== "in_progress" && (
-                  <button className="drv-action-pill drv-cancel-pill" onClick={() => setCancelOpen(true)}>
-                    <X size={16} />
-                    <span>Annuler</span>
-                  </button>
-                )}
-                <RidePauseButton key={ride.id} rideId={ride.id} />
-              </div>
-            </div>
-
-            {/* 4. Tout en bas : Volet rétractable d'informations centré */}
-            <div className="drv-bottom-sheet is-minimal">
-              <DriverNextRideCard ride={nextRide} />
-              <div className="drv-sheet-header">
-                <div>
-                  <span className="drv-sheet-stage">
-                    {ride.status === "accepted"
-                      ? "Vers le passager"
-                      : ride.status === "arrived"
-                        ? "Passager prévenu"
-                        : "Course en cours"}
-                  </span>
-                  <strong className="drv-sheet-earnings mono-nums">{money(ride.fare?.driverEarnings)}</strong>
-                  {ride.payment?.method === "cash" ? (
-                    <span
-                      className="drv-payment-icon drv-payment-icon--cash"
-                      role="img"
-                      aria-label="Paiement en espèces"
-                      title="Espèces"
-                    >
-                      <Banknote size={20} aria-hidden="true" />
-                    </span>
-                  ) : (
-                    <span
-                      className="drv-payment-icon drv-payment-icon--card"
-                      role="img"
-                      aria-label="Paiement par carte"
-                      title="Carte bancaire"
-                    >
-                      <CreditCard size={20} aria-hidden="true" />
-                    </span>
-                  )}
-                </div>
-                <button
-                  className="drv-sheet-toggle"
-                  aria-expanded={detailsOpen}
-                  aria-controls="active-ride-details"
-                  onClick={() => setDetailsOpen(!detailsOpen)}
-                >
-                  Détails {detailsOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-                </button>
-              </div>
-              <p className="drv-sheet-address">
-                {ride.status === "in_progress" ? ride.dropoff.address : ride.pickup.address}
-              </p>
-
-              {nativeNavigation && navigating && (
-                <button type="button" className="drv-sheet-toggle" onClick={openNativeNavigation}>
-                  Ouvrir la navigation Mapbox
-                </button>
-              )}
-              {navigating && (
-                <div className="drv-sheet-summary">
-                  {liveLeg && (
-                    <span>
-                      {formatDuration(liveLeg.seconds)} · {formatDistance(liveLeg.meters)}
-                      {liveLeg.approximate ? " · estimé" : ""}
-                    </span>
-                  )}
-                  <span className={`drv-sheet-radar-pill ${routeRadars.count > 0 ? "has-radars" : ""}`} role="status">
-                    <Radar size={15} aria-hidden="true" />
-                    {routeRadars.count == null
-                      ? routeRadars.loading
-                        ? "Radars…"
-                        : "Radars indisponibles"
-                      : `${routeRadars.count} radar${routeRadars.count > 1 ? "s" : ""}`}
-                  </span>
-                </div>
-              )}
-              {navigating && (!position || !driverRoute) && (
-                <p className="drv-sheet-route-status" role="status">
-                  {!position
-                    ? "En attente du GPS…"
-                    : liveRoute?.approximate
-                      ? "Itinéraire indisponible · nouvelle tentative…"
-                      : "Calcul du trajet…"}
-                </p>
-              )}
-
-              {/* Volet dépliable avec tous les détails */}
-              {detailsOpen && (
-                <div className="drv-sheet-details" id="active-ride-details">
-                  <RideSafety ride={ride} />
-                  <div className="flex justify-between items-center mb-2 text-sm text-muted">
-                    <span>Prise en charge :</span>
-                    <span className="text-white truncate max-w-[220px]">{ride.pickup.address}</span>
-                  </div>
-                  <div className="flex justify-between items-center mb-2 text-sm text-muted">
-                    <span>Destination :</span>
-                    <span className="text-white truncate max-w-[220px]">{ride.dropoff.address}</span>
-                  </div>
-                  <div className="flex justify-between items-center mb-2 text-sm text-muted">
-                    <span>Mode de règlement :</span>
-                    {ride.payment?.method === "cash" ? (
-                      <span
-                        className="drv-payment-icon drv-payment-icon--cash"
-                        role="img"
-                        aria-label="Paiement en espèces"
-                        title="Espèces"
-                      >
-                        <Banknote size={20} aria-hidden="true" />
-                      </span>
-                    ) : (
-                      <span
-                        className="drv-payment-icon drv-payment-icon--card"
-                        role="img"
-                        aria-label="Paiement par carte"
-                        title="Carte bancaire"
-                      >
-                        <CreditCard size={20} aria-hidden="true" />
-                      </span>
-                    )}
-                  </div>
-                  {ride.payment?.method === "cash" && (
-                    <div className="drv-cash-alert mb-3">
-                      <span>Espèces à encaisser :</span>
-                      <strong>{money(ride.fare?.total)}</strong>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="drv-sheet-actions">
-                {legTarget && <ExternalNavigationButton key={`${ride.id}:${ride.status}`} destination={legTarget} />}
-
-                {/* Gros bouton d'action principal */}
-                {ride.status === "accepted" && (
-                  <button
-                    className="btn btn-primary btn-lg btn-full drv-arrival-button"
-                    onClick={handleArrive}
-                    disabled={actionBusy}
-                  >
-                    <Flag size={18} /> Je suis arrivé
-                  </button>
-                )}
-                {ride.status === "arrived" && (
-                  <PickupWaitingTimer
-                    arrivedAt={ride.arrived_at}
-                    rate={ride.fare?.pickupWaitingRate}
-                    disabled={actionBusy}
-                    onNoShow={
-                      !ride.isTest && (ride.payment?.method !== "cash" || ride.cancellationPolicy?.enabled)
-                        ? async () => {
-                            if (
-                              !window.confirm(
-                                "Confirmer l’absence du passager et annuler la course ? Le passager sera facturé selon le barème d’annulation.",
-                              )
-                            )
-                              return;
-                            setActionBusy(true);
-                            try {
-                              const result = await cancelTrip("rider_no_show");
-                              toast(
-                                result?.operation?.state && result.operation.state !== "succeeded"
-                                  ? "Course annulée. Dédommagement en cours de vérification."
-                                  : "Course annulée. Compensation créditée.",
-                                "success",
-                              );
-                            } catch (error) {
-                              toast(error.message, "error");
-                            } finally {
-                              setActionBusy(false);
-                            }
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-                {ride.status === "arrived" && (
-                  <button
-                    className="btn btn-primary btn-lg btn-full"
-                    onClick={() => setPinOpen(true)}
-                    disabled={actionBusy || Boolean(zoneProblem)}
-                  >
-                    <KeyRound size={18} /> Saisir le PIN pour démarrer
-                  </button>
-                )}
-                {ride.status === "in_progress" && (
-                  <FinishRideButton key={ride.id} onConfirm={handleComplete} disabled={actionBusy} />
-                )}
-              </div>
-            </div>
+            ) : (
+              <ExternalNavigationButton destination={target} />
+            )}
           </div>
         </div>
-      ) : (
-        <>
-          <DriverHome
-            destination={destination}
-            reloadDestination={publishRefresh}
-            onWaybill={() => setWaybillOpen(true)}
-            loading={loading}
-            online={online}
-            waiting={!offer}
-            busy={busy}
-            isConnected={isConnected}
-            needsVehicle={needsVehicle}
-            position={position || idlePosition}
-            center={center}
-            onToggle={handleToggle}
-            acceptsPet={acceptsPet}
-            togglingPet={togglingPet}
-            onTogglePet={handleTogglePet}
-            acceptsCash={acceptsCash}
-            togglingCash={togglingCash}
-            onToggleCash={handleToggleCash}
-          />
-        </>
       )}
 
-      <Waybill open={waybillOpen} onClose={() => setWaybillOpen(false)} />
+      {nativeNav && (
+        <div className="drv-b-top" ref={topRef}>
+          <div className="drv-b-top-main">
+            {banner?.arrow ? (
+              <img className="drv-b-arrow" src={banner.arrow} alt="" />
+            ) : (
+              <Navigation size={30} color="#fff" />
+            )}
+            <div className="drv-b-turn">
+              <strong>{banner?.street || stage}</strong>
+              {banner?.distance && <span>{banner.distance}</span>}
+            </div>
+          </div>
+          <div className="drv-b-top-actions">
+            <button
+              data-hole
+              type="button"
+              className="drv-b-round"
+              aria-label="Chat avec le passager"
+              onClick={openChat}
+            >
+              <MessageCircle size={20} />
+              {unread > 0 && <span className="drv-b-badge">{unread}</span>}
+            </button>
+            <button
+              data-hole
+              type="button"
+              className="drv-b-avatar"
+              aria-label="Informations du passager"
+              onClick={() => setInfoOpen(true)}
+            >
+              <Avatar name={passengerDisplayName(ride.rider?.name)} src={ride.rider?.avatar} />
+            </button>
+          </div>
+        </div>
+      )}
+      <PassengerInfo ride={ride} hideButton open={infoOpen} onClose={() => setInfoOpen(false)} />
+
+      {nativeNav &&
+        !blocked &&
+        (() => {
+          const w = slot ? slot.w : 49;
+          const x = slot ? slot.x : typeof window !== "undefined" ? window.innerWidth - w - 10 : 300;
+          const y = slot ? slot.y : 168;
+          const base = {
+            position: "absolute",
+            left: x,
+            width: w,
+            height: w,
+            borderRadius: "50%",
+            display: "grid",
+            placeItems: "center",
+            padding: 0,
+            zIndex: 25,
+            color: "#fff",
+          };
+          const navy = { ...base, background: "#0e1117", border: "1.5px solid #2e3442" };
+          return (
+            <>
+              <button
+                ref={recenterRef}
+                data-hole
+                type="button"
+                aria-label="Recentrer la carte"
+                onClick={() => {
+                  setFreeCam(false);
+                  StrasDriveNavigation.recenter().catch(() => {});
+                }}
+                style={{ ...navy, top: y }}
+              >
+                <LocateFixed size={22} />
+              </button>
+            </>
+          );
+        })()}
+
+      <div className="drv-ride-dock" ref={dockRef}>
+        <div className="drv-bottom-sheet is-minimal drv-b">
+          <div className="drv-b-header">
+            <div className="drv-b-eta">
+              {moving && route?.durationSeconds > 0 ? (
+                <>
+                  <strong>{formatDuration(route.durationSeconds)}</strong>
+                  <span>
+                    {formatDistance(route.distanceMeters || 0)} · {arrivalClock(route.durationSeconds)}
+                  </span>
+                </>
+              ) : (
+                <strong style={{ fontSize: 16 }}>{stage}</strong>
+              )}
+            </div>
+            <div className="drv-b-price">
+              <strong className="mono-nums">{money(ride.fare?.driverEarnings)}</strong>
+              <PaymentIcon
+                size={22}
+                color="#34d399"
+                role="img"
+                aria-label={cash ? "Paiement en espèces" : "Paiement par carte"}
+              />
+              <button
+                type="button"
+                className="drv-b-toggle"
+                aria-label="Détails"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((v) => !v)}
+              >
+                {detailsOpen ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+              </button>
+            </div>
+          </div>
+
+          <p className="drv-sheet-address">{target?.address}</p>
+
+          {detailsOpen && (
+            <div className="drv-sheet-details">
+              <p className="drv-sheet-address">Destination : {ride.dropoff?.address}</p>
+              <div className="flex gap-2 items-center">
+                <ExternalNavigationButton destination={target} />
+                <RideSafety ride={ride} />
+              </div>
+            </div>
+          )}
+
+          {status === "arrived" && (
+            <PickupWaitingTimer
+              arrivedAt={ride.arrived_at}
+              rate={ride.fare?.pickupWaitingRate || 0}
+              onNoShow={() => handleCancel("rider_no_show")}
+              disabled={actionBusy}
+            />
+          )}
+
+          <div className="drv-b-actions">
+            {status === "accepted" && (
+              <button type="button" className="drv-b-arrive" onClick={handleArrive} disabled={actionBusy}>
+                <Flag size={16} /> Je suis arrivé
+              </button>
+            )}
+            {status === "arrived" && (
+              <button type="button" className="drv-b-arrive" onClick={() => setPinOpen(true)} disabled={actionBusy}>
+                <KeyRound size={16} /> Saisir le PIN pour démarrer
+              </button>
+            )}
+            {status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
+            <RidePauseButton key={ride.id} rideId={ride.id} compact className="drv-b-pause" />
+            {status !== "in_progress" && (
+              <button
+                type="button"
+                className="drv-b-cancel"
+                aria-label="Annuler la course"
+                onClick={() => setCancelOpen(true)}
+              >
+                <X size={18} />
+              </button>
+            )}
+          </div>
+
+          <DriverNextRideCard ride={nextRide} />
+        </div>
+      </div>
+
+      <MessageAlert
+        message={chatOpen ? null : lastMsg}
+        fromLabel="Passager"
+        count={unread}
+        onOpen={openChat}
+        onDismiss={() => setLastMsg(null)}
+      />
+
       <Modal
-        open={Boolean(arrivalNotice)}
-        onClose={() => setArrivalNotice("")}
-        title="Zone de prise en charge"
         portal
         keyboardSafe
         sheetOnMobile={false}
+        open={pinOpen}
+        onClose={() => setPinOpen(false)}
+        title="PIN du passager"
       >
-        <p role="alert">
-          {arrivalNotice.startsWith("Rapprochez-vous")
-            ? "Vous n’êtes pas dans la zone de prise en charge. Approchez-vous à moins de 20 mètres, puis réessayez."
-            : arrivalNotice}
-        </p>
-        <button type="button" className="btn btn-secondary btn-full mt-4" onClick={() => setArrivalNotice("")}>
-          Retour
-        </button>
-      </Modal>
-      {/* ── PIN entry ── */}
-      <Modal open={pinOpen} onClose={() => setPinOpen(false)} title="Code PIN du passager" keyboardSafe>
-        <p className="small muted mb-4">Demandez au passager son code PIN à 4 chiffres pour démarrer la course.</p>
+        <p className="small muted mb-4">Demandez au passager son PIN à 4 chiffres.</p>
         <input
           className="input text-center mono-nums"
-          style={{ fontSize: "2.2rem", letterSpacing: "0.5em", fontWeight: 800, minHeight: 64, color: "var(--text)" }}
           value={pinValue}
           onChange={(e) => setPinValue(e.target.value.replace(/\D/g, "").slice(0, 4))}
           inputMode="numeric"
           maxLength={4}
-          placeholder="0000"
+          aria-label="PIN du passager"
           autoFocus
-          aria-label="Code PIN du passager"
         />
         <button
+          type="button"
           className="btn btn-primary btn-full mt-4"
           onClick={handleStart}
           disabled={pinValue.length !== 4 || actionBusy}
         >
-          {actionBusy ? (
-            <span className="spinner" />
-          ) : (
-            <>
-              <Navigation size={17} /> Démarrer la course
-            </>
-          )}
+          Démarrer la course
         </button>
       </Modal>
 
-      {/* ── Modale d'annulation avec motifs et notification passager ── */}
-      <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title="Motif de l'annulation">
-        <p className="small muted mb-3">
-          Sélectionnez la raison de l'annulation. Le passager recevra cette information directement.
-        </p>
-
-        {[
-          ...(ride?.cancellationPolicy?.advanceAllowed ? [ADVANCE_REFUSAL] : []),
-          "Passager introuvable au point de rendez-vous",
-          "Problème ou panne mécanique du véhicule",
-          "Raison de sécurité",
-          "Adresse inaccessible ou erronée",
-          "Autre",
-        ].map((m) => (
+      <Modal
+        portal
+        keyboardSafe
+        sheetOnMobile={false}
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title="Annuler cette course ?"
+      >
+        <div className="flex-col gap-2">
+          {advanceCashAllowed(ride) && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-full"
+              disabled={actionBusy}
+              onClick={() => handleCancel("advance_refused")}
+            >
+              {ADVANCE_REFUSAL}
+            </button>
+          )}
           <button
-            key={m}
             type="button"
-            className={`drv-cancel-choice ${cancelReason === m ? "is-selected" : ""}`}
-            onClick={() => setCancelReason(m)}
-          >
-            {m}
-          </button>
-        ))}
-
-        {cancelReason === "Autre" && (
-          <textarea
-            className="input mb-3"
-            rows={2}
-            placeholder="Précisez la raison pour le passager..."
-            value={customReason}
-            onChange={(e) => setCustomReason(e.target.value)}
-          />
-        )}
-
-        <div className="flex-col gap-2 mt-2">
-          <button
             className="btn btn-danger btn-full"
-            disabled={actionBusy || !cancelReason || (cancelReason === "Autre" && !customReason.trim())}
-            onClick={() =>
-              run(async () => {
-                const finalReason = cancelReason === "Autre" ? customReason.trim() : cancelReason;
-                await cancelTrip(finalReason);
-                setCancelOpen(false);
-                setCancelReason("");
-                setCustomReason("");
-              }, "Course annulée")
-            }
+            disabled={actionBusy}
+            onClick={() => handleCancel("Annulée par le chauffeur")}
           >
-            {actionBusy ? <span className="spinner" /> : "Confirmer l'annulation"}
+            Oui, annuler la course
           </button>
-          <button
-            className="btn btn-ghost btn-full"
-            onClick={() => {
-              setCancelOpen(false);
-              setCancelReason("");
-              setCustomReason("");
-            }}
-          >
+          <button type="button" className="btn btn-ghost btn-full" onClick={() => setCancelOpen(false)}>
             Conserver la course
           </button>
         </div>
       </Modal>
 
-      {/* ── Completion receipt ── */}
-      <Modal open={Boolean(receipt)} onClose={() => setReceipt(null)} title="Course terminée 🎉">
-        {receipt && (
-          <div className="text-center">
-            <div style={{ fontSize: "2.4rem", fontWeight: 800 }} className="mono-nums">
-              {money(receipt.fare?.driverEarnings)}
-            </div>
-            <p className="small muted mt-1 mb-4">
-              {receipt.isTest
-                ? "Course test : rien n’a été versé sur votre portefeuille"
-                : receipt.payment?.method === "cash"
-                  ? `gagnés sur cette course · encaissez ${money(receipt.fare?.total)} en espèces, la commission est déduite de votre portefeuille`
-                  : "gagnés sur cette course · versés sur votre portefeuille"}
-            </p>
-            <button className="btn btn-primary btn-full" onClick={() => setReceipt(null)}>
-              {" "}
-              Reprendre la conduite{" "}
-            </button>
-          </div>
-        )}
-      </Modal>
-
-      {ride && !chatOpen && (
-        <MessageAlert
-          message={lastMsg}
-          count={unread}
-          fromLabel="Passager"
-          onOpen={() => {
-            setChatOpen(true);
-            setUnread(0);
-            setLastMsg(null);
-          }}
-          onDismiss={() => setLastMsg(null)}
-        />
-      )}
-
-      {/* Chat */}
-      {ride && (
-        <ChatSheet
-          rideId={ride.id}
-          role="driver"
-          messages={ride.messages || []}
-          open={chatOpen}
-          onClose={() => setChatOpen(false)}
-          counterpartName="Passager"
-        />
-      )}
-    </>
+      {receiptModal}
+      <Waybill open={waybillOpen} onClose={() => setWaybillOpen(false)} />
+      <ChatSheet
+        rideId={ride.id}
+        role="driver"
+        messages={ride.messages || []}
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        counterpartName="Passager"
+      />
+    </div>
   );
 }
 
 export const Route = createFileRoute("/_authenticated/driver/dashboard")({
-  head: () => ({
-    meta: [
-      { title: "Conduire · StrasDrive" },
-      { name: "description", content: "StrasDrive — conduire, service de mise en relation VTC et tarifs en euros." },
-      { property: "og:title", content: "Conduire · StrasDrive" },
-      {
-        property: "og:description",
-        content: "StrasDrive — conduire, service de mise en relation VTC et tarifs en euros.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
   component: () => (
     <DriverLayout>
       <DriverDashboard />
