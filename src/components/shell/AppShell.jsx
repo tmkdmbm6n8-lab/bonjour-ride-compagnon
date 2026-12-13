@@ -69,6 +69,7 @@ export default function AppShell({ nav, children, variant = "default" }) {
                 key={href}
                 href={href}
                 data-nav={href === "/driver/reservations" ? "reservations" : undefined}
+                style={href === "/driver/reservations" && active ? { color: "#60a5fa" } : undefined}
                 className={`nav-item ${active ? "active" : ""}`}
                 activeProps={{}}
                 activeOptions={{ exact: true, includeSearch: true }}
@@ -76,7 +77,11 @@ export default function AppShell({ nav, children, variant = "default" }) {
                 aria-current={active ? "page" : undefined}
               >
                 <span style={{ position: "relative", display: "inline-flex" }}>
-                  <Icon size={19} strokeWidth={2} />
+                  <Icon
+                    size={19}
+                    strokeWidth={2}
+                    {...(href === "/driver/reservations" && active ? { color: "#60a5fa" } : {})}
+                  />
                   {Number(badge) > 0 && (
                     <span
                       style={{
