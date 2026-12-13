@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Hand } from "lucide-react";
 
 /** One non-reusable two-minute pause per ride on this browser; no fare or ride-status changes. */
-export default function RidePauseButton({ rideId }) {
+export default function RidePauseButton({ rideId, compact = false, style }) {
   const key = `strasdrive:ride-pause:${rideId}`;
   const [pause, setPause] = useState(() => {
     try {
@@ -14,8 +14,7 @@ export default function RidePauseButton({ rideId }) {
   });
   const ref = useRef(pause);
   const [now, setNow] = useState(Date.now);
-  const seconds =
-    pause && !pause.stopped ? Math.max(0, Math.ceil((pause.startedAt + 120000 - now) / 1000)) : 0;
+  const seconds = pause && !pause.stopped ? Math.max(0, Math.ceil((pause.startedAt + 120000 - now) / 1000)) : 0;
   useEffect(() => {
     if (!seconds) return;
     const timer = setInterval(() => setNow(Date.now()), 500);
@@ -24,9 +23,7 @@ export default function RidePauseButton({ rideId }) {
   function press() {
     const current = ref.current;
     if (current && (current.stopped || Date.now() >= current.startedAt + 120000)) return;
-    const next = current
-      ? { ...current, stopped: true }
-      : { startedAt: Date.now(), stopped: false };
+    const next = current ? { ...current, stopped: true } : { startedAt: Date.now(), stopped: false };
     ref.current = next;
     setPause(next);
     setNow(Date.now());
@@ -35,6 +32,29 @@ export default function RidePauseButton({ rideId }) {
     } catch {
       /* Keep the one-use state in memory if storage is unavailable. */
     }
+  }
+  if (compact) {
+    const used = Boolean(pause) && !seconds;
+    return (
+      <button
+        type="button"
+        data-hole
+        aria-pressed={seconds > 0}
+        aria-label={seconds ? "Arrêter la pause" : used ? "Pause utilisée" : "Pause de 2 minutes"}
+        disabled={used}
+        onClick={press}
+        style={{
+          ...style,
+          opacity: used ? 0.5 : 1,
+          borderColor: seconds ? "#f5b800" : undefined,
+          color: seconds ? "#f5b800" : style?.color,
+          fontSize: 11,
+          fontWeight: 700,
+        }}
+      >
+        {seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : <Hand size={22} />}
+      </button>
+    );
   }
   return (
     <button
