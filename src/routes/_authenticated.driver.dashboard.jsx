@@ -294,14 +294,19 @@ function DriverDashboard() {
       setNativeNav(false);
       setNativeFailed(true); // le chauffeur a fermé le guidage : retour à la carte web
     });
-    StrasDriveNavigation.start({
-      originLat: origin.lat,
-      originLng: origin.lng,
-      destinationLat: tLat,
-      destinationLng: tLng,
-      embedded: true,
-      ...measure(),
-    })
+    // "layout" n'existe que dans la version de l'app qui sait intégrer le guidage.
+    // Une ancienne version l'ignore : on garde alors la carte web au lieu d'ouvrir une page à part.
+    StrasDriveNavigation.layout(measure())
+      .then(() =>
+        StrasDriveNavigation.start({
+          originLat: origin.lat,
+          originLng: origin.lng,
+          destinationLat: tLat,
+          destinationLng: tLng,
+          embedded: true,
+          ...measure(),
+        }),
+      )
       .then(() => {
         if (cancelled) StrasDriveNavigation.stop().catch(() => {});
         else setNativeNav(true);
