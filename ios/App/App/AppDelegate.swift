@@ -281,18 +281,71 @@ enum StrasDriveOnlineArrow {
 }
 
 @objc(StrasDriveNavigationPlugin)
-public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
+public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, NavigationViewControllerDelegate {
     public let identifier = "StrasDriveNavigationPlugin"
     public let jsName = "StrasDriveNavigation"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "layout", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor private var provider: MapboxNavigationProvider?
     @MainActor private weak var navigationController: NavigationViewController?
     @MainActor private var generation = UUID()
     @MainActor private var pending = false
+    @MainActor private var embedded = false
+    @MainActor private var insetTop: CGFloat = 0
+    @MainActor private var insetBottom: CGFloat = 0
+    @MainActor private var savedWebState: (opaque: Bool, color: UIColor?, scroll: UIColor?, host: UIColor?)?
+
+    /// Zone du guidage intégré : sous la fiche passager, au-dessus du volet web du bas.
+    @MainActor private func embeddedFrame(in presenter: UIViewController) -> CGRect {
+        let area = bridge?.webView?.frame ?? presenter.view.bounds
+        return CGRect(x: area.minX, y: area.minY + insetTop, width: area.width,
+                      height: max(0, area.height - insetTop - insetBottom))
+    }
+
+    /// Retire le guidage intégré et rend à la page web son fond d'origine.
+    @MainActor private func tearDownEmbedded() {
+        if let controller = navigationController, controller.parent != nil {
+            controller.willMove(toParent: nil)
+            controller.view.removeFromSuperview()
+            controller.removeFromParent()
+        }
+        if let saved = savedWebState, let web = bridge?.webView {
+            web.isOpaque = saved.opaque
+            web.backgroundColor = saved.color
+            web.scrollView.backgroundColor = saved.scroll
+            bridge?.viewController?.view.backgroundColor = saved.host
+        }
+        savedWebState = nil
+        embedded = false
+    }
+
+    // Le chauffeur ferme le guidage avec la croix : on prévient la page web.
+    public func navigationViewControllerDidDismiss(_ navigationViewController: NavigationViewController, byCanceling canceled: Bool) {
+        Task { @MainActor in
+            guard self.embedded else { return }
+            self.tearDownEmbedded()
+            self.navigationController = nil
+            self.provider = nil
+            self.generation = UUID()
+            self.notifyListeners("closed", data: ["canceled": canceled])
+        }
+    }
+
+    @objc func layout(_ call: CAPPluginCall) {
+        let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
+        Task { @MainActor in
+            self.insetTop = top
+            self.insetBottom = bottom
+            if self.embedded, let controller = self.navigationController, let presenter = self.bridge?.viewController {
+                controller.view.frame = self.embeddedFrame(in: presenter)
+            }
+            call.resolve()
+        }
+    }
 
     @objc func start(_ call: CAPPluginCall) {
         guard let a = call.getDouble("originLat"), let b = call.getDouble("originLng"),
@@ -301,6 +354,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
               CLLocationCoordinate2DIsValid(.init(latitude: c, longitude: d)) else {
             call.reject("Invalid coordinates"); return
         }
+        let wantsEmbedded = call.getBool("embedded") ?? false
+        let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
         Task { @MainActor in
             guard !self.pending, self.navigationController == nil,
                   let presenter = self.bridge?.viewController,
@@ -349,7 +404,26 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 controller.modalPresentationStyle = .fullScreen
                 controller.routeLineTracksTraversal = true
                 self.navigationController = controller
-                presenter.present(controller, animated: true) { call.resolve() }
+                if wantsEmbedded, let web = self.bridge?.webView {
+                    // Guidage derrière la page web (rendue transparente) : la fiche passager,
+                    // Pause/Annuler et le volet du bas restent affichés par la page.
+                    controller.delegate = self
+                    self.embedded = true
+                    self.insetTop = top
+                    self.insetBottom = bottom
+                    self.savedWebState = (web.isOpaque, web.backgroundColor, web.scrollView.backgroundColor, presenter.view.backgroundColor)
+                    presenter.view.backgroundColor = UIColor(red: 8 / 255, green: 9 / 255, blue: 12 / 255, alpha: 1)
+                    web.isOpaque = false
+                    web.backgroundColor = .clear
+                    web.scrollView.backgroundColor = .clear
+                    presenter.addChild(controller)
+                    controller.view.frame = self.embeddedFrame(in: presenter)
+                    presenter.view.insertSubview(controller.view, belowSubview: web)
+                    controller.didMove(toParent: presenter)
+                    call.resolve()
+                } else {
+                    presenter.present(controller, animated: true) { call.resolve() }
+                }
             }
         }
     }
@@ -358,7 +432,12 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
         Task { @MainActor in
             self.generation = UUID()
             self.pending = false
-            if let controller = self.navigationController {
+            if self.embedded {
+                self.tearDownEmbedded()
+                self.navigationController = nil
+                self.provider = nil
+                call.resolve()
+            } else if let controller = self.navigationController {
                 controller.dismiss(animated: true) {
                     self.navigationController = nil
                     self.provider = nil
