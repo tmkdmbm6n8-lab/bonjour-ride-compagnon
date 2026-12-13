@@ -61,7 +61,7 @@ export default function MapView({
   const routeRef = useRef(routeGeometry);
   routeRef.current = routeGeometry;
   const navFixRef = useRef(userPosition);
-  navFixRef.current = userPosition;
+  navFixRef.current = valid(followPosition) ? followPosition : userPosition;
   const lastUserMoveRef = useRef(0);
   const initialUserCenterRef = useRef(false);
   const onClickRef = useRef(onClick);
@@ -101,6 +101,10 @@ export default function MapView({
     };
     map.on("dragstart", markUserMove);
     map.on("zoomstart", markUserMove);
+    map.on("drag", markUserMove);
+    map.on("zoom", markUserMove);
+    map.on("rotate", markUserMove);
+    map.on("pitch", markUserMove);
 
     const applyRoute = () => drawRoute(map, routeRef.current);
     map.on("load", applyRoute);
@@ -125,6 +129,10 @@ export default function MapView({
       map.off("style.load", applyRoute);
       map.off("dragstart", markUserMove);
       map.off("zoomstart", markUserMove);
+      map.off("drag", markUserMove);
+      map.off("zoom", markUserMove);
+      map.off("rotate", markUserMove);
+      map.off("pitch", markUserMove);
       map.off("click", click);
       try {
         if (viewCacheKey) {
@@ -210,7 +218,8 @@ export default function MapView({
       attached = false,
       bearing = map.getBearing(),
       previousRoute,
-      previousIndex = 0;
+      previousIndex = 0,
+      offRouteSince = null;
     const tick = (time) => {
       frame = requestAnimationFrame(tick);
       const fix = navFixRef.current;
@@ -219,6 +228,7 @@ export default function MapView({
       if (route !== previousRoute) {
         previousRoute = route;
         previousIndex = 0;
+        offRouteSince = null;
       }
       const target = predictPosition(fix, Date.now());
       const alpha = 1 - Math.exp(-(last ? Math.min(100, time - last) : 16) / 100);
@@ -233,7 +243,14 @@ export default function MapView({
       const onRoute =
         snap && snap.distance <= Math.max(12, Math.min(25, fix.accuracy || 12)) && snap.index >= previousIndex;
       const pos = onRoute ? snap : displayed;
-      if (onRoute) previousIndex = snap.index;
+      if (onRoute) {
+        previousIndex = snap.index;
+        offRouteSince = null;
+      } else {
+        // Après 3 s hors tracé, on réautorise l'accrochage sur tout l'itinéraire
+        offRouteSince ??= time;
+        if (time - offRouteSince > 3000) previousIndex = 0;
+      }
       marker.setLngLat([pos.lng, pos.lat]);
       if (!attached) {
         marker.addTo(map);
