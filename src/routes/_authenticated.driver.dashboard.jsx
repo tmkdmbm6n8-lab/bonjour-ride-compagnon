@@ -51,6 +51,10 @@ import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
 const StrasDriveNavigation = registerPlugin("StrasDriveNavigation");
 const NATIVE_NAV = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
 
+// Hauteur (px) sous laquelle la fiche passager se place, pour ne pas cacher la consigne du GPS natif.
+// Ajuste cette valeur si la fiche chevauche la consigne ou laisse un trou.
+const NAV_BAR_OFFSET = 150;
+
 // Haut de l’écran, sous l’encoche (même valeur que la fiche passager dans styles.css).
 const TOP = "max(36px, calc(env(safe-area-inset-top, 0px) + 14px))";
 
@@ -271,18 +275,14 @@ function DriverDashboard() {
   const oLat = currentPosition?.lat;
   const oLng = currentPosition?.lng;
   const haveOrigin = Number.isFinite(oLat) && Number.isFinite(oLng);
+  useEffect(() => setNativeFailed(false), [ride?.id]);
+  const nativePending = NATIVE_NAV && moving && !nativeFailed && !nativeNav;
   const originRef = useRef(null);
   originRef.current = haveOrigin ? { lat: oLat, lng: oLng } : null;
 
   // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
-  const measure = () => {
-    const bar = barRef.current?.getBoundingClientRect();
-    const dock = dockRef.current?.getBoundingClientRect();
-    return {
-      top: Math.round((bar?.bottom ?? 120) + 8),
-      bottom: Math.round(window.innerHeight - (dock?.top ?? window.innerHeight * 0.6)),
-    };
-  };
+  // Le guidage natif prend tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
+  const measure = () => ({ top: 0, bottom: 0 });
 
   useEffect(() => {
     if (!NATIVE_NAV || nativeFailed || !moving || !ride?.id || !Number.isFinite(tLat) || !originRef.current)
@@ -381,7 +381,7 @@ function DriverDashboard() {
   return (
     <div className="drv-active-ride-page">
       <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; }`}</style>
-      {!nativeNav && (
+      {!nativeNav && !nativePending && (
         <div style={{ position: "absolute", inset: 0 }}>
           <MapView
             center={currentPosition || undefined}
@@ -431,7 +431,13 @@ function DriverDashboard() {
       <div
         ref={barRef}
         className="drv-top-passenger-bar"
-        style={maneuver ? { top: `calc(${TOP} + 100px)` } : undefined}
+        style={
+          nativeNav
+            ? { top: `calc(env(safe-area-inset-top, 0px) + ${NAV_BAR_OFFSET}px)` }
+            : maneuver
+              ? { top: `calc(${TOP} + 100px)` }
+              : undefined
+        }
       >
         <PassengerInfo ride={ride} />
         <div className="drv-client-actions">
@@ -449,7 +455,7 @@ function DriverDashboard() {
         </div>
       </div>
 
-      {!nativeNav && <SpeedLimitBadge position={position} />}
+      {!nativeNav && !nativePending && <SpeedLimitBadge position={position} />}
 
       <div className="drv-ride-dock" ref={dockRef}>
         <div className="drv-mid-actions-bar">
