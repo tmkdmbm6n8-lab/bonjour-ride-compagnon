@@ -377,7 +377,7 @@ export default function MapView({
 
 function fitPadding(map) {
   const box = map.getContainer().getBoundingClientRect();
-  const panel = document.querySelector(".ride-panel, .drv-sheet")?.getBoundingClientRect();
+  const panel = document.querySelector(".ride-panel, .drv-sheet, .drv-ride-dock")?.getBoundingClientRect();
   const pad = { top: 60, bottom: 60, left: 50, right: 50 };
   if (!panel || panel.height === 0) return pad;
   if (box.width <= 900) pad.bottom = Math.min(box.height - 140, Math.max(60, box.bottom - panel.top + 24));
