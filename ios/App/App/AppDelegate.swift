@@ -1,4 +1,3 @@
-
 import UIKit
 import Capacitor
 import ActivityKit
@@ -395,6 +394,24 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         return sawText
     }
 
+    @MainActor private var focusLine: CGFloat = 0
+
+    /// Style Waze : le curseur reste à ~70 % de la zone visible (entre la bannière et le volet du bas),
+    /// caméra fixe, sans décalage vers le virage suivant.
+    @MainActor private func applyCamera() {
+        guard embedded, focusLine > 0, let nav = navigationController,
+              let source = nav.navigationMapView?.navigationCamera.viewportDataSource as? MobileViewportDataSource else { return }
+        let height = nav.view.bounds.height
+        guard height > 0 else { return }
+        let bannerBottom: CGFloat = 175
+        let target = bannerBottom + 0.72 * max(0, focusLine - bannerBottom)
+        var top: CGFloat = 0, bottom: CGFloat = 0
+        if target >= height / 2 { top = 2 * target - height } else { bottom = height - 2 * target }
+        source.options.followingCameraOptions.paddingUpdatesAllowed = false
+        source.options.followingCameraOptions.geometryFramingAfterManeuver.enabled = false
+        source.currentNavigationCameraOptions.followingCamera.padding = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+    }
+
     /// Zone du guidage intégré : sous la fiche passager, au-dessus du volet web du bas.
     @MainActor private func embeddedFrame(in presenter: UIViewController) -> CGRect {
         let area = bridge?.webView?.bounds ?? presenter.view.bounds
@@ -439,12 +456,15 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
 
     @objc func layout(_ call: CAPPluginCall) {
         let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
+        let focus = CGFloat(call.getDouble("focus") ?? 0)
         Task { @MainActor in
             self.insetTop = top
             self.insetBottom = bottom
+            if focus > 0 { self.focusLine = focus }
             if self.embedded, let controller = self.navigationController, let presenter = self.bridge?.viewController {
                 controller.view.frame = self.embeddedFrame(in: presenter)
                 self.trimFloatingButtons()
+                self.applyCamera()
             }
             call.resolve()
         }
@@ -459,7 +479,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         }
         let wantsEmbedded = call.getBool("embedded") ?? false
         let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
+        let focus = CGFloat(call.getDouble("focus") ?? 0)
         Task { @MainActor in
+            if focus > 0 { self.focusLine = focus }
             guard !self.pending, self.navigationController == nil,
                   let presenter = self.bridge?.viewController,
                   presenter.viewIfLoaded?.window != nil,
@@ -536,6 +558,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                         Task { @MainActor in
                             guard let self else { return }
                             self.themeTicks += 1
+                            self.applyCamera()
                             if !self.themeRevealed {
                                 let themed = self.themeNavigationUI()
                                 if (themed && self.themeTicks >= 6) || self.themeTicks >= 40 {
