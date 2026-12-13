@@ -1,5 +1,4 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import SpeedLimitBadge from "@/components/driver/SpeedLimitBadge";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
 import { ADVANCE_REFUSAL, advanceCashAllowed } from "@/lib/cancellation-rules";
 import RidePauseButton from "@/components/driver/RidePauseButton";
@@ -10,24 +9,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/archive-navigation";
-import {
-  MessageCircle,
-  KeyRound,
-  Flag,
-  FileText,
-  ChevronUp,
-  ChevronDown,
-  CreditCard,
-  Banknote,
-  ArrowUp,
-  CornerUpLeft,
-  CornerUpRight,
-  X,
-} from "lucide-react";
+import { MessageCircle, KeyRound, Flag, FileText, ChevronUp, ChevronDown, CreditCard, Banknote, X } from "lucide-react";
 import { apiFetch } from "@/lib/archive-fetch";
 import useGeolocation from "@/hooks/useGeolocation";
 
-import MapView from "@/components/ArchiveMap";
 import ChatSheet from "@/components/ride/ChatSheet";
 import MessageAlert from "@/components/ride/MessageAlert";
 import { whenChatMessageReady } from "@/lib/chat-media-cache";
@@ -39,37 +24,19 @@ import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { money } from "@/components/ui/bits";
 import { useDriverActivity } from "@/context/DriverActivityProvider";
-import { formatDistance, formatDuration, roadDistanceMeters } from "@/lib/utils/geo";
+import { formatDistance, formatDuration } from "@/lib/utils/geo";
 import { playSound } from "@/lib/sounds";
 import ExternalNavigationButton from "@/components/driver/ExternalNavigationButton";
 import { useLiveRoute } from "@/hooks/useLiveRoute";
-import useRouteRadars from "@/hooks/useRouteRadars";
-import { projectRoute } from "@/lib/navigation-progress";
-import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
+import { arrivalClock } from "@/lib/utils/route-display";
 
-// Plugin natif iOS : le guidage Mapbox est inséré derrière la page web, entre la fiche passager et le volet du bas.
+// Navigation : uniquement le SDK Mapbox natif (iOS), affiché derrière la page web qui reste par-dessus.
 const StrasDriveNavigation = registerPlugin("StrasDriveNavigation");
 const NATIVE_NAV = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
 
-// Hauteur (px) dont on remonte le guidage natif pour cacher son bandeau de consigne.
-// Augmente-la si un bout du bandeau natif reste visible en haut, diminue-la si la carte paraît trop coupée.
-const NATIVE_CLIP = 200;
-
-// Haut de l’écran, sous l’encoche (même valeur que la fiche passager dans styles.css).
-const TOP = "max(36px, calc(env(safe-area-inset-top, 0px) + 14px))";
-
-/** Prochaine manœuvre située devant le chauffeur sur le tracé. */
-function nextManeuver(steps, geometry, position) {
-  if (!steps?.length || !geometry || !position) return null;
-  const here = projectRoute(geometry, position);
-  if (!here) return null;
-  return (
-    steps.find((step) => {
-      const at = projectRoute(geometry, { lng: step.location[0], lat: step.location[1] });
-      return at && at.index + at.t > here.index + here.t;
-    }) || null
-  );
-}
+// Hauteur (px) sous laquelle la fiche passager se place, pour ne pas cacher la consigne du GPS natif.
+// Ajuste cette valeur si la fiche chevauche la consigne ou laisse un trou.
+const NAV_BAR_OFFSET = 150;
 
 function DriverDashboard() {
   const toast = useToast();
@@ -146,8 +113,6 @@ function DriverDashboard() {
   const currentPosition = position || idlePosition;
   const liveRoute = useLiveRoute(ride?.id, status);
   const route = liveRoute || (status === "in_progress" ? ride?.route : null);
-  const geometry = drawableRoute(route?.geometry, route?.source);
-  const radars = useRouteRadars(ride?.id, status, geometry, position);
   const target = status === "in_progress" ? ride?.dropoff : ride?.pickup;
 
   async function run(action, success) {
@@ -276,14 +241,12 @@ function DriverDashboard() {
   const oLng = currentPosition?.lng;
   const haveOrigin = Number.isFinite(oLat) && Number.isFinite(oLng);
   useEffect(() => setNativeFailed(false), [ride?.id]);
-  const nativePending = NATIVE_NAV && moving && !nativeFailed && !nativeNav;
   const originRef = useRef(null);
   originRef.current = haveOrigin ? { lat: oLat, lng: oLng } : null;
 
   // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
-  // Le guidage natif couvre tout l'écran. On le remonte de NATIVE_CLIP px pour que sa consigne (bandeau blanc)
-  // sorte de l'écran : c'est notre propre bandeau, posé par la page web, qui affiche la consigne.
-  const measure = () => ({ top: -NATIVE_CLIP, bottom: 0 });
+  // Le guidage natif occupe tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
+  const measure = () => ({ top: 0, bottom: 0 });
 
   useEffect(() => {
     if (!NATIVE_NAV || nativeFailed || !moving || !ride?.id || !Number.isFinite(tLat) || !originRef.current)
@@ -312,8 +275,10 @@ function DriverDashboard() {
         if (cancelled) StrasDriveNavigation.stop().catch(() => {});
         else setNativeNav(true);
       })
-      .catch(() => {
-        if (!cancelled) setNativeFailed(true);
+      .catch((err) => {
+        if (cancelled) return;
+        toast(`GPS natif indisponible : ${err?.message || err}`, "error", 8000); // diagnostic
+        setNativeFailed(true);
       });
     return () => {
       cancelled = true;
@@ -368,12 +333,6 @@ function DriverDashboard() {
       </>
     );
 
-  const maneuver = moving ? nextManeuver(route?.steps, geometry, position) : null;
-  const ManeuverIcon = maneuver?.modifier?.includes("left")
-    ? CornerUpLeft
-    : maneuver?.modifier?.includes("right")
-      ? CornerUpRight
-      : ArrowUp;
   const cash = ride.payment?.method === "cash";
   const PaymentIcon = cash ? Banknote : CreditCard;
   const stage =
@@ -382,57 +341,35 @@ function DriverDashboard() {
   return (
     <div className="drv-active-ride-page">
       <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; }`}</style>
-      {!nativeNav && !nativePending && (
-        <div style={{ position: "absolute", inset: 0 }}>
-          <MapView
-            center={currentPosition || undefined}
-            zoom={16}
-            userPosition={currentPosition || undefined}
-            followPosition={moving ? position || undefined : undefined}
-            navigationMode={moving}
-            pickup={status !== "in_progress" ? ride.pickup : undefined}
-            dropoff={status === "in_progress" ? ride.dropoff : undefined}
-            routeGeometry={geometry}
-          />
-        </div>
-      )}
-
-      {maneuver && (
+      {(!NATIVE_NAV || nativeFailed) && (
         <div
-          role="status"
+          role="alert"
           style={{
             position: "absolute",
-            top: TOP,
-            left: 12,
-            right: 12,
-            zIndex: 21,
-            height: 92,
-            display: "flex",
-            alignItems: "center",
-            gap: 14,
-            padding: "0 16px",
-            borderRadius: 18,
-            background: "#fff",
-            color: "#111827",
-            boxShadow: "0 8px 24px #0008",
+            inset: 0,
+            display: "grid",
+            placeItems: "center",
+            padding: 24,
+            textAlign: "center",
           }}
         >
-          <div style={{ textAlign: "center", minWidth: 62 }}>
-            <ManeuverIcon size={38} strokeWidth={3} aria-hidden="true" />
-            <div className="mono-nums" style={{ fontSize: 15, fontWeight: 700 }}>
-              {formatDistance(roadDistanceMeters(position, { lng: maneuver.location[0], lat: maneuver.location[1] }))}
-            </div>
+          <div>
+            <p className="small muted mb-3">La navigation n’est pas disponible pour le moment.</p>
+            {NATIVE_NAV ? (
+              <button type="button" className="btn btn-secondary" onClick={() => setNativeFailed(false)}>
+                Relancer la navigation
+              </button>
+            ) : (
+              <ExternalNavigationButton destination={target} />
+            )}
           </div>
-          <strong style={{ fontSize: 19, lineHeight: 1.2, maxHeight: 69, overflow: "hidden" }}>
-            {maneuver.instruction}
-          </strong>
         </div>
       )}
 
       <div
         ref={barRef}
         className="drv-top-passenger-bar"
-        style={maneuver ? { top: `calc(${TOP} + 100px)` } : undefined}
+        style={nativeNav ? { top: `calc(env(safe-area-inset-top, 0px) + ${NAV_BAR_OFFSET}px)` } : undefined}
       >
         <PassengerInfo ride={ride} />
         <div className="drv-client-actions">
@@ -449,8 +386,6 @@ function DriverDashboard() {
           </button>
         </div>
       </div>
-
-      {!nativeNav && !nativePending && <SpeedLimitBadge position={position} />}
 
       <div className="drv-ride-dock" ref={dockRef}>
         <div className="drv-mid-actions-bar">
@@ -498,7 +433,6 @@ function DriverDashboard() {
           {detailsOpen && (
             <div className="drv-sheet-details">
               <p className="drv-sheet-address">Destination : {ride.dropoff?.address}</p>
-              {radars?.count > 0 && <p className="drv-sheet-radar-pill has-radars">Radars : {radars.count}</p>}
               <div className="flex gap-2 items-center">
                 <ExternalNavigationButton destination={target} />
                 <RideSafety ride={ride} />
