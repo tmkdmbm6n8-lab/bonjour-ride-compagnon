@@ -291,11 +291,17 @@ function DriverDashboard() {
   }, [nativeNavigation, navigationFix, position, legTarget, navigationLegKey, toast]);
   useEffect(() => {
     if (!nativeNavigation) return;
-    if (launchedLeg.current && launchedLeg.current !== navigationLegKey) {
-      launchedLeg.current = null;
-      nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
+    if (!navigationLegKey) {
+      if (launchedLeg.current) {
+        launchedLeg.current = null;
+        nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
+      }
+      return;
     }
-  }, [nativeNavigation, navigationLegKey]);
+    if (!(navigationFix || position) || launchedLeg.current === navigationLegKey) return;
+    launchedLeg.current = navigationLegKey;
+    openNativeNavigation();
+  }, [nativeNavigation, navigationLegKey, navigationFix, position, openNativeNavigation]);
   useEffect(() => () => {
     if (nativeNavigation) nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
   }, [nativeNavigation]);
