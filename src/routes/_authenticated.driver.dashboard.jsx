@@ -241,6 +241,12 @@ function DriverDashboard() {
   const oLng = currentPosition?.lng;
   const haveOrigin = Number.isFinite(oLat) && Number.isFinite(oLng);
   useEffect(() => setNativeFailed(false), [ride?.id]);
+  // Déjà sur place (< 50 m) : le SDK afficherait aussitôt « You have arrived » en plein écran.
+  const alreadyThere =
+    haveOrigin &&
+    Number.isFinite(tLat) &&
+    Number.isFinite(tLng) &&
+    Math.hypot((oLat - tLat) * 111320, (oLng - tLng) * 111320 * Math.cos((tLat * Math.PI) / 180)) < 50;
   const originRef = useRef(null);
   originRef.current = haveOrigin ? { lat: oLat, lng: oLng } : null;
 
@@ -249,7 +255,15 @@ function DriverDashboard() {
   const measure = () => ({ top: 0, bottom: 0 });
 
   useEffect(() => {
-    if (!NATIVE_NAV || nativeFailed || !moving || !ride?.id || !Number.isFinite(tLat) || !originRef.current)
+    if (
+      !NATIVE_NAV ||
+      nativeFailed ||
+      alreadyThere ||
+      !moving ||
+      !ride?.id ||
+      !Number.isFinite(tLat) ||
+      !originRef.current
+    )
       return undefined;
     let cancelled = false;
     const origin = originRef.current;
@@ -286,7 +300,7 @@ function DriverDashboard() {
       StrasDriveNavigation.stop().catch(() => {});
       closed.then((h) => h.remove()).catch(() => {});
     };
-  }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin, alreadyThere]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Le volet du bas change de taille (détails, minuteur, boutons) : on ajuste la zone native.
   useEffect(() => {
@@ -341,7 +355,7 @@ function DriverDashboard() {
   return (
     <div className="drv-active-ride-page">
       <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; }`}</style>
-      {(!NATIVE_NAV || nativeFailed) && (
+      {!alreadyThere && (!NATIVE_NAV || nativeFailed) && (
         <div
           role="alert"
           style={{
