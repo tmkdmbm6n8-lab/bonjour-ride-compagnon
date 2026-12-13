@@ -9,7 +9,20 @@ import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/archive-navigation";
-import { MessageCircle, KeyRound, Flag, FileText, ChevronUp, ChevronDown, CreditCard, Banknote, X } from "lucide-react";
+import {
+  MessageCircle,
+  KeyRound,
+  Flag,
+  FileText,
+  ChevronUp,
+  ChevronDown,
+  CreditCard,
+  Banknote,
+  ArrowUp,
+  CornerUpLeft,
+  CornerUpRight,
+  X,
+} from "lucide-react";
 import { apiFetch } from "@/lib/archive-fetch";
 import useGeolocation from "@/hooks/useGeolocation";
 
@@ -32,6 +45,9 @@ import { useLiveRoute } from "@/hooks/useLiveRoute";
 import useRouteRadars from "@/hooks/useRouteRadars";
 import { projectRoute } from "@/lib/navigation-progress";
 import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
+
+// Haut de l’écran, sous l’encoche (même valeur que la fiche passager dans styles.css).
+const TOP = "max(36px, calc(env(safe-area-inset-top, 0px) + 14px))";
 
 /** Prochaine manœuvre située devant le chauffeur sur le tracé. */
 function nextManeuver(steps, geometry, position) {
@@ -270,6 +286,11 @@ function DriverDashboard() {
     );
 
   const maneuver = moving ? nextManeuver(route?.steps, geometry, position) : null;
+  const ManeuverIcon = maneuver?.modifier?.includes("left")
+    ? CornerUpLeft
+    : maneuver?.modifier?.includes("right")
+      ? CornerUpRight
+      : ArrowUp;
   const cash = ride.payment?.method === "cash";
   const PaymentIcon = cash ? Banknote : CreditCard;
   const stage =
@@ -290,7 +311,39 @@ function DriverDashboard() {
         />
       </div>
 
-      <div className="drv-top-passenger-bar">
+      {maneuver && (
+        <div
+          role="status"
+          style={{
+            position: "absolute",
+            top: TOP,
+            left: 12,
+            right: 12,
+            zIndex: 21,
+            height: 92,
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            padding: "0 16px",
+            borderRadius: 18,
+            background: "#fff",
+            color: "#111827",
+            boxShadow: "0 8px 24px #0008",
+          }}
+        >
+          <div style={{ textAlign: "center", minWidth: 62 }}>
+            <ManeuverIcon size={38} strokeWidth={3} aria-hidden="true" />
+            <div className="mono-nums" style={{ fontSize: 15, fontWeight: 700 }}>
+              {formatDistance(roadDistanceMeters(position, { lng: maneuver.location[0], lat: maneuver.location[1] }))}
+            </div>
+          </div>
+          <strong style={{ fontSize: 19, lineHeight: 1.2, maxHeight: 69, overflow: "hidden" }}>
+            {maneuver.instruction}
+          </strong>
+        </div>
+      )}
+
+      <div className="drv-top-passenger-bar" style={maneuver ? { top: `calc(${TOP} + 100px)` } : undefined}>
         <PassengerInfo ride={ride} />
         <div className="drv-client-actions">
           <button type="button" className="drv-circle-btn" onClick={openChat} aria-label="Chat avec le passager">
@@ -306,29 +359,6 @@ function DriverDashboard() {
           </button>
         </div>
       </div>
-
-      {maneuver && (
-        <div
-          role="status"
-          style={{
-            position: "absolute",
-            top: 96,
-            left: 12,
-            right: 12,
-            zIndex: 19,
-            padding: "10px 14px",
-            borderRadius: 14,
-            background: "#14532d",
-            color: "#fff",
-            fontWeight: 700,
-          }}
-        >
-          <span className="mono-nums">
-            {formatDistance(roadDistanceMeters(position, { lng: maneuver.location[0], lat: maneuver.location[1] }))}
-          </span>{" "}
-          · {maneuver.instruction}
-        </div>
-      )}
 
       <SpeedLimitBadge position={position} />
 
