@@ -3,7 +3,7 @@ import Modal from "@/components/ui/Modal";
 import { Avatar } from "@/components/ui/bits";
 import { passengerDisplayName } from "@/lib/passenger-name";
 
-export default function PassengerInfo({ ride, open: controlledOpen, onClose, hideButton = false }) {
+export default function PassengerInfo({ ride, open: controlledOpen = undefined, onClose = undefined, hideButton = false }) {
   const [innerOpen, setInnerOpen] = useState(false);
   const controlled = controlledOpen !== undefined;
   const open = controlled ? controlledOpen : innerOpen;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Hand } from "lucide-react";
 
 /** One non-reusable two-minute pause per ride on this browser; no fare or ride-status changes. */
-export default function RidePauseButton({ rideId, compact = false, style, className }) {
+export default function RidePauseButton({ rideId, compact = false, style = undefined, className = undefined }) {
   const key = `strasdrive:ride-pause:${rideId}`;
   const [pause, setPause] = useState(() => {
     try {
