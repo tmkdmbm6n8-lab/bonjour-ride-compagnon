@@ -2,9 +2,15 @@ import { useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 
-export default function FinishRideButton({ onConfirm, disabled = false }) {
-  const [open, setOpen] = useState(false),
+export default function FinishRideButton({ onConfirm, disabled = false, open: controlledOpen = undefined, onOpenChange = undefined }) {
+  const [innerOpen, setInnerOpen] = useState(false),
     [busy, setBusy] = useState(false);
+  // Mode contrôlé : le cockpit sait quand la fenêtre est ouverte (le guidage iPhone rend alors les touchers).
+  const open = controlledOpen ?? innerOpen;
+  const setOpen = (value) => {
+    if (controlledOpen === undefined) setInnerOpen(value);
+    onOpenChange?.(value);
+  };
   const pending = useRef(false);
   const [error, setError] = useState("");
   async function confirm() {

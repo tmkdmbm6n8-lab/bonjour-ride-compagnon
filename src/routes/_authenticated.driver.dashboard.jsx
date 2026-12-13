@@ -120,6 +120,7 @@ function DriverDashboard() {
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
   const [banner, setBanner] = useState(null);
   const topRef = useRef(null);
   const [toggling, setToggling] = useState(null); // "pet" | "cash"
@@ -283,6 +284,7 @@ function DriverDashboard() {
   const oLng = currentPosition?.lng;
   const haveOrigin = Number.isFinite(oLat) && Number.isFinite(oLng);
   useEffect(() => setNativeFailed(false), [ride?.id]);
+  useEffect(() => setFinishOpen(false), [ride?.id, status]);
   // Déjà sur place (< 50 m) : le SDK afficherait aussitôt « You have arrived » en plein écran.
   const alreadyThere =
     haveOrigin &&
@@ -295,7 +297,11 @@ function DriverDashboard() {
   // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
   // Le guidage natif occupe tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
   // focus = haut du volet du bas : la caméra place le curseur dans la zone visible au-dessus.
-  const blocked = detailsOpen || infoOpen || pinOpen || cancelOpen || waybillOpen || chatOpen || !!receipt;
+  // Offre « Prochaine course » affichée pendant la course en cours.
+  const chainedOfferShown = status === "in_progress" && Boolean(offer?.isChained);
+  const blocked =
+    detailsOpen || infoOpen || pinOpen || cancelOpen || waybillOpen || chatOpen || !!receipt ||
+    (finishOpen && status === "in_progress") || chainedOfferShown;
   const blockedRef = useRef(false);
   blockedRef.current = blocked;
   const measure = () => {
@@ -673,7 +679,7 @@ function DriverDashboard() {
                 <KeyRound size={16} /> Saisir le PIN pour démarrer
               </button>
             )}
-            {status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
+            {status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} open={finishOpen} onOpenChange={setFinishOpen} />}
             <RidePauseButton key={ride.id} rideId={ride.id} compact className="drv-b-pause" />
             {status !== "in_progress" && (
               <button
