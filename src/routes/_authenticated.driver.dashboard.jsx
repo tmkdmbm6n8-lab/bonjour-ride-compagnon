@@ -96,7 +96,8 @@ function DriverDashboard() {
           }
         });
       }
-      if (type === "offline-sync-refused") toast(data?.error || "Une action hors connexion n’a pas pu être validée", "error", 5000);
+      if (type === "offline-sync-refused")
+        toast(data?.error || "Une action hors connexion n’a pas pu être validée", "error", 5000);
       if (type === "rider-cancelled" || type === "offer-withdrawn") playSound("cancelled");
     },
     [toast],
@@ -281,26 +282,47 @@ function DriverDashboard() {
     const coordinates = [fix.lat, fix.lng, legTarget.lat, legTarget.lng].map(Number);
     if (!coordinates.every(Number.isFinite)) return;
     launchedLeg.current = navigationLegKey;
-    nativeQueue.current = nativeQueue.current.catch(() => {}).then(async () => {
-      await StrasDriveNavigation.stop();
-      await StrasDriveNavigation.start({
-        originLat: coordinates[0], originLng: coordinates[1],
-        destinationLat: coordinates[2], destinationLng: coordinates[3],
-      });
-    }).catch(() => toast("Navigation Mapbox indisponible. Réessayez.", "error"));
+    nativeQueue.current = nativeQueue.current
+      .catch(() => {})
+      .then(async () => {
+        await StrasDriveNavigation.stop();
+        await StrasDriveNavigation.start({
+          originLat: coordinates[0],
+          originLng: coordinates[1],
+          destinationLat: coordinates[2],
+          destinationLng: coordinates[3],
+        });
+      })
+      .catch(() => toast("Navigation Mapbox indisponible. Réessayez.", "error"));
   }, [nativeNavigation, navigationFix, position, legTarget, navigationLegKey, toast]);
   // Gestion de la navigation native : arrêt propre sans ouverture automatique
   useEffect(() => {
     if (!nativeNavigation) return;
-    if (launchedLeg.current && launchedLeg.current !== navigationLegKey) {
-      launchedLeg.current = null;
-      nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
+    if (!navigationLegKey) {
+      if (launchedLeg.current) {
+        launchedLeg.current = null;
+        nativeQueue.current = nativeQueue.current
+          .catch(() => {})
+          .then(() => StrasDriveNavigation.stop())
+          .catch(() => {});
+      }
+      return;
     }
-  }, [nativeNavigation, navigationLegKey]);
+    if (!(navigationFix || position) || launchedLeg.current === navigationLegKey) return;
+    launchedLeg.current = navigationLegKey;
+    openNativeNavigation();
+  }, [nativeNavigation, navigationLegKey, navigationFix, position, openNativeNavigation]);
 
-  useEffect(() => () => {
-    if (nativeNavigation) nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
-  }, [nativeNavigation]);
+  useEffect(
+    () => () => {
+      if (nativeNavigation)
+        nativeQueue.current = nativeQueue.current
+          .catch(() => {})
+          .then(() => StrasDriveNavigation.stop())
+          .catch(() => {});
+    },
+    [nativeNavigation],
+  );
   const needsVehicle = profile && !profile.vehicle?.plate;
   const center = position || { lat: 48.5734, lng: 7.7521 }; // Strasbourg par défaut
 
@@ -384,7 +406,6 @@ function DriverDashboard() {
         </section>
       ) : ride ? (
         <div className="drv-active-ride-page">
-          
           {/* 1. Carte de course encastrée avec suivi et navigation active */}
           <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
             <MapView
@@ -401,7 +422,7 @@ function DriverDashboard() {
               fit={!navigating}
               fitTo={[position, ride.status === "in_progress" ? ride.dropoff : ride.pickup].filter(Boolean)}
               navigationMode={navigating}
-              followPosition={navigating ? (navigationFix || position) : undefined}
+              followPosition={navigating ? navigationFix || position : undefined}
             />
           </div>
 
@@ -435,17 +456,23 @@ function DriverDashboard() {
 
           {/* 3. Au-dessus du volet bas : Pause 2 min à gauche / Annuler à droite */}
           <div className="drv-ride-dock">
-            <div className="drv-mid-actions-bar" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
-              {["accepted", "arrived", "in_progress"].includes(ride.status) && <SpeedLimitBadge key={ride.id} position={navigationFix} />}
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, marginLeft: "auto" }}>
-
-              {ride.status !== "in_progress" && (
-                <button className="drv-action-pill drv-cancel-pill" onClick={() => setCancelOpen(true)}>
-                  <X size={16} />
-                  <span>Annuler</span>
-                </button>
+            <div
+              className="drv-mid-actions-bar"
+              style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}
+            >
+              {["accepted", "arrived", "in_progress"].includes(ride.status) && (
+                <SpeedLimitBadge key={ride.id} position={navigationFix} />
               )}
-              <RidePauseButton key={ride.id} rideId={ride.id} />
+              <div
+                style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, marginLeft: "auto" }}
+              >
+                {ride.status !== "in_progress" && (
+                  <button className="drv-action-pill drv-cancel-pill" onClick={() => setCancelOpen(true)}>
+                    <X size={16} />
+                    <span>Annuler</span>
+                  </button>
+                )}
+                <RidePauseButton key={ride.id} rideId={ride.id} />
               </div>
             </div>
 
@@ -463,9 +490,23 @@ function DriverDashboard() {
                   </span>
                   <strong className="drv-sheet-earnings mono-nums">{money(ride.fare?.driverEarnings)}</strong>
                   {ride.payment?.method === "cash" ? (
-                    <span className="drv-payment-icon drv-payment-icon--cash" role="img" aria-label="Paiement en espèces" title="Espèces"><Banknote size={20} aria-hidden="true" /></span>
+                    <span
+                      className="drv-payment-icon drv-payment-icon--cash"
+                      role="img"
+                      aria-label="Paiement en espèces"
+                      title="Espèces"
+                    >
+                      <Banknote size={20} aria-hidden="true" />
+                    </span>
                   ) : (
-                    <span className="drv-payment-icon drv-payment-icon--card" role="img" aria-label="Paiement par carte" title="Carte bancaire"><CreditCard size={20} aria-hidden="true" /></span>
+                    <span
+                      className="drv-payment-icon drv-payment-icon--card"
+                      role="img"
+                      aria-label="Paiement par carte"
+                      title="Carte bancaire"
+                    >
+                      <CreditCard size={20} aria-hidden="true" />
+                    </span>
                   )}
                 </div>
                 <button
@@ -529,9 +570,23 @@ function DriverDashboard() {
                   <div className="flex justify-between items-center mb-2 text-sm text-muted">
                     <span>Mode de règlement :</span>
                     {ride.payment?.method === "cash" ? (
-                      <span className="drv-payment-icon drv-payment-icon--cash" role="img" aria-label="Paiement en espèces" title="Espèces"><Banknote size={20} aria-hidden="true" /></span>
+                      <span
+                        className="drv-payment-icon drv-payment-icon--cash"
+                        role="img"
+                        aria-label="Paiement en espèces"
+                        title="Espèces"
+                      >
+                        <Banknote size={20} aria-hidden="true" />
+                      </span>
                     ) : (
-                      <span className="drv-payment-icon drv-payment-icon--card" role="img" aria-label="Paiement par carte" title="Carte bancaire"><CreditCard size={20} aria-hidden="true" /></span>
+                      <span
+                        className="drv-payment-icon drv-payment-icon--card"
+                        role="img"
+                        aria-label="Paiement par carte"
+                        title="Carte bancaire"
+                      >
+                        <CreditCard size={20} aria-hidden="true" />
+                      </span>
                     )}
                   </div>
                   {ride.payment?.method === "cash" && (
@@ -561,18 +616,32 @@ function DriverDashboard() {
                     arrivedAt={ride.arrived_at}
                     rate={ride.fare?.pickupWaitingRate}
                     disabled={actionBusy}
-                    onNoShow={!ride.isTest && (ride.payment?.method !== "cash" || ride.cancellationPolicy?.enabled) ? async () => {
-                      if (!window.confirm("Confirmer l’absence du passager et annuler la course ? Le passager sera facturé selon le barème d’annulation.")) return;
-                      setActionBusy(true);
-                      try {
-                        const result = await cancelTrip("rider_no_show");
-                        toast(result?.operation?.state && result.operation.state !== "succeeded" ? "Course annulée. Dédommagement en cours de vérification." : "Course annulée. Compensation créditée.", "success");
-                      } catch (error) {
-                        toast(error.message, "error");
-                      } finally {
-                        setActionBusy(false);
-                      }
-                    } : undefined}
+                    onNoShow={
+                      !ride.isTest && (ride.payment?.method !== "cash" || ride.cancellationPolicy?.enabled)
+                        ? async () => {
+                            if (
+                              !window.confirm(
+                                "Confirmer l’absence du passager et annuler la course ? Le passager sera facturé selon le barème d’annulation.",
+                              )
+                            )
+                              return;
+                            setActionBusy(true);
+                            try {
+                              const result = await cancelTrip("rider_no_show");
+                              toast(
+                                result?.operation?.state && result.operation.state !== "succeeded"
+                                  ? "Course annulée. Dédommagement en cours de vérification."
+                                  : "Course annulée. Compensation créditée.",
+                                "success",
+                              );
+                            } catch (error) {
+                              toast(error.message, "error");
+                            } finally {
+                              setActionBusy(false);
+                            }
+                          }
+                        : undefined
+                    }
                   />
                 )}
                 {ride.status === "arrived" && (
