@@ -3,12 +3,25 @@
 import { useEffect, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
+import { drawRoute } from "@/lib/map-route";
 
-const { Map: MLMap, LngLatBounds } = mapboxgl;
+const { Map: MLMap, Marker, LngLatBounds } = mapboxgl;
 const mapboxToken = (import.meta.env.VITE_MAPBOX_ACCESS_TOKEN || "").trim();
 const hasMapboxToken = mapboxToken.startsWith("pk.");
 mapboxgl.accessToken = hasMapboxToken ? mapboxToken : "";
 export const MAPBOX_STYLE = "mapbox://styles/mapbox/dark-v11";
+
+function markerElement(className, html) {
+  const node = document.createElement("div");
+  node.className = className;
+  node.innerHTML = html;
+  return node;
+}
+const CAR = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 16v-4l3-6h12l3 6v4H3Z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>';
+const DOT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg>';
+const SQUARE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+const USER = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3Z"/></svg>';
+const valid = p => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
 
 const savedViews = new Map();
 const retainedMaps = new Map();
@@ -36,6 +49,10 @@ export default function MapView({
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
+  const markersRef = useRef(new Map());
+  const fleetRef = useRef(new Map());
+  const routeRef = useRef(routeGeometry);
+  routeRef.current = routeGeometry;
   const lastUserMoveRef = useRef(0);
   const initialUserCenterRef = useRef(false);
   const onClickRef = useRef(onClick);
@@ -76,6 +93,9 @@ export default function MapView({
     map.on("dragstart", markUserMove);
     map.on("zoomstart", markUserMove);
 
+    const applyRoute = () => drawRoute(map, routeRef.current);
+    map.on("load", applyRoute);
+    map.on("style.load", applyRoute);
     const click = (e) => onClickRef.current?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
     map.on("click", click);
 
@@ -88,6 +108,12 @@ export default function MapView({
     return () => {
       if (viewCacheKey) savedViews.set(viewCacheKey, { center: map.getCenter().toArray(), zoom: map.getZoom() });
       ro.disconnect();
+      for (const marker of markersRef.current.values()) marker.remove();
+      markersRef.current.clear();
+      for (const marker of fleetRef.current.values()) marker.remove();
+      fleetRef.current.clear();
+      map.off("load", applyRoute);
+      map.off("style.load", applyRoute);
       map.off("dragstart", markUserMove);
       map.off("zoomstart", markUserMove);
       map.off("click", click);
@@ -107,10 +133,53 @@ export default function MapView({
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const entries = [
+      ["pickup", pickup, "marker-pin pickup", DOT],
+      ["dropoff", dropoff, "marker-pin dropoff", SQUARE],
+      ["destination", destination, "marker-pin driver-destination-marker", DOT],
+      ["driver", driverPosition, "marker-driver", CAR],
+      ["user", userPosition, "marker-dot-simple", USER],
+    ];
+    for (const [key, pos, cls, svg] of entries) {
+      let marker = markersRef.current.get(key);
+      if (!valid(pos)) { marker?.remove(); markersRef.current.delete(key); continue; }
+      if (!marker) {
+        marker = new Marker({ element: markerElement(cls, svg) }).setLngLat([pos.lng, pos.lat]).addTo(map);
+        markersRef.current.set(key, marker);
+      } else marker.setLngLat([pos.lng, pos.lat]);
+      if (key === "destination") marker.getElement().title = pos.address || "";
+    }
+  }, [pickup, dropoff, destination, driverPosition, userPosition]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const seen = new Set();
+    for (const d of drivers) {
+      if (!valid(d?.location)) continue;
+      seen.add(d.id);
+      let marker = fleetRef.current.get(d.id);
+      if (!marker) {
+        marker = new Marker({ element: markerElement("marker-driver", CAR) }).setLngLat([d.location.lng, d.location.lat]).addTo(map);
+        fleetRef.current.set(d.id, marker);
+      } else marker.setLngLat([d.location.lng, d.location.lat]);
+    }
+    for (const [id, marker] of fleetRef.current) {
+      if (!seen.has(id)) { marker.remove(); fleetRef.current.delete(id); }
+    }
+  }, [drivers]);
+
+  useEffect(() => {
+    if (mapRef.current) drawRoute(mapRef.current, routeGeometry);
+  }, [routeGeometry]);
+
   // Le premier point GPS reste visible
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !userPosition || initialUserCenterRef.current || fit || followPosition || navigationMode) return;
+    if (!map || !userPosition || initialUserCenterRef.current || fit || followPosition) return;
     initialUserCenterRef.current = true;
     if (lastUserMoveRef.current) return;
     map.easeTo({ center: [userPosition.lng, userPosition.lat], duration: 600 });
@@ -118,23 +187,24 @@ export default function MapView({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !homeZoomTransition || navigationMode) return;
+    if (!map || !homeZoomTransition) return;
     map.easeTo({ zoom: 13, duration: 650 });
   }, [homeZoomTransition, navigationMode]);
 
   // Cadrage d'itinéraire (hors navigation active)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !fit || followPosition || navigationMode) return;
+    if (!map || !fit || followPosition) return;
 
     const points = [];
-    if (fitTo) {
+    if (Array.isArray(fitTo)) {
       for (const p of fitTo) if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng)) points.push([p.lng, p.lat]);
     } else {
-      if (pickup) points.push([pickup.lng, pickup.lat]);
-      if (dropoff) points.push([dropoff.lng, dropoff.lat]);
-      if (destination) points.push([destination.lng, destination.lat]);
-      if (driverPosition) points.push([driverPosition.lng, driverPosition.lat]);
+      if (valid(userPosition)) points.push([userPosition.lng, userPosition.lat]);
+      if (valid(pickup)) points.push([pickup.lng, pickup.lat]);
+      if (valid(dropoff)) points.push([dropoff.lng, dropoff.lat]);
+      if (valid(destination)) points.push([destination.lng, destination.lat]);
+      if (valid(driverPosition)) points.push([driverPosition.lng, driverPosition.lat]);
       if (routeGeometry?.length) points.push(...routeGeometry);
     }
     if (points.length < 2) {
@@ -146,9 +216,12 @@ export default function MapView({
     map.fitBounds(bounds, { padding: compact ? 38 : fitPadding(map), duration: 700, maxZoom: 16 });
   }, [
     fit,
-    pickup?.lat,
-    dropoff?.lat,
-    destination?.lat,
+    pickup?.lat, pickup?.lng,
+    dropoff?.lat, dropoff?.lng,
+    destination?.lat, destination?.lng,
+    userPosition?.lat, userPosition?.lng,
+    driverPosition?.lat, driverPosition?.lng,
+    fitTo,
     routeGeometry,
     fitKey,
     Boolean(followPosition),
@@ -159,7 +232,7 @@ export default function MapView({
   // Suivi GPS temps réel
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !followPosition || navigationMode) return;
+    if (!map || !followPosition) return;
     if (Date.now() - lastUserMoveRef.current < 8000) return;
 
     map.easeTo({
@@ -188,7 +261,7 @@ export default function MapView({
 
 function fitPadding(map) {
   const box = map.getContainer().getBoundingClientRect();
-  const panel = document.querySelector(".ride-panel")?.getBoundingClientRect();
+  const panel = document.querySelector(".ride-panel, .drv-sheet")?.getBoundingClientRect();
   const pad = { top: 60, bottom: 60, left: 50, right: 50 };
   if (!panel || panel.height === 0) return pad;
   if (box.width <= 900) pad.bottom = Math.min(box.height - 140, Math.max(60, box.bottom - panel.top + 24));
