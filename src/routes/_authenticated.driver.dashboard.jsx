@@ -246,6 +246,19 @@ function DriverDashboard() {
   const [nativeFailed, setNativeFailed] = useState(false);
   const [freeCam, setFreeCam] = useState(false); // le chauffeur a touché la carte : caméra libre
   const recenterRef = useRef(null);
+  const unmountingRef = useRef(false);
+  const [restartTick, setRestartTick] = useState(0);
+  // Quitter l'onglet de course ne coupe pas le guidage : on le masque, il se réaffiche au retour.
+  useEffect(() => {
+    unmountingRef.current = false;
+    return () => {
+      unmountingRef.current = true;
+    };
+  }, []);
+  // Plus de course : on s'assure qu'aucun guidage ne reste actif.
+  useEffect(() => {
+    if (!ride) StrasDriveNavigation.stop().catch(() => {});
+  }, [ride?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [slot, setSlot] = useState(null); // emplacement libre au-dessus du bouton du son (donné par le guidage natif)
   const barRef = useRef(null);
   const dockRef = useRef(null);
@@ -312,6 +325,14 @@ function DriverDashboard() {
       if (e && e.w) setSlot(e);
       setFreeCam(true);
     });
+    const suspendedListener = StrasDriveNavigation.addListener("suspended", () => {
+      if (cancelled) return;
+      setNativeNav(false);
+      setFreeCam(false);
+    });
+    const resumeListener = StrasDriveNavigation.addListener("resume", () => {
+      if (!cancelled) setRestartTick((t) => t + 1);
+    });
     const slotListener = StrasDriveNavigation.addListener("slot", (e) => {
       if (!cancelled && e && e.w) setSlot(e);
     });
@@ -323,6 +344,7 @@ function DriverDashboard() {
           destinationLat: tLat,
           destinationLng: tLng,
           embedded: true,
+          key: `${ride.id}:${tLat},${tLng}`,
           ...measure(),
         }),
       )
@@ -339,12 +361,15 @@ function DriverDashboard() {
       cancelled = true;
       setNativeNav(false);
       setFreeCam(false);
-      StrasDriveNavigation.stop().catch(() => {});
+      if (unmountingRef.current) StrasDriveNavigation.hide().catch(() => {});
+      else StrasDriveNavigation.stop().catch(() => {});
       closed.then((h) => h.remove()).catch(() => {});
       moved.then((h) => h.remove()).catch(() => {});
       slotListener.then((h) => h.remove()).catch(() => {});
+      suspendedListener.then((h) => h.remove()).catch(() => {});
+      resumeListener.then((h) => h.remove()).catch(() => {});
     };
-  }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin, alreadyThere]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin, alreadyThere, restartTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Le volet du bas change de taille (détails, minuteur, boutons) : on ajuste la zone native.
   useEffect(() => {
