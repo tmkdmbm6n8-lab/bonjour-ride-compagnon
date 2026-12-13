@@ -1,4 +1,3 @@
-
 import UIKit
 import Capacitor
 import ActivityKit
@@ -6,6 +5,7 @@ import CoreLocation
 import MapboxNavigationCore
 import MapboxNavigationUIKit
 import MapboxMaps
+import UserNotifications
 #if canImport(LiveActivityPlugin)
 import LiveActivityPlugin
 #endif
@@ -286,7 +286,7 @@ enum StrasDriveOnlineArrow {
 final class StrasDriveStyle: StandardNightStyle {
     required init() {
         super.init()
-        mapStyleURL = URL(string: "mapbox://styles/mapbox/navigation-night-v1")!
+        mapStyleURL = URL(string: "mapbox://styles/mapbox/dark-v11")!
         previewMapStyleURL = mapStyleURL
         styleType = .night
     }
@@ -329,7 +329,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "layout", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "recenter", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "recenter", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hide", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor private var provider: MapboxNavigationProvider?
@@ -337,6 +338,50 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @MainActor private var generation = UUID()
     @MainActor private var pending = false
     @MainActor private var embedded = false
+    @MainActor private var activeKey: String?
+    @MainActor private var suspended = false
+
+    public override func load() {
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.suspendForBackground() }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.resumeFromBackground() }
+        }
+    }
+
+    /// App en arrière-plan : plus de guidage, plus de voix, plus de notification de trajet.
+    @MainActor private func suspendForBackground() {
+        guard navigationController != nil || pending else { return }
+        generation = UUID()
+        pending = false
+        if embedded {
+            tearDownEmbedded()
+        } else {
+            navigationController?.dismiss(animated: false)
+        }
+        navigationController = nil
+        provider = nil
+        activeKey = nil
+        suspended = true
+        notifyListeners("suspended", data: [:])
+    }
+
+    /// Retour dans l'app : la page relance le guidage.
+    @MainActor private func resumeFromBackground() {
+        guard suspended else { return }
+        suspended = false
+        notifyListeners("resume", data: [:])
+    }
+
+    @objc func hide(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            self.navigationController?.view.isHidden = true
+            NavPassThrough.enabled = false
+            call.resolve()
+        }
+    }
+
     @MainActor private var insetTop: CGFloat = 0
     @MainActor private var insetBottom: CGFloat = 0
     @MainActor private var savedWebState: (opaque: Bool, color: UIColor?, scroll: UIColor?, host: UIColor?)?
@@ -402,14 +447,28 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             button.alpha = 0
             button.isUserInteractionEnabled = false
         }
-        // Emplacement libre juste au-dessus du bouton du son : c'est là que la page pose « Recentrer ».
-        let k = frameOf(keep)
-        let above = found.filter { $0 !== keep && frameOf($0).maxY <= k.minY + 1 }.last
-        slotRect = above.map(frameOf) ?? CGRect(x: k.minX, y: k.minY - k.height - 10, width: k.width, height: k.height)
+        // Le bouton du son descend d'un cran : la place libre au-dessus est celle de « Recentrer ».
+        keep.transform = .identity
+        let base = frameOf(keep)
+        keep.transform = CGAffineTransform(translationX: 0, y: base.height + 10)
+        slotRect = base
     }
 
     @MainActor private func slotPayload() -> [String: Any] {
         ["x": slotRect.minX, "y": slotRect.minY, "w": slotRect.width, "h": slotRect.height]
+    }
+
+    /// Itinéraire doré (même couleur que le curseur) : on force la couleur des couches de trait de l'itinéraire.
+    @MainActor private func paintRoute() {
+        guard embedded, let map = navigationController?.navigationMapView?.mapView.mapboxMap else { return }
+        for info in map.allLayerIdentifiers where info.type == .line {
+            let id = info.id.lowercased()
+            guard id.contains("route"), !id.contains("case"), !id.contains("casing"),
+                  !id.contains("alt"), !id.contains("restricted") else { continue }
+            try? map.setLayerProperty(for: info.id, property: "line-gradient",
+                                      value: ["interpolate", ["linear"], ["line-progress"], 0, "#f5b800", 1, "#f5b800"])
+            try? map.setLayerProperty(for: info.id, property: "line-color", value: "#f5b800")
+        }
     }
 
     @MainActor private var styledMap = false
@@ -423,7 +482,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let red = UIColor(red: 239 / 255, green: 68 / 255, blue: 68 / 255, alpha: 1)
         let casing = UIColor(red: 120 / 255, green: 84 / 255, blue: 0, alpha: 1)
         let colors: [(String, UIColor)] = [
-            ("trafficUnknownColor", gold), ("trafficLowColor", gold), ("trafficModerateColor", orange),
+            ("routeColor", gold), ("routeLineColor", gold), ("mainRouteColor", gold), ("trafficUnknownColor", gold), ("trafficLowColor", gold), ("trafficModerateColor", orange),
             ("trafficHeavyColor", red), ("trafficSevereColor", red), ("routeCasingColor", casing),
             ("traversedRouteColor", UIColor(white: 1, alpha: 0.15))
         ]
@@ -502,7 +561,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         NavPassThrough.rect = CGRect(x: 0, y: top, width: web.bounds.width, height: max(0, focusLine - top))
         NavPassThrough.hole = hole
         NavPassThrough.navView = nav.view
-        NavPassThrough.enabled = interactive && focusLine > top
+        NavPassThrough.enabled = interactive && focusLine > top && !nav.view.isHidden
     }
 
     @objc func recenter(_ call: CAPPluginCall) {
@@ -566,6 +625,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         themeTimer = nil
         NavPassThrough.enabled = false
         NavPassThrough.navView = nil
+        activeKey = nil
         soundButton = nil
         styledMap = false
         slotRect = .zero
@@ -627,8 +687,16 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let wantsEmbedded = call.getBool("embedded") ?? false
         let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
         let focus = CGFloat(call.getDouble("focus") ?? 0)
+        let key = call.getString("key") ?? ""
         Task { @MainActor in
             if focus > 0 { self.focusLine = focus }
+            // Même course, même destination : on réaffiche le guidage déjà en cours (retour d'un autre onglet).
+            if self.embedded, !key.isEmpty, self.activeKey == key, let existing = self.navigationController {
+                existing.view.isHidden = false
+                self.applyCamera()
+                self.applyPassThrough(interactive: true, hole: .zero)
+                call.resolve(); return
+            }
             guard !self.pending, self.navigationController == nil,
                   let presenter = self.bridge?.viewController,
                   presenter.viewIfLoaded?.window != nil,
@@ -693,6 +761,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     // derrière le contenu web (rendu transparent), pour que la fiche passager et le volet restent visibles.
                     controller.overrideUserInterfaceStyle = .dark
                     web.insertSubview(controller.view, at: 0)
+                    self.activeKey = key.isEmpty ? nil : key
                     NavPassThrough.install(on: web)
                     let spy = UILongPressGestureRecognizer(target: self, action: #selector(self.mapTouched(_:)))
                     spy.minimumPressDuration = 0
@@ -712,6 +781,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                             self.applyCamera()
                             self.trimFloatingButtons()
                             if self.themeTicks == 5 { self.styleMap() }
+                            if self.themeTicks > 5 && self.themeTicks % 5 == 0 { self.paintRoute() }
                             if abs(self.slotRect.minY - self.sentSlot.minY) > 2 || abs(self.slotRect.minX - self.sentSlot.minX) > 2 {
                                 self.sentSlot = self.slotRect
                                 self.notifyListeners("slot", data: self.slotPayload())
