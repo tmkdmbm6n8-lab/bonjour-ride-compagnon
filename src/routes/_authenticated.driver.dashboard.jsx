@@ -252,7 +252,12 @@ function DriverDashboard() {
 
   // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
   // Le guidage natif occupe tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
-  const measure = () => ({ top: 0, bottom: 0 });
+  // focus = haut du volet du bas : la caméra place le curseur dans la zone visible au-dessus.
+  const measure = () => ({
+    top: 0,
+    bottom: 0,
+    focus: dockRef.current ? Math.round(dockRef.current.getBoundingClientRect().top) - 8 : 0,
+  });
 
   useEffect(() => {
     if (
