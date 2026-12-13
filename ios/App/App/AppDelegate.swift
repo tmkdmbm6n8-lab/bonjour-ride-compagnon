@@ -402,7 +402,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 controller.modalPresentationStyle = .fullScreen
                 controller.routeLineTracksTraversal = true
                 self.navigationController = controller
-                if wantsEmbedded, let web = self.bridge?.webView, let host = web.superview {
+                if wantsEmbedded, let web = self.bridge?.webView {
                     // Guidage derrière la page web (rendue transparente) : la fiche passager,
                     // Pause/Annuler et le volet du bas restent affichés par la page.
                     controller.delegate = self
@@ -416,9 +416,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     web.scrollView.backgroundColor = .clear
                     presenter.addChild(controller)
                     controller.view.frame = self.embeddedFrame(in: presenter)
-                    // Dans Capacitor la vue du contrôleur EST la WKWebView : on insère dans son parent (la fenêtre),
-                    // juste derrière elle, pour que la page transparente s'affiche par-dessus le guidage.
-                    host.insertSubview(controller.view, belowSubview: web)
+                    presenter.view.insertSubview(controller.view, belowSubview: web)
                     controller.didMove(toParent: presenter)
                     call.resolve()
                 } else {
