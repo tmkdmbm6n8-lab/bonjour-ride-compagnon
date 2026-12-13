@@ -233,6 +233,7 @@ function DriverDashboard() {
 
   const [nativeNav, setNativeNav] = useState(false);
   const [nativeFailed, setNativeFailed] = useState(false);
+  const [navDebug, setNavDebug] = useState("");
   const barRef = useRef(null);
   const dockRef = useRef(null);
   const tLat = target?.lat;
@@ -266,9 +267,11 @@ function DriverDashboard() {
     )
       return undefined;
     let cancelled = false;
+    setNavDebug("GPS : calcul de l’itinéraire…");
     const origin = originRef.current;
     const closed = StrasDriveNavigation.addListener("closed", () => {
       if (cancelled) return;
+      setNavDebug("GPS : fermé par le SDK");
       setNativeNav(false);
       setNativeFailed(true); // le chauffeur a fermé le guidage : retour à la carte web
     });
@@ -287,10 +290,14 @@ function DriverDashboard() {
       )
       .then(() => {
         if (cancelled) StrasDriveNavigation.stop().catch(() => {});
-        else setNativeNav(true);
+        else {
+          setNavDebug("GPS : démarré (si écran noir → problème d’affichage natif)");
+          setNativeNav(true);
+        }
       })
       .catch((err) => {
         if (cancelled) return;
+        setNavDebug(`GPS erreur : ${err?.message || err}`);
         toast(`GPS natif indisponible : ${err?.message || err}`, "error", 8000); // diagnostic
         setNativeFailed(true);
       });
@@ -355,6 +362,23 @@ function DriverDashboard() {
   return (
     <div className="drv-active-ride-page">
       <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; }`}</style>
+      {NATIVE_NAV && navDebug && (
+        <div
+          style={{
+            position: "absolute",
+            top: "calc(env(safe-area-inset-top, 0px) + 4px)",
+            left: 0,
+            right: 0,
+            zIndex: 99999,
+            textAlign: "center",
+            fontSize: 11,
+            color: "#fbbf24",
+            pointerEvents: "none",
+          }}
+        >
+          {navDebug}
+        </div>
+      )}
       {!alreadyThere && (!NATIVE_NAV || nativeFailed) && (
         <div
           role="alert"
