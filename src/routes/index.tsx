@@ -133,9 +133,12 @@ function StartupLogo({ ready, onDone }: { ready: boolean; onDone: () => void }) 
       const point = path.getPointAtLength(at);
       const ahead = path.getPointAtLength(Math.max(0, at - 0.15));
       const behind = path.getPointAtLength(Math.min(length, at + 0.15));
-      const angle = Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180 / Math.PI + 90;
+      const angle = (Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180) / Math.PI + 90;
       marker.setAttribute("transform", `translate(${point.x} ${point.y}) rotate(${angle})`);
-      if (ready && progress.current >= 1) { done.current(); return; }
+      if (ready && progress.current >= 1) {
+        done.current();
+        return;
+      }
       if (!reduced) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -145,16 +148,43 @@ function StartupLogo({ ready, onDone }: { ready: boolean; onDone: () => void }) 
     <div className="native-startup-logo" role="status" aria-label="Ouverture de StrasDrive">
       <svg width="128" height="128" viewBox="0 0 48 48" fill="none" aria-hidden="true">
         <defs>
-          <linearGradient id={uid+"road"} x1="14" y1="8" x2="34" y2="40" gradientUnits="userSpaceOnUse"><stop stopColor="#FAFAF9"/><stop offset="1" stopColor="#E7E5E4"/></linearGradient>
-          <linearGradient id={uid+"arrow"} x1="0" y1="-3.5" x2="0" y2="3" gradientUnits="userSpaceOnUse"><stop stopColor="#EAB308"/><stop offset="1" stopColor="#A16207"/></linearGradient>
-          <radialGradient id={uid+"glow"}><stop stopColor="#EAB308" stopOpacity=".35"/><stop offset="1" stopColor="#EAB308" stopOpacity="0"/></radialGradient>
+          <linearGradient id={uid + "road"} x1="14" y1="8" x2="34" y2="40" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#FAFAF9" />
+            <stop offset="1" stopColor="#E7E5E4" />
+          </linearGradient>
+          <linearGradient id={uid + "arrow"} x1="0" y1="-3.5" x2="0" y2="3" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#EAB308" />
+            <stop offset="1" stopColor="#A16207" />
+          </linearGradient>
+          <radialGradient id={uid + "glow"}>
+            <stop stopColor="#EAB308" stopOpacity=".35" />
+            <stop offset="1" stopColor="#EAB308" stopOpacity="0" />
+          </radialGradient>
         </defs>
-        <path ref={road} d="M29.2 15A6 6 0 1 0 24 24A6 6 0 1 1 18.8 33" stroke={`url(#${uid}road)`} strokeWidth="8" strokeLinecap="round"/>
-        <path d="M29.2 15A6 6 0 1 0 24 24A6 6 0 0 1 25.55 35.8" stroke="#44403C" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="2.2 2.4"/>
+        <path
+          ref={road}
+          d="M29.2 15A6 6 0 1 0 24 24A6 6 0 1 1 18.8 33"
+          stroke={`url(#${uid}road)`}
+          strokeWidth="8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M29.2 15A6 6 0 1 0 24 24A6 6 0 0 1 25.55 35.8"
+          stroke="#44403C"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeDasharray="2.2 2.4"
+        />
         <g ref={arrow} transform="translate(22.96 35.91) rotate(100)">
-          <circle r="6" fill={`url(#${uid}glow)`}/>
-          <path d="M0 -3.5L2.9 3L0 1.5L-2.9 3Z" fill={`url(#${uid}arrow)`} stroke="#0C0A09" strokeWidth=".7" strokeLinejoin="round"/>
-          <path d="M0 -2.3L1.2 .6L0 .1Z" fill="#FEF9C3" fillOpacity=".55"/>
+          <circle r="6" fill={`url(#${uid}glow)`} />
+          <path
+            d="M0 -3.5L2.9 3L0 1.5L-2.9 3Z"
+            fill={`url(#${uid}arrow)`}
+            stroke="#0C0A09"
+            strokeWidth=".7"
+            strokeLinejoin="round"
+          />
+          <path d="M0 -2.3L1.2 .6L0 .1Z" fill="#FEF9C3" fillOpacity=".55" />
         </g>
       </svg>
     </div>
@@ -370,8 +400,8 @@ function LandingContent({ loadSummary }: { loadSummary: boolean }) {
               <h3 style={{ fontSize: "1.3rem" }}>Transformez votre voiture en source de revenus</h3>
               <p className="small mt-1" style={{ color: "rgba(250,250,249,0.7)" }}>
                 {" "}
-                Conservez 85 % du prix de la course ordinaire, et 100 % lorsque vous transportez votre propre client privé avec Gold payant. Passez en ligne
-                quand cela vous convient.{" "}
+                Conservez 85 % du prix de la course ordinaire, et 100 % lorsque vous transportez votre propre client
+                privé avec Gold payant. Passez en ligne quand cela vous convient.{" "}
               </p>
             </div>
             <Link href="/signup?role=driver" className="btn btn-gold btn-lg">
