@@ -377,8 +377,6 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 .init(latitude: a, longitude: b), .init(latitude: c, longitude: d)
             ])
             options.locale = Locale(identifier: "fr_FR")
-            options.distanceFormatter = DistanceFormatter(approximate: true)
-            options.distanceFormatter.locale = Locale(identifier: "fr_FR")
             let request = navigation.routingProvider().calculateRoutes(options: options)
             let result = await request.result
             guard self.generation == id else {
@@ -404,7 +402,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 controller.modalPresentationStyle = .fullScreen
                 controller.routeLineTracksTraversal = true
                 self.navigationController = controller
-                if wantsEmbedded, let web = self.bridge?.webView {
+                if wantsEmbedded, let web = self.bridge?.webView, let host = web.superview {
                     // Guidage derrière la page web (rendue transparente) : la fiche passager,
                     // Pause/Annuler et le volet du bas restent affichés par la page.
                     controller.delegate = self
@@ -418,7 +416,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     web.scrollView.backgroundColor = .clear
                     presenter.addChild(controller)
                     controller.view.frame = self.embeddedFrame(in: presenter)
-                    presenter.view.insertSubview(controller.view, belowSubview: web)
+                    // Dans Capacitor la vue du contrôleur EST la WKWebView : on insère dans son parent (la fenêtre),
+                    // juste derrière elle, pour que la page transparente s'affiche par-dessus le guidage.
+                    host.insertSubview(controller.view, belowSubview: web)
                     controller.didMove(toParent: presenter)
                     call.resolve()
                 } else {
