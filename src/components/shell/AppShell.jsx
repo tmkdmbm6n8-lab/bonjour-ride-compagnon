@@ -20,7 +20,8 @@ export default function AppShell({ nav, children, variant = "default" }) {
   const contentRef = useRef(null);
   useEffect(() => {
     const sidebar = sidebarRef.current;
-    const update = () => shellRef.current?.style.setProperty("--shell-nav-height", `${sidebar.getBoundingClientRect().height}px`);
+    const update = () =>
+      shellRef.current?.style.setProperty("--shell-nav-height", `${sidebar.getBoundingClientRect().height}px`);
     update();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(update);
@@ -30,20 +31,29 @@ export default function AppShell({ nav, children, variant = "default" }) {
   const pathname = usePathname();
   const search = useSearchParams();
   useEffect(() => {
-    if (!pathname.startsWith('/driver/')) return;
+    if (!pathname.startsWith("/driver/")) return;
     const frame = requestAnimationFrame(() => {
       if (contentRef.current) contentRef.current.scrollTop = 0;
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     });
     return () => cancelAnimationFrame(frame);
   }, [pathname]);
   const { data: session } = useSession();
   const user = session?.user;
   const homeHref =
-    variant === "rider" ? "/dashboard" : user?.role === "driver" ? "/driver/dashboard" : user?.role === "admin" ? "/admin/dashboard" : "/dashboard";
+    variant === "rider"
+      ? "/dashboard"
+      : user?.role === "driver"
+        ? "/driver/dashboard"
+        : user?.role === "admin"
+          ? "/admin/dashboard"
+          : "/dashboard";
 
   return (
-    <div ref={shellRef} className={`shell ${variant === "rider" ? "shell-rider" : variant === "admin" ? "shell-admin" : variant === "driver" ? "shell-driver" : ""} shell-dark`}>
+    <div
+      ref={shellRef}
+      className={`shell ${variant === "rider" ? "shell-rider" : variant === "admin" ? "shell-admin" : variant === "driver" ? "shell-driver" : ""} shell-dark`}
+    >
       <aside ref={sidebarRef} className="sidebar">
         <div className="sidebar-brand">
           <Link href={homeHref} aria-label="Accueil StrasDrive">
@@ -58,23 +68,51 @@ export default function AppShell({ nav, children, variant = "default" }) {
               <Link
                 key={href}
                 href={href}
+                data-nav={href === "/driver/reservations" ? "reservations" : undefined}
                 className={`nav-item ${active ? "active" : ""}`}
                 activeProps={{}}
                 activeOptions={{ exact: true, includeSearch: true }}
                 aria-label={compactLabel ? label : undefined}
                 aria-current={active ? "page" : undefined}
               >
-                <span style={{position:"relative",display:"inline-flex"}}>
+                <span style={{ position: "relative", display: "inline-flex" }}>
                   <Icon size={19} strokeWidth={2} />
-                  {Number(badge) > 0 && <span style={{position:"absolute",top:-7,right:-10,background:"#ff335c",color:"#fff",borderRadius:999,padding:"1px 5px",fontSize:10,fontWeight:800,lineHeight:1.2,boxShadow:"0 0 6px rgba(255,51,92,.8)"}}>{badge}</span>}
+                  {Number(badge) > 0 && (
+                    <span
+                      style={{
+                        position: "absolute",
+                        top: -7,
+                        right: -10,
+                        background: "#ff335c",
+                        color: "#fff",
+                        borderRadius: 999,
+                        padding: "1px 5px",
+                        fontSize: 10,
+                        fontWeight: 800,
+                        lineHeight: 1.2,
+                        boxShadow: "0 0 6px rgba(255,51,92,.8)",
+                      }}
+                    >
+                      {badge}
+                    </span>
+                  )}
                 </span>
                 <span className={compactLabel ? "nav-label-full" : "nav-label"}>{label}</span>
-                {compactLabel && <span className="nav-label-compact" aria-hidden="true">{compactLabel}</span>}
+                {compactLabel && (
+                  <span className="nav-label-compact" aria-hidden="true">
+                    {compactLabel}
+                  </span>
+                )}
               </Link>
             );
           })}
           {variant === "admin" && (
-            <button type="button" className="nav-item admin-signout" onClick={() => signOut({ callbackUrl: "/" })} aria-label="Se déconnecter">
+            <button
+              type="button"
+              className="nav-item admin-signout"
+              onClick={() => signOut({ callbackUrl: "/" })}
+              aria-label="Se déconnecter"
+            >
               <LogOut size={19} />
               <span>Déconnexion</span>
             </button>
@@ -85,32 +123,42 @@ export default function AppShell({ nav, children, variant = "default" }) {
           {variant === "rider" && <RiderAccountMenu user={user} />}
           <div className={variant === "rider" ? "rider-legacy-user" : undefined}>
             <div className="sidebar-user">
-              {pathname.startsWith('/driver/') ? (
-                <Link href="/driver/profile" className="sidebar-driver-profile" aria-label="Ouvrir mon profil chauffeur">
+              {pathname.startsWith("/driver/") ? (
+                <Link
+                  href="/driver/profile"
+                  className="sidebar-driver-profile"
+                  aria-label="Ouvrir mon profil chauffeur"
+                >
                   <Avatar name={user?.name || ""} src={user?.avatar || ""} size="sm" />
                 </Link>
-              ) : <Avatar name={user?.name || ""} src={user?.avatar || ""} size="sm" />}
+              ) : (
+                <Avatar name={user?.name || ""} src={user?.avatar || ""} size="sm" />
+              )}
               <div className="flex-1 truncate">
                 <div className="small truncate" style={{ fontWeight: 600 }}>
                   {user?.name || "—"}
                 </div>
                 <div className="tiny muted truncate">@{user?.username || ""}</div>
               </div>
-              {variant !== "admin" && <button
-                className="btn btn-ghost btn-icon"
-                style={{ minHeight: 36, width: 36 }}
-                onClick={() => signOut({ callbackUrl: "/" })}
-                aria-label="Se déconnecter"
-                title="Se déconnecter"
-              >
-                <LogOut size={17} />
-              </button>}
+              {variant !== "admin" && (
+                <button
+                  className="btn btn-ghost btn-icon"
+                  style={{ minHeight: 36, width: 36 }}
+                  onClick={() => signOut({ callbackUrl: "/" })}
+                  aria-label="Se déconnecter"
+                  title="Se déconnecter"
+                >
+                  <LogOut size={17} />
+                </button>
+              )}
             </div>
           </div>
         </div>
       </aside>
 
-      <main ref={contentRef} className="content">{children}</main>
+      <main ref={contentRef} className="content">
+        {children}
+      </main>
     </div>
   );
 }
