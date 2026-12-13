@@ -289,19 +289,15 @@ function DriverDashboard() {
       });
     }).catch(() => toast("Navigation Mapbox indisponible. Réessayez.", "error"));
   }, [nativeNavigation, navigationFix, position, legTarget, navigationLegKey, toast]);
+  // Gestion de la navigation native : arrêt propre sans ouverture automatique
   useEffect(() => {
     if (!nativeNavigation) return;
-    if (!navigationLegKey) {
-      if (launchedLeg.current) {
-        launchedLeg.current = null;
-        nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
-      }
-      return;
+    if (launchedLeg.current && launchedLeg.current !== navigationLegKey) {
+      launchedLeg.current = null;
+      nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
     }
-    if (!(navigationFix || position) || launchedLeg.current === navigationLegKey) return;
-    launchedLeg.current = navigationLegKey;
-    openNativeNavigation();
-  }, [nativeNavigation, navigationLegKey, navigationFix, position, openNativeNavigation]);
+  }, [nativeNavigation, navigationLegKey]);
+
   useEffect(() => () => {
     if (nativeNavigation) nativeQueue.current = nativeQueue.current.catch(() => {}).then(() => StrasDriveNavigation.stop()).catch(() => {});
   }, [nativeNavigation]);
@@ -389,12 +385,13 @@ function DriverDashboard() {
       ) : ride ? (
         <div className="drv-active-ride-page">
           
-          {/* 1. Carte de course OpenStreetMap en plein écran */}
+          {/* 1. Carte de course encastrée avec suivi et navigation active */}
           <div className="map-fill" style={{ position: "absolute", inset: 0 }}>
             <MapView
               center={center}
               zoom={16.8}
               userPosition={(navigating ? navigationFix || position : position) || undefined}
+              driverPosition={position || undefined}
               pickup={ride ? { lat: ride.pickup.lat, lng: ride.pickup.lng } : undefined}
               dropoff={
                 ride && ride.status === "in_progress" ? { lat: ride.dropoff.lat, lng: ride.dropoff.lng } : undefined
