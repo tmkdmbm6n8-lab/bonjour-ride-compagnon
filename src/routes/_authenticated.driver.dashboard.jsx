@@ -354,7 +354,7 @@ function DriverDashboard() {
 
   return (
     <div className="drv-active-ride-page">
-      <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; }`}</style>
+      <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; } html.native-nav .drv-active-ride-page { bottom: 0 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + 12px) !important; background-color: #0e1117 !important; } html.native-nav .drv-mid-actions-bar .drv-action-pill { background: #14110a !important; backdrop-filter: none !important; } html.native-nav .drv-mid-actions-bar .drv-cancel-pill { background: #1c0b0e !important; }`}</style>
       {!alreadyThere && (!NATIVE_NAV || nativeFailed) && (
         <div
           role="alert"
