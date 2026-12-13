@@ -1,3 +1,4 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import SpeedLimitBadge from "@/components/driver/SpeedLimitBadge";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
 import { ADVANCE_REFUSAL, advanceCashAllowed } from "@/lib/cancellation-rules";
@@ -45,6 +46,10 @@ import { useLiveRoute } from "@/hooks/useLiveRoute";
 import useRouteRadars from "@/hooks/useRouteRadars";
 import { projectRoute } from "@/lib/navigation-progress";
 import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
+
+// Plugin natif iOS : le guidage Mapbox est inséré derrière la page web, entre la fiche passager et le volet du bas.
+const StrasDriveNavigation = registerPlugin("StrasDriveNavigation");
+const NATIVE_NAV = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
 
 // Haut de l’écran, sous l’encoche (même valeur que la fiche passager dans styles.css).
 const TOP = "max(36px, calc(env(safe-area-inset-top, 0px) + 14px))";
@@ -257,6 +262,78 @@ function DriverDashboard() {
     </Modal>
   );
 
+  const [nativeNav, setNativeNav] = useState(false);
+  const [nativeFailed, setNativeFailed] = useState(false);
+  const barRef = useRef(null);
+  const dockRef = useRef(null);
+  const tLat = target?.lat;
+  const tLng = target?.lng;
+  const oLat = currentPosition?.lat;
+  const oLng = currentPosition?.lng;
+  const haveOrigin = Number.isFinite(oLat) && Number.isFinite(oLng);
+  const originRef = useRef(null);
+  originRef.current = haveOrigin ? { lat: oLat, lng: oLng } : null;
+
+  // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
+  const measure = () => {
+    const bar = barRef.current?.getBoundingClientRect();
+    const dock = dockRef.current?.getBoundingClientRect();
+    return {
+      top: Math.round((bar?.bottom ?? 120) + 8),
+      bottom: Math.round(window.innerHeight - (dock?.top ?? window.innerHeight * 0.6)),
+    };
+  };
+
+  useEffect(() => {
+    if (!NATIVE_NAV || nativeFailed || !moving || !ride?.id || !Number.isFinite(tLat) || !originRef.current)
+      return undefined;
+    let cancelled = false;
+    const origin = originRef.current;
+    const closed = StrasDriveNavigation.addListener("closed", () => {
+      if (cancelled) return;
+      setNativeNav(false);
+      setNativeFailed(true); // le chauffeur a fermé le guidage : retour à la carte web
+    });
+    StrasDriveNavigation.start({
+      originLat: origin.lat,
+      originLng: origin.lng,
+      destinationLat: tLat,
+      destinationLng: tLng,
+      embedded: true,
+      ...measure(),
+    })
+      .then(() => {
+        if (cancelled) StrasDriveNavigation.stop().catch(() => {});
+        else setNativeNav(true);
+      })
+      .catch(() => {
+        if (!cancelled) setNativeFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      setNativeNav(false);
+      StrasDriveNavigation.stop().catch(() => {});
+      closed.then((h) => h.remove()).catch(() => {});
+    };
+  }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Le volet du bas change de taille (détails, minuteur, boutons) : on ajuste la zone native.
+  useEffect(() => {
+    if (!nativeNav) return undefined;
+    document.documentElement.classList.add("native-nav");
+    const update = () => StrasDriveNavigation.layout(measure()).catch(() => {});
+    const observer = new ResizeObserver(update);
+    if (dockRef.current) observer.observe(dockRef.current);
+    if (barRef.current) observer.observe(barRef.current);
+    window.addEventListener("resize", update);
+    update();
+    return () => {
+      document.documentElement.classList.remove("native-nav");
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [nativeNav]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!ride)
     return (
       <>
@@ -285,7 +362,7 @@ function DriverDashboard() {
       </>
     );
 
-  const maneuver = moving ? nextManeuver(route?.steps, geometry, position) : null;
+  const maneuver = moving && !nativeNav ? nextManeuver(route?.steps, geometry, position) : null;
   const ManeuverIcon = maneuver?.modifier?.includes("left")
     ? CornerUpLeft
     : maneuver?.modifier?.includes("right")
@@ -298,18 +375,21 @@ function DriverDashboard() {
 
   return (
     <div className="drv-active-ride-page">
-      <div style={{ position: "absolute", inset: 0 }}>
-        <MapView
-          center={currentPosition || undefined}
-          zoom={16}
-          userPosition={currentPosition || undefined}
-          followPosition={moving ? position || undefined : undefined}
-          navigationMode={moving}
-          pickup={status !== "in_progress" ? ride.pickup : undefined}
-          dropoff={status === "in_progress" ? ride.dropoff : undefined}
-          routeGeometry={geometry}
-        />
-      </div>
+      <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; }`}</style>
+      {!nativeNav && (
+        <div style={{ position: "absolute", inset: 0 }}>
+          <MapView
+            center={currentPosition || undefined}
+            zoom={16}
+            userPosition={currentPosition || undefined}
+            followPosition={moving ? position || undefined : undefined}
+            navigationMode={moving}
+            pickup={status !== "in_progress" ? ride.pickup : undefined}
+            dropoff={status === "in_progress" ? ride.dropoff : undefined}
+            routeGeometry={geometry}
+          />
+        </div>
+      )}
 
       {maneuver && (
         <div
@@ -343,7 +423,11 @@ function DriverDashboard() {
         </div>
       )}
 
-      <div className="drv-top-passenger-bar" style={maneuver ? { top: `calc(${TOP} + 100px)` } : undefined}>
+      <div
+        ref={barRef}
+        className="drv-top-passenger-bar"
+        style={maneuver ? { top: `calc(${TOP} + 100px)` } : undefined}
+      >
         <PassengerInfo ride={ride} />
         <div className="drv-client-actions">
           <button type="button" className="drv-circle-btn" onClick={openChat} aria-label="Chat avec le passager">
@@ -360,9 +444,9 @@ function DriverDashboard() {
         </div>
       </div>
 
-      <SpeedLimitBadge position={position} />
+      {!nativeNav && <SpeedLimitBadge position={position} />}
 
-      <div className="drv-ride-dock">
+      <div className="drv-ride-dock" ref={dockRef}>
         <div className="drv-mid-actions-bar">
           <RidePauseButton key={ride.id} rideId={ride.id} />
           {status !== "in_progress" && (
