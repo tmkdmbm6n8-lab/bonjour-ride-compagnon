@@ -233,6 +233,8 @@ function DriverDashboard() {
 
   const [nativeNav, setNativeNav] = useState(false);
   const [nativeFailed, setNativeFailed] = useState(false);
+  const [freeCam, setFreeCam] = useState(false); // le chauffeur a touché la carte : caméra libre
+  const recenterRef = useRef(null);
   const barRef = useRef(null);
   const dockRef = useRef(null);
   const tLat = target?.lat;
@@ -253,11 +255,25 @@ function DriverDashboard() {
   // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
   // Le guidage natif occupe tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
   // focus = haut du volet du bas : la caméra place le curseur dans la zone visible au-dessus.
-  const measure = () => ({
-    top: 0,
-    bottom: 0,
-    focus: dockRef.current ? Math.round(dockRef.current.getBoundingClientRect().top) - 8 : 0,
-  });
+  const blocked = detailsOpen || pinOpen || cancelOpen || waybillOpen || chatOpen || !!receipt;
+  const blockedRef = useRef(false);
+  blockedRef.current = blocked;
+  const measure = () => {
+    const hole = recenterRef.current?.getBoundingClientRect();
+    return {
+      top: 0,
+      bottom: 0,
+      focus: dockRef.current ? Math.round(dockRef.current.getBoundingClientRect().top) - 8 : 0,
+      interactive: !blockedRef.current, // carte tactile sauf si une fenêtre ou la fiche passager est ouverte
+      hx: hole ? Math.round(hole.left) : 0,
+      hy: hole ? Math.round(hole.top) : 0,
+      hw: hole ? Math.round(hole.width) : 0,
+      hh: hole ? Math.round(hole.height) : 0,
+    };
+  };
+  useEffect(() => {
+    if (nativeNav) StrasDriveNavigation.layout(measure()).catch(() => {});
+  }, [nativeNav, blocked, freeCam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (
@@ -279,6 +295,9 @@ function DriverDashboard() {
     });
     // "layout" n'existe que dans la version de l'app qui sait intégrer le guidage.
     // Une ancienne version l'ignore : on garde alors la carte web au lieu d'ouvrir une page à part.
+    const moved = StrasDriveNavigation.addListener("userMoved", () => {
+      if (!cancelled) setFreeCam(true);
+    });
     StrasDriveNavigation.layout(measure())
       .then(() =>
         StrasDriveNavigation.start({
@@ -302,8 +321,10 @@ function DriverDashboard() {
     return () => {
       cancelled = true;
       setNativeNav(false);
+      setFreeCam(false);
       StrasDriveNavigation.stop().catch(() => {});
       closed.then((h) => h.remove()).catch(() => {});
+      moved.then((h) => h.remove()).catch(() => {});
     };
   }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin, alreadyThere]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -409,6 +430,33 @@ function DriverDashboard() {
       )}
 
       <div className="drv-ride-dock" ref={dockRef}>
+        {nativeNav && freeCam && (
+          <button
+            ref={recenterRef}
+            type="button"
+            onClick={() => {
+              setFreeCam(false);
+              StrasDriveNavigation.recenter().catch(() => {});
+            }}
+            style={{
+              position: "absolute",
+              left: "50%",
+              bottom: "100%",
+              transform: "translateX(-50%)",
+              marginBottom: 74,
+              padding: "10px 18px",
+              borderRadius: 999,
+              background: "#0e1117",
+              border: "1px solid #f5b800",
+              color: "#f5b800",
+              fontWeight: 700,
+              fontSize: 14,
+              zIndex: 5,
+            }}
+          >
+            ⌖ Recentrer
+          </button>
+        )}
         <div className="drv-mid-actions-bar">
           <RidePauseButton key={ride.id} rideId={ride.id} />
           {status !== "in_progress" && (
