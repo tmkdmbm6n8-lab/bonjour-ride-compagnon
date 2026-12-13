@@ -1,4 +1,3 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
 import SpeedLimitBadge from "@/components/driver/SpeedLimitBadge";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
 import { ADVANCE_REFUSAL, advanceCashAllowed } from "@/lib/cancellation-rules";
@@ -10,7 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/archive-navigation";
-import { Navigation, MessageCircle, KeyRound, Flag, FileText } from "lucide-react";
+import { MessageCircle, KeyRound, Flag, FileText, ChevronUp, ChevronDown, CreditCard, Banknote, X } from "lucide-react";
 import { apiFetch } from "@/lib/archive-fetch";
 import useGeolocation from "@/hooks/useGeolocation";
 
@@ -26,14 +25,26 @@ import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { money } from "@/components/ui/bits";
 import { useDriverActivity } from "@/context/DriverActivityProvider";
-import { formatDistance, formatDuration } from "@/lib/utils/geo";
+import { formatDistance, formatDuration, roadDistanceMeters } from "@/lib/utils/geo";
 import { playSound } from "@/lib/sounds";
 import ExternalNavigationButton from "@/components/driver/ExternalNavigationButton";
 import { useLiveRoute } from "@/hooks/useLiveRoute";
 import useRouteRadars from "@/hooks/useRouteRadars";
+import { projectRoute } from "@/lib/navigation-progress";
 import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
 
-const StrasDriveNavigation = registerPlugin("StrasDriveNavigation");
+/** Prochaine manœuvre située devant le chauffeur sur le tracé. */
+function nextManeuver(steps, geometry, position) {
+  if (!steps?.length || !geometry || !position) return null;
+  const here = projectRoute(geometry, position);
+  if (!here) return null;
+  return (
+    steps.find((step) => {
+      const at = projectRoute(geometry, { lng: step.location[0], lat: step.location[1] });
+      return at && at.index + at.t > here.index + here.t;
+    }) || null
+  );
+}
 
 function DriverDashboard() {
   const toast = useToast();
@@ -102,6 +113,7 @@ function DriverDashboard() {
   // Availability and incoming offers are owned by the persistent app provider.
   const { position: idlePosition } = useGeolocation({ watch: false });
 
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [toggling, setToggling] = useState(null); // "pet" | "cash"
 
   const status = ride?.status;
@@ -207,20 +219,6 @@ function DriverDashboard() {
     if (ok) setCancelOpen(false);
   }
 
-  async function startNativeNavigation() {
-    if (!position || !Number.isFinite(target?.lat)) return toast("Position GPS indisponible", "error", 3000);
-    try {
-      await StrasDriveNavigation.start({
-        originLat: position.lat,
-        originLng: position.lng,
-        destinationLat: target.lat,
-        destinationLng: target.lng,
-      });
-    } catch {
-      toast("Impossible d’ouvrir la navigation", "error", 4000);
-    }
-  }
-
   const openChat = () => {
     setChatOpen(true);
     setUnread(0);
@@ -271,109 +269,159 @@ function DriverDashboard() {
       </>
     );
 
+  const maneuver = moving ? nextManeuver(route?.steps, geometry, position) : null;
+  const cash = ride.payment?.method === "cash";
+  const PaymentIcon = cash ? Banknote : CreditCard;
+  const stage =
+    status === "accepted" ? "Vers la prise en charge" : status === "arrived" ? "Passager prévenu" : "Course en cours";
+
   return (
-    <div className="ride-page">
-      <div className="map-fill">
+    <div className="drv-active-ride-page">
+      <div style={{ position: "absolute", inset: 0 }}>
         <MapView
           center={currentPosition || undefined}
-          zoom={15}
+          zoom={16}
           userPosition={currentPosition || undefined}
           followPosition={moving ? position || undefined : undefined}
           navigationMode={moving}
           pickup={status !== "in_progress" ? ride.pickup : undefined}
           dropoff={status === "in_progress" ? ride.dropoff : undefined}
           routeGeometry={geometry}
-          fit={status === "arrived"}
         />
       </div>
 
+      <div className="drv-top-passenger-bar">
+        <PassengerInfo ride={ride} />
+        <div className="drv-client-actions">
+          <button type="button" className="drv-circle-btn" onClick={openChat} aria-label="Chat avec le passager">
+            <MessageCircle size={20} />
+          </button>
+          <button
+            type="button"
+            className="drv-circle-btn"
+            onClick={() => setWaybillOpen(true)}
+            aria-label="Bon de course"
+          >
+            <FileText size={20} />
+          </button>
+        </div>
+      </div>
+
+      {maneuver && (
+        <div
+          role="status"
+          style={{
+            position: "absolute",
+            top: 96,
+            left: 12,
+            right: 12,
+            zIndex: 19,
+            padding: "10px 14px",
+            borderRadius: 14,
+            background: "#14532d",
+            color: "#fff",
+            fontWeight: 700,
+          }}
+        >
+          <span className="mono-nums">
+            {formatDistance(roadDistanceMeters(position, { lng: maneuver.location[0], lat: maneuver.location[1] }))}
+          </span>{" "}
+          · {maneuver.instruction}
+        </div>
+      )}
+
       <SpeedLimitBadge position={position} />
 
-      <div className="drv-sheet card card-pad animate-in">
-        <div className="drv-sheet-header flex items-center justify-between mb-3">
-          <span className="badge badge-gold badge-dot">
-            {status === "accepted" && "Vers la prise en charge"}
-            {status === "arrived" && "En attente du passager"}
-            {status === "in_progress" && "Course en cours"}
-          </span>
-          <span className="drv-sheet-earnings mono-nums">{money(ride.fare?.driverEarnings)}</span>
+      <div className="drv-ride-dock">
+        <div className="drv-mid-actions-bar">
+          <RidePauseButton key={ride.id} rideId={ride.id} />
+          {status !== "in_progress" && (
+            <button type="button" className="drv-action-pill drv-cancel-pill" onClick={() => setCancelOpen(true)}>
+              <X size={16} /> Annuler
+            </button>
+          )}
         </div>
 
-        {moving && route?.durationSeconds > 0 && (
-          <p className="small mb-2" style={{ fontWeight: 700 }}>
-            {formatDistance(route.distanceMeters || 0)} · {formatDuration(route.durationSeconds)} · arrivée{" "}
-            {arrivalClock(route.durationSeconds)}
-          </p>
-        )}
-        {radars?.count > 0 && <p className="drv-sheet-radar-pill tiny">Radars sur l’itinéraire : {radars.count}</p>}
-
-        <PassengerInfo ride={ride} />
-        <p className="drv-sheet-address small muted mt-2 mb-3">{target?.address}</p>
-
-        {status === "arrived" && (
-          <PickupWaitingTimer
-            arrivedAt={ride.arrived_at}
-            rate={ride.fare?.pickupWaitingRate || 0}
-            onNoShow={() => handleCancel("rider_no_show")}
-            disabled={actionBusy}
-          />
-        )}
-        {status === "accepted" && arrivalNotice && (
-          <p className="small mb-2" role="alert">
-            {arrivalNotice}
-          </p>
-        )}
-
-        <div className="drv-sheet-actions flex-col gap-2 mt-2">
-          {status === "accepted" && (
+        <div className="drv-bottom-sheet is-minimal">
+          <div className="drv-sheet-header">
+            <div>
+              <strong className="drv-sheet-earnings mono-nums">{money(ride.fare?.driverEarnings)}</strong>
+              <span className="drv-sheet-stage">{stage}</span>
+            </div>
+            <PaymentIcon
+              size={28}
+              color="#34d399"
+              role="img"
+              aria-label={cash ? "Paiement en espèces" : "Paiement par carte"}
+            />
             <button
               type="button"
-              className="btn btn-primary btn-lg btn-full"
-              onClick={handleArrive}
-              disabled={actionBusy}
+              className="drv-sheet-toggle"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen((v) => !v)}
             >
-              <Flag size={18} /> Je suis arrivé
-            </button>
-          )}
-          {status === "arrived" && (
-            <button
-              type="button"
-              className="btn btn-primary btn-lg btn-full"
-              onClick={() => setPinOpen(true)}
-              disabled={actionBusy}
-            >
-              <KeyRound size={18} /> Saisir le code pour démarrer
-            </button>
-          )}
-          {status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
-
-          {Capacitor.getPlatform() === "ios" ? (
-            <button type="button" className="btn btn-secondary btn-full" onClick={startNativeNavigation}>
-              <Navigation size={17} /> Navigation
-            </button>
-          ) : (
-            <ExternalNavigationButton destination={target} />
-          )}
-
-          <div className="flex gap-2">
-            <button type="button" className="btn btn-secondary flex-1" onClick={openChat}>
-              <MessageCircle size={16} /> Chat{unread > 0 ? ` (${unread})` : ""}
-            </button>
-            <button type="button" className="btn btn-secondary flex-1" onClick={() => setWaybillOpen(true)}>
-              <FileText size={16} /> Bon de course
+              Détails {detailsOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
             </button>
           </div>
 
-          <RideSafety ride={ride} />
-          {status === "in_progress" && <RidePauseButton key={ride.id} rideId={ride.id} />}
-          {status !== "in_progress" && (
-            <button type="button" className="btn btn-danger btn-full" onClick={() => setCancelOpen(true)}>
-              Annuler la course
-            </button>
-          )}
-        </div>
+          <p className="drv-sheet-address text-center">{target?.address}</p>
 
-        <DriverNextRideCard ride={nextRide} />
+          {moving && route?.durationSeconds > 0 && (
+            <div className="drv-sheet-summary">
+              <span>
+                {formatDistance(route.distanceMeters || 0)} · {formatDuration(route.durationSeconds)}
+              </span>
+              <span>Arrivée {arrivalClock(route.durationSeconds)}</span>
+            </div>
+          )}
+
+          {detailsOpen && (
+            <div className="drv-sheet-details">
+              <p className="drv-sheet-address">Destination : {ride.dropoff?.address}</p>
+              {radars?.count > 0 && <p className="drv-sheet-radar-pill has-radars">Radars : {radars.count}</p>}
+              <div className="flex gap-2 items-center">
+                <ExternalNavigationButton destination={target} />
+                <RideSafety ride={ride} />
+              </div>
+            </div>
+          )}
+
+          {status === "arrived" && (
+            <PickupWaitingTimer
+              arrivedAt={ride.arrived_at}
+              rate={ride.fare?.pickupWaitingRate || 0}
+              onNoShow={() => handleCancel("rider_no_show")}
+              disabled={actionBusy}
+            />
+          )}
+
+          <div className="drv-sheet-actions mt-2">
+            {status === "accepted" && arrivalNotice && <p role="alert">{arrivalNotice}</p>}
+            {status === "accepted" && (
+              <button
+                type="button"
+                className="btn btn-primary btn-full drv-arrival-button"
+                onClick={handleArrive}
+                disabled={actionBusy}
+              >
+                <Flag size={18} /> Je suis arrivé
+              </button>
+            )}
+            {status === "arrived" && (
+              <button
+                type="button"
+                className="btn btn-primary btn-full"
+                onClick={() => setPinOpen(true)}
+                disabled={actionBusy}
+              >
+                <KeyRound size={18} /> Saisir le PIN pour démarrer
+              </button>
+            )}
+            {status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
+          </div>
+
+          <DriverNextRideCard ride={nextRide} />
+        </div>
       </div>
 
       <MessageAlert
@@ -384,15 +432,15 @@ function DriverDashboard() {
         onDismiss={() => setLastMsg(null)}
       />
 
-      <Modal open={pinOpen} onClose={() => setPinOpen(false)} title="Code du passager">
-        <p className="small muted mb-4">Demandez au passager son code à 4 chiffres.</p>
+      <Modal open={pinOpen} onClose={() => setPinOpen(false)} title="PIN du passager">
+        <p className="small muted mb-4">Demandez au passager son PIN à 4 chiffres.</p>
         <input
           className="input text-center mono-nums"
           value={pinValue}
           onChange={(e) => setPinValue(e.target.value.replace(/\D/g, "").slice(0, 4))}
           inputMode="numeric"
           maxLength={4}
-          aria-label="Code du passager"
+          aria-label="PIN du passager"
           autoFocus
         />
         <button
