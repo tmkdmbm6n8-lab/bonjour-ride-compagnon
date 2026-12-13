@@ -51,9 +51,9 @@ import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
 const StrasDriveNavigation = registerPlugin("StrasDriveNavigation");
 const NATIVE_NAV = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
 
-// Hauteur (px) sous laquelle la fiche passager se place, pour ne pas cacher la consigne du GPS natif.
-// Ajuste cette valeur si la fiche chevauche la consigne ou laisse un trou.
-const NAV_BAR_OFFSET = 150;
+// Hauteur (px) dont on remonte le guidage natif pour cacher son bandeau de consigne.
+// Augmente-la si un bout du bandeau natif reste visible en haut, diminue-la si la carte paraît trop coupée.
+const NATIVE_CLIP = 200;
 
 // Haut de l’écran, sous l’encoche (même valeur que la fiche passager dans styles.css).
 const TOP = "max(36px, calc(env(safe-area-inset-top, 0px) + 14px))";
@@ -281,8 +281,9 @@ function DriverDashboard() {
   originRef.current = haveOrigin ? { lat: oLat, lng: oLng } : null;
 
   // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
-  // Le guidage natif prend tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
-  const measure = () => ({ top: 0, bottom: 0 });
+  // Le guidage natif couvre tout l'écran. On le remonte de NATIVE_CLIP px pour que sa consigne (bandeau blanc)
+  // sorte de l'écran : c'est notre propre bandeau, posé par la page web, qui affiche la consigne.
+  const measure = () => ({ top: -NATIVE_CLIP, bottom: 0 });
 
   useEffect(() => {
     if (!NATIVE_NAV || nativeFailed || !moving || !ride?.id || !Number.isFinite(tLat) || !originRef.current)
@@ -367,7 +368,7 @@ function DriverDashboard() {
       </>
     );
 
-  const maneuver = moving && !nativeNav ? nextManeuver(route?.steps, geometry, position) : null;
+  const maneuver = moving ? nextManeuver(route?.steps, geometry, position) : null;
   const ManeuverIcon = maneuver?.modifier?.includes("left")
     ? CornerUpLeft
     : maneuver?.modifier?.includes("right")
@@ -431,13 +432,7 @@ function DriverDashboard() {
       <div
         ref={barRef}
         className="drv-top-passenger-bar"
-        style={
-          nativeNav
-            ? { top: `calc(env(safe-area-inset-top, 0px) + ${NAV_BAR_OFFSET}px)` }
-            : maneuver
-              ? { top: `calc(${TOP} + 100px)` }
-              : undefined
-        }
+        style={maneuver ? { top: `calc(${TOP} + 100px)` } : undefined}
       >
         <PassengerInfo ride={ride} />
         <div className="drv-client-actions">
