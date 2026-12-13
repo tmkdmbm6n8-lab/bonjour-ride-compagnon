@@ -266,9 +266,10 @@ export default function MapView({
           map.jumpTo({
             center: [pos.lng, pos.lat],
             bearing,
-            zoom: Math.max(map.getZoom(), 16.8),
-            pitch: 45,
-            padding: fitPadding(map),
+            zoom: Math.max(map.getZoom(), 17.5),
+            pitch: 60,
+            // Flèche sous le bandeau de guidage, avec la route visible devant.
+            padding: { ...fitPadding(map), top: 240 },
           });
       }
     };
