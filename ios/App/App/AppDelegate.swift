@@ -324,6 +324,31 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         }
     }
 
+    /// Ne garde que le bouton du son : retire « vue d'ensemble » et « signalement » du guidage natif.
+    @MainActor private func trimFloatingButtons() {
+        guard embedded, let root = navigationController?.view else { return }
+        var found: [UIView] = []
+        func walk(_ view: UIView) {
+            for sub in view.subviews {
+                let name = NSStringFromClass(type(of: sub))
+                let frame = sub.convert(sub.bounds, to: root)
+                let looksFloating = sub is UIButton && abs(frame.width - frame.height) < 2
+                    && frame.width >= 36 && frame.width <= 72 && frame.maxX > root.bounds.width * 0.8 && frame.minY > 120
+                if name.contains("FloatingButton") || looksFloating { found.append(sub) }
+                walk(sub)
+            }
+        }
+        walk(root)
+        guard found.count >= 3 else { return }
+        found.sort { $0.convert($0.bounds, to: root).minY < $1.convert($1.bounds, to: root).minY }
+        let keywords = ["mute", "volume", "voice", "sound", "son", "vocal", "audio"]
+        let keep = found.first { v in
+            let label = ((v.accessibilityLabel ?? "") + " " + (v.accessibilityIdentifier ?? "")).lowercased()
+            return keywords.contains { label.contains($0) }
+        } ?? found[1]
+        for button in found where button !== keep { button.isHidden = true }
+    }
+
     /// Zone du guidage intégré : sous la fiche passager, au-dessus du volet web du bas.
     @MainActor private func embeddedFrame(in presenter: UIViewController) -> CGRect {
         let area = bridge?.webView?.bounds ?? presenter.view.bounds
@@ -371,6 +396,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.insetBottom = bottom
             if self.embedded, let controller = self.navigationController, let presenter = self.bridge?.viewController {
                 controller.view.frame = self.embeddedFrame(in: presenter)
+                self.trimFloatingButtons()
             }
             call.resolve()
         }
@@ -453,6 +479,11 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     tap.delegate = self
                     web.addGestureRecognizer(tap)
                     self.tapForwarder = tap
+                    for delay in [0.3, 1.0, 2.5, 5.0] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                            Task { @MainActor in self?.trimFloatingButtons() }
+                        }
+                    }
                     controller.didMove(toParent: presenter)
                     call.resolve()
                 } else {
