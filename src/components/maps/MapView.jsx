@@ -56,12 +56,8 @@ export default function MapView({
   className = "",
   style,
 }) {
-  const containerRef = useRef(null);
+    const containerRef = useRef(null);
   const mapRef = useRef(null);
-  const markersRef = useRef(new Map());
-  const fleetRef = useRef(new Map());
-  const markersRef = useRef(new Map());
-  const fleetRef = useRef(new Map());
   const markersRef = useRef(new Map());
   const fleetRef = useRef(new Map());
   const routeRef = useRef(routeGeometry);
@@ -71,6 +67,11 @@ export default function MapView({
   const lastUserMoveRef = useRef(0);
   const initialUserCenterRef = useRef(false);
   const onClickRef = useRef(onClick);
+
+  useEffect(() => {
+    onClickRef.current = onClick;
+  }, [onClick]);
+
 
 
 
