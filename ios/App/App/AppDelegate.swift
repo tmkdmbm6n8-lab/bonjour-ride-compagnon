@@ -536,9 +536,6 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     if name.contains("Distance") { label.textColor = gold }
                     else if size >= 22 { label.textColor = .white }
                     else { label.textColor = muted }
-                    // Bandeau compact : on plafonne les tailles pour réduire sa hauteur de moitié environ.
-                    let cap: CGFloat = (name.contains("Distance") || size >= 22) ? 19 : 12
-                    if size > cap { label.font = label.font.withSize(cap) }
                 }
                 if view.responds(to: NSSelectorFromString("setPrimaryColor:")) {
                     view.setValue(UIColor.white, forKey: "primaryColor")
@@ -551,7 +548,32 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             for sub in view.subviews { walk(sub) }
         }
         walk(root)
+        compactBanner(in: root)
         return sawText
+    }
+
+    /// Bandeau du haut réduit : on le rétrécit (0,5) en carte arrondie centrée, collée en haut.
+    @MainActor private weak var bannerView: UIView?
+    @MainActor private func compactBanner(in root: UIView) {
+        if bannerView == nil {
+            var queue: [(UIView, Int)] = root.subviews.map { ($0, 1) }
+            while !queue.isEmpty {
+                let (v, depth) = queue.removeFirst()
+                let f = v.convert(v.bounds, to: root)
+                let name = NSStringFromClass(type(of: v))
+                if name.contains("Banner"), f.minY < 120, f.width > root.bounds.width * 0.8, f.height > 60, f.height < 320 {
+                    bannerView = v; break
+                }
+                if depth < 4 { queue.append(contentsOf: v.subviews.map { ($0, depth + 1) }) }
+            }
+        }
+        guard let banner = bannerView else { return }
+        let s: CGFloat = 0.5
+        banner.layer.anchorPoint = CGPoint(x: 0.5, y: 0)
+        banner.layer.position = CGPoint(x: banner.layer.position.x, y: banner.frame.minY - banner.transform.ty)
+        banner.transform = CGAffineTransform(scaleX: s, y: s)
+        banner.layer.cornerRadius = 22
+        banner.layer.masksToBounds = true
     }
 
     @MainActor private var focusLine: CGFloat = 0
@@ -634,6 +656,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         styledMap = false
         slotRect = .zero
         sentSlot = .zero
+        bannerView = nil
         if let spy = touchSpy { spy.view?.removeGestureRecognizer(spy); touchSpy = nil }
         if let tap = tapForwarder {
             bridge?.webView?.removeGestureRecognizer(tap)
