@@ -295,7 +295,7 @@ final class StrasDriveStyle: StandardNightStyle {
 /// Zone de la page web où les touchers sont renvoyés à la carte native (derrière la page).
 enum NavPassThrough {
     static var rect: CGRect = .zero
-    static var hole: CGRect = .zero
+    static var holes: [CGRect] = []
     static var enabled = false
     static weak var navView: UIView?
     static var installed = false
@@ -311,7 +311,7 @@ enum NavPassThrough {
         typealias HitTestFn = @convention(c) (AnyObject, Selector, CGPoint, UIEvent?) -> UIView?
         let original = unsafeBitCast(method_getImplementation(method), to: HitTestFn.self)
         let block: @convention(block) (UIView, CGPoint, UIEvent?) -> UIView? = { view, point, event in
-            if enabled, let nav = navView, rect.contains(point), !hole.contains(point) {
+            if enabled, let nav = navView, rect.contains(point), !holes.contains(where: { $0.contains(point) }) {
                 let converted = view.convert(point, to: nav)
                 if let target = nav.hitTest(converted, with: event) { return target }
             }
@@ -532,9 +532,13 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 if isLight(view.backgroundColor) { view.backgroundColor = background }
                 if let label = view as? UILabel {
                     if !(label.text ?? "").isEmpty { sawText = true }
+                    let size = label.font.pointSize
                     if name.contains("Distance") { label.textColor = gold }
-                    else if label.font.pointSize >= 22 { label.textColor = .white }
+                    else if size >= 22 { label.textColor = .white }
                     else { label.textColor = muted }
+                    // Bandeau compact : on plafonne les tailles pour réduire sa hauteur de moitié environ.
+                    let cap: CGFloat = (name.contains("Distance") || size >= 22) ? 19 : 12
+                    if size > cap { label.font = label.font.withSize(cap) }
                 }
                 if view.responds(to: NSSelectorFromString("setPrimaryColor:")) {
                     view.setValue(UIColor.white, forKey: "primaryColor")
@@ -553,13 +557,13 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @MainActor private var focusLine: CGFloat = 0
     @MainActor private var touchSpy: UILongPressGestureRecognizer?
 
-    @MainActor private func applyPassThrough(interactive: Bool, hole: CGRect) {
+    @MainActor private func applyPassThrough(interactive: Bool, holes: [CGRect]) {
         guard embedded, let web = bridge?.webView, let nav = navigationController else {
             NavPassThrough.enabled = false; return
         }
         let top: CGFloat = 175
         NavPassThrough.rect = CGRect(x: 0, y: top, width: web.bounds.width, height: max(0, focusLine - top))
-        NavPassThrough.hole = hole
+        NavPassThrough.holes = holes
         NavPassThrough.navView = nav.view
         NavPassThrough.enabled = interactive && focusLine > top && !nav.view.isHidden
     }
@@ -661,8 +665,13 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
         let focus = CGFloat(call.getDouble("focus") ?? 0)
         let interactive = call.getBool("interactive") ?? false
-        let hole = CGRect(x: call.getDouble("hx") ?? 0, y: call.getDouble("hy") ?? 0,
-                          width: call.getDouble("hw") ?? 0, height: call.getDouble("hh") ?? 0)
+        var holes: [CGRect] = []
+        if let list = call.options["holes"] as? [[String: Any]] {
+            for d in list {
+                func num(_ k: String) -> CGFloat { CGFloat((d[k] as? NSNumber)?.doubleValue ?? 0) }
+                holes.append(CGRect(x: num("x"), y: num("y"), width: num("w"), height: num("h")))
+            }
+        }
         Task { @MainActor in
             self.insetTop = top
             self.insetBottom = bottom
@@ -671,7 +680,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 controller.view.frame = self.embeddedFrame(in: presenter)
                 self.trimFloatingButtons()
                 self.applyCamera()
-                self.applyPassThrough(interactive: interactive, hole: hole)
+                // Le bouton « Recentrer » (emplacement libéré au-dessus du son) reste toujours touchable côté web.
+                if self.slotRect != .zero { holes.append(self.slotRect.insetBy(dx: -4, dy: -4)) }
+                self.applyPassThrough(interactive: interactive, holes: holes)
             }
             call.resolve()
         }
@@ -694,7 +705,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             if self.embedded, !key.isEmpty, self.activeKey == key, let existing = self.navigationController {
                 existing.view.isHidden = false
                 self.applyCamera()
-                self.applyPassThrough(interactive: true, hole: .zero)
+                self.applyPassThrough(interactive: true, holes: [])
                 call.resolve(); return
             }
             guard !self.pending, self.navigationController == nil,
@@ -769,7 +780,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     spy.delegate = self
                     controller.view.addGestureRecognizer(spy)
                     self.touchSpy = spy
-                    self.applyPassThrough(interactive: true, hole: .zero)
+                    self.applyPassThrough(interactive: true, holes: [])
                     controller.view.alpha = 0 // caché jusqu'à ce que la bannière soit aux couleurs du site
                     self.themeTimer?.invalidate()
                     self.themeTicks = 0
