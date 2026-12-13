@@ -298,22 +298,27 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   const [networkDown, setNetworkDown] = useState(false);
 
   const send = useCallback(async (rideId, action, body) => {
-    const res = await fetch(`/api/rides/${rideId}/${action}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = await res.json();
-    if (!res.ok && data.code === 'OFFLINE') throw Object.assign(new Error(data.error), { code: 'OFFLINE' });
-    if (!res.ok) throw new Error(data.error || ({
-      accept: 'Impossible d’accepter la course',
-      decline: 'Impossible de refuser la demande',
-      arrive: 'Impossible de signaler votre arrivée',
-      start: 'Impossible de démarrer la course',
-      complete: 'Impossible de terminer la course',
-      cancel: 'Impossible d’annuler la course',
-    }[action] || 'Impossible d’effectuer cette action'));
-    return data;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(`/api/rides/${rideId}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      });
+      const data = await res.json();
+      if (!res.ok && data.code === 'OFFLINE') throw Object.assign(new Error(data.error), { code: 'OFFLINE' });
+      if (!res.ok) throw new Error(data.error || ({
+        accept: 'Impossible d’accepter la course',
+        decline: 'Impossible de refuser la demande',
+        arrive: 'Impossible de signaler votre arrivée',
+        start: 'Impossible de démarrer la course',
+        complete: 'Impossible de terminer la course',
+        cancel: 'Impossible d’annuler la course',
+      }[action] || 'Impossible d’effectuer cette action'));
+      return data;
+    } finally { clearTimeout(timeout); }
   }, []);
 
   // Without network, ride steps succeed on screen at once and are replayed later.
@@ -359,7 +364,9 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   const accept = useCallback(async () => {
     if (!offer) return;
     const version = offer.phase === 'destination' ? { destinationExpiresAt: offer.expiresAt } : undefined;
-    const data = await act(offer.rideId, 'accept', version);
+    let data;
+    try { data = await act(offer.rideId, 'accept', version); }
+    catch (error) { setOffer(current => current?.rideId === offer.rideId ? null : current); throw error; }
     setOffer(null);
     if (data.ride.status === 'queued') setNextRide(data.ride);
     else setRide(data.ride);
