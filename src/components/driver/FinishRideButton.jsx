@@ -26,7 +26,10 @@ export default function FinishRideButton({ onConfirm, disabled = false }) {
       <button
         type="button"
         className="btn btn-success btn-lg btn-full"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          document.activeElement?.blur?.();
+          setOpen(true);
+        }}
         disabled={disabled}
       >
         <CheckCircle2 size={18} />
@@ -44,8 +47,8 @@ export default function FinishRideButton({ onConfirm, disabled = false }) {
         title="Terminer cette course ?"
       >
         <p className="small mb-4">
-          Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant,
-          même avant la destination prévue.
+          Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination
+          prévue.
         </p>
         {error && (
           <p role="alert" className="input-error-msg mb-3">
@@ -53,20 +56,10 @@ export default function FinishRideButton({ onConfirm, disabled = false }) {
           </p>
         )}
         <div className="finish-ride-confirm-actions">
-          <button
-            type="button"
-            className="btn btn-secondary btn-full"
-            disabled={busy}
-            onClick={() => setOpen(false)}
-          >
+          <button type="button" className="btn btn-secondary btn-full" disabled={busy} onClick={() => setOpen(false)}>
             Non, continuer la course
           </button>
-          <button
-            type="button"
-            className="btn btn-success btn-full"
-            disabled={busy || disabled}
-            onClick={confirm}
-          >
+          <button type="button" className="btn btn-success btn-full" disabled={busy || disabled} onClick={confirm}>
             {busy ? "Validation…" : "Oui, terminer la course"}
           </button>
         </div>
