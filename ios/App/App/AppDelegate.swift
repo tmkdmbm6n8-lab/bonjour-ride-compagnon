@@ -1,3 +1,4 @@
+
 import UIKit
 import Capacitor
 import ActivityKit
@@ -14,6 +15,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Guidage (voix et textes du SDK) toujours en français, quelle que soit la langue de l'iPhone.
+        UserDefaults.standard.set(["fr"], forKey: "AppleLanguages")
         #if canImport(LiveActivityPlugin)
         if #available(iOS 16.2, *) {
             StrasDriveOfferManager.shared.start()
@@ -349,6 +352,46 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         for button in found where button !== keep { button.isHidden = true }
     }
 
+    @MainActor private var themeTimer: Timer?
+
+    /// Habille la bannière du guidage aux couleurs du site (fond sombre, texte clair, distance en doré).
+    @MainActor private func themeNavigationUI() {
+        guard embedded, let root = navigationController?.view else { return }
+        let background = UIColor(red: 11 / 255, green: 13 / 255, blue: 18 / 255, alpha: 1)
+        let gold = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
+        let muted = UIColor(red: 170 / 255, green: 176 / 255, blue: 189 / 255, alpha: 1)
+        func isLight(_ color: UIColor?) -> Bool {
+            guard let color else { return false }
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            guard color.getRed(&r, green: &g, blue: &b, alpha: &a) else {
+                var w: CGFloat = 0
+                return color.getWhite(&w, alpha: &a) && w > 0.85 && a > 0.5
+            }
+            return a > 0.5 && r > 0.85 && g > 0.85 && b > 0.85
+        }
+        func walk(_ view: UIView) {
+            let frame = view.convert(view.bounds, to: root)
+            if frame.minY < 380 {
+                let name = NSStringFromClass(type(of: view))
+                if isLight(view.backgroundColor) { view.backgroundColor = background }
+                if let label = view as? UILabel {
+                    if name.contains("Distance") { label.textColor = gold }
+                    else if label.font.pointSize >= 22 { label.textColor = .white }
+                    else { label.textColor = muted }
+                }
+                if view.responds(to: NSSelectorFromString("setPrimaryColor:")) {
+                    view.setValue(UIColor.white, forKey: "primaryColor")
+                    if view.responds(to: NSSelectorFromString("setSecondaryColor:")) {
+                        view.setValue(muted, forKey: "secondaryColor")
+                    }
+                    view.setNeedsDisplay()
+                }
+            }
+            for sub in view.subviews { walk(sub) }
+        }
+        walk(root)
+    }
+
     /// Zone du guidage intégré : sous la fiche passager, au-dessus du volet web du bas.
     @MainActor private func embeddedFrame(in presenter: UIViewController) -> CGRect {
         let area = bridge?.webView?.bounds ?? presenter.view.bounds
@@ -363,6 +406,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             controller.view.removeFromSuperview()
             controller.removeFromParent()
         }
+        themeTimer?.invalidate()
+        themeTimer = nil
         if let tap = tapForwarder {
             bridge?.webView?.removeGestureRecognizer(tap)
             tapForwarder = nil
@@ -473,12 +518,17 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     controller.view.frame = self.embeddedFrame(in: presenter)
                     // La vue du contrôleur Capacitor EST la WKWebView : on glisse le guidage tout au fond de ses sous-vues,
                     // derrière le contenu web (rendu transparent), pour que la fiche passager et le volet restent visibles.
+                    controller.overrideUserInterfaceStyle = .dark
                     web.insertSubview(controller.view, at: 0)
                     let tap = UITapGestureRecognizer(target: self, action: #selector(self.forwardTap(_:)))
                     tap.cancelsTouchesInView = false
                     tap.delegate = self
                     web.addGestureRecognizer(tap)
                     self.tapForwarder = tap
+                    self.themeTimer?.invalidate()
+                    self.themeTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] _ in
+                        Task { @MainActor in self?.themeNavigationUI() }
+                    }
                     for delay in [0.3, 1.0, 2.5, 5.0] {
                         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                             Task { @MainActor in self?.trimFloatingButtons() }
