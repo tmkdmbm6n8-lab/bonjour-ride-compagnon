@@ -330,7 +330,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "layout", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "recenter", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "hide", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "hide", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setRadars", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor private var provider: MapboxNavigationProvider?
@@ -450,8 +451,19 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         // Le bouton du son descend d'un cran : la place libre au-dessus est celle de « Recentrer ».
         keep.transform = .identity
         let base = frameOf(keep)
-        keep.transform = CGAffineTransform(translationX: 0, y: base.height + 10)
-        slotRect = base
+        if focusLine > 0 {
+            // Bas à gauche, juste au-dessus du volet ; « Recentrer » (page web) se pose juste au-dessus.
+            let bottomY = focusLine - 6 - base.height
+            keep.transform = CGAffineTransform(translationX: 12 - base.minX, y: bottomY - base.minY)
+            slotRect = CGRect(x: 12, y: bottomY - 10 - base.height, width: base.width, height: base.height)
+        } else {
+            keep.transform = CGAffineTransform(translationX: 0, y: base.height + 10)
+            slotRect = base
+        }
+        keep.backgroundColor = UIColor(red: 14 / 255, green: 17 / 255, blue: 23 / 255, alpha: 1)
+        keep.layer.borderWidth = 1.5
+        keep.layer.borderColor = UIColor(red: 46 / 255, green: 52 / 255, blue: 66 / 255, alpha: 1).cgColor
+        keep.tintColor = .white
     }
 
     @MainActor private func slotPayload() -> [String: Any] {
@@ -472,6 +484,86 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     }
 
     @MainActor private var styledMap = false
+    @MainActor private var lastBannerKey = ""
+
+    /// Envoie à la page les informations du bandeau du guidage : rue, distance et pictogramme de la manœuvre.
+    @MainActor private func publishBanner() {
+        guard embedded, let root = navigationController?.view else { return }
+        var labels: [(text: String, size: CGFloat)] = []
+        var maneuver: UIView?
+        func walk(_ v: UIView) {
+            let f = v.convert(v.bounds, to: root)
+            if f.minY < 260 {
+                if let l = v as? UILabel, let t = l.text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+                    labels.append((t, l.font.pointSize))
+                }
+                if NSStringFromClass(type(of: v)).contains("ManeuverView"), f.width > 20,
+                   f.width * f.height > (maneuver.map { $0.bounds.width * $0.bounds.height } ?? 0) { maneuver = v }
+            }
+            for sub in v.subviews { walk(sub) }
+        }
+        walk(root)
+        let pattern = try? NSRegularExpression(pattern: "^\\d+([.,]\\d+)?\\s?(m|km|ft|mi)$", options: [.caseInsensitive])
+        func isDistance(_ t: String) -> Bool {
+            pattern?.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
+        }
+        let distance = labels.first { isDistance($0.text) }?.text ?? ""
+        let street = labels.filter { !isDistance($0.text) }.max { $0.size < $1.size }?.text ?? ""
+        var arrow = ""
+        if let m = maneuver, m.bounds.width > 0, m.bounds.height > 0 {
+            let image = UIGraphicsImageRenderer(bounds: m.bounds).image { ctx in m.layer.render(in: ctx.cgContext) }
+            if let data = image.pngData() { arrow = "data:image/png;base64," + data.base64EncodedString() }
+        }
+        let key = street + "|" + distance + "|" + String(arrow.count)
+        guard key != lastBannerKey, !(street.isEmpty && distance.isEmpty) else { return }
+        lastBannerKey = key
+        notifyListeners("banner", data: ["street": street, "distance": distance, "arrow": arrow])
+    }
+
+    // Radars de l'itinéraire, posés sur la carte du guidage.
+    @MainActor private var radarPoints: [(id: String, lat: Double, lng: Double)] = []
+    @MainActor private var radarManager: PointAnnotationManager?
+
+    @objc func setRadars(_ call: CAPPluginCall) {
+        var list: [(id: String, lat: Double, lng: Double)] = []
+        if let items = call.options["radars"] as? [[String: Any]] {
+            for d in items {
+                if let id = d["id"] as? String, let lat = (d["lat"] as? NSNumber)?.doubleValue,
+                   let lng = (d["lng"] as? NSNumber)?.doubleValue { list.append((id, lat, lng)) }
+            }
+        }
+        Task { @MainActor in
+            self.radarPoints = list
+            self.renderRadars()
+            call.resolve()
+        }
+    }
+
+    @MainActor private func radarIcon() -> UIImage {
+        let size = CGSize(width: 46, height: 46)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3)
+            let circle = UIBezierPath(ovalIn: rect)
+            UIColor(red: 220 / 255, green: 38 / 255, blue: 38 / 255, alpha: 1).setFill(); circle.fill()
+            UIColor.white.setStroke(); circle.lineWidth = 3; circle.stroke()
+            UIColor.white.setFill()
+            UIBezierPath(roundedRect: CGRect(x: 12, y: 13, width: 22, height: 14), cornerRadius: 3).fill()
+            UIBezierPath(rect: CGRect(x: 21, y: 27, width: 4, height: 7)).fill()
+            UIColor(red: 220 / 255, green: 38 / 255, blue: 38 / 255, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 19, y: 16, width: 8, height: 8)).fill()
+        }
+    }
+
+    @MainActor private func renderRadars() {
+        guard embedded, let mapView = navigationController?.navigationMapView?.mapView else { return }
+        if radarManager == nil { radarManager = mapView.annotations.makePointAnnotationManager() }
+        let icon = radarIcon()
+        radarManager?.annotations = radarPoints.map { point in
+            var a = PointAnnotation(id: "radar-" + point.id, coordinate: CLLocationCoordinate2D(latitude: point.lat, longitude: point.lng))
+            a.image = .init(image: icon, name: "sd-radar")
+            return a
+        }
+    }
 
     /// Carte et curseur aux couleurs du site : itinéraire doré, curseur doré.
     @MainActor private func styleMap() {
@@ -552,7 +644,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         return sawText
     }
 
-    /// Bandeau du haut réduit : on le rétrécit (0,5) en carte arrondie centrée, collée en haut.
+    /// Bandeau du haut : caché, la page web affiche le sien.
     @MainActor private weak var bannerView: UIView?
     @MainActor private func compactBanner(in root: UIView) {
         if bannerView == nil {
@@ -567,23 +659,21 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 if depth < 4 { queue.append(contentsOf: v.subviews.map { ($0, depth + 1) }) }
             }
         }
+        // Le bandeau natif est remplacé par celui de la page web (mêmes informations) : on le cache.
         guard let banner = bannerView else { return }
-        let s: CGFloat = 0.5
-        banner.layer.anchorPoint = CGPoint(x: 0.5, y: 0)
-        banner.layer.position = CGPoint(x: banner.layer.position.x, y: banner.frame.minY - banner.transform.ty)
-        banner.transform = CGAffineTransform(scaleX: s, y: s)
-        banner.layer.cornerRadius = 22
-        banner.layer.masksToBounds = true
+        banner.alpha = 0
+        banner.isUserInteractionEnabled = false
     }
 
     @MainActor private var focusLine: CGFloat = 0
+    @MainActor private var bannerBottom: CGFloat = 175
     @MainActor private var touchSpy: UILongPressGestureRecognizer?
 
     @MainActor private func applyPassThrough(interactive: Bool, holes: [CGRect]) {
         guard embedded, let web = bridge?.webView, let nav = navigationController else {
             NavPassThrough.enabled = false; return
         }
-        let top: CGFloat = 175
+        let top: CGFloat = bannerBottom
         NavPassThrough.rect = CGRect(x: 0, y: top, width: web.bounds.width, height: max(0, focusLine - top))
         NavPassThrough.holes = holes
         NavPassThrough.navView = nav.view
@@ -624,7 +714,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
               let source = nav.navigationMapView?.navigationCamera.viewportDataSource as? MobileViewportDataSource else { return }
         let height = nav.view.bounds.height
         guard height > 0 else { return }
-        let bannerBottom: CGFloat = 175
+        let bannerBottom = self.bannerBottom
         let target = bannerBottom + 0.72 * max(0, focusLine - bannerBottom)
         var top: CGFloat = 0, bottom: CGFloat = 0
         if target >= height / 2 { top = 2 * target - height } else { bottom = height - 2 * target }
@@ -654,6 +744,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         activeKey = nil
         soundButton = nil
         styledMap = false
+        radarManager = nil
+        lastBannerKey = ""
         slotRect = .zero
         sentSlot = .zero
         bannerView = nil
@@ -687,6 +779,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @objc func layout(_ call: CAPPluginCall) {
         let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
         let focus = CGFloat(call.getDouble("focus") ?? 0)
+        let bannerBottomValue = CGFloat(call.getDouble("bannerBottom") ?? 0)
         let interactive = call.getBool("interactive") ?? false
         var holes: [CGRect] = []
         if let list = call.options["holes"] as? [[String: Any]] {
@@ -699,6 +792,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.insetTop = top
             self.insetBottom = bottom
             if focus > 0 { self.focusLine = focus }
+            if bannerBottomValue > 0 { self.bannerBottom = bannerBottomValue }
             if self.embedded, let controller = self.navigationController, let presenter = self.bridge?.viewController {
                 controller.view.frame = self.embeddedFrame(in: presenter)
                 self.trimFloatingButtons()
@@ -815,6 +909,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                             self.applyCamera()
                             self.trimFloatingButtons()
                             if self.themeTicks == 5 { self.styleMap() }
+                            if self.themeTicks == 8 || self.themeTicks % 60 == 0 { self.renderRadars() }
+                            if self.themeTicks >= 5 && self.themeTicks % 4 == 0 { self.publishBanner() }
                             if self.themeTicks > 5 && self.themeTicks % 5 == 0 { self.paintRoute() }
                             if abs(self.slotRect.minY - self.sentSlot.minY) > 2 || abs(self.slotRect.minX - self.sentSlot.minX) > 2 {
                                 self.sentSlot = self.slotRect
