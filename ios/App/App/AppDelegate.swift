@@ -1,9 +1,11 @@
+
 import UIKit
 import Capacitor
 import ActivityKit
 import CoreLocation
 import MapboxNavigationCore
 import MapboxNavigationUIKit
+import MapboxMaps
 #if canImport(LiveActivityPlugin)
 import LiveActivityPlugin
 #endif
@@ -761,5 +763,3 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         }
     }
 }
-
-              
