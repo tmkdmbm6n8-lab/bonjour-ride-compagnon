@@ -14,7 +14,7 @@ function notifyRider(rideId) {
   }).catch(() => {});
 }
 
-export default function RidePauseButton({ rideId, compact = false, style, className }) {
+export default function RidePauseButton({ rideId, compact = false, style = undefined, className = undefined }) {
   const key = `strasdrive:ride-pause:${rideId}`;
   const [pause, setPause] = useState(() => {
     try {
