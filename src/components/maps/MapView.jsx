@@ -7,9 +7,12 @@ import { projectRoute, predictPosition } from "@/lib/navigation-progress";
 import { drawRoute } from "@/lib/map-route";
 
 const { Map: MLMap, Marker, LngLatBounds } = mapboxgl;
-const mapboxToken = (import.meta.env.VITE_MAPBOX_ACCESS_TOKEN || "").trim();
+const MAPBOX_PUBLIC_TOKEN =
+  "pk.eyJ1Ijoic3RyYXNkcml2ZSIsImEiOiJjbXhrcHhtajQxMW95MzBxcmYweHhiYjhqIn0.BFOqLzV_haUJud2Yip4UZw";
+const envToken = (import.meta.env.VITE_MAPBOX_ACCESS_TOKEN || "").trim();
+const mapboxToken = envToken.startsWith("pk.") && envToken.length >= 93 ? envToken : MAPBOX_PUBLIC_TOKEN;
 const hasMapboxToken = mapboxToken.startsWith("pk.");
-mapboxgl.accessToken = hasMapboxToken ? mapboxToken : "";
+mapboxgl.accessToken = mapboxToken;
 export const MAPBOX_STYLE = "mapbox://styles/mapbox/dark-v11";
 
 function markerElement(className, html) {
