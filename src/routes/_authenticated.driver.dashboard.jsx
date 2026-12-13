@@ -41,7 +41,8 @@ import { formatDistance, formatDuration } from "@/lib/utils/geo";
 import { playSound } from "@/lib/sounds";
 import ExternalNavigationButton from "@/components/driver/ExternalNavigationButton";
 import { useLiveRoute } from "@/hooks/useLiveRoute";
-import { arrivalClock } from "@/lib/utils/route-display";
+import { arrivalClock, remainingRoute } from "@/lib/utils/route-display";
+import { radarsOnRoute } from "@/lib/route-radars";
 
 // Navigation : uniquement le SDK Mapbox natif (iOS), affiché derrière la page web qui reste par-dessus.
 const StrasDriveNavigation = registerPlugin("StrasDriveNavigation");
@@ -57,7 +58,6 @@ function DriverDashboard() {
   const [chatOpen, setChatOpen] = useState(false);
   const [pinValue, setPinValue] = useState("");
   const [pinOpen, setPinOpen] = useState(false);
-  const [arrivalNotice, setArrivalNotice] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -204,13 +204,17 @@ function DriverDashboard() {
 
   function handleArrive() {
     const problem = pickupZoneProblem(position, ride.pickup, ARRIVAL_ZONE_METERS);
-    setArrivalNotice(problem || "");
-    if (!problem) run(arrive, "Le passager est prévenu de votre arrivée");
+    if (problem) {
+      toast(problem, "info", 4500);
+      return;
+    }
+    run(arrive, "Le passager est prévenu de votre arrivée");
   }
 
   async function handleStart() {
     const ok = await run(() => start(pinValue), "Course démarrée");
     if (ok) {
+      document.activeElement?.blur?.();
       setPinOpen(false);
       setPinValue("");
     }
@@ -232,7 +236,13 @@ function DriverDashboard() {
   };
 
   const receiptModal = (
-    <Modal open={Boolean(receipt)} onClose={() => setReceipt(null)} title="Course terminée">
+    <Modal
+      portal
+      sheetOnMobile={false}
+      open={Boolean(receipt)}
+      onClose={() => setReceipt(null)}
+      title="Course terminée"
+    >
       {receipt && (
         <div className="text-center">
           <div className="mono-nums" style={{ fontSize: "2.4rem", fontWeight: 800 }}>
@@ -308,9 +318,13 @@ function DriverDashboard() {
       holes,
     };
   };
-  // Radars de l'itinéraire : récupérés auprès du serveur puis posés sur la carte du guidage natif.
+  // Radars : récupérés auprès du serveur, puis gardés seulement s'ils sont sur le chemin restant.
+  const [radarCameras, setRadarCameras] = useState([]);
   useEffect(() => {
-    if (!nativeNav || !ride?.id || !["accepted", "in_progress"].includes(status)) return undefined;
+    if (!nativeNav || !ride?.id || !["accepted", "in_progress"].includes(status)) {
+      setRadarCameras([]);
+      return undefined;
+    }
     let stopped = false;
     let timer;
     const load = async () => {
@@ -319,10 +333,11 @@ function DriverDashboard() {
         const response = await apiFetch(`/api/rides/${ride.id}/radars`);
         const result = await response.json();
         if (!stopped && response.ok && result.available) {
-          const radars = (result.cameras || [])
-            .filter((c) => c.kind === "radar" && Number.isFinite(c.lat) && Number.isFinite(c.lng))
-            .map((c) => ({ id: String(c.id), lat: c.lat, lng: c.lng }));
-          StrasDriveNavigation.setRadars({ radars }).catch(() => {});
+          setRadarCameras(
+            (result.cameras || []).filter(
+              (c) => c.kind === "radar" && Number.isFinite(c.lat) && Number.isFinite(c.lng),
+            ),
+          );
           delay = 60000;
         }
       } catch {
@@ -334,9 +349,30 @@ function DriverDashboard() {
     return () => {
       stopped = true;
       clearTimeout(timer);
+      setRadarCameras([]);
+    };
+  }, [nativeNav, ride?.id, status]);
+  const radarLat = currentPosition ? Math.round(currentPosition.lat * 2000) : 0;
+  const radarLng = currentPosition ? Math.round(currentPosition.lng * 2000) : 0;
+  useEffect(() => {
+    if (!nativeNav) return;
+    const geometry = route?.geometry;
+    let list = radarCameras;
+    if (geometry?.length >= 2) {
+      const ahead = currentPosition ? remainingRoute(geometry, currentPosition, 0).geometry : geometry;
+      list = radarsOnRoute(radarCameras, ahead);
+    }
+    StrasDriveNavigation.setRadars({ radars: list.map((c) => ({ id: String(c.id), lat: c.lat, lng: c.lng })) }).catch(
+      () => {},
+    );
+    return () => {};
+  }, [nativeNav, radarCameras, route?.geometry, radarLat, radarLng]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!nativeNav) return undefined;
+    return () => {
       StrasDriveNavigation.setRadars({ radars: [] }).catch(() => {});
     };
-  }, [nativeNav, ride?.id, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nativeNav]);
   useEffect(() => {
     if (nativeNav) StrasDriveNavigation.layout(measure()).catch(() => {});
   }, [nativeNav, blocked, freeCam, slot, detailsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -627,7 +663,6 @@ function DriverDashboard() {
           )}
 
           <div className="drv-b-actions">
-            {status === "accepted" && arrivalNotice && <p role="alert">{arrivalNotice}</p>}
             {status === "accepted" && (
               <button type="button" className="drv-b-arrive" onClick={handleArrive} disabled={actionBusy}>
                 <Flag size={16} /> Je suis arrivé
@@ -664,7 +699,14 @@ function DriverDashboard() {
         onDismiss={() => setLastMsg(null)}
       />
 
-      <Modal open={pinOpen} onClose={() => setPinOpen(false)} title="PIN du passager">
+      <Modal
+        portal
+        keyboardSafe
+        sheetOnMobile={false}
+        open={pinOpen}
+        onClose={() => setPinOpen(false)}
+        title="PIN du passager"
+      >
         <p className="small muted mb-4">Demandez au passager son PIN à 4 chiffres.</p>
         <input
           className="input text-center mono-nums"
@@ -685,7 +727,14 @@ function DriverDashboard() {
         </button>
       </Modal>
 
-      <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title="Annuler cette course ?">
+      <Modal
+        portal
+        keyboardSafe
+        sheetOnMobile={false}
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title="Annuler cette course ?"
+      >
         <div className="flex-col gap-2">
           {advanceCashAllowed(ride) && (
             <button
