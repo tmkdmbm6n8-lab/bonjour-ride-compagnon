@@ -15,8 +15,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Guidage (voix et textes du SDK) toujours en français, quelle que soit la langue de l'iPhone.
-        UserDefaults.standard.set(["fr"], forKey: "AppleLanguages")
         #if canImport(LiveActivityPlugin)
         if #available(iOS 16.2, *) {
             StrasDriveOfferManager.shared.start()
@@ -353,10 +351,13 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     }
 
     @MainActor private var themeTimer: Timer?
+    @MainActor private var themeTicks = 0
+    @MainActor private var themeRevealed = false
 
     /// Habille la bannière du guidage aux couleurs du site (fond sombre, texte clair, distance en doré).
-    @MainActor private func themeNavigationUI() {
-        guard embedded, let root = navigationController?.view else { return }
+    @MainActor @discardableResult private func themeNavigationUI() -> Bool {
+        guard embedded, let root = navigationController?.view else { return false }
+        var sawText = false
         let background = UIColor(red: 11 / 255, green: 13 / 255, blue: 18 / 255, alpha: 1)
         let gold = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
         let muted = UIColor(red: 170 / 255, green: 176 / 255, blue: 189 / 255, alpha: 1)
@@ -375,6 +376,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 let name = NSStringFromClass(type(of: view))
                 if isLight(view.backgroundColor) { view.backgroundColor = background }
                 if let label = view as? UILabel {
+                    if !(label.text ?? "").isEmpty { sawText = true }
                     if name.contains("Distance") { label.textColor = gold }
                     else if label.font.pointSize >= 22 { label.textColor = .white }
                     else { label.textColor = muted }
@@ -390,6 +392,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             for sub in view.subviews { walk(sub) }
         }
         walk(root)
+        return sawText
     }
 
     /// Zone du guidage intégré : sous la fiche passager, au-dessus du volet web du bas.
@@ -470,7 +473,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.pending = true
             let id = UUID()
             self.generation = id
-            let provider = MapboxNavigationProvider(coreConfig: .init(locationSource: .live))
+            let provider = MapboxNavigationProvider(coreConfig: .init(locationSource: .live, ttsConfig: .localOnly))
             self.provider = provider
             let navigation = provider.mapboxNavigation
             let options = NavigationRouteOptions(coordinates: [
@@ -525,9 +528,24 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     tap.delegate = self
                     web.addGestureRecognizer(tap)
                     self.tapForwarder = tap
+                    controller.view.alpha = 0 // caché jusqu'à ce que la bannière soit aux couleurs du site
                     self.themeTimer?.invalidate()
-                    self.themeTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] _ in
-                        Task { @MainActor in self?.themeNavigationUI() }
+                    self.themeTicks = 0
+                    self.themeRevealed = false
+                    self.themeTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                        Task { @MainActor in
+                            guard let self else { return }
+                            self.themeTicks += 1
+                            if !self.themeRevealed {
+                                let themed = self.themeNavigationUI()
+                                if (themed && self.themeTicks >= 6) || self.themeTicks >= 40 {
+                                    self.themeRevealed = true
+                                    UIView.animate(withDuration: 0.2) { self.navigationController?.view.alpha = 1 }
+                                }
+                            } else if self.themeTicks % 8 == 0 {
+                                self.themeNavigationUI()
+                            }
+                        }
                     }
                     for delay in [0.3, 1.0, 2.5, 5.0] {
                         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
