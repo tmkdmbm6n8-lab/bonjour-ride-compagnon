@@ -68,7 +68,7 @@ export default function AppShell({ nav, children, variant = "default" }) {
               <Link
                 key={href}
                 href={href}
-                data-nav={href === "/driver/reservations" ? "reservations" : undefined}
+                data-nav={href === "/driver/reservations" && active ? "reservations" : undefined}
                 style={href === "/driver/reservations" && active ? { color: "#60a5fa" } : undefined}
                 className={`nav-item ${active ? "active" : ""}`}
                 activeProps={{}}
