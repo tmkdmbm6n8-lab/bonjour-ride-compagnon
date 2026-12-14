@@ -9,6 +9,7 @@ struct MapPane: UIViewRepresentable {
     var pins: [MapPin]
     var follow: Bool = true
     var online: Bool = false
+    var isClient: Bool = true
     @ObservedObject var location = NativeLocation.shared
 
     func makeUIView(context: Context) -> MapView {
@@ -17,11 +18,19 @@ struct MapPane: UIViewRepresentable {
         let map = MapView(frame: .zero, mapInitOptions: options)
         map.ornaments.options.scaleBar.visibility = .hidden
         map.ornaments.options.compass.visibility = .hidden
-        // Logo Mapbox et bouton « i » (obligatoires) : décalés pour ne plus être cachés par SOS et « ? ».
-        map.ornaments.options.logo.position = .bottomLeft
-        map.ornaments.options.logo.margins = CGPoint(x: 66, y: 10)
-        map.ornaments.options.attributionButton.position = .bottomRight
-        map.ornaments.options.attributionButton.margins = CGPoint(x: 66, y: 10)
+
+        if isClient {
+            // Affiché sur la partie client / passager
+            map.ornaments.options.logo.position = .bottomLeft
+            map.ornaments.options.logo.margins = CGPoint(x: 14, y: 14)
+            map.ornaments.options.attributionButton.position = .bottomRight
+            map.ornaments.options.attributionButton.margins = CGPoint(x: 14, y: 14)
+        } else {
+            // Masqué côté chauffeur (déporté hors écran pour éviter toute erreur de compilation @_spi)
+            map.ornaments.options.logo.margins = CGPoint(x: -9999, y: -9999)
+            map.ornaments.options.attributionButton.margins = CGPoint(x: -9999, y: -9999)
+        }
+
         map.location.options.puckBearingEnabled = true
         context.coordinator.manager = map.annotations.makePointAnnotationManager()
         Self.applyPuck(map, online: online)
@@ -424,7 +433,7 @@ struct DriverIdleView: View {
 
     var body: some View {
         ZStack {
-            MapPane(pins: [], follow: true, online: model.online).ignoresSafeArea()
+            MapPane(pins: [], follow: true, online: model.online, isClient: false).ignoresSafeArea()
             VStack(spacing: 0) { topCard; Spacer() }
             VStack(spacing: 0) {
                 Spacer()
