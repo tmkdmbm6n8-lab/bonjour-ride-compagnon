@@ -13,6 +13,8 @@ final class DriverModel: ObservableObject {
     @Published var driver: JSON = [:]
     @Published var online = false
     @Published var offer: JSON?
+    /// Réservation à l'avance proposée (comme sur le site : /api/drivers/me/advance-reservations).
+    @Published var reservation: JSON?
     @Published var ride: JSON?
     @Published var nextRide: JSON?
     @Published var busy = false
@@ -27,6 +29,10 @@ final class DriverModel: ObservableObject {
     private var lastOfferId = ""
     private var stopRing: (() -> Void)?
     private var lastOfferWasMine = false
+    private var reservationRing: (() -> Void)?
+    private static let handledKey = "strasdrive.native.handledReservations"
+    /// Réservations déjà acceptées, refusées ou expirées sur ce téléphone : elles ne sonnent plus.
+    private var handledReservations: [String] = (UserDefaults.standard.array(forKey: DriverModel.handledKey) as? [String]) ?? []
     /// Change à chaque passage en ligne / hors ligne : une lecture du profil partie avant ne doit pas écraser le nouvel état.
     private var statusVersion = 0
 
@@ -41,6 +47,7 @@ final class DriverModel: ObservableObject {
                 await refreshRide()
                 if tick % 2 == 0 { await refreshProfile() }
                 if online || ride != nil { await refreshOffer() }
+                if online && ride == nil && offer == nil { await refreshReservation() } else if reservation != nil { clearReservation() }
                 tick += 1
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
             }
@@ -122,6 +129,58 @@ final class DriverModel: ObservableObject {
         offer = next
     }
 
+    private func refreshReservation() async {
+        guard let res = try? await NativeAPI.shared.call("GET", "/drivers/me/advance-reservations") else { return }
+        guard online, ride == nil, offer == nil else { return }
+        let list = res.a("reservations")
+        if let current = reservation, list.contains(where: { $0.s("id") == current.s("id") }) { return }
+        if let next = list.first(where: { !handledReservations.contains($0.s("id")) }) {
+            var r = next
+            r["deadline"] = Date().addingTimeInterval(45).timeIntervalSince1970
+            reservationRing?()
+            reservationRing = NativeSound.ring("reservation-offer")
+            reservation = r
+        } else if reservation != nil {
+            clearReservation()
+        }
+    }
+
+    private func clearReservation() {
+        reservationRing?(); reservationRing = nil
+        reservation = nil
+    }
+
+    private func rememberReservation(_ id: String) {
+        guard !id.isEmpty, !handledReservations.contains(id) else { return }
+        handledReservations.append(id)
+        if handledReservations.count > 250 { handledReservations.removeFirst(handledReservations.count - 250) }
+        UserDefaults.standard.set(handledReservations, forKey: Self.handledKey)
+    }
+
+    /// Refus (ou délai écoulé) : la réservation reste ouverte aux autres chauffeurs, elle ne sonne plus ici.
+    func dismissReservation(expired: Bool = false) {
+        guard let r = reservation else { return }
+        rememberReservation(r.s("id"))
+        clearReservation()
+        if !expired { NativeSound.play("offer-dismissed") }
+    }
+
+    func acceptReservation() async {
+        guard let r = reservation else { return }
+        busy = true; error = ""
+        defer { busy = false }
+        do {
+            _ = try await NativeAPI.shared.call("POST", "/drivers/me/advance-reservations/accept", body: ["id": r.s("id")])
+            rememberReservation(r.s("id"))
+            clearReservation()
+            NativeSound.play("offer-accepted")
+        } catch {
+            self.error = error.localizedDescription
+            rememberReservation(r.s("id"))
+            clearReservation()
+        }
+    }
+
     private func updateTracking() {
         if online || ride != nil {
             UIApplication.shared.isIdleTimerDisabled = true
@@ -163,7 +222,7 @@ final class DriverModel: ObservableObject {
                 online = on
                 driver["isOnline"] = on
                 NativeSound.play(on ? "driver-online" : "driver-offline")
-                if !on { offer = nil; stopRing?(); stopRing = nil }
+                if !on { offer = nil; stopRing?(); stopRing = nil; clearReservation() }
                 updateTracking()
             } catch { self.error = error.localizedDescription }
             busy = false
@@ -230,6 +289,8 @@ struct DriverHomeView: View {
                 DriverRideView(ride: ride).environmentObject(model)
             } else if let offer = model.offer {
                 OfferView(offer: offer).environmentObject(model)
+            } else if let reservation = model.reservation {
+                ReservationOfferView(reservation: reservation).environmentObject(model).id(reservation.s("id"))
             } else {
                 idle
             }
@@ -399,6 +460,146 @@ struct OfferView: View {
 
     private func rgbBg(_ hex: UInt32) -> Color { OfferView.rgb(hex) }
     private func decline() { Task { _ = await model.rideAction(offer.s("rideId"), "decline") } }
+}
+
+/// Réservation à l'avance : même fenêtre bleue que sur le site (« COURSE PLANIFIÉE »).
+struct ReservationOfferView: View {
+    @EnvironmentObject var model: DriverModel
+    let reservation: JSON
+    @State private var remaining = 45
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
+        Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
+    }
+    private let blue = ReservationOfferView.rgb(0x60A5FA), blueSoft = ReservationOfferView.rgb(0x93C5FD)
+    private let blueBorder = ReservationOfferView.rgb(0x4388E8), blueBox = ReservationOfferView.rgb(0x14243D)
+    private let red = ReservationOfferView.rgb(0xFF3B5C), redBorder = ReservationOfferView.rgb(0xE11D48)
+    private let soft = ReservationOfferView.rgb(0xA9ADB8)
+
+    private var date: Date? {
+        let raw = reservation.s("scheduled_at")
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: raw) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: raw)
+    }
+    private func format(_ pattern: String) -> String {
+        guard let d = date else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.timeZone = TimeZone(identifier: "Europe/Paris")
+        f.dateFormat = pattern
+        return f.string(from: d)
+    }
+    private var payment: String { reservation.s("payment_method", "wallet") }
+    private var deadline: Double { reservation.d("deadline") }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "calendar.badge.clock").font(.system(size: 20, weight: .semibold)).foregroundColor(blue)
+                    Text("COURSE PLANIFIÉE").font(.system(size: 18, weight: .bold)).foregroundColor(blue).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer()
+                    Image(systemName: payment == "cash" ? "banknote" : "creditcard").font(.system(size: 22, weight: .semibold))
+                        .foregroundColor(payment == "cash" ? ReservationOfferView.rgb(0x2EE07B) : Theme.text)
+                    Button { model.dismissReservation() } label: {
+                        Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.text)
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(blueBorder.opacity(0.5), lineWidth: 1.5))
+                    }.disabled(model.busy).accessibilityLabel("Fermer la demande")
+                }
+                VStack(spacing: 8) {
+                    Text("PRISE EN CHARGE PRÉVUE").font(.system(size: 11, weight: .bold)).tracking(1).foregroundColor(blueSoft)
+                    Text(date == nil ? "Date indisponible" : format("EEEE d MMMM")).font(.system(size: 19, weight: .bold)).foregroundColor(.white)
+                    if date != nil { Text(format("HH:mm")).font(.system(size: 34, weight: .heavy)).foregroundColor(blue) }
+                }
+                .frame(maxWidth: .infinity).padding(16)
+                .background(blueBox).clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(blue.opacity(0.25), lineWidth: 1))
+                .padding(.top, 20)
+                HStack {
+                    Text("Tarif estimé").font(.system(size: 15)).foregroundColor(Theme.text.opacity(0.9))
+                    Spacer()
+                    Text(reservation["estimated_price"] is NSNumber ? euro(reservation.d("estimated_price")) : "Non disponible")
+                        .font(.system(size: 30, weight: .heavy)).foregroundColor(blue).lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 18)
+                .background(ReservationOfferView.rgb(0x111B2B)).clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(blueBorder.opacity(0.5), lineWidth: 1))
+                .padding(.top, 14)
+                if !reservation.s("transport_type").isEmpty || !reservation.s("transport_number").isEmpty {
+                    Label("\(transportLabel) \(reservation.s("transport_number"))", systemImage: transportIcon)
+                        .font(.system(size: 14, weight: .semibold)).foregroundColor(blueSoft).padding(.top, 14)
+                }
+                address(icon: "mappin.and.ellipse", tint: ReservationOfferView.rgb(0x2EE07B), title: "Départ", value: reservation.s("pickup_address")).padding(.top, 18)
+                address(icon: "flag", tint: red, title: "Arrivée", value: reservation.s("dropoff_address")).padding(.top, 14)
+                ErrorText(message: model.error).padding(.top, 8)
+                HStack(spacing: 12) {
+                    Button { model.dismissReservation() } label: {
+                        Text("Refuser").font(.system(size: 19, weight: .heavy)).foregroundColor(red).lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity).frame(height: 58)
+                            .background(ReservationOfferView.rgb(0x1C0D14)).clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(redBorder, lineWidth: 2))
+                    }
+                    Button { Task { await model.acceptReservation() } } label: {
+                        ZStack(alignment: .leading) {
+                            blueBox
+                            GeometryReader { g in
+                                LinearGradient(colors: [ReservationOfferView.rgb(0x1D4ED8), ReservationOfferView.rgb(0x3B82F6)], startPoint: .leading, endPoint: .trailing)
+                                    .frame(width: g.size.width * CGFloat(min(1, Double(remaining) / 45)))
+                                    .animation(.linear(duration: 1), value: remaining)
+                            }
+                            HStack { Spacer()
+                                if model.busy { ProgressView().tint(.white) } else {
+                                    Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.white)
+                                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
+                                }
+                                Spacer() }
+                        }
+                        .frame(height: 58).clipShape(RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(blue, lineWidth: 2))
+                    }
+                    .disabled(model.busy || remaining == 0)
+                }
+                .padding(.top, 18)
+            }
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
+            .background(LinearGradient(colors: [ReservationOfferView.rgb(0x111B2B), ReservationOfferView.rgb(0x0C1018)], startPoint: .top, endPoint: .bottom))
+            .clipShape(RoundedRectangle(cornerRadius: 30))
+            .overlay(RoundedRectangle(cornerRadius: 30).stroke(blueBorder, lineWidth: 1))
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .onAppear { tick() }
+        .onReceive(timer) { _ in tick() }
+    }
+
+    private func tick() {
+        let left = deadline > 0 ? Int((deadline - Date().timeIntervalSince1970).rounded(.up)) : 45
+        remaining = max(0, min(45, left))
+        if remaining == 0 && !model.busy { model.dismissReservation(expired: true) }
+    }
+
+    private var transportLabel: String {
+        switch reservation.s("transport_type") {
+        case "flight", "plane", "avion": return "Vol"
+        case "train": return "Train"
+        default: return reservation.s("transport_type").capitalized
+        }
+    }
+    private var transportIcon: String { ["flight", "plane", "avion"].contains(reservation.s("transport_type")) ? "airplane" : "tram.fill" }
+
+    private func address(icon: String, tint: Color, title: String, value: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundColor(tint).frame(width: 22)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 13)).foregroundColor(soft)
+                Text(value.isEmpty ? "—" : value).font(.system(size: 16)).foregroundColor(Theme.text).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
 }
 
 /// Carte de l'offre : même style sombre Mapbox, même ligne GPS dorée (#d4af37) que l'app.
