@@ -25,6 +25,8 @@ final class DriverModel: ObservableObject {
     private var lastOfferId = ""
     private var stopRing: (() -> Void)?
     private var lastOfferWasMine = false
+    /// Change à chaque passage en ligne / hors ligne : une lecture du profil partie avant ne doit pas écraser le nouvel état.
+    private var statusVersion = 0
 
     func start() {
         loop?.cancel()
@@ -49,13 +51,17 @@ final class DriverModel: ObservableObject {
     }
 
     private func refreshProfile() async {
+        let version = statusVersion
         if let res = try? await NativeAPI.shared.call("GET", "/drivers/me") {
-            driver = res.o("driver")
+            var fresh = res.o("driver")
+            // Réponse partie avant un changement d'état : on garde l'état que l'on vient d'enregistrer.
+            if version != statusVersion || busy { fresh["isOnline"] = online }
+            driver = fresh
             if let e = try? await NativeAPI.shared.call("GET", "/drivers/me/earnings") {
                 todayEarnings = e.o("today").d("earnings")
                 lastRideEarnings = (e.a("recentRides").first ?? [:]).o("fare").d("driverEarnings")
             }
-            if !busy { online = driver.b("isOnline") }
+            if !busy && version == statusVersion { online = driver.b("isOnline") }
             updateTracking()
         }
         loaded = true
@@ -135,7 +141,9 @@ final class DriverModel: ObservableObject {
     }
 
     func setOnline(_ on: Bool) {
+        guard !busy else { return }
         busy = true; error = ""
+        statusVersion += 1
         Task {
             do {
                 var body: JSON = ["online": on]
@@ -149,7 +157,9 @@ final class DriverModel: ObservableObject {
                     body["securitySignals"] = NativeLocation.shared.securitySignals()
                 }
                 _ = try await NativeAPI.shared.call("POST", "/drivers/me/status", body: body)
+                statusVersion += 1
                 online = on
+                driver["isOnline"] = on
                 NativeSound.play(on ? "driver-online" : "driver-offline")
                 if !on { offer = nil; stopRing?(); stopRing = nil }
                 updateTracking()
