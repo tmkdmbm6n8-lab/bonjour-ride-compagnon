@@ -1,6 +1,8 @@
 // Notification sounds synthesized with Web Audio (no audio files). Each event has its own melody
 // so the driver and the rider can tell them apart without looking at the screen.
 
+import { vibrate } from './native-device';
+
 let ctx = null;
 let resumePending = null;
 let failedContext = null;
@@ -138,7 +140,7 @@ function driverAlertBus(c, gain) {
 
 export function playSound(kind) {
   if (!MELODIES[kind]) return;
-  try { if (kind !== 'ui-click') navigator.vibrate?.(VIBRATIONS[kind] || 0); } catch { /* unsupported */ }
+  try { if (kind !== 'ui-click') vibrate(VIBRATIONS[kind] || 0); } catch { /* unsupported */ }
   let cancelled = false, stop;
   const attempt = async () => {
     try {

@@ -7,6 +7,7 @@ import MapboxNavigationCore
 import MapboxNavigationUIKit
 import MapboxMaps
 import UserNotifications
+import AudioToolbox
 #if canImport(LiveActivityPlugin)
 import LiveActivityPlugin
 #endif
@@ -61,9 +62,50 @@ class StrasDriveBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(StrasDriveSecurityPlugin())
         bridge?.registerPluginInstance(StrasDriveNavigationPlugin())
         bridge?.registerPluginInstance(StrasDriveTrackingPlugin())
+        bridge?.registerPluginInstance(StrasDriveDevicePlugin())
         #if canImport(LiveActivityPlugin)
         bridge?.registerPluginInstance(StrasDriveOffersPlugin())
         #endif
+    }
+}
+
+/// Vibration réelle de l'iPhone et écran qui reste allumé.
+@objc(StrasDriveDevicePlugin)
+public class StrasDriveDevicePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "StrasDriveDevicePlugin"
+    public let jsName = "StrasDriveDevice"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "vibrate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// Motif [vibration, pause, vibration, …] en millisecondes : une vibration longue fait vibrer l'iPhone, une courte donne un tap.
+    @objc func vibrate(_ call: CAPPluginCall) {
+        let raw = call.getArray("pattern") ?? []
+        let pattern = raw.compactMap { ($0 as? NSNumber)?.doubleValue }.prefix(12)
+        DispatchQueue.main.async {
+            let tap = UIImpactFeedbackGenerator(style: .heavy)
+            tap.prepare()
+            var offset = 0.0
+            for (index, ms) in pattern.enumerated() {
+                if index % 2 == 0, ms > 0 {
+                    let at = offset
+                    DispatchQueue.main.asyncAfter(deadline: .now() + at / 1000) {
+                        if ms >= 250 { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) } else { tap.impactOccurred() }
+                    }
+                }
+                offset += max(0, ms)
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func keepAwake(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = on
+            call.resolve()
+        }
     }
 }
 

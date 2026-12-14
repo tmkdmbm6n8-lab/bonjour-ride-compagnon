@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AudioLines, Plus, Image, MapPin, Send, X, Trash2, ChevronsLeft } from 'lucide-react';
 import { apiFetch } from '@/lib/archive-fetch';
 import { useToast } from '@/components/ui/Toast';
+import { vibrate } from '@/lib/native-device';
 const toBase64 = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = reject; reader.readAsDataURL(blob); });
 // Micro gardé ouvert quelques secondes après un vocal : le vocal suivant démarre sans attendre le téléphone.
 const MIC_IDLE_MS = 20000;
@@ -92,7 +93,7 @@ export default function ChatAttachments({ rideId }) {
     const mark = xMark.current?.getBoundingClientRect();
     if (mark && mark.width) endX.current = mark.right;
     const max = Math.max(1, startX.current - endX.current);
-    if (x <= endX.current) { try { navigator.vibrate?.(30); } catch {} finish(false); return; }
+    if (x <= endX.current) { vibrate(30); finish(false); return; }
     setReach(max); setSlide(Math.min(Math.max(0, startX.current - x), max));
     setFinger(f => f && { ...f, x });
   }

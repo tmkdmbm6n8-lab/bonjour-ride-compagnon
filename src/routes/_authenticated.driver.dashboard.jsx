@@ -9,6 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/archive-navigation";
+import { vibrate, keepScreenAwake } from "@/lib/native-device";
 import {
   MessageCircle,
   KeyRound,
@@ -85,7 +86,7 @@ function DriverDashboard() {
           if (!chatOpenRef.current) {
             setUnread((u) => u + 1);
             setLastMsg(data);
-            if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+            vibrate([120, 60, 120]);
           }
         });
       }
@@ -127,6 +128,12 @@ function DriverDashboard() {
   const status = ride?.status;
   const moving = status === "accepted" || status === "arrived" || status === "in_progress"; // le guidage reste affiché une fois arrivé
   const currentPosition = position || idlePosition;
+  // L'écran reste allumé pendant toute la course.
+  useEffect(() => {
+    if (!moving) return undefined;
+    keepScreenAwake(true);
+    return () => keepScreenAwake(false);
+  }, [moving]);
   const liveRoute = useLiveRoute(ride?.id, status);
   const route = liveRoute || (status === "in_progress" ? ride?.route : null);
   const target = status === "in_progress" ? ride?.dropoff : ride?.pickup;

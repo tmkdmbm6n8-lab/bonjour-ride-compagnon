@@ -55,6 +55,7 @@ import { syncLiveActivity, stopLiveActivity } from "@/lib/live-activity-native";
 import { routeQualityLabel } from "@/lib/vtc-routing";
 import { readRideDraft, clearRideDraft } from "@/lib/ride-draft";
 import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
+import { vibrate } from "@/lib/native-device";
 import {
   formatDistance,
   formatDuration,
@@ -162,7 +163,7 @@ function RiderDashboard() {
           if (chatOpenRef.current) return;
           setUnread((u) => u + 1);
           setLastMsg(data);
-          if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+          vibrate([120, 60, 120]);
         });
       }
     },

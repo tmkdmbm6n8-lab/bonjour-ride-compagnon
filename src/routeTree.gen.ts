@@ -36,7 +36,6 @@ import { Route as AuthenticatedAdminDebtsRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminDriverFeedbackRouteImport } from './routes/_authenticated.admin.driver-feedback'
 import { Route as AuthenticatedAdminDriversRouteImport } from './routes/_authenticated.admin.drivers'
 import { Route as AuthenticatedAdminFraudRouteImport } from './routes/_authenticated.admin.fraud'
-import { Route as AuthenticatedAdminLuckyWheelRouteImport } from './routes/_authenticated.admin.lucky-wheel'
 import { Route as AuthenticatedAdminMonitoringRouteImport } from './routes/_authenticated.admin.monitoring'
 import { Route as AuthenticatedAdminPricingRouteImport } from './routes/_authenticated.admin.pricing'
 import { Route as AuthenticatedAdminRidesRouteImport } from './routes/_authenticated.admin.rides'
@@ -209,12 +208,6 @@ const AuthenticatedAdminFraudRoute = AuthenticatedAdminFraudRouteImport.update({
   path: '/admin/fraud',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedAdminLuckyWheelRoute =
-  AuthenticatedAdminLuckyWheelRouteImport.update({
-    id: '/admin/lucky-wheel',
-    path: '/admin/lucky-wheel',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedAdminMonitoringRoute =
   AuthenticatedAdminMonitoringRouteImport.update({
     id: '/admin/monitoring',
@@ -412,7 +405,6 @@ export interface FileRoutesByFullPath {
   '/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/admin/drivers': typeof AuthenticatedAdminDriversRoute
   '/admin/fraud': typeof AuthenticatedAdminFraudRoute
-  '/admin/lucky-wheel': typeof AuthenticatedAdminLuckyWheelRoute
   '/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/admin/rides': typeof AuthenticatedAdminRidesRoute
@@ -470,7 +462,6 @@ export interface FileRoutesByTo {
   '/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/admin/drivers': typeof AuthenticatedAdminDriversRoute
   '/admin/fraud': typeof AuthenticatedAdminFraudRoute
-  '/admin/lucky-wheel': typeof AuthenticatedAdminLuckyWheelRoute
   '/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/admin/rides': typeof AuthenticatedAdminRidesRoute
@@ -530,7 +521,6 @@ export interface FileRoutesById {
   '/_authenticated/admin/driver-feedback': typeof AuthenticatedAdminDriverFeedbackRoute
   '/_authenticated/admin/drivers': typeof AuthenticatedAdminDriversRoute
   '/_authenticated/admin/fraud': typeof AuthenticatedAdminFraudRoute
-  '/_authenticated/admin/lucky-wheel': typeof AuthenticatedAdminLuckyWheelRoute
   '/_authenticated/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/_authenticated/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/_authenticated/admin/rides': typeof AuthenticatedAdminRidesRoute
@@ -590,7 +580,6 @@ export interface FileRouteTypes {
     | '/admin/driver-feedback'
     | '/admin/drivers'
     | '/admin/fraud'
-    | '/admin/lucky-wheel'
     | '/admin/monitoring'
     | '/admin/pricing'
     | '/admin/rides'
@@ -648,7 +637,6 @@ export interface FileRouteTypes {
     | '/admin/driver-feedback'
     | '/admin/drivers'
     | '/admin/fraud'
-    | '/admin/lucky-wheel'
     | '/admin/monitoring'
     | '/admin/pricing'
     | '/admin/rides'
@@ -707,7 +695,6 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/driver-feedback'
     | '/_authenticated/admin/drivers'
     | '/_authenticated/admin/fraud'
-    | '/_authenticated/admin/lucky-wheel'
     | '/_authenticated/admin/monitoring'
     | '/_authenticated/admin/pricing'
     | '/_authenticated/admin/rides'
@@ -954,13 +941,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminFraudRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/admin/lucky-wheel': {
-      id: '/_authenticated/admin/lucky-wheel'
-      path: '/admin/lucky-wheel'
-      fullPath: '/admin/lucky-wheel'
-      preLoaderRoute: typeof AuthenticatedAdminLuckyWheelRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/admin/monitoring': {
       id: '/_authenticated/admin/monitoring'
       path: '/admin/monitoring'
@@ -1196,7 +1176,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminDriverFeedbackRoute: typeof AuthenticatedAdminDriverFeedbackRoute
   AuthenticatedAdminDriversRoute: typeof AuthenticatedAdminDriversRoute
   AuthenticatedAdminFraudRoute: typeof AuthenticatedAdminFraudRoute
-  AuthenticatedAdminLuckyWheelRoute: typeof AuthenticatedAdminLuckyWheelRoute
   AuthenticatedAdminMonitoringRoute: typeof AuthenticatedAdminMonitoringRoute
   AuthenticatedAdminPricingRoute: typeof AuthenticatedAdminPricingRoute
   AuthenticatedAdminRidesRoute: typeof AuthenticatedAdminRidesRoute
@@ -1234,7 +1213,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminDriverFeedbackRoute: AuthenticatedAdminDriverFeedbackRoute,
   AuthenticatedAdminDriversRoute: AuthenticatedAdminDriversRoute,
   AuthenticatedAdminFraudRoute: AuthenticatedAdminFraudRoute,
-  AuthenticatedAdminLuckyWheelRoute: AuthenticatedAdminLuckyWheelRoute,
   AuthenticatedAdminMonitoringRoute: AuthenticatedAdminMonitoringRoute,
   AuthenticatedAdminPricingRoute: AuthenticatedAdminPricingRoute,
   AuthenticatedAdminRidesRoute: AuthenticatedAdminRidesRoute,
