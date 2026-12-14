@@ -916,30 +916,43 @@ final class VolumeCombo: NSObject {
         if audio.category == .soloAmbient { try? audio.setCategory(.ambient, options: [.mixWithOthers]) }
         try? audio.setActive(true, options: [])
         last = audio.outputVolume
+        AppLog.log("combinaison volume prête (volume actuel \(Int(last * 100)) %)")
         observation = audio.observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
             DispatchQueue.main.async { self?.changed(session.outputVolume) }
         }
+        // Le guidage (voix) peut désactiver la session audio : on la réactive au retour dans l'app.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            try? AVAudioSession.sharedInstance().setActive(true, options: [])
+            self?.last = AVAudioSession.sharedInstance().outputVolume
+        }
     }
+
+    private var armedAt: Date?
 
     private func changed(_ volume: Float) {
         defer { last = volume }
         guard last >= 0, volume != last else { return }
         let now = Date()
-        presses.append((volume > last, now))
+        let up = volume > last
+        print("[StrasDrive] volume \(up ? "+" : "−") détecté")
+        // Étape finale : après la séquence, les deux boutons ensemble. iOS ne remonte parfois qu'un seul des deux
+        // appuis (ou deux très rapprochés) : tout appui dans les 2 s qui suivent la séquence ouvre le journal.
+        if let armed = armedAt {
+            if now.timeIntervalSince(armed) < 2 {
+                armedAt = nil
+                presses.removeAll()
+                AppLog.log("journal ouvert (combinaison volume)")
+                openLogs()
+                return
+            }
+            armedAt = nil
+        }
+        presses.append((up, now))
         presses = presses.filter { now.timeIntervalSince($0.at) < 10 }
-        check(now)
-    }
-
-    private func check(_ now: Date) {
-        // Les deux boutons ensemble = un + et un − à moins de 0,35 s d'intervalle, juste après la séquence.
-        guard presses.count >= pattern.count + 2 else { return }
-        let tail = Array(presses.suffix(2))
-        let both = tail[0].up != tail[1].up && tail[1].at.timeIntervalSince(tail[0].at) < 0.35
-        let seq = presses.dropLast(2).suffix(pattern.count).map { $0.up }
-        guard both, Array(seq) == pattern else { return }
-        presses.removeAll()
-        AppLog.log("journal ouvert (combinaison volume)")
-        openLogs()
+        if presses.suffix(pattern.count).map({ $0.up }) == pattern {
+            armedAt = now
+            presses.removeAll()
+        }
     }
 
     private func openLogs() {
