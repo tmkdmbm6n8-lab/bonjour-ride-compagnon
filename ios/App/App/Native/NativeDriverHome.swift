@@ -17,6 +17,11 @@ struct MapPane: UIViewRepresentable {
         let map = MapView(frame: .zero, mapInitOptions: options)
         map.ornaments.options.scaleBar.visibility = .hidden
         map.ornaments.options.compass.visibility = .hidden
+        // Logo Mapbox et bouton « i » (obligatoires) : décalés pour ne plus être cachés par SOS et « ? ».
+        map.ornaments.options.logo.position = .bottomLeft
+        map.ornaments.options.logo.margins = CGPoint(x: 66, y: 10)
+        map.ornaments.options.attributionButton.position = .bottomRight
+        map.ornaments.options.attributionButton.margins = CGPoint(x: 66, y: 10)
         map.location.options.puckBearingEnabled = true
         context.coordinator.manager = map.annotations.makePointAnnotationManager()
         Self.applyPuck(map, online: online)
