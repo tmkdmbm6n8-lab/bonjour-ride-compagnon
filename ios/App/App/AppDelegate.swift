@@ -560,10 +560,10 @@ enum NavPassThrough {
     }
 }
 
-@objc(StrasDriveNavigationPlugin)
 /// Fournisseur de navigation Mapbox unique, réutilisé à chaque guidage.
 @MainActor var sharedNavProvider: MapboxNavigationProvider?
 
+@objc(StrasDriveNavigationPlugin)
 public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, NavigationViewControllerDelegate, UIGestureRecognizerDelegate {
     public let identifier = "StrasDriveNavigationPlugin"
     public let jsName = "StrasDriveNavigation"
