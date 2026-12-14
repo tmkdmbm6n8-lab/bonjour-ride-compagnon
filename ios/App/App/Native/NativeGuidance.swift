@@ -494,7 +494,10 @@ final class NativeGuidance {
                                        quit: { [weak self] in self?.closeByUser() })
         let host = UIHostingController(rootView: root)
         host.view.backgroundColor = .clear
-        let pass = GuidancePassView(frame: window.bounds)
+        // Le volet natif est posé DANS la vue du contrôleur parent (bridge) : UIKit exige que la vue d'un
+        // contrôleur enfant soit dans la hiérarchie de son parent (sinon plantage « child view controller … »).
+        let container: UIView = bridge.view ?? window
+        let pass = GuidancePassView(frame: container.bounds)
         pass.backgroundColor = .clear
         pass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         bridge.addChild(host)
@@ -502,7 +505,8 @@ final class NativeGuidance {
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         pass.addSubview(host.view)
         pass.content = host.view
-        window.addSubview(pass)
+        container.addSubview(pass)
+        container.bringSubviewToFront(pass)
         host.didMove(toParent: bridge)
         hosting = host
         passView = pass
