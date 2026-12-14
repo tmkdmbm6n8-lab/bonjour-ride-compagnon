@@ -26,8 +26,6 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>StrasDrive utilise le microphone lorsque vous enregistrez un message vocal dans une discussion de course.</string>
-	<key>NSFaceIDUsageDescription</key>
-	<string>StrasDrive utilise Face ID pour déverrouiller l’application et protéger votre compte chauffeur.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>StrasDrive utilise l’appareil photo lorsque vous prenez une photo à partager dans une discussion ou pour transmettre vos documents chauffeur.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
