@@ -32,6 +32,7 @@
 		4F2AA3052FA520000075D005 /* NativeMoreViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2052FA520000075C005 /* NativeMoreViews.swift */; };
 		4F2AA3062FA520000075D006 /* NativeExtraViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2062FA520000075C006 /* NativeExtraViews.swift */; };
 		4F2AA3072FA520000075D007 /* NativeMediaViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2072FA520000075C007 /* NativeMediaViews.swift */; };
+		4F2AA3082FA520000075D008 /* NativeGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2082FA520000075C008 /* NativeGuidance.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -84,6 +85,7 @@
 		4F2AA2052FA520000075C005 /* NativeMoreViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMoreViews.swift; sourceTree = "<group>"; };
 		4F2AA2062FA520000075C006 /* NativeExtraViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeExtraViews.swift; sourceTree = "<group>"; };
 		4F2AA2072FA520000075C007 /* NativeMediaViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMediaViews.swift; sourceTree = "<group>"; };
+		4F2AA2082FA520000075C008 /* NativeGuidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeGuidance.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -191,6 +193,7 @@
 				4F2AA2052FA520000075C005 /* NativeMoreViews.swift */,
 				4F2AA2062FA520000075C006 /* NativeExtraViews.swift */,
 				4F2AA2072FA520000075C007 /* NativeMediaViews.swift */,
+				4F2AA2082FA520000075C008 /* NativeGuidance.swift */,
 			);
 			path = Native;
 			sourceTree = "<group>";
@@ -333,6 +336,7 @@
 				4F2AA3052FA520000075D005 /* NativeMoreViews.swift in Sources */,
 				4F2AA3062FA520000075D006 /* NativeExtraViews.swift in Sources */,
 				4F2AA3072FA520000075D007 /* NativeMediaViews.swift in Sources */,
+				4F2AA3082FA520000075D008 /* NativeGuidance.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

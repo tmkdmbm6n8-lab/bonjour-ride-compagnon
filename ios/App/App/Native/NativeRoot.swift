@@ -48,7 +48,7 @@ enum NativeHost {
 
     static var disabledForThisLaunch = false
 
-    private static func bridgeController() -> UIViewController? {
+    static func bridgeController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow }) ?? scenes.flatMap { $0.windows }.first
         return window?.rootViewController
@@ -62,6 +62,13 @@ enum NativeHost {
         host.view.backgroundColor = UIColor(red: 0.055, green: 0.059, blue: 0.071, alpha: 1)
         hosting = host
         DispatchQueue.main.async { root.present(host, animated: false) }
+    }
+
+    /// Retire l'interface native pour laisser voir le guidage derrière (l'état des écrans est conservé).
+    static func suspendForGuidance(_ done: @escaping () -> Void) {
+        if let host = hosting, host.presentingViewController != nil {
+            host.dismiss(animated: false, completion: done)
+        } else { done() }
     }
 
     /// Affiche une page du site à la place de l'interface native, avec un bouton pour revenir.
@@ -80,7 +87,7 @@ enum NativeHost {
         }
     }
 
-    private static func findBridge() -> CAPBridgeViewController? {
+    static func findBridge() -> CAPBridgeViewController? {
         var vc = bridgeController()
         while let current = vc {
             if let b = current as? CAPBridgeViewController { return b }

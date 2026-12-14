@@ -577,7 +577,18 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @MainActor private var activeKey: String?
     @MainActor private var suspended = false
 
+    /// Accès Swift (écran de guidage natif) et écoute des événements normalement envoyés à la page web.
+    public static weak var shared: StrasDriveNavigationPlugin?
+    /// Vrai quand l'écran de guidage natif pilote le plugin : les appels venant de la page web sont ignorés.
+    public static var nativeControlled = false
+    public static var eventSink: ((String, [String: Any]) -> Void)?
+    private func emit(_ name: String, data: [String: Any]) {
+        notifyListeners(name, data: data)
+        StrasDriveNavigationPlugin.eventSink?(name, data)
+    }
+
     public override func load() {
+        StrasDriveNavigationPlugin.shared = self
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.muteForBackground() }
         }
@@ -616,17 +627,18 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         provider = nil
         activeKey = nil
         suspended = true
-        notifyListeners("suspended", data: [:])
+        emit("suspended", data: [:])
     }
 
     /// Retour dans l'app : la page relance le guidage.
     @MainActor private func resumeFromBackground() {
         guard suspended else { return }
         suspended = false
-        notifyListeners("resume", data: [:])
+        emit("resume", data: [:])
     }
 
     @objc func hide(_ call: CAPPluginCall) {
+        if StrasDriveNavigationPlugin.nativeControlled { call.resolve(); return }
         Task { @MainActor in
             self.navigationController?.view.isHidden = true
             NavPassThrough.enabled = false
@@ -803,7 +815,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let key = street + "|" + distance + "|" + String(arrow.count)
         guard key != lastBannerKey, !(street.isEmpty && distance.isEmpty) else { return }
         lastBannerKey = key
-        notifyListeners("banner", data: ["street": street, "distance": distance, "arrow": arrow])
+        emit("banner", data: ["street": street, "distance": distance, "arrow": arrow])
     }
 
     // Radars de l'itinéraire, posés sur la carte du guidage.
@@ -1003,6 +1015,11 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     }
 
     @objc func recenter(_ call: CAPPluginCall) {
+        if StrasDriveNavigationPlugin.nativeControlled { call.resolve(); return }
+        performRecenter { call.resolve() }
+    }
+
+    func performRecenter(_ resolve: @escaping () -> Void) {
         Task { @MainActor in
             self.ownCamera = true
             self.applyPuck()
@@ -1014,7 +1031,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     Task { @MainActor in self?.trimFloatingButtons() }
                 }
             }
-            call.resolve()
+            resolve()
         }
     }
 
@@ -1031,7 +1048,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         ownCamera = false
         applyPuck()
         trimFloatingButtons()
-        notifyListeners("userMoved", data: slotPayload())
+        emit("userMoved", data: slotPayload())
     }
 
 
@@ -1240,15 +1257,12 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.navigationController = nil
             self.provider = nil
             self.generation = UUID()
-            self.notifyListeners("closed", data: ["canceled": canceled])
+            self.emit("closed", data: ["canceled": canceled])
         }
     }
 
     @objc func layout(_ call: CAPPluginCall) {
-        let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
-        let focus = CGFloat(call.getDouble("focus") ?? 0)
-        let bannerBottomValue = CGFloat(call.getDouble("bannerBottom") ?? 0)
-        let interactive = call.getBool("interactive") ?? false
+        if StrasDriveNavigationPlugin.nativeControlled { call.resolve(); return }
         var holes: [CGRect] = []
         if let list = call.options["holes"] as? [[String: Any]] {
             for d in list {
@@ -1256,6 +1270,14 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 holes.append(CGRect(x: num("x"), y: num("y"), width: num("w"), height: num("h")))
             }
         }
+        applyLayout(top: CGFloat(call.getDouble("top") ?? 0), bottom: CGFloat(call.getDouble("bottom") ?? 0),
+                    focus: CGFloat(call.getDouble("focus") ?? 0), bannerBottom: CGFloat(call.getDouble("bannerBottom") ?? 0),
+                    interactive: call.getBool("interactive") ?? false, holes: holes, done: { call.resolve() })
+    }
+
+    func applyLayout(top: CGFloat, bottom: CGFloat, focus: CGFloat, bannerBottom bannerBottomValue: CGFloat,
+                     interactive: Bool, holes initialHoles: [CGRect], done: @escaping () -> Void) {
+        var holes = initialHoles
         Task { @MainActor in
             self.insetTop = top
             self.insetBottom = bottom
@@ -1265,25 +1287,31 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 controller.view.frame = self.embeddedFrame(in: presenter)
                 self.trimFloatingButtons()
                 self.applyCamera()
-                // Le bouton « Recentrer » (emplacement libéré au-dessus du son) reste toujours touchable côté web.
                 if self.slotRect != .zero { holes.append(self.slotRect.insetBy(dx: -4, dy: -4)) }
                 self.applyPassThrough(interactive: interactive, holes: holes)
             }
-            call.resolve()
+            done()
         }
     }
 
     @objc func start(_ call: CAPPluginCall) {
+        if StrasDriveNavigationPlugin.nativeControlled { call.resolve(); return }
         guard let a = call.getDouble("originLat"), let b = call.getDouble("originLng"),
-              let c = call.getDouble("destinationLat"), let d = call.getDouble("destinationLng"),
-              CLLocationCoordinate2DIsValid(.init(latitude: a, longitude: b)),
-              CLLocationCoordinate2DIsValid(.init(latitude: c, longitude: d)) else {
+              let c = call.getDouble("destinationLat"), let d = call.getDouble("destinationLng") else {
             call.reject("Invalid coordinates"); return
         }
-        let wantsEmbedded = call.getBool("embedded") ?? false
-        let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
-        let focus = CGFloat(call.getDouble("focus") ?? 0)
-        let key = call.getString("key") ?? ""
+        performStart(a: a, b: b, c: c, d: d, wantsEmbedded: call.getBool("embedded") ?? false,
+                     top: CGFloat(call.getDouble("top") ?? 0), bottom: CGFloat(call.getDouble("bottom") ?? 0),
+                     focus: CGFloat(call.getDouble("focus") ?? 0), key: call.getString("key") ?? "",
+                     resolve: { call.resolve() }, reject: { call.reject($0) })
+    }
+
+    func performStart(a: Double, b: Double, c: Double, d: Double, wantsEmbedded: Bool, top: CGFloat, bottom: CGFloat,
+                      focus: CGFloat, key: String, resolve: @escaping () -> Void, reject: @escaping (String) -> Void) {
+        guard CLLocationCoordinate2DIsValid(.init(latitude: a, longitude: b)),
+              CLLocationCoordinate2DIsValid(.init(latitude: c, longitude: d)) else {
+            reject("Invalid coordinates"); return
+        }
         Task { @MainActor in
             if focus > 0 { self.focusLine = focus }
             self.nearTarget = CLLocation(latitude: a, longitude: b).distance(from: CLLocation(latitude: c, longitude: d)) < 60
@@ -1293,17 +1321,17 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 existing.view.isHidden = false
                 self.applyCamera()
                 self.applyPassThrough(interactive: true, holes: [])
-                call.resolve(); return
+                resolve(); return
             }
             guard !self.pending, self.navigationController == nil,
                   let presenter = self.bridge?.viewController,
                   presenter.viewIfLoaded?.window != nil,
                   presenter.presentedViewController == nil else {
-                call.reject("Navigation or another screen already active"); return
+                reject("Navigation or another screen already active"); return
             }
             guard let token = Bundle.main.object(forInfoDictionaryKey: "MBXAccessToken") as? String,
                   token.hasPrefix("pk.") else {
-                call.reject("Missing Mapbox public token"); return
+                reject("Missing Mapbox public token"); return
             }
             self.pending = true
             let id = UUID()
@@ -1318,18 +1346,18 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             let request = navigation.routingProvider().calculateRoutes(options: options)
             let result = await request.result
             guard self.generation == id else {
-                call.reject("Navigation cancelled"); return
+                reject("Navigation cancelled"); return
             }
             self.pending = false
             switch result {
             case .failure(let error):
                 self.provider = nil
-                call.reject(error.localizedDescription)
+                reject(error.localizedDescription)
             case .success(let routes):
                 guard presenter.viewIfLoaded?.window != nil,
                       presenter.presentedViewController == nil else {
                     self.provider = nil
-                    call.reject("Navigation screen unavailable"); return
+                    reject("Navigation screen unavailable"); return
                 }
                 let options = NavigationOptions(
                     mapboxNavigation: navigation,
@@ -1386,7 +1414,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                             if self.themeTicks > 5 && self.themeTicks % 2 == 0 { self.paintRoute() }
                             if abs(self.slotRect.minY - self.sentSlot.minY) > 2 || abs(self.slotRect.minX - self.sentSlot.minX) > 2 {
                                 self.sentSlot = self.slotRect
-                                self.notifyListeners("slot", data: self.slotPayload())
+                                self.emit("slot", data: self.slotPayload())
                             }
                             if !self.themeRevealed {
                                 let themed = self.themeNavigationUI()
@@ -1410,15 +1438,20 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                         }
                     }
                     controller.didMove(toParent: presenter)
-                    call.resolve()
+                    resolve()
                 } else {
-                    presenter.present(controller, animated: true) { call.resolve() }
+                    presenter.present(controller, animated: true) { resolve() }
                 }
             }
         }
     }
 
     @objc func stop(_ call: CAPPluginCall) {
+        if StrasDriveNavigationPlugin.nativeControlled { call.resolve(); return }
+        performStop { call.resolve() }
+    }
+
+    func performStop(_ resolve: @escaping () -> Void) {
         Task { @MainActor in
             self.generation = UUID()
             self.pending = false
@@ -1426,16 +1459,16 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 self.tearDownEmbedded()
                 self.navigationController = nil
                 self.provider = nil
-                call.resolve()
+                resolve()
             } else if let controller = self.navigationController {
                 controller.dismiss(animated: true) {
                     self.navigationController = nil
                     self.provider = nil
-                    call.resolve()
+                    resolve()
                 }
             } else {
                 self.provider = nil
-                call.resolve()
+                resolve()
             }
         }
     }

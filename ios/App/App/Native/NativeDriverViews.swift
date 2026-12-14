@@ -263,6 +263,7 @@ struct DriverRideView: View {
     @State private var pin = ""
     @State private var showChat = false
     @State private var confirmCancel = false
+    @State private var guideError = ""
 
     private var status: String { ride.s("status") }
     private var id: String { ride.s("id") }
@@ -280,7 +281,13 @@ struct DriverRideView: View {
                         Row(title: "Gains estimés", value: euro(ride.o("fare").d("driverEarnings")))
                     }
                 }
-                Button { WebFallback.open("/driver/dashboard") } label: { Label("Ouvrir le guidage GPS", systemImage: "location.north.fill") }
+                Button {
+                    guideError = ""
+                    NativeGuidance.shared.begin(ride: ride) { guideError = $0 ?? "" }
+                } label: { Label("Ouvrir le guidage GPS", systemImage: "location.north.fill") }
+                    .buttonStyle(GoldButtonStyle())
+                ErrorText(message: guideError)
+                Button { WebFallback.open("/driver/dashboard") } label: { Text("Guidage version web (secours)") }
                     .buttonStyle(GoldButtonStyle(filled: false))
                 if !ride.o("rider").s("phone").isEmpty {
                     Button {
