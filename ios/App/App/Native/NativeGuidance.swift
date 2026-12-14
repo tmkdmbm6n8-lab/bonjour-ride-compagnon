@@ -1052,9 +1052,20 @@ final class NativeGuidance {
         passView = nil
         StrasDriveNavigationPlugin.eventSink = nil
         StrasDriveNavigationPlugin.nativeControlled = false
-        (plugin?.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='visible'", completionHandler: nil)
-        plugin?.performStop {
-            Task { @MainActor in NativeHost.backToNative() }
+        // L'écran d'accueil natif revient d'abord, PUIS la page web (cachée dessous) redevient visible :
+        // sinon on voyait clignoter l'ancienne page web (« Je suis arrivé ») et un écran blanc en fin de course.
+        let web = plugin?.bridge?.webView
+        let restore = {
+            NativeHost.backToNative()
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                web?.evaluateJavaScript("document.documentElement.style.visibility='visible'", completionHandler: nil)
+            }
+        }
+        if let plugin = plugin {
+            plugin.performStop { Task { @MainActor in restore() } }
+        } else {
+            restore()
         }
     }
 }
