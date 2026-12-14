@@ -46,6 +46,9 @@ final class DriverModel: ObservableObject {
             while !Task.isCancelled {
                 await refreshRide()
                 if tick % 2 == 0 { await refreshProfile() }
+                if tick % 4 == 0 {
+                    print("[StrasDrive] chauffeur en ligne=\(online) course=\(ride?.s("id") ?? "aucune") statut=\(ride?.s("status") ?? "-") offre=\(offer?.s("rideId") ?? "aucune")")
+                }
                 if online || ride != nil { await refreshOffer() }
                 if online && ride == nil && offer == nil { await refreshReservation() } else if reservation != nil { clearReservation() }
                 tick += 1
@@ -114,7 +117,12 @@ final class DriverModel: ObservableObject {
     }
 
     private func refreshOffer() async {
-        guard let res = try? await NativeAPI.shared.call("GET", "/drivers/offers") else { return }
+        let res: JSON
+        do { res = try await NativeAPI.shared.call("GET", "/drivers/offers") } catch {
+            print("[StrasDrive] ERREUR lecture des offres : \(error.localizedDescription)")
+            return
+        }
+        if let n = res["offer"] as? JSON, n.s("rideId") != lastOfferId { print("[StrasDrive] nouvelle offre reçue : \(n.s("rideId"))") }
         let next = res["offer"] as? JSON
         if let n = next, n.s("rideId") != lastOfferId {
             lastOfferId = n.s("rideId")
