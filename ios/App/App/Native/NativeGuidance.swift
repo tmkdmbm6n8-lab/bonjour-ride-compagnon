@@ -98,6 +98,11 @@ final class GuidanceModel: ObservableObject {
     }
 }
 
+private struct SheetTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { let n = nextValue(); if n > 0 { value = n } }
+}
+
 private struct OverlayRectsKey: PreferenceKey {
     static var defaultValue: [CGRect] = []
     static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
@@ -162,24 +167,28 @@ struct GuidanceOverlayView: View {
         VStack(spacing: 0) {
             banner.reportsOverlayRect()
             Spacer(minLength: 0)
-            sheet.reportsOverlayRect()
-        }
-        // Bouton « recentrer » sous le bouton du son de la navigation (même taille, même style).
-        .overlay(alignment: .topLeading) {
-            if model.slot.width > 10 {
+            // Bouton « recentrer » juste au-dessus du volet, sous le bouton du son : il monte et descend avec le volet.
+            HStack {
                 Button(action: { model.userMoved = false; recenter() }) {
-                    Image(systemName: "scope").font(.system(size: model.slot.width * 0.42, weight: .semibold)).foregroundColor(.white)
-                        .frame(width: model.slot.width, height: model.slot.width)
+                    Image(systemName: "scope").font(.system(size: roundSize * 0.42, weight: .semibold)).foregroundColor(.white)
+                        .frame(width: roundSize, height: roundSize)
                         .background(GuidanceOverlayView.rgb(0x0E1117)).clipShape(Circle())
                         .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2E3442), lineWidth: 1.5))
                 }
                 .accessibilityLabel("Recentrer la carte")
                 .reportsOverlayRect()
-                .padding(.leading, model.slot.minX).padding(.top, model.slot.minY)
+                Spacer()
             }
+            .padding(.leading, 12).padding(.bottom, 6)
+            sheet.reportsOverlayRect()
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: SheetTopKey.self, value: g.frame(in: .global).minY)
+                })
         }
         .ignoresSafeArea()
         .onPreferenceChange(OverlayRectsKey.self) { rects in NativeGuidance.setOverlayHoles(rects) }
+        // Le volet change de hauteur (détails ouverts, attente…) : le bouton du son et la caméra suivent.
+        .onPreferenceChange(SheetTopKey.self) { top in NativeGuidance.shared.sheetMoved(top: top) }
         .onReceive(clock) { now = $0 }
         .sheet(isPresented: $showChat) { ChatView(rideId: model.id, me: "driver") }
         .sheet(isPresented: $pinOpen) { pinSheet }
@@ -193,6 +202,9 @@ struct GuidanceOverlayView: View {
     }
 
     // MARK: Bandeau de manœuvre (en haut)
+
+    /// Même taille que le bouton du son de la navigation.
+    private var roundSize: CGFloat { model.slot.width > 10 ? model.slot.width : 49 }
 
     private var rider: JSON { model.ride.o("rider") }
     private var riderName: String { rider.s("name", "Passager") }
@@ -637,7 +649,7 @@ final class NativeGuidance {
         let t = target(of: model.ride)
         guard t.has("lat"), t.has("lng") else { fail("Adresse de la course introuvable.", completion); return }
         let status = model.status
-        let focus = window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
+        let focus = lastSheetTop > 0 ? lastSheetTop : window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
         let bannerBottom = window.safeAreaInsets.top + 96
         let key = "\(model.id)-\(status == "in_progress" ? "d" : "p")"
         plugin.performStart(a: here.latitude, b: here.longitude, c: t.d("lat"), d: t.d("lng"), wantsEmbedded: true,
@@ -695,6 +707,18 @@ final class NativeGuidance {
         model.startPolling()
     }
 
+    private var lastSheetTop: CGFloat = 0
+
+    /// Le haut du volet a bougé : le bouton du son (et l'emplacement du bouton recentrer) se replacent juste au-dessus.
+    func sheetMoved(top: CGFloat) {
+        guard active, !changing, top > 100, abs(top - lastSheetTop) > 2, let plugin = plugin,
+              let window = bridgeVC?.view.window else { return }
+        lastSheetTop = top
+        let bannerBottom = window.safeAreaInsets.top + 96
+        plugin.applyLayout(top: 0, bottom: mapOverscan, focus: top, bannerBottom: bannerBottom, interactive: true,
+                           holes: NativeGuidance.overlayHoles) {}
+    }
+
     /// Le bandeau bas du SDK Mapbox (bloc bleu sous notre volet) est masqué : notre volet le remplace.
     private func hideSdkBottomBanner(repeats: Int = 8) {
         if let web = plugin?.bridge?.webView {
@@ -721,7 +745,7 @@ final class NativeGuidance {
         guard active, !changing, let plugin = plugin, let model = model,
               let window = bridgeVC?.view.window, let here = NativeLocation.shared.last else { return }
         let status = model.status
-        let focus = window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
+        let focus = lastSheetTop > 0 ? lastSheetTop : window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
         let bannerBottom = window.safeAreaInsets.top + 96
         if status == "in_progress" {
             changing = true
@@ -757,6 +781,7 @@ final class NativeGuidance {
     func end() {
         guard active else { return }
         active = false
+        lastSheetTop = 0
         model?.stopPolling()
         model = nil
         if let host = hosting {
