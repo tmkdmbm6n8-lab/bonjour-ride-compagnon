@@ -402,6 +402,8 @@ struct OfferView: View {
 }
 
 /// Carte de l'offre : même style sombre Mapbox, même ligne GPS dorée (#d4af37) que l'app.
+/// La carte est posée dans un conteneur UIKit à sa vraie taille dès la création, et elle se recadre
+/// à chaque changement de taille tant que le chauffeur ne l'a pas touchée.
 struct OfferMiniMap: UIViewRepresentable {
     let offer: JSON
 
@@ -427,27 +429,42 @@ struct OfferMiniMap: UIViewRepresentable {
         return []
     }
 
-    func makeUIView(context: Context) -> MapView {
+    func makeUIView(context: Context) -> OfferMapContainer {
+        let screen = UIScreen.main.bounds.width
+        let initial = CGRect(x: 0, y: 0, width: max(200, screen - 72), height: 300)
         let center = pickup ?? NativeLocation.shared.last?.coordinate ?? CLLocationCoordinate2D(latitude: 48.5734, longitude: 7.7521)
-        let map = MapView(frame: .zero, mapInitOptions: MapInitOptions(cameraOptions: CameraOptions(center: center, zoom: 13), styleURI: .dark))
+        let map = MapView(frame: initial, mapInitOptions: MapInitOptions(cameraOptions: CameraOptions(center: center, zoom: 13), styleURI: .dark))
+        map.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         map.ornaments.options.scaleBar.visibility = .hidden
         map.ornaments.options.compass.visibility = .hidden
         map.ornaments.options.logo.position = .bottomLeft
         map.ornaments.options.logo.margins = CGPoint(x: 8, y: 6)
         map.ornaments.options.attributionButton.position = .bottomRight
         map.ornaments.options.attributionButton.margins = CGPoint(x: 6, y: 4)
-        // Carte manipulable au doigt : déplacer (1 doigt), zoomer/dézoomer (pincer à 2 doigts), double tap = zoom.
-        // Rotation, inclinaison, « tap à 2 doigts = dézoom » et zoom rapide sont coupés : ils faisaient
-        // dézoomer ou glisser la carte toute seule pendant un pincement.
+        // Un doigt = déplacer, pincer = zoomer/dézoomer (zoom centré sous les doigts), double tap = zoom.
         map.gestures.options.panEnabled = true
         map.gestures.options.pinchEnabled = true
-        map.gestures.options.pinchPanEnabled = true
+        map.gestures.options.pinchPanEnabled = false
+        map.gestures.options.simultaneousRotateAndPinchZoomEnabled = false
         map.gestures.options.rotateEnabled = false
         map.gestures.options.pitchEnabled = false
         map.gestures.options.doubleTapToZoomInEnabled = true
         map.gestures.options.doubleTouchToZoomOutEnabled = false
         map.gestures.options.quickZoomEnabled = false
-        // Bouton « recentrer » : revient sur le trajet complet après avoir bougé la carte.
+        map.gestures.options.focalPoint = nil
+
+        let box = OfferMapContainer(frame: initial, map: map)
+        let c = context.coordinator
+        c.box = box
+        box.onResize = { [weak c] in c?.fitIfUntouched() }
+
+        // Tant qu'un doigt touche la carte, la page autour ne défile plus ; la carte arrête aussi de se recadrer seule.
+        let lock = ScrollLockGesture(target: nil, action: nil)
+        lock.delegate = c
+        lock.onTouch = { [weak c] in c?.touched = true }
+        map.addGestureRecognizer(lock)
+
+        // Bouton « recentrer » : revient sur le trajet complet.
         let recenter = UIButton(type: .system)
         recenter.setImage(UIImage(systemName: "scope", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)), for: .normal)
         recenter.tintColor = .white
@@ -457,31 +474,26 @@ struct OfferMiniMap: UIViewRepresentable {
         recenter.layer.borderColor = UIColor.white.withAlphaComponent(0.15).cgColor
         recenter.accessibilityLabel = "Recentrer sur le trajet"
         recenter.translatesAutoresizingMaskIntoConstraints = false
-        map.addSubview(recenter)
+        box.addSubview(recenter)
         NSLayoutConstraint.activate([
             recenter.widthAnchor.constraint(equalToConstant: 38), recenter.heightAnchor.constraint(equalToConstant: 38),
-            recenter.topAnchor.constraint(equalTo: map.topAnchor, constant: 10),
-            recenter.trailingAnchor.constraint(equalTo: map.trailingAnchor, constant: -10),
+            recenter.topAnchor.constraint(equalTo: box.topAnchor, constant: 10),
+            recenter.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -10),
         ])
-        let coordinator = context.coordinator
-        coordinator.map = map
-        recenter.addAction(UIAction { [weak coordinator] _ in coordinator?.fit(animated: true) }, for: .touchUpInside)
-        // Cadrage une fois la carte chargée et à sa vraie taille (sinon le trajet sort du cadre).
-        coordinator.loaded = map.mapboxMap.onMapLoaded.observeNext { [weak coordinator] _ in coordinator?.fit(animated: false) }
-        // Pendant qu'un doigt est sur la carte, la page autour ne défile plus : seule la carte bouge.
-        let lock = ScrollLockGesture(target: nil, action: nil)
-        lock.delegate = context.coordinator
-        map.addGestureRecognizer(lock)
-        context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
-        context.coordinator.points = map.annotations.makePointAnnotationManager()
-        return map
+        recenter.addAction(UIAction { [weak c] _ in c?.fit(animated: true) }, for: .touchUpInside)
+
+        c.lines = map.annotations.makePolylineAnnotationManager()
+        c.points = map.annotations.makePointAnnotationManager()
+        c.loaded = map.mapboxMap.onMapLoaded.observeNext { [weak c] _ in c?.fitIfUntouched() }
+        return box
     }
 
-    func updateUIView(_ map: MapView, context: Context) {
+    func updateUIView(_ box: OfferMapContainer, context: Context) {
         let c = context.coordinator
         let key = offer.s("rideId")
         guard key != c.key else { return }
         c.key = key
+        c.touched = false
         let route = line
         if route.count >= 2 {
             var outline = PolylineAnnotation(lineCoordinates: route)
@@ -512,7 +524,8 @@ struct OfferMiniMap: UIViewRepresentable {
         if let p = pickup { all.append(p) }
         if let d = dropoff { all.append(d) }
         c.coords = all
-        DispatchQueue.main.async { c.fit(animated: false) }
+        c.fitIfUntouched()
+        DispatchQueue.main.async { c.fitIfUntouched() }
     }
 
     /// Bonhomme (prise en charge) : rond vert, silhouette sombre.
@@ -548,19 +561,32 @@ struct OfferMiniMap: UIViewRepresentable {
         var points: PointAnnotationManager?
         var key = ""
         var coords: [CLLocationCoordinate2D] = []
-        weak var map: MapView?
+        weak var box: OfferMapContainer?
         var loaded: Any?
+        var touched = false
 
-        /// Cadre la caméra pour voir départ, arrivée et tout le trajet (marge pour les icônes et le bouton).
+        func fitIfUntouched() { if !touched { fit(animated: false) } }
+
+        /// Cadre départ + arrivée + trajet au centre de la carte, avec une marge autour.
         func fit(animated: Bool) {
-            guard let map = map, !coords.isEmpty, map.bounds.width > 10, map.bounds.height > 10 else { return }
-            let padding = UIEdgeInsets(top: 56, left: 36, bottom: 40, right: 36)
-            let target: CameraOptions
-            if coords.count == 1 {
-                target = CameraOptions(center: coords[0], zoom: 15, bearing: 0, pitch: 0)
-            } else if let cam = try? map.mapboxMap.camera(for: coords, camera: CameraOptions(bearing: 0, pitch: 0), coordinatesPadding: padding, maxZoom: 16.5, offset: nil) {
-                target = cam
-            } else { return }
+            guard let box = box, !coords.isEmpty else { return }
+            let map = box.map
+            let size = map.bounds.size
+            guard size.width > 50, size.height > 50 else { return }
+            let lats = coords.map { $0.latitude }, lngs = coords.map { $0.longitude }
+            let minLat = lats.min()!, maxLat = lats.max()!, minLng = lngs.min()!, maxLng = lngs.max()!
+            // Centre en Mercator (exact même quand le trajet est haut/bas).
+            func mercY(_ lat: Double) -> Double { log(tan(.pi / 4 + lat * .pi / 360)) }
+            func latFromY(_ y: Double) -> Double { (2 * atan(exp(y)) - .pi / 2) * 180 / .pi }
+            let yMin = mercY(minLat), yMax = mercY(maxLat)
+            let center = CLLocationCoordinate2D(latitude: latFromY((yMin + yMax) / 2), longitude: (minLng + maxLng) / 2)
+            let pad: Double = 48
+            let w = max(40, Double(size.width) - pad * 2), h = max(40, Double(size.height) - pad * 2)
+            // Au zoom z, le monde fait 512·2^z points de large (tuiles Mapbox).
+            let spanX = max((maxLng - minLng) / 360, 0.000_002)
+            let spanY = max((yMax - yMin) / (2 * .pi), 0.000_002)
+            let zoom = max(3, min(16, min(log2(w / (512 * spanX)), log2(h / (512 * spanY)))))
+            let target = CameraOptions(center: center, padding: .zero, zoom: CGFloat(zoom), bearing: 0, pitch: 0)
             if animated { _ = map.camera.ease(to: target, duration: 0.45) } else { map.mapboxMap.setCamera(to: target) }
         }
 
@@ -568,10 +594,38 @@ struct OfferMiniMap: UIViewRepresentable {
     }
 }
 
+/// Conteneur de la carte : garde la carte à la taille exacte de son cadre SwiftUI.
+final class OfferMapContainer: UIView {
+    let map: MapView
+    var onResize: (() -> Void)?
+    private var lastSize: CGSize = .zero
+
+    init(frame: CGRect, map: MapView) {
+        self.map = map
+        super.init(frame: frame)
+        clipsToBounds = true
+        map.frame = bounds
+        addSubview(map)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if map.frame != bounds { map.frame = bounds }
+        if bounds.size != lastSize, bounds.width > 50, bounds.height > 50 {
+            lastSize = bounds.size
+            map.layoutIfNeeded()
+            onResize?()
+        }
+    }
+}
+
 /// Bloque le défilement des ScrollView parentes tant qu'un doigt touche la carte,
 /// sans gêner les gestes de la carte (déplacer, pincer, pivoter).
 final class ScrollLockGesture: UIGestureRecognizer {
     private var locked: [UIScrollView] = []
+    var onTouch: (() -> Void)?
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -581,6 +635,7 @@ final class ScrollLockGesture: UIGestureRecognizer {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch?()
         if locked.isEmpty {
             var v = view?.superview
             while let current = v {
