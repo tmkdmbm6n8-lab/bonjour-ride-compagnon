@@ -29,6 +29,7 @@
 		4F2AA3022FA520000075D002 /* NativeRiderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2022FA520000075C002 /* NativeRiderViews.swift */; };
 		4F2AA3032FA520000075D003 /* NativeDriverViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2032FA520000075C003 /* NativeDriverViews.swift */; };
 		4F2AA3042FA520000075D004 /* NativeRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2042FA520000075C004 /* NativeRoot.swift */; };
+		4F2AA3052FA520000075D005 /* NativeMoreViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2052FA520000075C005 /* NativeMoreViews.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -78,6 +79,7 @@
 		4F2AA2022FA520000075C002 /* NativeRiderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRiderViews.swift; sourceTree = "<group>"; };
 		4F2AA2032FA520000075C003 /* NativeDriverViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDriverViews.swift; sourceTree = "<group>"; };
 		4F2AA2042FA520000075C004 /* NativeRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRoot.swift; sourceTree = "<group>"; };
+		4F2AA2052FA520000075C005 /* NativeMoreViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMoreViews.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -182,6 +184,7 @@
 				4F2AA2022FA520000075C002 /* NativeRiderViews.swift */,
 				4F2AA2032FA520000075C003 /* NativeDriverViews.swift */,
 				4F2AA2042FA520000075C004 /* NativeRoot.swift */,
+				4F2AA2052FA520000075C005 /* NativeMoreViews.swift */,
 			);
 			path = Native;
 			sourceTree = "<group>";
@@ -321,6 +324,7 @@
 				4F2AA3022FA520000075D002 /* NativeRiderViews.swift in Sources */,
 				4F2AA3032FA520000075D003 /* NativeDriverViews.swift in Sources */,
 				4F2AA3042FA520000075D004 /* NativeRoot.swift in Sources */,
+				4F2AA3052FA520000075D005 /* NativeMoreViews.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -676,7 +676,7 @@ struct RideDetailView: View {
                 }
             }
             if ride.s("status") == "completed" {
-                Button { web = WebPage(url: URL(string: "https://strasdrive.fr/rides/\(ride.s("id"))")!) } label: { Text("Voir la facture") }
+                Button { WebFallback.open("/rides/\(ride.s("id"))") } label: { Text("Voir la facture") }
                     .buttonStyle(GoldButtonStyle(filled: false))
             }
         }
@@ -790,7 +790,7 @@ struct ProfileView: View {
                 linkRow("Politique de confidentialité", "https://strasdrive.fr/privacy")
                 linkRow("Mentions légales", "https://strasdrive.fr/mentions-legales")
             }
-            Button { WebFallback.open("/profile") } label: { Text("Données personnelles et suppression du compte") }
+            NavigationLink(destination: PrivacyView()) { Text("Données personnelles et suppression du compte") }
                 .buttonStyle(GoldButtonStyle(filled: false))
             Button { confirmSignOut = true } label: { Text("Se déconnecter") }
                 .buttonStyle(GoldButtonStyle(filled: false, danger: true))

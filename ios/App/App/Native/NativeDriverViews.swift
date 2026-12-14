@@ -480,10 +480,11 @@ struct DriverMenuView: View {
             NavigationLink(destination: WalletView()) { menuRow("Portefeuille et virements", "creditcard.fill") }
             NavigationLink(destination: ProfileView()) { menuRow("Mon profil", "person.fill") }
             NavigationLink(destination: InboxView()) { menuRow("Messages de l’assistance", "tray.fill") }
-            Button { WebFallback.open("/driver/profile") } label: { menuRow("Véhicule et documents", "doc.text.fill") }
-            Button { WebFallback.open("/driver/preferences") } label: { menuRow("Préférences de course", "slider.horizontal.3") }
-            Button { WebFallback.open("/driver/private-clients") } label: { menuRow("Clients privés", "person.2.fill") }
-            Button { WebFallback.open("/driver/discover") } label: { menuRow("Carte de la demande", "map.fill") }
+            NavigationLink(destination: VehicleView()) { menuRow("Mon véhicule", "car.fill") }
+            NavigationLink(destination: DocumentsView()) { menuRow("Mes documents", "doc.text.fill") }
+            NavigationLink(destination: DriverPrefsView()) { menuRow("Préférences de course", "slider.horizontal.3") }
+            NavigationLink(destination: PrivateClientsView()) { menuRow("Clients privés", "person.2.fill") }
+            NavigationLink(destination: DiscoverView()) { menuRow("Demande à venir", "map.fill") }
             if session.isAdmin { Button { WebFallback.open("/admin") } label: { menuRow("Administration", "gearshape.fill") } }
             Button { session.setDriverMode(false) } label: { Text("Passer en mode passager") }
                 .buttonStyle(GoldButtonStyle(filled: false))
