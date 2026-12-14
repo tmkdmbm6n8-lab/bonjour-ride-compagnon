@@ -561,6 +561,9 @@ enum NavPassThrough {
 }
 
 @objc(StrasDriveNavigationPlugin)
+/// Fournisseur de navigation Mapbox unique, réutilisé à chaque guidage.
+@MainActor var sharedNavProvider: MapboxNavigationProvider?
+
 public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, NavigationViewControllerDelegate, UIGestureRecognizerDelegate {
     public let identifier = "StrasDriveNavigationPlugin"
     public let jsName = "StrasDriveNavigation"
@@ -1349,7 +1352,10 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.pending = true
             let id = UUID()
             self.generation = id
-            let provider = MapboxNavigationProvider(coreConfig: .init(locationSource: .live, ttsConfig: .localOnly))
+            // Un seul MapboxNavigationProvider pour toute la vie de l'app : le SDK plante (checkInstanceIsUnique)
+            // si on en crée un deuxième pendant que l'ancien existe encore (ex. passage au guidage vers la destination après le PIN).
+            let provider = sharedNavProvider ?? MapboxNavigationProvider(coreConfig: .init(locationSource: .live, ttsConfig: .localOnly))
+            sharedNavProvider = provider
             self.provider = provider
             let navigation = provider.mapboxNavigation
             let options = NavigationRouteOptions(coordinates: [
