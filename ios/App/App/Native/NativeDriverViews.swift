@@ -381,7 +381,7 @@ struct OfferView: View {
     private var paymentIcon: String { payment == "cash" ? "banknote" : payment == "card" ? "creditcard" : "wallet.pass" }
 
     var body: some View {
-        ScrollView {
+        VStack(spacing: 0) {  // plein écran : la carte prend toute la place libre
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "calendar.badge.clock").font(.system(size: 20, weight: .semibold)).foregroundColor(goldTitle)
@@ -407,7 +407,7 @@ struct OfferView: View {
                 Text("Prise en charge à \(max(1, offer.i("etaMinutes"))) min · \(kmLabel(offer.d("distanceToPickupMeters")))")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 16).padding(.bottom, 12)
                 OfferMiniMap(offer: offer)
-                    .frame(height: min(300, max(150, UIScreen.main.bounds.height - 520)))
+                    .frame(minHeight: 150, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
                     .accessibilityLabel("Carte : départ \(offer.o("pickup").s("address")), arrivée \(offer.o("dropoff").s("address"))")
@@ -447,7 +447,7 @@ struct OfferView: View {
             .background(LinearGradient(colors: [cardTop, cardBottom], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 30))
             .overlay(RoundedRectangle(cornerRadius: 30).stroke(goldBorder, lineWidth: 1))
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         }
         .background(Theme.bg.ignoresSafeArea())
         .onAppear {
@@ -497,12 +497,10 @@ struct ReservationOfferView: View {
         return f.string(from: d)
     }
     private var payment: String { reservation.s("payment_method", "wallet") }
-    /// La carte prend la place qui reste pour que les boutons restent visibles sans faire défiler.
-    private var mapHeight: CGFloat { min(300, max(150, UIScreen.main.bounds.height - 560)) }
     private var deadline: Double { reservation.d("deadline") }
 
     var body: some View {
-        ScrollView {
+        VStack(spacing: 0) {  // plein écran : la carte prend toute la place libre
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "calendar.badge.clock").font(.system(size: 20, weight: .semibold)).foregroundColor(blue)
@@ -540,7 +538,7 @@ struct ReservationOfferView: View {
                 }
                 if let data = mapData {
                     OfferMiniMap(offer: data)
-                        .frame(height: mapHeight)
+                        .frame(minHeight: 150, maxHeight: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 20))
                         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
                         .accessibilityLabel("Carte : départ \(reservation.s("pickup_address")), arrivée \(reservation.s("dropoff_address"))")
@@ -552,12 +550,13 @@ struct ReservationOfferView: View {
                 } else if mapFailed {
                     address(icon: "mappin.and.ellipse", tint: ReservationOfferView.rgb(0x2EE07B), title: "Départ", value: reservation.s("pickup_address")).padding(.top, 18)
                     address(icon: "flag", tint: red, title: "Arrivée", value: reservation.s("dropoff_address")).padding(.top, 14)
+                    Spacer(minLength: 0)
                 } else {
                     ZStack {
                         ReservationOfferView.rgb(0x1B1C20)
                         ProgressView().tint(blue)
                     }
-                    .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.top, 12)
+                    .frame(minHeight: 150, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.top, 12)
                 }
                 ErrorText(message: model.error).padding(.top, 8)
                 HStack(spacing: 12) {
@@ -593,7 +592,7 @@ struct ReservationOfferView: View {
             .background(LinearGradient(colors: [ReservationOfferView.rgb(0x111B2B), ReservationOfferView.rgb(0x0C1018)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 30))
             .overlay(RoundedRectangle(cornerRadius: 30).stroke(blueBorder, lineWidth: 1))
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         }
         .background(Theme.bg.ignoresSafeArea())
         .onAppear { tick() }
