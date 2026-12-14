@@ -12,7 +12,7 @@ private let mapOverscan: CGFloat = -160
 
 private func sheetHeight(_ status: String) -> CGFloat {
     switch status {
-    case "arrived": return 200
+    case "arrived": return 250
     case "in_progress": return 190
     default: return 200
     }
@@ -31,6 +31,8 @@ final class GuidanceModel: ObservableObject {
     /// Temps / distance restants donnés par le SDK de navigation (événement « progress »).
     @Published var remainingSeconds: Double = 0
     @Published var remainingMeters: Double = 0
+    /// Emplacement libre sous le bouton du son de la navigation (coordonnées écran), donné par le plugin.
+    @Published var slot: CGRect = .zero
     var onStatusChange: ((String) -> Void)?
     var onEnd: (() -> Void)?
     private var loop: Task<Void, Never>?
@@ -75,6 +77,12 @@ final class GuidanceModel: ObservableObject {
         } catch { self.error = error.localizedDescription }
     }
 
+    func apply(slot data: [String: Any]) {
+        func n(_ k: String) -> CGFloat { CGFloat((data[k] as? NSNumber)?.doubleValue ?? 0) }
+        let r = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h"))
+        if r.width > 10 { slot = r }
+    }
+
     func apply(progress data: [String: Any]) {
         if let s = (data["durationRemaining"] as? NSNumber)?.doubleValue { remainingSeconds = max(0, s) }
         if let m = (data["distanceRemaining"] as? NSNumber)?.doubleValue { remainingMeters = max(0, m) }
@@ -113,15 +121,26 @@ private struct TopRounded: Shape {
     }
 }
 
+/// Coins arrondis seulement en bas (bandeau collé en haut du téléphone).
+private struct BottomRounded: Shape {
+    var radius: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(UIBezierPath(roundedRect: rect, byRoundingCorners: [.bottomLeft, .bottomRight],
+                          cornerRadii: CGSize(width: radius, height: radius)).cgPath)
+    }
+}
+
 struct GuidanceOverlayView: View {
     @ObservedObject var model: GuidanceModel
     var bottomInset: CGFloat = 0
+    var topInset: CGFloat = 0
     let recenter: () -> Void
     let quit: () -> Void
     @State private var showChat = false
     @State private var confirmCancel = false
     @State private var detailsOpen = false
     @State private var pinOpen = false
+    @State private var profileOpen = false
     @State private var now = Date()
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -143,24 +162,28 @@ struct GuidanceOverlayView: View {
         VStack(spacing: 0) {
             banner.reportsOverlayRect()
             Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                if model.userMoved {
-                    Button(action: { model.userMoved = false; recenter() }) {
-                        Image(systemName: "location.fill").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
-                            .frame(width: 48, height: 48).background(Color(red: 20 / 255, green: 36 / 255, blue: 61 / 255)).clipShape(Circle())
-                            .overlay(Circle().stroke(Color.white.opacity(0.15), lineWidth: 1))
-                    }.accessibilityLabel("Recentrer la carte")
-                }
-            }.padding(.horizontal, 14).padding(.bottom, 8)
-            .reportsOverlayRect()
             sheet.reportsOverlayRect()
         }
-        .ignoresSafeArea(edges: .bottom)
+        // Bouton « recentrer » sous le bouton du son de la navigation (même taille, même style).
+        .overlay(alignment: .topLeading) {
+            if model.slot.width > 10 {
+                Button(action: { model.userMoved = false; recenter() }) {
+                    Image(systemName: "scope").font(.system(size: model.slot.width * 0.42, weight: .semibold)).foregroundColor(.white)
+                        .frame(width: model.slot.width, height: model.slot.width)
+                        .background(GuidanceOverlayView.rgb(0x0E1117)).clipShape(Circle())
+                        .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2E3442), lineWidth: 1.5))
+                }
+                .accessibilityLabel("Recentrer la carte")
+                .reportsOverlayRect()
+                .padding(.leading, model.slot.minX).padding(.top, model.slot.minY)
+            }
+        }
+        .ignoresSafeArea()
         .onPreferenceChange(OverlayRectsKey.self) { rects in NativeGuidance.setOverlayHoles(rects) }
         .onReceive(clock) { now = $0 }
         .sheet(isPresented: $showChat) { ChatView(rideId: model.id, me: "driver") }
         .sheet(isPresented: $pinOpen) { pinSheet }
+        .sheet(isPresented: $profileOpen) { profileSheet }
         .alert(isPresented: $confirmCancel) {
             Alert(title: Text("Annuler cette course ?"), message: Text("Le passager sera prévenu et la course relancée."),
                   primaryButton: .destructive(Text("Annuler la course")) {
@@ -171,28 +194,96 @@ struct GuidanceOverlayView: View {
 
     // MARK: Bandeau de manœuvre (en haut)
 
+    private var rider: JSON { model.ride.o("rider") }
+    private var riderName: String { rider.s("name", "Passager") }
+    private var initial: String { String(riderName.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased() }
+
     private var banner: some View {
         HStack(spacing: 12) {
             if let img = model.arrow {
-                Image(uiImage: img).resizable().scaledToFit().frame(width: 44, height: 44)
+                Image(uiImage: img).resizable().scaledToFit().frame(width: 40, height: 40)
             } else {
-                Image(systemName: "arrow.up").font(.system(size: 30, weight: .bold)).foregroundColor(.white).frame(width: 44, height: 44)
+                Image(systemName: "location.north.fill").font(.system(size: 26, weight: .bold)).foregroundColor(.white).frame(width: 40, height: 40)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.distance.isEmpty ? "—" : model.distance).font(.system(size: 26, weight: .bold)).foregroundColor(Theme.gold)
-                Text(model.street.isEmpty ? target.s("address") : model.street).font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white).lineLimit(2)
+                Text(model.street.isEmpty ? stage : model.street).font(.system(size: 20, weight: .heavy)).foregroundColor(.white)
+                    .lineLimit(1).truncationMode(.tail)
+                if !model.distance.isEmpty {
+                    Text(model.distance).font(.system(size: 17, weight: .heavy)).foregroundColor(priceGold)
+                }
             }
-            Spacer()
-            Button(action: quit) {
-                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
-                    .frame(width: 34, height: 34).background(Color.white.opacity(0.14)).clipShape(Circle())
-            }.accessibilityLabel("Fermer le guidage")
+            Spacer(minLength: 6)
+            Button { showChat = true } label: {
+                Image(systemName: "message").font(.system(size: 19, weight: .semibold)).foregroundColor(.white)
+                    .frame(width: 46, height: 46).background(GuidanceOverlayView.rgb(0x161A24)).clipShape(Circle())
+                    .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2E3442), lineWidth: 1.5))
+            }.accessibilityLabel("Chat avec le passager")
+            Button { profileOpen = true } label: { avatar(size: 46) }
+                .accessibilityLabel("Informations du passager")
         }
-        .padding(12)
-        .background(Color(red: 11 / 255, green: 13 / 255, blue: 18 / 255))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .padding(.horizontal, 10).padding(.top, 6)
+        .padding(.horizontal, 16).padding(.top, topInset + 10).padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+        .background(sheetBg)
+        .clipShape(BottomRounded(radius: 26))
+    }
+
+    /// Photo de profil du passager (ou son initiale), cerclée de doré.
+    private func avatar(size: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(GuidanceOverlayView.rgb(0x1E1A10))
+            Text(initial.isEmpty ? "?" : initial).font(.system(size: size * 0.42, weight: .bold)).foregroundColor(.white)
+            if let url = URL(string: rider.s("avatar")), !rider.s("avatar").isEmpty {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() } else { Color.clear }
+                }
+            }
+        }
+        .frame(width: size, height: size).clipShape(Circle())
+        .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x78590A), lineWidth: 1.5))
+    }
+
+    private var profileSheet: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 16) {
+                    HStack {
+                        Text("Informations du passager").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                        Spacer()
+                        Button { profileOpen = false } label: {
+                            Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                                .frame(width: 38, height: 38).background(Color.white.opacity(0.1)).clipShape(Circle())
+                        }.accessibilityLabel("Fermer")
+                    }
+                    avatar(size: 92).padding(.top, 6)
+                    Text(riderName).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Text("★ \(rider["rating"] is NSNumber ? String(format: "%.1f", rider.d("rating")) : "—")")
+                        .font(.system(size: 16, weight: .semibold)).foregroundColor(priceGold)
+                    VStack(alignment: .leading, spacing: 14) {
+                        if !rider.s("phone").trimmingCharacters(in: .whitespaces).isEmpty {
+                            infoRow("Téléphone", rider.s("phone"))
+                            Button {
+                                let digits = rider.s("phone").filter { "+0123456789".contains($0) }
+                                if let url = URL(string: "tel://\(digits)") { UIApplication.shared.open(url) }
+                            } label: { Label("Appeler", systemImage: "phone.fill") }
+                                .buttonStyle(GoldButtonStyle(filled: false))
+                        }
+                        infoRow("Prise en charge", model.ride.o("pickup").s("address", "Non renseignée"))
+                        infoRow("Destination", model.ride.o("dropoff").s("address", "Non renseignée"))
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(sheetBg).clipShape(RoundedRectangle(cornerRadius: 18))
+                }
+                .padding(20)
+            }
+        }
+    }
+
+    private func infoRow(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 13)).foregroundColor(soft)
+            Text(value).font(.system(size: 16)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: Volet du bas (comme sur le site)
@@ -268,6 +359,8 @@ struct GuidanceOverlayView: View {
                 .transition(.opacity)
             }
 
+            if model.status == "arrived" { waitingBars }
+
             if !model.error.isEmpty { Text(model.error).font(.system(size: 13)).foregroundColor(Theme.danger) }
 
             HStack(spacing: 10) {
@@ -287,6 +380,50 @@ struct GuidanceOverlayView: View {
         .background(sheetBg)
         .clipShape(TopRounded(radius: 26))
         .overlay(TopRounded(radius: 26).stroke(Color.white.opacity(0.06), lineWidth: 1))
+    }
+
+    // MARK: Attente chez le passager : 2 min gratuites (jaune) · 5 min payantes (orange) · délai terminé (vert)
+
+    private var arrivedAt: Date? {
+        let raw = model.ride.s("arrived_at").isEmpty ? model.ride.s("arrivedAt") : model.ride.s("arrived_at")
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: raw) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: raw)
+    }
+
+    private var waitingBars: some View {
+        let elapsed = max(0, Int(now.timeIntervalSince(arrivedAt ?? now)))
+        let free = 120, paid = 300
+        let p1 = min(1, Double(elapsed) / Double(free))
+        let p2 = min(1, max(0, Double(elapsed - free) / Double(paid)))
+        let p3: Double = elapsed >= free + paid ? 1 : 0
+        let label = elapsed >= free + paid ? "Attente terminée" : elapsed >= free ? "Attente payante" : "Attente du passager"
+        return VStack(spacing: 8) {
+            HStack {
+                Text(label).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                Spacer()
+                Text(String(format: "%02d:%02d", elapsed / 60, elapsed % 60)).font(.system(size: 20, weight: .medium)).monospacedDigit()
+                    .foregroundColor(.white)
+            }
+            HStack(spacing: 6) {
+                bar(p1, GuidanceOverlayView.rgb(0xDFBC79))
+                bar(p2, GuidanceOverlayView.rgb(0xE99A46))
+                bar(p3, GuidanceOverlayView.rgb(0x4ADE80))
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func bar(_ progress: Double, _ color: Color) -> some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(GuidanceOverlayView.rgb(0x393B42))
+                Capsule().fill(color).frame(width: g.size.width * CGFloat(progress))
+            }
+        }
+        .frame(height: 5)
     }
 
     @ViewBuilder private var mainAction: some View {
@@ -476,7 +613,8 @@ final class NativeGuidance {
                 switch name {
                 case "banner": model?.apply(banner: data)
                 case "progress": model?.apply(progress: data)
-                case "userMoved": model?.userMoved = true
+                case "userMoved": model?.userMoved = true; model?.apply(slot: data)
+                case "slot": model?.apply(slot: data)
                 case "closed": NativeGuidance.shared.closeByUser()
                 default: break
                 }
@@ -531,7 +669,7 @@ final class NativeGuidance {
         guard let model = model, let bridge = bridgeVC else { return }
         // La page web est masquée : seule la carte (derrière) et l'écran natif (devant) restent visibles.
         (plugin?.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
-        let root = GuidanceOverlayView(model: model, bottomInset: window.safeAreaInsets.bottom,
+        let root = GuidanceOverlayView(model: model, bottomInset: window.safeAreaInsets.bottom, topInset: window.safeAreaInsets.top,
                                        recenter: { [weak self] in self?.plugin?.performRecenter {} },
                                        quit: { [weak self] in self?.closeByUser() })
         let host = UIHostingController(rootView: root)
