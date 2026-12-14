@@ -412,8 +412,11 @@ final class NativeGuidance {
             }
             return
         }
-        begin(ride: ride) { message in if let m = message { report(m) } }
+        begin(ride: ride) { (message: String?) in if let m = message { report(m) } }
     }
+
+    private var plugin: StrasDriveNavigationPlugin? { StrasDriveNavigationPlugin.shared }
+    private var bridgeVC: UIViewController? { plugin?.bridge?.viewController }
 
     /// Lance le guidage de la course. `completion` reçoit un message d'erreur, ou nil si tout va bien.
     func begin(ride: JSON, completion: @escaping (String?) -> Void) {
