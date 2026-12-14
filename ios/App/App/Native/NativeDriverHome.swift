@@ -213,7 +213,7 @@ struct FeedbackModal: View {
     }
 }
 
-/// « Assistance Chauffeur & FAQ ».
+/// « Assistance Chauffeur & FAQ » : fenêtre compacte en bas d'écran, tout est visible sans défiler (comme le site).
 struct FaqModal: View {
     let onClose: () -> Void
     let onSupport: () -> Void
@@ -223,22 +223,55 @@ struct FaqModal: View {
         ("Où trouver ma feuille de route ?", "Dès qu'une course est acceptée, le bouton \"Feuille de route\" s'affiche directement sur votre écran de navigation pour justification légale immédiate."),
         ("Quand sont versés mes gains ?", "Les virements automatiques sont émis chaque lundi à minuit directement sur votre compte bancaire."),
     ]
+    private let answer = Color(red: 150 / 255, green: 160 / 255, blue: 180 / 255)
+
     var body: some View {
-        WebModal(title: "Assistance Chauffeur & FAQ", onClose: onClose) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(item.0).font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-                    Text(item.1).font(.system(size: 17)).foregroundColor(Color(red: 150 / 255, green: 160 / 255, blue: 180 / 255))
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.62).ignoresSafeArea().onTapGesture(perform: onClose)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Text("Assistance Chauffeur & FAQ").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                    Button(action: onClose) {
+                        Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).foregroundColor(Color(red: 1, green: 0.95, blue: 0.85))
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(goldRing.opacity(0.45), lineWidth: 1.2))
+                    }
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(red: 23 / 255, green: 26 / 255, blue: 34 / 255))
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                .padding(.bottom, 2)
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.0).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(item.1).font(.system(size: 14)).foregroundColor(answer).lineSpacing(2.5)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(red: 23 / 255, green: 26 / 255, blue: 34 / 255))
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                }
+                HStack(spacing: 10) {
+                    Button(action: onSupport) {
+                        Text("Contacter le support").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1.2))
+                    }
+                    Button(action: onClose) {
+                        Text("Compris").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color(red: 0.04, green: 0.04, blue: 0.05)).clipShape(Capsule())
+                    }
+                }
+                .padding(.top, 6)
             }
-            HStack(spacing: 10) {
-                Button(action: onSupport) { Text("Contacter le support").lineLimit(1).minimumScaleFactor(0.8) }.buttonStyle(ModalPill(outlined: true))
-                Button(action: onClose) { Text("Compris") }.buttonStyle(ModalPill(enabled: true, outlined: false))
-            }
+            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 18)
+            .background(modalBg)
+            .clipShape(RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(goldRing.opacity(0.28), lineWidth: 1.2))
+            .padding(.horizontal, 6).padding(.bottom, 6)
         }
     }
 }
