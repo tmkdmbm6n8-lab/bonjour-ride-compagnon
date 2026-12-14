@@ -1,0 +1,823 @@
+import SwiftUI
+import MapKit
+
+// MARK: - Carte
+
+struct MapPin: Identifiable {
+    let id = UUID()
+    let title: String
+    let coordinate: CLLocationCoordinate2D
+    let tint: UIColor
+}
+
+struct MapPane: UIViewRepresentable {
+    var pins: [MapPin]
+    var follow: Bool = true
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView()
+        map.overrideUserInterfaceStyle = .dark
+        map.showsUserLocation = true
+        map.pointOfInterestFilter = .excludingAll
+        map.delegate = context.coordinator
+        return map
+    }
+
+    func updateUIView(_ map: MKMapView, context: Context) {
+        map.removeAnnotations(map.annotations.filter { !($0 is MKUserLocation) })
+        for pin in pins {
+            let a = TintedAnnotation(tint: pin.tint)
+            a.coordinate = pin.coordinate
+            a.title = pin.title
+            map.addAnnotation(a)
+        }
+        var coords = pins.map { $0.coordinate }
+        if let here = NativeLocation.shared.last?.coordinate { coords.append(here) }
+        guard follow, !coords.isEmpty else { return }
+        if coords.count == 1 {
+            map.setRegion(MKCoordinateRegion(center: coords[0], latitudinalMeters: 1800, longitudinalMeters: 1800), animated: true)
+        } else {
+            var rect = MKMapRect.null
+            for c in coords {
+                let p = MKMapPoint(c)
+                rect = rect.union(MKMapRect(x: p.x, y: p.y, width: 0.1, height: 0.1))
+            }
+            map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 80, left: 50, bottom: 80, right: 50), animated: true)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class TintedAnnotation: MKPointAnnotation {
+        let tint: UIColor
+        init(tint: UIColor) { self.tint = tint; super.init() }
+    }
+
+    final class Coordinator: NSObject, MKMapViewDelegate {
+        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            guard let a = annotation as? TintedAnnotation else { return nil }
+            let view = MKMarkerAnnotationView(annotation: a, reuseIdentifier: "pin")
+            view.markerTintColor = a.tint
+            return view
+        }
+    }
+}
+
+// MARK: - Modèle de course passager
+
+@MainActor
+final class RiderModel: ObservableObject {
+    @Published var ride: JSON?
+    @Published var completed: JSON?
+    @Published var loaded = false
+    private var task: Task<Void, Never>?
+
+    func start() {
+        task?.cancel()
+        task = Task {
+            while !Task.isCancelled {
+                await refresh()
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+    }
+
+    func stop() { task?.cancel() }
+
+    func refresh() async {
+        do {
+            let res = try await NativeAPI.shared.call("GET", "/rides/active?view=rider")
+            if let next = res["ride"] as? JSON {
+                ride = next
+            } else if let old = ride {
+                ride = nil
+                await loadCompleted(old.s("id"))
+            }
+            loaded = true
+        } catch {
+            loaded = true
+        }
+    }
+
+    private func loadCompleted(_ id: String) async {
+        guard !id.isEmpty else { return }
+        if let res = try? await NativeAPI.shared.call("GET", "/rides/\(id)") {
+            let r = res.has("ride") ? res.o("ride") : res
+            if r.s("status") == "completed" { completed = r }
+        }
+    }
+}
+
+// MARK: - Racine passager
+
+struct RiderRootView: View {
+    @EnvironmentObject var session: Session
+    @StateObject private var model = RiderModel()
+
+    var body: some View {
+        TabView {
+            NavigationView { RiderHomeView().environmentObject(model) }
+                .navigationViewStyle(StackNavigationViewStyle())
+                .tabItem { Label("Réserver", systemImage: "car.fill") }
+            NavigationView { RidesListView(view: "rider") }
+                .navigationViewStyle(StackNavigationViewStyle())
+                .tabItem { Label("Courses", systemImage: "clock.fill") }
+            NavigationView { WalletView() }
+                .navigationViewStyle(StackNavigationViewStyle())
+                .tabItem { Label("Portefeuille", systemImage: "creditcard.fill") }
+            NavigationView { ProfileView() }
+                .navigationViewStyle(StackNavigationViewStyle())
+                .tabItem { Label("Profil", systemImage: "person.fill") }
+        }
+        .accentColor(Theme.gold)
+        .onAppear {
+            model.start()
+            NativeLocation.shared.start(background: false)
+        }
+        .onDisappear { model.stop() }
+    }
+}
+
+// MARK: - Accueil passager
+
+struct RiderHomeView: View {
+    @EnvironmentObject var model: RiderModel
+
+    var body: some View {
+        Group {
+            if let ride = model.ride {
+                ActiveRideView(ride: ride).environmentObject(model)
+            } else if let done = model.completed {
+                RateRideView(ride: done) { model.completed = nil }
+            } else {
+                BookingView().environmentObject(model)
+            }
+        }
+        .navigationBarTitle("StrasDrive", displayMode: .inline)
+    }
+}
+
+// MARK: - Réservation
+
+struct BookingView: View {
+    @EnvironmentObject var model: RiderModel
+    @EnvironmentObject var session: Session
+    @ObservedObject private var location = NativeLocation.shared
+    @State private var pickup: Place?
+    @State private var dropoff: Place?
+    @State private var estimate: JSON?
+    @State private var vehicle = "economy"
+    @State private var payment = "wallet"
+    @State private var picking: String?
+    @State private var loading = false
+    @State private var booking = false
+    @State private var error = ""
+    @State private var web: WebPage?
+
+    private let vehicles: [(String, String)] = [("economy", "Éco"), ("comfort", "Confort"), ("pet", "Animaux"), ("xl", "XL")]
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            MapPane(pins: pins).ignoresSafeArea(edges: .top)
+            ScrollView {
+                VStack(spacing: 12) {
+                    Card {
+                        VStack(alignment: .leading, spacing: 10) {
+                            addressButton(title: "Départ", place: pickup, tint: Theme.ok) { picking = "pickup" }
+                            addressButton(title: "Destination", place: dropoff, tint: Theme.gold) { picking = "dropoff" }
+                        }
+                    }
+                    if loading { ProgressView().padding(8) }
+                    if let est = estimate { estimateCard(est) }
+                    ErrorText(message: error)
+                    if estimate != nil {
+                        Button { book() } label: { if booking { ProgressView() } else { Text("Commander · \(euro(selectedTotal))") } }
+                            .buttonStyle(GoldButtonStyle()).disabled(booking)
+                    }
+                }
+                .padding(14)
+                .background(Theme.bg.opacity(0.96))
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+            }
+            .frame(maxHeight: 470)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .sheet(item: Binding(get: { picking.map { PickKind(id: $0) } }, set: { picking = $0?.id })) { kind in
+            PlaceSearchView(title: kind.id == "pickup" ? "Point de départ" : "Destination") { place in
+                if kind.id == "pickup" { pickup = place } else { dropoff = place }
+                refreshEstimate()
+            }
+        }
+        .sheet(item: $web) { page in SafariView(url: page.url) }
+        .onAppear { fillPickup() }
+        .onChange(of: location.last) { _ in fillPickup() }
+    }
+
+    struct PickKind: Identifiable { let id: String }
+
+    private var pins: [MapPin] {
+        var out: [MapPin] = []
+        if let p = pickup { out.append(MapPin(title: "Départ", coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng), tint: .systemGreen)) }
+        if let d = dropoff { out.append(MapPin(title: "Destination", coordinate: CLLocationCoordinate2D(latitude: d.lat, longitude: d.lng), tint: .systemYellow)) }
+        return out
+    }
+
+    private var selectedTotal: Double {
+        (estimate?.o("estimates").o(vehicle)).map { $0.d("total") } ?? 0
+    }
+
+    private func addressButton(title: String, place: Place?, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Circle().fill(tint).frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 12)).foregroundColor(Theme.muted)
+                    Text(place?.name.isEmpty == false ? place!.name : "Choisir une adresse")
+                        .foregroundColor(place == nil ? Theme.muted : .white).font(.system(size: 16, weight: .medium))
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private func estimateCard(_ est: JSON) -> some View {
+        let route = est.o("route")
+        let list = vehicles.filter { est.o("estimates").has($0.0) }
+        return VStack(spacing: 10) {
+            Card {
+                VStack(spacing: 8) {
+                    Row(title: "Distance", value: kmLabel(route.d("distanceMeters")))
+                    Row(title: "Durée estimée", value: minutesLabel(route.d("durationSeconds")))
+                }
+            }
+            ForEach(list, id: \.0) { item in
+                let fare = est.o("estimates").o(item.0)
+                Button { vehicle = item.0 } label: {
+                    HStack {
+                        Text(item.1).font(.system(size: 17, weight: .semibold))
+                        Spacer()
+                        Text(euro(fare.d("total"))).font(.system(size: 17, weight: .bold))
+                    }
+                    .foregroundColor(vehicle == item.0 ? .black : .white)
+                    .padding(16)
+                    .background(vehicle == item.0 ? Theme.gold : Theme.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            Picker("Paiement", selection: $payment) {
+                Text("Portefeuille").tag("wallet")
+                Text("Carte").tag("card")
+                Text("Espèces").tag("cash")
+            }.pickerStyle(SegmentedPickerStyle())
+        }
+    }
+
+    private func fillPickup() {
+        guard pickup == nil, let loc = location.last else { return }
+        let c = loc.coordinate
+        pickup = Place(name: "Ma position", address: "Ma position", lat: c.latitude, lng: c.longitude)
+        Task {
+            let res = try? await NativeAPI.shared.call("GET", "/geo/search?reverse=1&lat=\(c.latitude)&lng=\(c.longitude)")
+            if let first = res?.a("results").first {
+                await MainActor.run { pickup = Place(first); refreshEstimate() }
+            }
+        }
+    }
+
+    private func refreshEstimate() {
+        guard let p = pickup, let d = dropoff else { estimate = nil; return }
+        loading = true; error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("POST", "/rides/estimate", body: ["pickup": p.payload, "dropoff": d.payload])
+                estimate = res
+                if !res.o("estimates").has(vehicle), let firstKey = vehicles.first(where: { res.o("estimates").has($0.0) })?.0 { vehicle = firstKey }
+            } catch { self.error = error.localizedDescription; estimate = nil }
+            loading = false
+        }
+    }
+
+    private func book() {
+        guard let p = pickup, let d = dropoff else { return }
+        booking = true; error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("POST", "/rides", body: [
+                    "pickup": p.payload, "dropoff": d.payload,
+                    "vehicleType": vehicle, "paymentMethod": payment,
+                    "favorite": false, "deviceKey": InstallKey.value,
+                ])
+                if res.has("ride") { model.ride = res.o("ride") }
+                await model.refresh()
+            } catch {
+                let message = error.localizedDescription
+                self.error = message
+                if message.lowercased().contains("carte") { web = WebPage(url: URL(string: "https://strasdrive.fr/wallet")!) }
+            }
+            booking = false
+        }
+    }
+}
+
+// MARK: - Course en cours (passager)
+
+struct ActiveRideView: View {
+    @EnvironmentObject var model: RiderModel
+    let ride: JSON
+    @State private var showChat = false
+    @State private var confirmCancel = false
+    @State private var policy: JSON = [:]
+    @State private var error = ""
+
+    private var status: String { ride.s("status") }
+    private var driver: JSON { ride.o("driver") }
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(spacing: 0) {
+                MapPane(pins: pins).frame(height: 260)
+                ScrollView {
+                    VStack(spacing: 12) {
+                        Card {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(statusTitle).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                                if status == "searching" { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold)) }
+                                Text(statusDetail).foregroundColor(Theme.muted).font(.system(size: 15))
+                            }
+                        }
+                        if ride.has("driver") { driverCard }
+                        if ["accepted", "arrived"].contains(status), !ride.s("pin").isEmpty {
+                            Card {
+                                VStack(spacing: 6) {
+                                    Text("Code PIN à donner au chauffeur").foregroundColor(Theme.muted).font(.system(size: 13))
+                                    Text(ride.s("pin")).font(.system(size: 40, weight: .bold, design: .monospaced)).foregroundColor(Theme.gold)
+                                }.frame(maxWidth: .infinity)
+                            }
+                        }
+                        Card {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Row(title: "Départ", value: ride.o("pickup").s("address"))
+                                Row(title: "Arrivée", value: ride.o("dropoff").s("address"))
+                                Row(title: "Prix", value: euro(ride.o("fare").d("total")))
+                            }
+                        }
+                        ErrorText(message: error)
+                        if ["accepted", "arrived", "in_progress"].contains(status) {
+                            Button { showChat = true } label: { Label("Message au chauffeur", systemImage: "message.fill") }
+                                .buttonStyle(GoldButtonStyle(filled: false))
+                            sosRow
+                        }
+                        if status != "in_progress" {
+                            Button { prepareCancel() } label: { Text("Annuler la course") }
+                                .buttonStyle(GoldButtonStyle(filled: false, danger: true))
+                        }
+                    }.padding(14)
+                }
+            }
+        }
+        .sheet(isPresented: $showChat) { ChatView(rideId: ride.s("id"), me: "rider") }
+        .alert(isPresented: $confirmCancel) {
+            let fee = policy.d("fee")
+            let msg = policy.b("enabled") && fee > 0 ? "Des frais d’annulation de \(euro(fee)) s’appliquent." : "Voulez-vous vraiment annuler cette course ?"
+            return Alert(title: Text("Annuler la course"), message: Text(msg),
+                         primaryButton: .destructive(Text("Annuler la course")) { cancel() },
+                         secondaryButton: .cancel(Text("Retour")))
+        }
+    }
+
+    private var pins: [MapPin] {
+        var out: [MapPin] = []
+        let p = ride.o("pickup"), d = ride.o("dropoff")
+        if p.has("lat") { out.append(MapPin(title: "Départ", coordinate: CLLocationCoordinate2D(latitude: p.d("lat"), longitude: p.d("lng")), tint: .systemGreen)) }
+        if d.has("lat") { out.append(MapPin(title: "Arrivée", coordinate: CLLocationCoordinate2D(latitude: d.d("lat"), longitude: d.d("lng")), tint: .systemYellow)) }
+        let loc = driver.o("location")
+        if loc.has("lat") { out.append(MapPin(title: "Chauffeur", coordinate: CLLocationCoordinate2D(latitude: loc.d("lat"), longitude: loc.d("lng")), tint: .white)) }
+        return out
+    }
+
+    private var statusTitle: String {
+        switch status {
+        case "searching": return "Recherche d’un chauffeur…"
+        case "accepted": return "Votre chauffeur arrive"
+        case "arrived": return "Votre chauffeur est arrivé"
+        case "in_progress": return "Course en cours"
+        case "queued": return "Chauffeur en fin de course"
+        default: return "Course"
+        }
+    }
+
+    private var statusDetail: String {
+        switch status {
+        case "searching": return "Nous contactons les chauffeurs proches de vous."
+        case "accepted": return driver.has("name") ? "\(driver.s("name")) se dirige vers votre point de départ." : ""
+        case "arrived": return "Rejoignez-le et donnez-lui votre code PIN."
+        case "in_progress": return "Bon trajet !"
+        case "queued": return "Votre chauffeur termine une course puis vient vous chercher."
+        default: return ""
+        }
+    }
+
+    private var driverCard: some View {
+        let v = driver.o("vehicle")
+        return Card {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(driver.s("name", "Chauffeur")).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                Text("★ \(String(format: "%.1f", driver.d("rating", 5))) · \(driver.i("totalTrips")) courses").foregroundColor(Theme.muted).font(.system(size: 14))
+                let car = [v.s("make"), v.s("model"), v.s("color")].filter { !$0.isEmpty }.joined(separator: " ")
+                if !car.isEmpty { Text(car).foregroundColor(.white).font(.system(size: 15)) }
+                if !v.s("plate").isEmpty { Text(v.s("plate")).font(.system(size: 17, weight: .bold, design: .monospaced)).foregroundColor(Theme.gold) }
+            }
+        }
+    }
+
+    private var sosRow: some View {
+        HStack(spacing: 10) {
+            Button { call("17") } label: { Text("Police 17") }.buttonStyle(GoldButtonStyle(filled: false, danger: true))
+            Button { call("112") } label: { Text("Urgences 112") }.buttonStyle(GoldButtonStyle(filled: false, danger: true))
+        }
+    }
+
+    private func call(_ number: String) {
+        if let url = URL(string: "tel://\(number)") { UIApplication.shared.open(url) }
+    }
+
+    private func prepareCancel() {
+        Task {
+            policy = (try? await NativeAPI.shared.call("GET", "/rides/\(ride.s("id"))/cancellation-policy")) ?? [:]
+            confirmCancel = true
+        }
+    }
+
+    private func cancel() {
+        error = ""
+        Task {
+            var body: JSON = ["reason": "Annulation par le passager"]
+            if policy.b("enabled") { body["expectedCancellationCents"] = Int((policy.d("fee") * 100).rounded()) }
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/cancel", body: body)
+                model.ride = nil
+                await model.refresh()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+// MARK: - Note de fin de course
+
+struct RateRideView: View {
+    let ride: JSON
+    let onDone: () -> Void
+    @State private var rating = 5
+    @State private var comment = ""
+    @State private var error = ""
+    @State private var sending = false
+
+    var body: some View {
+        Screen("Course terminée") {
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Merci d’avoir voyagé avec StrasDrive").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    Row(title: "Total", value: euro(ride.o("fare").d("total")))
+                    Row(title: "Trajet", value: "\(ride.o("pickup").s("address")) → \(ride.o("dropoff").s("address"))")
+                }
+            }
+            Card {
+                VStack(spacing: 12) {
+                    Text("Notez votre chauffeur").foregroundColor(Theme.muted)
+                    HStack(spacing: 8) {
+                        ForEach(1...5, id: \.self) { n in
+                            Button { rating = n } label: {
+                                Image(systemName: n <= rating ? "star.fill" : "star").font(.system(size: 32)).foregroundColor(Theme.gold)
+                            }
+                        }
+                    }
+                    Field(title: "Commentaire (facultatif)", text: $comment)
+                }.frame(maxWidth: .infinity)
+            }
+            ErrorText(message: error)
+            Button { send() } label: { if sending { ProgressView() } else { Text("Envoyer ma note") } }
+                .buttonStyle(GoldButtonStyle()).disabled(sending)
+            Button("Passer") { onDone() }.foregroundColor(Theme.muted).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func send() {
+        sending = true; error = ""
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/rate", body: ["rating": rating, "comment": comment])
+                onDone()
+            } catch { self.error = error.localizedDescription }
+            sending = false
+        }
+    }
+}
+
+// MARK: - Chat
+
+struct ChatView: View {
+    let rideId: String
+    let me: String // "rider" ou "driver"
+    @Environment(\.presentationMode) private var presentation
+    @State private var messages: [JSON] = []
+    @State private var text = ""
+    @State private var error = ""
+    @State private var task: Task<Void, Never>?
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            ForEach(Array(messages.enumerated()), id: \.offset) { _, m in bubble(m) }
+                        }.padding(14)
+                    }
+                    ErrorText(message: error).padding(.horizontal, 14)
+                    HStack(spacing: 10) {
+                        TextField("Votre message", text: $text)
+                            .foregroundColor(.white).padding(12).background(Theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        Button { send() } label: { Image(systemName: "paperplane.fill").foregroundColor(.black).padding(12).background(Theme.gold).clipShape(Circle()) }
+                            .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }.padding(12)
+                }
+            }
+            .navigationBarTitle("Messages", displayMode: .inline)
+            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.gold))
+        }
+        .accentColor(Theme.gold)
+        .onAppear { poll() }
+        .onDisappear { task?.cancel() }
+    }
+
+    private func bubble(_ m: JSON) -> some View {
+        let mine = m.s("from") == me
+        let content = m.s("type") == "location" ? "📍 Position partagée" : (m.has("text") ? m.s("text") : "Pièce jointe")
+        return HStack {
+            if mine { Spacer() }
+            Text(content).foregroundColor(mine ? .black : .white).padding(10)
+                .background(mine ? Theme.gold : Theme.card).clipShape(RoundedRectangle(cornerRadius: 14))
+            if !mine { Spacer() }
+        }
+    }
+
+    private func poll() {
+        task?.cancel()
+        task = Task {
+            while !Task.isCancelled {
+                if let res = try? await NativeAPI.shared.call("GET", "/rides/\(rideId)/messages") {
+                    await MainActor.run { messages = res.a("messages") }
+                }
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+            }
+        }
+    }
+
+    private func send() {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        text = ""
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/rides/\(rideId)/messages", body: ["text": t])
+                if let res = try? await NativeAPI.shared.call("GET", "/rides/\(rideId)/messages") { messages = res.a("messages") }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+// MARK: - Historique des courses (passager et chauffeur)
+
+struct RidesListView: View {
+    let view: String
+    @State private var rides: [JSON] = []
+    @State private var loading = true
+    @State private var error = ""
+
+    var body: some View {
+        Screen("Mes courses") {
+            if loading { ProgressView() }
+            ErrorText(message: error)
+            if !loading && rides.isEmpty && error.isEmpty { Text("Aucune course pour le moment.").foregroundColor(Theme.muted) }
+            ForEach(Array(rides.enumerated()), id: \.offset) { _, r in
+                NavigationLink(destination: RideDetailView(ride: r, view: view)) {
+                    Card {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(shortDate(r.s("createdAt"))).foregroundColor(Theme.muted).font(.system(size: 13))
+                                Spacer()
+                                Text(statusLabel(r.s("status"))).font(.system(size: 13, weight: .semibold)).foregroundColor(statusColor(r.s("status")))
+                            }
+                            Text(r.o("pickup").s("address")).foregroundColor(.white).font(.system(size: 15)).lineLimit(1)
+                            Text("→ \(r.o("dropoff").s("address"))").foregroundColor(.white).font(.system(size: 15)).lineLimit(1)
+                            Text(view == "driver" ? euro(r.o("fare").d("driverEarnings", r.o("fare").d("total"))) : euro(r.o("fare").d("total")))
+                                .foregroundColor(Theme.gold).font(.system(size: 16, weight: .bold))
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear { load() }
+    }
+
+    private func load() {
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("GET", "/rides?view=\(view)&limit=50")
+                rides = res.a("rides")
+            } catch { self.error = error.localizedDescription }
+            loading = false
+        }
+    }
+}
+
+func statusLabel(_ s: String) -> String {
+    switch s {
+    case "completed": return "Terminée"
+    case "cancelled": return "Annulée"
+    case "searching": return "Recherche"
+    case "accepted": return "Acceptée"
+    case "arrived": return "Arrivé"
+    case "in_progress": return "En cours"
+    case "queued": return "En attente"
+    default: return s
+    }
+}
+
+func statusColor(_ s: String) -> Color {
+    switch s {
+    case "completed": return Theme.ok
+    case "cancelled": return Theme.danger
+    default: return Theme.gold
+    }
+}
+
+struct RideDetailView: View {
+    let ride: JSON
+    let view: String
+    @State private var web: WebPage?
+
+    var body: some View {
+        Screen("Détail de la course") {
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    Row(title: "Date", value: shortDate(ride.s("createdAt")))
+                    Row(title: "Statut", value: statusLabel(ride.s("status")))
+                    Row(title: "Départ", value: ride.o("pickup").s("address"))
+                    Row(title: "Arrivée", value: ride.o("dropoff").s("address"))
+                    Row(title: "Distance", value: kmLabel(ride.o("route").d("distanceMeters")))
+                    Row(title: "Durée", value: minutesLabel(ride.o("route").d("durationSeconds")))
+                    Row(title: "Total", value: euro(ride.o("fare").d("total")))
+                    if view == "driver" { Row(title: "Gains", value: euro(ride.o("fare").d("driverEarnings"))) }
+                }
+            }
+            if ride.s("status") == "completed" {
+                Button { web = WebPage(url: URL(string: "https://strasdrive.fr/rides/\(ride.s("id"))")!) } label: { Text("Voir la facture") }
+                    .buttonStyle(GoldButtonStyle(filled: false))
+            }
+        }
+        .sheet(item: $web) { page in SafariView(url: page.url) }
+    }
+}
+
+// MARK: - Portefeuille
+
+struct WalletView: View {
+    @EnvironmentObject var session: Session
+    @State private var balance: Double = 0
+    @State private var transactions: [JSON] = []
+    @State private var loading = true
+    @State private var error = ""
+
+    var body: some View {
+        Screen("Portefeuille") {
+            Card {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Solde").foregroundColor(Theme.muted).font(.system(size: 14))
+                    Text(euro(balance)).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.gold)
+                }
+            }
+            Button { WebFallback.open("/wallet") } label: { Text("Recharger ou gérer mes cartes") }
+                .buttonStyle(GoldButtonStyle(filled: false))
+            ErrorText(message: error)
+            if loading { ProgressView() }
+            ForEach(Array(transactions.enumerated()), id: \.offset) { _, t in
+                Card {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(label(t.s("type"))).foregroundColor(.white).font(.system(size: 15, weight: .medium))
+                            Text(shortDate(t.s("created_at"))).foregroundColor(Theme.muted).font(.system(size: 12))
+                        }
+                        Spacer()
+                        Text("\(t.d("amount") >= 0 ? "+" : "−")\(euro(abs(t.d("amount"))))")
+                            .foregroundColor(t.d("amount") >= 0 ? Theme.ok : .white).font(.system(size: 15, weight: .bold))
+                    }
+                }
+            }
+        }
+        .onAppear { load() }
+    }
+
+    private func label(_ type: String) -> String {
+        switch type {
+        case "topup": return "Recharge"
+        case "ride_payment": return "Course"
+        case "ride_earning": return "Gain de course"
+        case "cash_commission": return "Course en espèces"
+        case "payout": return "Virement"
+        case "refund": return "Remboursement"
+        default: return type.isEmpty ? "Opération" : type
+        }
+    }
+
+    private func load() {
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("GET", "/wallet")
+                balance = res.o("wallet").d("balance")
+                transactions = res.a("transactions")
+            } catch { self.error = error.localizedDescription }
+            loading = false
+        }
+    }
+}
+
+// MARK: - Profil (commun passager / chauffeur)
+
+struct ProfileView: View {
+    @EnvironmentObject var session: Session
+    @State private var name = ""
+    @State private var phone = ""
+    @State private var message = ""
+    @State private var saving = false
+    @State private var legal: WebPage?
+    @State private var confirmSignOut = false
+
+    var body: some View {
+        Screen("Profil") {
+            Card {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(session.name.isEmpty ? "Mon compte" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Text(session.user.s("email")).foregroundColor(Theme.muted)
+                    Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.gold)
+                }
+            }
+            Field(title: "Nom", text: $name)
+            Field(title: "Téléphone", text: $phone, keyboard: .phonePad)
+            Text(message).foregroundColor(Theme.ok).font(.system(size: 14))
+            Button { save() } label: { if saving { ProgressView() } else { Text("Enregistrer") } }
+                .buttonStyle(GoldButtonStyle()).disabled(saving)
+            if session.canDrive {
+                Button { session.setDriverMode(!session.driverMode) } label: {
+                    Text(session.driverMode ? "Passer en mode passager" : "Passer en mode chauffeur")
+                }.buttonStyle(GoldButtonStyle(filled: false))
+            }
+            if session.isAdmin {
+                Button { WebFallback.open("/admin") } label: { Text("Administration") }
+                    .buttonStyle(GoldButtonStyle(filled: false))
+            }
+            if !session.canDrive && !session.isAdmin {
+                Button { WebFallback.open("/become-driver") } label: { Text("Devenir chauffeur") }
+                    .buttonStyle(GoldButtonStyle(filled: false))
+            }
+            Group {
+                linkRow("Aide et contact", "https://strasdrive.fr/contact")
+                linkRow("Conditions d’utilisation", "https://strasdrive.fr/terms")
+                linkRow("Politique de confidentialité", "https://strasdrive.fr/privacy")
+                linkRow("Mentions légales", "https://strasdrive.fr/mentions-legales")
+            }
+            Button { WebFallback.open("/profile") } label: { Text("Données personnelles et suppression du compte") }
+                .buttonStyle(GoldButtonStyle(filled: false))
+            Button { confirmSignOut = true } label: { Text("Se déconnecter") }
+                .buttonStyle(GoldButtonStyle(filled: false, danger: true))
+        }
+        .onAppear { name = session.name; phone = session.user.s("phone") }
+        .sheet(item: $legal) { page in SafariView(url: page.url) }
+        .alert(isPresented: $confirmSignOut) {
+            Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
+        }
+    }
+
+    private func linkRow(_ title: String, _ url: String) -> some View {
+        Button { legal = WebPage(url: URL(string: url)!) } label: {
+            HStack { Text(title).foregroundColor(.white); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
+                .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func save() {
+        saving = true; message = ""
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("PATCH", "/users/me", body: ["name": name, "phone": phone])
+                await session.refreshUser()
+                message = "Profil enregistré."
+            } catch { message = error.localizedDescription }
+            saving = false
+        }
+    }
+}

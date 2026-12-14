@@ -56,7 +56,12 @@ describe("connexion native", () => {
     expect(mocks.createClient).not.toHaveBeenCalled();
   });
   it("n’ouvre aucune autre route auth sans bearer", async () => {
-    expect((await handleNativeApiRequest(request("signup", {}))).status).toBe(401);
+    expect((await handleNativeApiRequest(request("admin", {}))).status).toBe(401);
+    expect(mocks.handleVtc).not.toHaveBeenCalled();
+  });
+  it("valide les corps d’inscription et de récupération avant tout appel métier", async () => {
+    expect((await handleNativeApiRequest(request("signup", {}))).status).toBe(400);
+    expect((await handleNativeApiRequest(request("recover", { email: "pas-un-mail" }))).status).toBe(400);
     expect(mocks.handleVtc).not.toHaveBeenCalled();
   });
   it("refuse GET sur connexion", async () => {

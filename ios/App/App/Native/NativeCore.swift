@@ -1,0 +1,656 @@
+import SwiftUI
+import Foundation
+import Security
+import CoreLocation
+import SafariServices
+
+typealias JSON = [String: Any]
+
+// MARK: - Helpers JSON
+
+extension Dictionary where Key == String, Value == Any {
+    func s(_ key: String, _ fallback: String = "") -> String {
+        if let v = self[key] as? String { return v }
+        if let v = self[key] as? NSNumber { return v.stringValue }
+        return fallback
+    }
+    func d(_ key: String, _ fallback: Double = 0) -> Double {
+        if let v = self[key] as? Double { return v }
+        if let v = self[key] as? NSNumber { return v.doubleValue }
+        if let v = self[key] as? String, let n = Double(v) { return n }
+        return fallback
+    }
+    func i(_ key: String, _ fallback: Int = 0) -> Int { Int(d(key, Double(fallback))) }
+    func b(_ key: String) -> Bool { (self[key] as? Bool) ?? ((self[key] as? NSNumber)?.boolValue ?? false) }
+    func o(_ key: String) -> JSON { (self[key] as? JSON) ?? [:] }
+    func a(_ key: String) -> [JSON] { (self[key] as? [JSON]) ?? [] }
+    func has(_ key: String) -> Bool { self[key] != nil && !(self[key] is NSNull) }
+}
+
+func euro(_ value: Double) -> String {
+    let f = NumberFormatter()
+    f.numberStyle = .currency
+    f.currencyCode = "EUR"
+    f.locale = Locale(identifier: "fr_FR")
+    return f.string(from: NSNumber(value: value)) ?? String(format: "%.2f €", value)
+}
+
+func minutesLabel(_ seconds: Double) -> String {
+    let m = Int((seconds / 60).rounded())
+    if m < 60 { return "\(max(m, 1)) min" }
+    return "\(m / 60) h \(String(format: "%02d", m % 60))"
+}
+
+func kmLabel(_ meters: Double) -> String {
+    meters < 1000 ? "\(Int(meters)) m" : String(format: "%.1f km", meters / 1000)
+}
+
+func shortDate(_ iso: String) -> String {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    var date = f.date(from: iso)
+    if date == nil {
+        f.formatOptions = [.withInternetDateTime]
+        date = f.date(from: iso)
+    }
+    guard let d = date else { return iso }
+    let out = DateFormatter()
+    out.locale = Locale(identifier: "fr_FR")
+    out.dateFormat = "d MMM à HH:mm"
+    return out.string(from: d)
+}
+
+// MARK: - Erreur
+
+struct NativeError: LocalizedError {
+    let message: String
+    var code: String? = nil
+    var errorDescription: String? { message }
+}
+
+// MARK: - Jetons (Keychain)
+
+struct Tokens {
+    var access: String
+    var refresh: String
+    var expiresAt: Double // ms
+    var accountId: String
+}
+
+/// Même coffre que la couche web (plugin StrasDriveSecureStore) : la session reste commune au natif et au web.
+enum SharedSession {
+    private static let service = "fr.strasdrive.secure"
+    private static let account = "supabase-session"
+
+    static func read() -> (access: String, refresh: String)? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var out: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? JSON else { return nil }
+        let a = obj.s("access_token"), r = obj.s("refresh_token")
+        return a.isEmpty || r.isEmpty ? nil : (a, r)
+    }
+
+    static func write(access: String, refresh: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["access_token": access, "refresh_token": refresh]) else { return }
+        remove()
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    static func remove() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
+    /// Date d'expiration (ms) lue dans le jeton d'accès.
+    static func expiryMs(_ jwt: String) -> Double {
+        let parts = jwt.split(separator: ".")
+        guard parts.count >= 2 else { return 0 }
+        var b64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b64.count % 4 != 0 { b64 += "=" }
+        guard let data = Data(base64Encoded: b64),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? JSON else { return 0 }
+        return obj.d("exp") * 1000
+    }
+}
+
+enum TokenStore {
+    private static let service = "fr.strasdrive.native.session"
+    private static let account = "tokens"
+
+    static func load() -> Tokens? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var out: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? JSON else { return nil }
+        let access = obj.s("access"), refresh = obj.s("refresh")
+        if access.isEmpty || refresh.isEmpty { return nil }
+        return Tokens(access: access, refresh: refresh, expiresAt: obj.d("expiresAt"), accountId: obj.s("accountId"))
+    }
+
+    static func save(_ t: Tokens) {
+        let obj: JSON = ["access": t.access, "refresh": t.refresh, "expiresAt": t.expiresAt, "accountId": t.accountId]
+        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return }
+        clear()
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        SecItemAdd(item as CFDictionary, nil)
+        SharedSession.write(access: t.access, refresh: t.refresh)
+    }
+
+    static func clear() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(query as CFDictionary)
+        SharedSession.remove()
+    }
+}
+
+// MARK: - Clé d'installation (même rôle que 'sd-install-key' côté web)
+
+enum InstallKey {
+    static var value: String {
+        let key = "sd-native-install-key"
+        if let v = UserDefaults.standard.string(forKey: key), v.count == 64 { return v }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let hex = bytes.map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(hex, forKey: key)
+        return hex
+    }
+}
+
+// MARK: - Client API
+
+final class NativeAPI {
+    static let shared = NativeAPI()
+    static let base = "https://strasdrive.fr/api/public/native"
+
+    private let lock = NSLock()
+    private var tokens: Tokens? = TokenStore.load()
+    private var refreshing: Task<Bool, Never>?
+    var onSessionExpired: (() -> Void)?
+    /// Vrai pendant qu'un écran web est ouvert : le web gère alors seul le renouvellement de la session.
+    var paused = false
+
+    /// Reprend la session telle que le web l'a laissée (jetons renouvelés pendant la visite).
+    func adoptSharedSession() {
+        guard let shared = SharedSession.read() else { return }
+        let current = currentTokens()
+        if current?.access == shared.access && current?.refresh == shared.refresh { return }
+        setTokens(Tokens(access: shared.access, refresh: shared.refresh,
+                         expiresAt: SharedSession.expiryMs(shared.access), accountId: current?.accountId ?? ""))
+    }
+
+    var hasSession: Bool { lock.lock(); defer { lock.unlock() }; return tokens != nil }
+
+    private func setTokens(_ t: Tokens?) {
+        lock.lock()
+        tokens = t
+        lock.unlock()
+        if let t = t { TokenStore.save(t) } else { TokenStore.clear() }
+    }
+
+    private func currentTokens() -> Tokens? {
+        lock.lock(); defer { lock.unlock() }
+        return tokens
+    }
+
+    // Connexion e-mail + mot de passe
+    func login(email: String, password: String) async throws {
+        let res = try await raw("POST", "/auth/login", body: ["email": email, "password": password], authorized: false)
+        try store(res)
+    }
+
+    func signup(_ body: JSON) async throws -> JSON {
+        try await raw("POST", "/auth/signup", body: body, authorized: false)
+    }
+
+    func requestPasswordReset(email: String) async throws {
+        _ = try await raw("POST", "/auth/recover", body: ["email": email], authorized: false)
+    }
+
+    private func store(_ res: JSON) throws {
+        let access = res.s("accessToken"), refresh = res.s("refreshToken")
+        if access.isEmpty || refresh.isEmpty { throw NativeError(message: "Connexion impossible, réessayez.") }
+        setTokens(Tokens(access: access, refresh: refresh, expiresAt: res.d("expiresAt"), accountId: res.s("accountId")))
+    }
+
+    func signOut() {
+        setTokens(nil)
+    }
+
+    private func refreshIfNeeded(force: Bool) async -> Bool {
+        guard let t = currentTokens() else { return false }
+        let now = Date().timeIntervalSince1970 * 1000
+        if !force && t.expiresAt - now > 60_000 { return true }
+        if let running = refreshing { return await running.value }
+        let task = Task<Bool, Never> { [weak self] in
+            guard let self = self else { return false }
+            do {
+                let res = try await self.raw("POST", "/auth/refresh", body: ["refreshToken": t.refresh], authorized: false)
+                try self.store(res)
+                return true
+            } catch let e as NativeError where e.code == "SESSION_EXPIRED" || e.code == "INVALID_BODY" {
+                return false
+            } catch {
+                // Réseau indisponible : on garde la session et on réessaiera.
+                return true
+            }
+        }
+        refreshing = task
+        let ok = await task.value
+        refreshing = nil
+        return ok
+    }
+
+    /// Appel métier authentifié : /rides/active?view=rider, etc.
+    @discardableResult
+    func call(_ method: String, _ path: String, body: JSON? = nil) async throws -> JSON {
+        if paused { throw NativeError(message: "En pause", code: "PAUSED") }
+        guard currentTokens() != nil else { throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
+        if !(await refreshIfNeeded(force: false)) { expire(); throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
+        do {
+            return try await raw(method, path, body: body, authorized: true)
+        } catch let e as NativeError where e.code == "SESSION_EXPIRED" {
+            if await refreshIfNeeded(force: true) {
+                do { return try await raw(method, path, body: body, authorized: true) }
+                catch let e2 as NativeError where e2.code == "SESSION_EXPIRED" { expire(); throw e2 }
+            }
+            expire()
+            throw e
+        }
+    }
+
+    private func expire() {
+        setTokens(nil)
+        DispatchQueue.main.async { self.onSessionExpired?() }
+    }
+
+    private func raw(_ method: String, _ path: String, body: JSON?, authorized: Bool) async throws -> JSON {
+        guard let url = URL(string: NativeAPI.base + path) else { throw NativeError(message: "Adresse invalide") }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 25
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if authorized, let t = currentTokens() { req.setValue("Bearer \(t.access)", forHTTPHeaderField: "Authorization") }
+        if method != "GET" {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body ?? [:])
+        }
+        var data = Data()
+        var response: URLResponse = URLResponse()
+        do {
+            (data, response) = try await URLSession.shared.data(for: req)
+        } catch {
+            throw NativeError(message: "Connexion indisponible. Vérifiez votre réseau.", code: "OFFLINE")
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        var parsed: JSON = [:]
+        if let obj = try? JSONSerialization.jsonObject(with: data) {
+            if let d = obj as? JSON { parsed = d } else if let arr = obj as? [Any] { parsed = ["items": arr] }
+        }
+        if status >= 200 && status < 300 { return parsed }
+        throw NativeError(message: parsed.s("error", "Une erreur est survenue"), code: parsed.has("code") ? parsed.s("code") : nil)
+    }
+}
+
+// MARK: - Session
+
+@MainActor
+final class Session: ObservableObject {
+    enum Phase { case loading, signedOut, signedIn }
+    @Published var phase: Phase = .loading
+    @Published var user: JSON = [:]
+    @Published var driverMode: Bool = UserDefaults.standard.bool(forKey: "sd-native-driver-mode")
+    @Published var live: JSON = [:]
+
+    var role: String { user.s("role", "rider") }
+    var canDrive: Bool { user.b("canDrive") }
+    var isAdmin: Bool { role == "admin" }
+    var name: String { user.s("name") }
+    var balance: Double { user.o("wallet").d("balance") }
+
+    init() {
+        NativeAPI.shared.onSessionExpired = { [weak self] in
+            Task { @MainActor in self?.phase = .signedOut; self?.user = [:] }
+        }
+    }
+
+    func bootstrap() async {
+        guard NativeAPI.shared.hasSession else { phase = .signedOut; return }
+        await refreshUser()
+    }
+
+    func refreshUser() async {
+        do {
+            let res = try await NativeAPI.shared.call("GET", "/users/me")
+            user = res.o("user")
+            phase = .signedIn
+            if !canDrive && driverMode { setDriverMode(false) }
+        } catch let e as NativeError {
+            if e.code == "SESSION_EXPIRED" { phase = .signedOut }
+            else if phase == .loading { phase = NativeAPI.shared.hasSession ? .signedIn : .signedOut }
+        } catch {
+            if phase == .loading { phase = NativeAPI.shared.hasSession ? .signedIn : .signedOut }
+        }
+    }
+
+    func login(email: String, password: String) async throws {
+        try await NativeAPI.shared.login(email: email.trimmingCharacters(in: .whitespaces), password: password)
+        await refreshUser()
+        if phase != .signedIn { throw NativeError(message: "Connexion impossible, réessayez.") }
+        if canDrive && role != "admin" { setDriverMode(true) } else { setDriverMode(false) }
+    }
+
+    func signOut() {
+        NativeAPI.shared.signOut()
+        user = [:]
+        phase = .signedOut
+    }
+
+    func setDriverMode(_ on: Bool) {
+        driverMode = on && canDrive
+        UserDefaults.standard.set(driverMode, forKey: "sd-native-driver-mode")
+    }
+}
+
+// MARK: - Thème
+
+enum Theme {
+    static let gold = Color(red: 0.96, green: 0.72, blue: 0.0)
+    static let bg = Color(red: 0.055, green: 0.059, blue: 0.071)
+    static let card = Color(red: 0.10, green: 0.105, blue: 0.125)
+    static let line = Color.white.opacity(0.10)
+    static let text = Color.white
+    static let muted = Color.white.opacity(0.62)
+    static let danger = Color(red: 0.93, green: 0.30, blue: 0.30)
+    static let ok = Color(red: 0.25, green: 0.78, blue: 0.45)
+}
+
+struct GoldButtonStyle: ButtonStyle {
+    var filled: Bool = true
+    var danger: Bool = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundColor(filled ? .black : (danger ? Theme.danger : Theme.gold))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background(filled ? (danger ? Theme.danger : Theme.gold) : Theme.card)
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(filled ? Color.clear : (danger ? Theme.danger : Theme.gold), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+struct Card<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    var body: some View {
+        content
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+    }
+}
+
+struct Field: View {
+    let title: String
+    @Binding var text: String
+    var secure = false
+    var keyboard: UIKeyboardType = .default
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.muted)
+            Group {
+                if secure { SecureField("", text: $text) }
+                else { TextField("", text: $text).keyboardType(keyboard).autocapitalization(keyboard == .emailAddress ? .none : .sentences).disableAutocorrection(keyboard == .emailAddress) }
+            }
+            .foregroundColor(.white)
+            .padding(14)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+        }
+    }
+}
+
+struct ErrorText: View {
+    let message: String
+    var body: some View {
+        if message.isEmpty { EmptyView() } else {
+            Text(message).font(.system(size: 14)).foregroundColor(Theme.danger).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct Row: View {
+    let title: String
+    var value: String = ""
+    var body: some View {
+        HStack {
+            Text(title).foregroundColor(Theme.muted)
+            Spacer()
+            Text(value).foregroundColor(.white).multilineTextAlignment(.trailing)
+        }.font(.system(size: 15))
+    }
+}
+
+struct Screen<Content: View>: View {
+    let title: String
+    let content: Content
+    init(_ title: String, @ViewBuilder _ content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) { content }.padding(16)
+            }
+        }
+        .navigationBarTitle(title, displayMode: .inline)
+    }
+}
+
+struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
+}
+
+struct WebPage: Identifiable { let id = UUID(); let url: URL }
+
+// MARK: - Localisation (position, signaux anti-fraude)
+
+final class NativeLocation: NSObject, ObservableObject, CLLocationManagerDelegate {
+    static let shared = NativeLocation()
+    private let manager = CLLocationManager()
+    @Published var last: CLLocation?
+    @Published var simulated = false
+    var onFix: ((CLLocation) -> Void)?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.distanceFilter = 5
+        manager.pausesLocationUpdatesAutomatically = false
+    }
+
+    func start(background: Bool) {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        if background {
+            let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+            if modes.contains("location") {
+                manager.allowsBackgroundLocationUpdates = true
+                manager.showsBackgroundLocationIndicator = true
+                if manager.authorizationStatus == .authorizedWhenInUse { manager.requestAlwaysAuthorization() }
+            }
+        }
+        manager.startUpdatingLocation()
+    }
+
+    func stop() {
+        manager.stopUpdatingLocation()
+        if manager.allowsBackgroundLocationUpdates { manager.allowsBackgroundLocationUpdates = false }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let loc = locations.last else { return }
+        DispatchQueue.main.async {
+            self.last = loc
+            if #available(iOS 15.0, *) { self.simulated = loc.sourceInformation?.isSimulatedBySoftware ?? false }
+            self.onFix?(loc)
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
+            manager.startUpdatingLocation()
+        }
+    }
+
+    /// Mêmes signaux que le plugin StrasDriveSecurity côté web.
+    func securitySignals() -> JSON {
+        #if targetEnvironment(simulator)
+        let emulator = true, jailbroken = false
+        #else
+        let emulator = false
+        let jailbroken = ["/Applications/Cydia.app", "/Library/MobileSubstrate/MobileSubstrate.dylib", "/usr/sbin/sshd", "/private/var/lib/apt"]
+            .contains { FileManager.default.fileExists(atPath: $0) }
+        #endif
+        let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any]
+        let interfaces = settings?["__SCOPED__"] as? [String: Any]
+        let vpn = interfaces?.keys.contains { $0.range(of: "^(tun|tap|ppp|ipsec)[0-9]+$", options: .regularExpression) != nil } ?? false
+        return ["jailbroken": jailbroken, "emulator": emulator, "vpn": vpn, "simulatedLocation": simulated]
+    }
+}
+
+// MARK: - Recherche d'adresse
+
+struct Place: Identifiable, Hashable {
+    var id: String { "\(lat),\(lng),\(address)" }
+    let name: String
+    let address: String
+    let lat: Double
+    let lng: Double
+
+    init(_ j: JSON) {
+        name = j.s("name"); address = j.s("address"); lat = j.d("lat"); lng = j.d("lng")
+    }
+    init(name: String, address: String, lat: Double, lng: Double) {
+        self.name = name; self.address = address; self.lat = lat; self.lng = lng
+    }
+    var payload: JSON { ["address": address.isEmpty ? name : address, "lat": lat, "lng": lng] }
+}
+
+struct PlaceSearchView: View {
+    let title: String
+    let onPick: (Place) -> Void
+    @Environment(\.presentationMode) private var presentation
+    @State private var query = ""
+    @State private var results: [Place] = []
+    @State private var searching = false
+    @State private var task: Task<Void, Never>?
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                VStack(spacing: 12) {
+                    TextField("Rechercher une adresse", text: $query)
+                        .foregroundColor(.white).padding(14).background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .onChange(of: query) { _ in schedule() }
+                    if let here = NativeLocation.shared.last {
+                        Button { pickCurrent(here) } label: {
+                            Label("Ma position actuelle", systemImage: "location.fill")
+                        }.buttonStyle(GoldButtonStyle(filled: false))
+                    }
+                    if searching { ProgressView().padding(.top, 20) }
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(results) { p in
+                                Button {
+                                    onPick(p); presentation.wrappedValue.dismiss()
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(p.name).foregroundColor(.white).font(.system(size: 16, weight: .semibold))
+                                        Text(p.address).foregroundColor(Theme.muted).font(.system(size: 13))
+                                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
+                                }
+                                Divider().background(Theme.line)
+                            }
+                        }
+                    }
+                }.padding(16)
+            }
+            .navigationBarTitle(title, displayMode: .inline)
+            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.gold))
+        }
+        .accentColor(Theme.gold)
+    }
+
+    private func schedule() {
+        task?.cancel()
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.count < 2 { results = []; return }
+        task = Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            if Task.isCancelled { return }
+            await MainActor.run { searching = true }
+            let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+            let res = try? await NativeAPI.shared.call("GET", "/geo/search?q=\(enc)")
+            if Task.isCancelled { return }
+            await MainActor.run {
+                results = (res?.a("results") ?? []).map(Place.init)
+                searching = false
+            }
+        }
+    }
+
+    private func pickCurrent(_ loc: CLLocation) {
+        Task {
+            let path = "/geo/search?reverse=1&lat=\(loc.coordinate.latitude)&lng=\(loc.coordinate.longitude)"
+            let res = try? await NativeAPI.shared.call("GET", path)
+            let first = res?.a("results").first.map(Place.init)
+            let place = first ?? Place(name: "Ma position", address: "Ma position", lat: loc.coordinate.latitude, lng: loc.coordinate.longitude)
+            await MainActor.run { onPick(place); presentation.wrappedValue.dismiss() }
+        }
+    }
+}

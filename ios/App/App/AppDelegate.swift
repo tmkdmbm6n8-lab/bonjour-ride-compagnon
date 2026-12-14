@@ -66,6 +66,12 @@ class StrasDriveBridgeViewController: CAPBridgeViewController {
         try? session.setActive(true)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Interface native : présentée au-dessus du conteneur web (qui reste utilisé pour paiement, documents, admin).
+        NativeHost.presentIfNeeded(from: self)
+    }
+
     override func capacitorDidLoad() {
         // Les sons de l'app (nouvelle course, message…) doivent sonner même avec le mode silencieux,
         // sans couper la musique ni la voix du guidage.

@@ -163,6 +163,68 @@ async function nativeAuth(request: Request, path: string): Promise<Response> {
   });
 }
 
+const signupSchema = z.object({
+  email: z.string().trim().email().max(254),
+  password: z.string().min(8).max(1024),
+  name: z.string().trim().min(1).max(100),
+  username: z.string().trim().max(100).optional(),
+  role: z.enum(["rider", "driver"]).default("rider"),
+}).strict();
+const recoverSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
+
+// Public bootstrap endpoints for the native app: account creation and password-reset e-mail.
+async function nativePublicAuth(request: Request, pathname: string): Promise<Response> {
+  if (request.method !== "POST") {
+    const response = jsonResponse({ error: "Méthode non autorisée" }, 405, "METHOD_NOT_ALLOWED");
+    response.headers.set("Allow", "POST, OPTIONS");
+    return response;
+  }
+  const body = await jsonBody(request);
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) throw new NativeApiError(503, "Le service de connexion est momentanément indisponible", "AUTH_UNAVAILABLE");
+  const client = createClient<Database>(url, key, {
+    global: { fetch: createSupabaseFetch(key) },
+    auth: { storage: undefined, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const origin = "https://strasdrive.fr";
+  if (pathname === "/api/auth/recover") {
+    const parsed = recoverSchema.safeParse(body);
+    if (!parsed.success) throw new NativeApiError(400, "Indiquez une adresse e-mail valide", "INVALID_BODY");
+    await client.auth.resetPasswordForEmail(parsed.data.email.toLowerCase(), { redirectTo: `${origin}/recover-account` });
+    // Same answer whether or not the account exists.
+    return jsonResponse({ ok: true });
+  }
+  const parsed = signupSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new NativeApiError(400, "Vérifiez votre nom, votre e-mail et votre mot de passe (8 caractères minimum)", "INVALID_BODY");
+  }
+  const { publicVtc } = await import("./vtc.server");
+  const check = (await publicVtc({ path: "/api/public/signup-email-check", body: { email: parsed.data.email } })) as { allowed?: boolean };
+  if (!check?.allowed) {
+    return jsonResponse({ error: "Les adresses e-mail jetables ne sont pas autorisées.", field: "email" }, 400, "EMAIL_NOT_ALLOWED");
+  }
+  const { LEGAL_VERSION } = await import("./legal");
+  const { data, error } = await client.auth.signUp({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    options: {
+      emailRedirectTo: `${origin}/login`,
+      data: {
+        name: parsed.data.name,
+        username: parsed.data.username || parsed.data.name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20) || "user",
+        role: parsed.data.role,
+        consent: { termsVersion: LEGAL_VERSION, privacyVersion: LEGAL_VERSION, acceptedAt: new Date().toISOString() },
+      },
+    },
+  });
+  if (error) {
+    if (error.status === 429) throw new NativeApiError(429, "Trop de tentatives : réessayez dans quelques instants", "AUTH_RATE_LIMITED");
+    return jsonResponse({ error: error.message || "Impossible de créer le compte" }, 400, "SIGNUP_FAILED");
+  }
+  return jsonResponse({ ok: true, needsConfirmation: !data.session });
+}
+
 async function jsonBody(request: Request): Promise<Record<string, unknown>> {
   if (request.method === "GET") return {};
   const raw = await request.text();
@@ -211,6 +273,9 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
     const pathname = path.split("?", 1)[0];
     if (pathname === "/api/auth/login" || pathname === "/api/auth/refresh") {
       return await nativeAuth(request, pathname);
+    }
+    if (pathname === "/api/auth/signup" || pathname === "/api/auth/recover") {
+      return await nativePublicAuth(request, pathname);
     }
     const context = await authenticate(request);
     const body = await jsonBody(request);
