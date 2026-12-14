@@ -467,6 +467,9 @@ struct ReservationOfferView: View {
     @EnvironmentObject var model: DriverModel
     let reservation: JSON
     @State private var remaining = 45
+    /// Positions GPS du départ / de l'arrivée + tracé, calculés à partir des adresses de la réservation.
+    @State private var mapData: JSON?
+    @State private var mapFailed = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
@@ -533,8 +536,27 @@ struct ReservationOfferView: View {
                     Label("\(transportLabel) \(reservation.s("transport_number"))", systemImage: transportIcon)
                         .font(.system(size: 14, weight: .semibold)).foregroundColor(blueSoft).padding(.top, 14)
                 }
-                address(icon: "mappin.and.ellipse", tint: ReservationOfferView.rgb(0x2EE07B), title: "Départ", value: reservation.s("pickup_address")).padding(.top, 18)
-                address(icon: "flag", tint: red, title: "Arrivée", value: reservation.s("dropoff_address")).padding(.top, 14)
+                if let data = mapData {
+                    OfferMiniMap(offer: data)
+                        .frame(height: 300)
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                        .accessibilityLabel("Carte : départ \(reservation.s("pickup_address")), arrivée \(reservation.s("dropoff_address"))")
+                        .padding(.top, 16)
+                    if data.d("distanceMeters") > 0 {
+                        Text("\(kmLabel(data.d("distanceMeters"))) · \(minutesLabel(data.d("durationSeconds")))")
+                            .font(.system(size: 14)).foregroundColor(soft).padding(.top, 12)
+                    }
+                } else if mapFailed {
+                    address(icon: "mappin.and.ellipse", tint: ReservationOfferView.rgb(0x2EE07B), title: "Départ", value: reservation.s("pickup_address")).padding(.top, 18)
+                    address(icon: "flag", tint: red, title: "Arrivée", value: reservation.s("dropoff_address")).padding(.top, 14)
+                } else {
+                    ZStack {
+                        ReservationOfferView.rgb(0x1B1C20)
+                        ProgressView().tint(blue)
+                    }
+                    .frame(height: 300).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.top, 16)
+                }
                 ErrorText(message: model.error).padding(.top, 8)
                 HStack(spacing: 12) {
                     Button { model.dismissReservation() } label: {
@@ -574,6 +596,12 @@ struct ReservationOfferView: View {
         .background(Theme.bg.ignoresSafeArea())
         .onAppear { tick() }
         .onReceive(timer) { _ in tick() }
+        .task(id: reservation.s("id")) {
+            mapData = nil; mapFailed = false
+            if let data = await ReservationRoute.load(id: reservation.s("id"), pickup: reservation.s("pickup_address"), dropoff: reservation.s("dropoff_address")) {
+                mapData = data
+            } else { mapFailed = true }
+        }
     }
 
     private func tick() {
@@ -599,6 +627,57 @@ struct ReservationOfferView: View {
                 Text(value.isEmpty ? "—" : value).font(.system(size: 16)).foregroundColor(Theme.text).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// Adresses de réservation → positions GPS (recherche d'adresse du site) + tracé routier Mapbox.
+/// Si le tracé échoue, la carte relie quand même les deux points en ligne droite.
+@MainActor
+enum ReservationRoute {
+    private static var cache: [String: JSON] = [:]
+
+    static func load(id: String, pickup: String, dropoff: String) async -> JSON? {
+        if let hit = cache[id] { return hit }
+        guard let a = await geocode(pickup), let b = await geocode(dropoff) else { return nil }
+        var data: JSON = [
+            "rideId": "reservation-\(id)",
+            "pickup": ["address": pickup, "lat": a.latitude, "lng": a.longitude],
+            "dropoff": ["address": dropoff, "lat": b.latitude, "lng": b.longitude],
+        ]
+        if let route = await directions(a, b) {
+            data["routeGeometry"] = route.0
+            data["distanceMeters"] = route.1
+            data["durationSeconds"] = route.2
+        }
+        cache[id] = data
+        return data
+    }
+
+    private static func geocode(_ address: String) async -> CLLocationCoordinate2D? {
+        let q = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard q.count >= 3 else { return nil }
+        let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+        if let res = try? await NativeAPI.shared.call("GET", "/geo/search?q=\(enc)"), let first = res.a("results").first {
+            let c = CLLocationCoordinate2D(latitude: first.d("lat"), longitude: first.d("lng"))
+            if CLLocationCoordinate2DIsValid(c), !(c.latitude == 0 && c.longitude == 0) { return c }
+        }
+        // Secours : géocodeur d'Apple.
+        if let marks = try? await CLGeocoder().geocodeAddressString(q), let loc = marks.first?.location { return loc.coordinate }
+        return nil
+    }
+
+    private static func directions(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) async -> ([[Double]], Double, Double)? {
+        guard let token = Bundle.main.object(forInfoDictionaryKey: "MBXAccessToken") as? String, !token.isEmpty else { return nil }
+        let coords = "\(a.longitude),\(a.latitude);\(b.longitude),\(b.latitude)"
+        guard var comps = URLComponents(string: "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/\(coords)") else { return nil }
+        comps.queryItems = [URLQueryItem(name: "geometries", value: "geojson"), URLQueryItem(name: "overview", value: "full"),
+                            URLQueryItem(name: "access_token", value: token)]
+        guard let url = comps.url, let result = try? await URLSession.shared.data(from: url),
+              (result.1 as? HTTPURLResponse)?.statusCode == 200,
+              let json = (try? JSONSerialization.jsonObject(with: result.0)) as? JSON,
+              let route = (json["routes"] as? [JSON])?.first,
+              let raw = route.o("geometry")["coordinates"] as? [[Double]], raw.count >= 2 else { return nil }
+        return (raw, route.d("distance"), route.d("duration"))
     }
 }
 
