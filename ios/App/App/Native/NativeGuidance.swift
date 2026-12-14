@@ -7,6 +7,9 @@ import CoreLocation
 // La carte Mapbox (caméra, flèche, bannière) reste celle du plugin existant, posée derrière la fenêtre.
 // L'écran natif ci-dessous remplace la page web : bannière de manœuvre, volet de la course, boutons.
 
+/// La carte du guidage descend sous le volet (hors écran) : le bas du SDK (bloc bleu) n'est plus visible.
+private let mapOverscan: CGFloat = -160
+
 private func sheetHeight(_ status: String) -> CGFloat {
     switch status {
     case "arrived": return 200
@@ -500,9 +503,9 @@ final class NativeGuidance {
         let bannerBottom = window.safeAreaInsets.top + 96
         let key = "\(model.id)-\(status == "in_progress" ? "d" : "p")"
         plugin.performStart(a: here.latitude, b: here.longitude, c: t.d("lat"), d: t.d("lng"), wantsEmbedded: true,
-                            top: 0, bottom: 0, focus: focus, key: key,
+                            top: 0, bottom: mapOverscan, focus: focus, key: key,
                             resolve: { [weak self] in
-            plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {
+            plugin.applyLayout(top: 0, bottom: mapOverscan, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {
                 Task { @MainActor in
                     StrasDriveNavigationPlugin.nativeControlled = true
                     self?.showOverlay(window: window)
@@ -589,9 +592,9 @@ final class NativeGuidance {
             plugin.performStop {
                 guard t.has("lat") else { self.changing = false; return }
                 plugin.performStart(a: here.coordinate.latitude, b: here.coordinate.longitude, c: t.d("lat"), d: t.d("lng"),
-                                    wantsEmbedded: true, top: 0, bottom: 0, focus: focus, key: "\(model.id)-d",
+                                    wantsEmbedded: true, top: 0, bottom: mapOverscan, focus: focus, key: "\(model.id)-d",
                                     resolve: {
-                    plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {
+                    plugin.applyLayout(top: 0, bottom: mapOverscan, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {
                         Task { @MainActor in
                             StrasDriveNavigationPlugin.nativeControlled = true
                             (plugin.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
@@ -602,7 +605,7 @@ final class NativeGuidance {
                 }, reject: { _ in Task { @MainActor in self.changing = false } })
             }
         } else {
-            plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {}
+            plugin.applyLayout(top: 0, bottom: mapOverscan, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {}
         }
     }
 
