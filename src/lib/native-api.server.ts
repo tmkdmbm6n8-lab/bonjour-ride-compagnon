@@ -279,6 +279,11 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
     }
     const context = await authenticate(request);
     const body = await jsonBody(request);
+    // Scanning a driver's QR code uses the same public exchange as the web page.
+    if (pathname === "/api/private-clients/scan" && request.method === "POST") {
+      const { publicVtc } = await import("./vtc.server");
+      return jsonResponse(await publicVtc({ path: pathname, method: "POST", body }));
+    }
     const { handleVtc } = await import("./vtc.server");
     const result = await handleVtc({ path, method: request.method, body }, context);
     return jsonResponse(result);

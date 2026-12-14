@@ -526,6 +526,7 @@ struct ChatView: View {
     @State private var error = ""
     @State private var task: Task<Void, Never>?
     @State private var pickingPhoto = false
+    @StateObject private var voice = VoiceRecorder()
 
     var body: some View {
         NavigationView {
@@ -540,6 +541,10 @@ struct ChatView: View {
                     ErrorText(message: error).padding(.horizontal, 14)
                     HStack(spacing: 10) {
                         Button { pickingPhoto = true } label: { Image(systemName: "photo").foregroundColor(Theme.gold).padding(10) }
+                        Button { toggleVoice() } label: {
+                            Image(systemName: voice.recording ? "stop.circle.fill" : "mic.fill")
+                                .foregroundColor(voice.recording ? Theme.danger : Theme.gold).padding(10)
+                        }
                         TextField("Votre message", text: $text)
                             .foregroundColor(.white).padding(12).background(Theme.card)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -567,12 +572,28 @@ struct ChatView: View {
 
     private func bubble(_ m: JSON) -> some View {
         let mine = m.s("from") == me
-        let content = m.s("type") == "location" ? "📍 Position partagée" : (m.s("type") == "image" ? "📷 Photo" : (m.s("type") == "audio" ? "🎤 Message vocal" : m.s("text")))
+        let kind = m.s("type")
         return HStack {
             if mine { Spacer() }
-            Text(content).foregroundColor(mine ? .black : .white).padding(10)
-                .background(mine ? Theme.gold : Theme.card).clipShape(RoundedRectangle(cornerRadius: 14))
+            if kind == "image" || kind == "audio" {
+                ChatMediaView(rideId: rideId, message: m, mine: mine)
+            } else {
+                Text(kind == "location" ? "📍 Position partagée" : m.s("text")).foregroundColor(mine ? .black : .white).padding(10)
+                    .background(mine ? Theme.gold : Theme.card).clipShape(RoundedRectangle(cornerRadius: 14))
+            }
             if !mine { Spacer() }
+        }
+    }
+
+    private func toggleVoice() {
+        if !voice.recording { voice.start(); return }
+        guard let (data, seconds) = voice.stop() else { error = "Enregistrement trop long ou vide."; return }
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/rides/\(rideId)/attachment", body: [
+                    "mime": "audio/mp4", "data": data.base64EncodedString(), "duration": seconds,
+                ])
+            } catch { self.error = error.localizedDescription }
         }
     }
 

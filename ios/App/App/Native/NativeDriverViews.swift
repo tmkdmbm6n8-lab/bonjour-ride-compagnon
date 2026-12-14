@@ -490,6 +490,7 @@ struct DriverMenuView: View {
             Group {
             NavigationLink(destination: WaybillView()) { menuRow("Feuille de route", "doc.plaintext.fill") }
             NavigationLink(destination: RatingsView()) { menuRow("Mes notes", "star.leadinghalf.filled") }
+            NavigationLink(destination: RoadAlertsView()) { menuRow("Alertes routières", "exclamationmark.triangle.fill") }
             NavigationLink(destination: VehicleView()) { menuRow("Mon véhicule", "car.fill") }
             NavigationLink(destination: DocumentsView()) { menuRow("Mes documents", "doc.text.fill") }
             NavigationLink(destination: DriverPrefsView()) { menuRow("Préférences de course", "slider.horizontal.3") }

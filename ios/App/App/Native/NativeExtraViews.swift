@@ -228,7 +228,7 @@ struct FavoriteView: View {
             } else if !loading {
                 Text("Aucun chauffeur favori. Scannez le QR code d’un chauffeur pour l’ajouter.").foregroundColor(Theme.muted)
             }
-            Button { WebFallback.open("/favorite") } label: { Text("Scanner un QR code") }
+            NavigationLink(destination: ScanFavoriteView()) { Text("Scanner un QR code") }
                 .buttonStyle(GoldButtonStyle(filled: false))
         }
         .onAppear { load() }
