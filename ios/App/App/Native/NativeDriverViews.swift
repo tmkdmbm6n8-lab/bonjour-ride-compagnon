@@ -407,7 +407,7 @@ struct OfferView: View {
                 Text("Prise en charge à \(max(1, offer.i("etaMinutes"))) min · \(kmLabel(offer.d("distanceToPickupMeters")))")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 16).padding(.bottom, 12)
                 OfferMiniMap(offer: offer)
-                    .frame(height: 300)
+                    .frame(height: min(300, max(150, UIScreen.main.bounds.height - 520)))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
                     .accessibilityLabel("Carte : départ \(offer.o("pickup").s("address")), arrivée \(offer.o("dropoff").s("address"))")
@@ -497,6 +497,8 @@ struct ReservationOfferView: View {
         return f.string(from: d)
     }
     private var payment: String { reservation.s("payment_method", "wallet") }
+    /// La carte prend la place qui reste pour que les boutons restent visibles sans faire défiler.
+    private var mapHeight: CGFloat { min(300, max(150, UIScreen.main.bounds.height - 560)) }
     private var deadline: Double { reservation.d("deadline") }
 
     var body: some View {
@@ -513,39 +515,39 @@ struct ReservationOfferView: View {
                             .frame(width: 44, height: 44).overlay(Circle().stroke(blueBorder.opacity(0.5), lineWidth: 1.5))
                     }.disabled(model.busy).accessibilityLabel("Fermer la demande")
                 }
-                VStack(spacing: 8) {
-                    Text("PRISE EN CHARGE PRÉVUE").font(.system(size: 11, weight: .bold)).tracking(1).foregroundColor(blueSoft)
-                    Text(date == nil ? "Date indisponible" : format("EEEE d MMMM")).font(.system(size: 19, weight: .bold)).foregroundColor(.white)
-                    if date != nil { Text(format("HH:mm")).font(.system(size: 34, weight: .heavy)).foregroundColor(blue) }
+                // Date + heure et tarif sur une seule ligne compacte, pour que tout tienne à l'écran.
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("PRISE EN CHARGE PRÉVUE").font(.system(size: 10, weight: .bold)).tracking(0.8).foregroundColor(blueSoft)
+                        Text(date == nil ? "Date indisponible" : format("EEE d MMM")).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                        if date != nil { Text(format("HH:mm")).font(.system(size: 26, weight: .heavy)).foregroundColor(blue).monospacedDigit() }
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("Tarif estimé").font(.system(size: 12)).foregroundColor(Theme.text.opacity(0.85))
+                        Text(reservation["estimated_price"] is NSNumber ? euro(reservation.d("estimated_price")) : "—")
+                            .font(.system(size: 26, weight: .heavy)).foregroundColor(blue).lineLimit(1).minimumScaleFactor(0.6)
+                    }
                 }
-                .frame(maxWidth: .infinity).padding(16)
+                .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(blueBox).clipShape(RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(blue.opacity(0.25), lineWidth: 1))
-                .padding(.top, 20)
-                HStack {
-                    Text("Tarif estimé").font(.system(size: 15)).foregroundColor(Theme.text.opacity(0.9))
-                    Spacer()
-                    Text(reservation["estimated_price"] is NSNumber ? euro(reservation.d("estimated_price")) : "Non disponible")
-                        .font(.system(size: 30, weight: .heavy)).foregroundColor(blue).lineLimit(1).minimumScaleFactor(0.6)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 18)
-                .background(ReservationOfferView.rgb(0x111B2B)).clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(blueBorder.opacity(0.5), lineWidth: 1))
-                .padding(.top, 14)
+                .padding(.top, 16)
                 if !reservation.s("transport_type").isEmpty || !reservation.s("transport_number").isEmpty {
                     Label("\(transportLabel) \(reservation.s("transport_number"))", systemImage: transportIcon)
-                        .font(.system(size: 14, weight: .semibold)).foregroundColor(blueSoft).padding(.top, 14)
+                        .font(.system(size: 14, weight: .semibold)).foregroundColor(blueSoft).padding(.top, 10)
                 }
                 if let data = mapData {
                     OfferMiniMap(offer: data)
-                        .frame(height: 300)
+                        .frame(height: mapHeight)
                         .clipShape(RoundedRectangle(cornerRadius: 20))
                         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
                         .accessibilityLabel("Carte : départ \(reservation.s("pickup_address")), arrivée \(reservation.s("dropoff_address"))")
-                        .padding(.top, 16)
+                        .padding(.top, 12)
                     if data.d("distanceMeters") > 0 {
                         Text("\(kmLabel(data.d("distanceMeters"))) · \(minutesLabel(data.d("durationSeconds")))")
-                            .font(.system(size: 14)).foregroundColor(soft).padding(.top, 12)
+                            .font(.system(size: 14)).foregroundColor(soft).padding(.top, 8)
                     }
                 } else if mapFailed {
                     address(icon: "mappin.and.ellipse", tint: ReservationOfferView.rgb(0x2EE07B), title: "Départ", value: reservation.s("pickup_address")).padding(.top, 18)
@@ -555,7 +557,7 @@ struct ReservationOfferView: View {
                         ReservationOfferView.rgb(0x1B1C20)
                         ProgressView().tint(blue)
                     }
-                    .frame(height: 300).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.top, 16)
+                    .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.top, 12)
                 }
                 ErrorText(message: model.error).padding(.top, 8)
                 HStack(spacing: 12) {
@@ -585,9 +587,9 @@ struct ReservationOfferView: View {
                     }
                     .disabled(model.busy || remaining == 0)
                 }
-                .padding(.top, 18)
+                .padding(.top, 14)
             }
-            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
+            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 18)
             .background(LinearGradient(colors: [ReservationOfferView.rgb(0x111B2B), ReservationOfferView.rgb(0x0C1018)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 30))
             .overlay(RoundedRectangle(cornerRadius: 30).stroke(blueBorder, lineWidth: 1))
