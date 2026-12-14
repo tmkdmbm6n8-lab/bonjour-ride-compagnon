@@ -235,7 +235,7 @@ export function profitability(netEarnings, approachSeconds, tripSeconds) {
 // Zone de prise en charge : le chauffeur doit être à moins de PICKUP_ZONE_METERS
 // du point de prise en charge pour signaler son arrivée et démarrer la course.
 export const PICKUP_ZONE_METERS = 150;
-export const ARRIVAL_ZONE_METERS = 20;
+export const ARRIVAL_ZONE_METERS = 150;
 
 /** Renvoie null si le chauffeur est dans la zone, sinon le message à afficher. */
 export function pickupZoneProblem(driverLocation, pickup, radius = PICKUP_ZONE_METERS) {

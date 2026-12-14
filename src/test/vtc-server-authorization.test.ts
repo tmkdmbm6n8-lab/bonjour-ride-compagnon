@@ -145,10 +145,10 @@ describe("autorisations réelles du gestionnaire serveur", () => {
       p_driver: "self", p_action: "activate", p_target: { address: "Strasbourg", lat: 48.58, lng: 7.75 },
     } }]);
   });
-  it("refuse l’arrivée au-delà de 20 mètres, même pour une course test", async () => {
+  it("refuse l’arrivée au-delà de 150 mètres, même pour une course test", async () => {
     fake.role = "driver";
     fake.ride = { id: "private", rider_id: "rider", driver_id: "self", status: "accepted", is_test: true, pickup: { lat: 48.58, lng: 7.75 } };
-    fake.location = { lat: 48.5803, lng: 7.75 };
+    fake.location = { lat: 48.5820, lng: 7.75 };
     await expect(handleVtc({ path: "/api/rides/private/arrive", method: "POST" }, context())).rejects.toThrow(/Rapprochez-vous/);
     expect(fake.writes.some((write: any) => write.table === 'rides')).toBe(false);
   });

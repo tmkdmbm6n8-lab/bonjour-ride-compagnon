@@ -192,12 +192,12 @@ describe('pickup zone (150 m)', () => {
   });
 });
 
-describe('déclaration d’arrivée à 20 mètres', () => {
+describe('déclaration d’arrivée à 150 mètres', () => {
   const pickup = { lat: 48.5833, lng: 7.7458 };
   const north = (meters: number) => ({ lat: pickup.lat + (meters / 6371000) * (180 / Math.PI), lng: pickup.lng });
-  it('autorise 19,99 m et refuse 20,01 m sans arrondir la distance', () => {
-    expect(pickupZoneProblem(north(19.99), pickup, ARRIVAL_ZONE_METERS)).toBeNull();
-    expect(pickupZoneProblem(north(20.01), pickup, ARRIVAL_ZONE_METERS)).toMatch(/Rapprochez-vous/);
+  it('autorise 149,99 m et refuse 150,01 m sans arrondir la distance', () => {
+    expect(pickupZoneProblem(north(149.99), pickup, ARRIVAL_ZONE_METERS)).toBeNull();
+    expect(pickupZoneProblem(north(150.01), pickup, ARRIVAL_ZONE_METERS)).toMatch(/Rapprochez-vous/);
   });
   it('refuse une position GPS ou un point de prise en charge indisponible', () => {
     expect(pickupZoneProblem(null, pickup, ARRIVAL_ZONE_METERS)).toMatch(/GPS/);
