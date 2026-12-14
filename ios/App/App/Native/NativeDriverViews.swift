@@ -1,5 +1,6 @@
 import SwiftUI
 import MapKit
+import MapboxMaps
 import CoreLocation
 import AudioToolbox
 import UIKit
@@ -343,7 +344,7 @@ struct OfferView: View {
                 .padding(.top, 22)
                 Text("Prise en charge à \(max(1, offer.i("etaMinutes"))) min · \(kmLabel(offer.d("distanceToPickupMeters")))")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 16).padding(.bottom, 12)
-                OfferRouteMap(offer: offer)
+                OfferMiniMap(offer: offer)
                     .frame(height: 300)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
@@ -397,6 +398,144 @@ struct OfferView: View {
 
     private func rgbBg(_ hex: UInt32) -> Color { OfferView.rgb(hex) }
     private func decline() { Task { _ = await model.rideAction(offer.s("rideId"), "decline") } }
+}
+
+/// Carte de l'offre : même style sombre Mapbox, même ligne GPS dorée (#d4af37) que l'app.
+struct OfferMiniMap: UIViewRepresentable {
+    let offer: JSON
+
+    private var pickup: CLLocationCoordinate2D? { Self.coord(offer.o("pickup")) }
+    private var dropoff: CLLocationCoordinate2D? { Self.coord(offer.o("dropoff")) }
+
+    private static func coord(_ p: JSON) -> CLLocationCoordinate2D? {
+        guard p["lat"] != nil, p["lng"] != nil, !(p["lat"] is NSNull), !(p["lng"] is NSNull) else { return nil }
+        let c = CLLocationCoordinate2D(latitude: p.d("lat"), longitude: p.d("lng"))
+        return CLLocationCoordinate2DIsValid(c) && !(c.latitude == 0 && c.longitude == 0) ? c : nil
+    }
+
+    /// Géométrie GeoJSON du trajet ([[lng, lat], …]) envoyée avec l'offre ; sinon ligne droite.
+    private var line: [CLLocationCoordinate2D] {
+        let raw = (offer["routeGeometry"] as? [Any]) ?? []
+        let pts: [CLLocationCoordinate2D] = raw.compactMap { item in
+            guard let pair = item as? [Any], pair.count >= 2,
+                  let lng = (pair[0] as? NSNumber)?.doubleValue, let lat = (pair[1] as? NSNumber)?.doubleValue else { return nil }
+            return CLLocationCoordinate2D(latitude: lat, longitude: lng)
+        }
+        if pts.count >= 2 { return pts }
+        if let a = pickup, let b = dropoff { return [a, b] }
+        return []
+    }
+
+    func makeUIView(context: Context) -> MapView {
+        let center = pickup ?? NativeLocation.shared.last?.coordinate ?? CLLocationCoordinate2D(latitude: 48.5734, longitude: 7.7521)
+        let map = MapView(frame: .zero, mapInitOptions: MapInitOptions(cameraOptions: CameraOptions(center: center, zoom: 13), styleURI: .dark))
+        map.ornaments.options.scaleBar.visibility = .hidden
+        map.ornaments.options.compass.visibility = .hidden
+        map.ornaments.options.logo.position = .bottomLeft
+        map.ornaments.options.logo.margins = CGPoint(x: 8, y: 6)
+        map.ornaments.options.attributionButton.position = .bottomRight
+        map.ornaments.options.attributionButton.margins = CGPoint(x: 6, y: 4)
+        map.gestures.options.panEnabled = false
+        map.gestures.options.pinchEnabled = false
+        map.gestures.options.rotateEnabled = false
+        map.gestures.options.pitchEnabled = false
+        map.gestures.options.doubleTapToZoomInEnabled = false
+        map.gestures.options.doubleTouchToZoomOutEnabled = false
+        map.gestures.options.quickZoomEnabled = false
+        context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
+        context.coordinator.points = map.annotations.makePointAnnotationManager()
+        return map
+    }
+
+    func updateUIView(_ map: MapView, context: Context) {
+        let c = context.coordinator
+        let key = offer.s("rideId")
+        guard key != c.key else { return }
+        c.key = key
+        let route = line
+        if route.count >= 2 {
+            var outline = PolylineAnnotation(lineCoordinates: route)
+            outline.lineColor = StyleColor(UIColor.black.withAlphaComponent(0.45))
+            outline.lineWidth = 8
+            outline.lineJoin = .round
+            var gold = PolylineAnnotation(lineCoordinates: route)
+            gold.lineColor = StyleColor(UIColor(red: 212 / 255, green: 175 / 255, blue: 55 / 255, alpha: 1))
+            gold.lineWidth = 5
+            gold.lineJoin = .round
+            c.lines?.annotations = [outline, gold]
+        } else {
+            c.lines?.annotations = []
+        }
+        var marks: [PointAnnotation] = []
+        if let b = dropoff ?? route.last {
+            var a = PointAnnotation(coordinate: b)
+            a.image = .init(image: Self.destinationImage(), name: "offer-dropoff")
+            marks.append(a)
+        }
+        if let p = pickup ?? route.first {
+            var a = PointAnnotation(coordinate: p)
+            a.image = .init(image: Self.pickupImage(), name: "offer-pickup")
+            marks.append(a)
+        }
+        c.points?.annotations = marks
+        var all = route
+        if let p = pickup { all.append(p) }
+        if let d = dropoff { all.append(d) }
+        guard !all.isEmpty else { return }
+        DispatchQueue.main.async { Self.fit(map, all) }
+    }
+
+    /// Cadre la caméra pour voir départ, arrivée et tout le trajet.
+    private static func fit(_ map: MapView, _ coords: [CLLocationCoordinate2D]) {
+        let lats = coords.map { $0.latitude }, lngs = coords.map { $0.longitude }
+        let minLat = lats.min()!, maxLat = lats.max()!, minLng = lngs.min()!, maxLng = lngs.max()!
+        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2)
+        let size = map.bounds.size.width > 10 ? map.bounds.size : CGSize(width: 340, height: 300)
+        let pad: Double = 44
+        let w = max(60, Double(size.width) - pad * 2), h = max(60, Double(size.height) - pad * 2)
+        let cosLat = max(0.2, cos(center.latitude * .pi / 180))
+        let spanLng = max(maxLng - minLng, 0.002)
+        let spanLat = max((maxLat - minLat) / cosLat, 0.002)
+        // 512 points = 360° au zoom 0 (tuiles Mapbox).
+        let zLng = log2(w * 360 / (512 * spanLng))
+        let zLat = log2(h * 360 / (512 * spanLat))
+        let zoom = max(3, min(16.5, min(zLng, zLat)))
+        map.mapboxMap.setCamera(to: CameraOptions(center: center, zoom: CGFloat(zoom), bearing: 0, pitch: 0))
+    }
+
+    /// Bonhomme (prise en charge) : rond vert, silhouette sombre.
+    private static func pickupImage() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { _ in
+            let ring = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 36, height: 36))
+            UIColor(red: 46 / 255, green: 224 / 255, blue: 123 / 255, alpha: 1).setFill(); ring.fill()
+            UIColor(red: 11 / 255, green: 13 / 255, blue: 19 / 255, alpha: 1).setStroke(); ring.lineWidth = 3; ring.stroke()
+            UIColor(red: 11 / 255, green: 13 / 255, blue: 19 / 255, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 15.5, y: 9, width: 9, height: 9)).fill()
+            let body = UIBezierPath()
+            body.move(to: CGPoint(x: 12, y: 30))
+            body.addCurve(to: CGPoint(x: 28, y: 30), controlPoint1: CGPoint(x: 12, y: 18), controlPoint2: CGPoint(x: 28, y: 18))
+            body.close(); body.fill()
+        }
+    }
+
+    /// Point (arrivée) : rond sombre cerclé de blanc, centre blanc.
+    private static func destinationImage() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { _ in
+            let ring = UIBezierPath(ovalIn: CGRect(x: 3, y: 3, width: 26, height: 26))
+            UIColor(red: 11 / 255, green: 13 / 255, blue: 19 / 255, alpha: 1).setFill(); ring.fill()
+            UIColor.white.setStroke(); ring.lineWidth = 3; ring.stroke()
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 10.5, y: 10.5, width: 11, height: 11)).fill()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var lines: PolylineAnnotationManager?
+        var points: PointAnnotationManager?
+        var key = ""
+    }
 }
 
 // MARK: - Course en cours (chauffeur)
