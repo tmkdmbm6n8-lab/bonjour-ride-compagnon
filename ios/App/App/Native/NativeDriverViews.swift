@@ -435,13 +435,14 @@ struct OfferMiniMap: UIViewRepresentable {
         map.ornaments.options.logo.margins = CGPoint(x: 8, y: 6)
         map.ornaments.options.attributionButton.position = .bottomRight
         map.ornaments.options.attributionButton.margins = CGPoint(x: 6, y: 4)
-        map.gestures.options.panEnabled = false
-        map.gestures.options.pinchEnabled = false
-        map.gestures.options.rotateEnabled = false
-        map.gestures.options.pitchEnabled = false
-        map.gestures.options.doubleTapToZoomInEnabled = false
-        map.gestures.options.doubleTouchToZoomOutEnabled = false
-        map.gestures.options.quickZoomEnabled = false
+        // Carte manipulable au doigt : déplacer, zoomer/dézoomer (pincer, double tap), pivoter, incliner.
+        map.gestures.options.panEnabled = true
+        map.gestures.options.pinchEnabled = true
+        map.gestures.options.rotateEnabled = true
+        map.gestures.options.pitchEnabled = true
+        map.gestures.options.doubleTapToZoomInEnabled = true
+        map.gestures.options.doubleTouchToZoomOutEnabled = true
+        map.gestures.options.quickZoomEnabled = true
         context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
         context.coordinator.points = map.annotations.makePointAnnotationManager()
         return map
