@@ -101,8 +101,18 @@ private extension View {
     }
 }
 
+/// Coins arrondis seulement en haut (le volet touche le bas du téléphone).
+private struct TopRounded: Shape {
+    var radius: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(UIBezierPath(roundedRect: rect, byRoundingCorners: [.topLeft, .topRight],
+                          cornerRadii: CGSize(width: radius, height: radius)).cgPath)
+    }
+}
+
 struct GuidanceOverlayView: View {
     @ObservedObject var model: GuidanceModel
+    var bottomInset: CGFloat = 0
     let recenter: () -> Void
     let quit: () -> Void
     @State private var showChat = false
@@ -143,6 +153,7 @@ struct GuidanceOverlayView: View {
             .reportsOverlayRect()
             sheet.reportsOverlayRect()
         }
+        .ignoresSafeArea(edges: .bottom)
         .onPreferenceChange(OverlayRectsKey.self) { rects in NativeGuidance.setOverlayHoles(rects) }
         .onReceive(clock) { now = $0 }
         .sheet(isPresented: $showChat) { ChatView(rideId: model.id, me: "driver") }
@@ -268,11 +279,11 @@ struct GuidanceOverlayView: View {
                 }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
+        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12 + bottomInset)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(sheetBg.ignoresSafeArea(edges: .bottom))
-        .clipShape(RoundedRectangle(cornerRadius: 26))
-        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.06), lineWidth: 1))
+        .background(sheetBg)
+        .clipShape(TopRounded(radius: 26))
+        .overlay(TopRounded(radius: 26).stroke(Color.white.opacity(0.06), lineWidth: 1))
     }
 
     @ViewBuilder private var mainAction: some View {
@@ -387,13 +398,18 @@ struct RidePauseControl: View {
     }
 }
 
-/// Vue transparente qui laisse passer les touchers vers la carte, sauf sur les commandes natives.
+/// Zones (coordonnées écran) occupées par le bandeau et le volet natifs.
+enum GuidanceHoles { static var rects: [CGRect] = [] }
+
+/// Vue transparente qui laisse passer les touchers vers la carte, sauf sur le bandeau et le volet natifs.
+/// (Les boutons SwiftUI répondent tous via la vue d'hébergement : on décide donc par zone, pas par vue touchée.)
 final class GuidancePassView: UIView {
     weak var content: UIView?
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let global = convert(point, to: nil)
+        guard GuidanceHoles.rects.contains(where: { $0.contains(global) }) else { return nil }
         let hit = super.hitTest(point, with: event)
-        if hit === self || hit === content { return nil }
-        return hit
+        return hit === self ? content : hit
     }
 }
 
@@ -410,6 +426,7 @@ final class NativeGuidance {
     static var overlayHoles: [CGRect] = []
     static func setOverlayHoles(_ rects: [CGRect]) {
         overlayHoles = rects.filter { $0.width > 0 && $0.height > 0 }.map { $0.insetBy(dx: -4, dy: -4) }
+        GuidanceHoles.rects = overlayHoles
         NavPassThrough.holes = overlayHoles
     }
     /// Courses dont le chauffeur a fermé le guidage : il ne se rouvre plus tout seul (bouton « Ouvrir le guidage GPS »).
@@ -511,7 +528,7 @@ final class NativeGuidance {
         guard let model = model, let bridge = bridgeVC else { return }
         // La page web est masquée : seule la carte (derrière) et l'écran natif (devant) restent visibles.
         (plugin?.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
-        let root = GuidanceOverlayView(model: model,
+        let root = GuidanceOverlayView(model: model, bottomInset: window.safeAreaInsets.bottom,
                                        recenter: { [weak self] in self?.plugin?.performRecenter {} },
                                        quit: { [weak self] in self?.closeByUser() })
         let host = UIHostingController(rootView: root)
@@ -530,10 +547,32 @@ final class NativeGuidance {
         container.addSubview(pass)
         container.bringSubviewToFront(pass)
         host.didMove(toParent: bridge)
+        hideSdkBottomBanner()
 
         hosting = host
         passView = pass
         model.startPolling()
+    }
+
+    /// Le bandeau bas du SDK Mapbox (bloc bleu sous notre volet) est masqué : notre volet le remplace.
+    private func hideSdkBottomBanner(repeats: Int = 8) {
+        if let web = plugin?.bridge?.webView {
+            func walk(_ v: UIView) {
+                for sub in v.subviews {
+                    let name = NSStringFromClass(type(of: sub))
+                    if name.contains("BottomBanner") || name.contains("BottomPaddingView") || name.contains("ResumeButton") {
+                        sub.isHidden = true
+                    } else { walk(sub) }
+                }
+            }
+            for sub in web.subviews where sub !== passView { walk(sub) }
+        }
+        // Le SDK peut le recréer juste après le démarrage : on repasse quelques fois.
+        guard repeats > 0, active else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            self?.hideSdkBottomBanner(repeats: repeats - 1)
+        }
     }
 
     /// La course passe à l'étape suivante (arrivé, démarrée) : nouvelle destination et nouveau volet.
@@ -557,6 +596,7 @@ final class NativeGuidance {
                             StrasDriveNavigationPlugin.nativeControlled = true
                             (plugin.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
                             self.changing = false
+                            self.hideSdkBottomBanner()
                         }
                     }
                 }, reject: { _ in Task { @MainActor in self.changing = false } })
