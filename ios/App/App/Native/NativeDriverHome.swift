@@ -591,8 +591,8 @@ struct SonarRadar: View {
             let angle = (tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4) * 360
             ZStack {
                 Circle().stroke(c.opacity(0.9), lineWidth: 1)
-                Circle().stroke(c.opacity(0.55), lineWidth: 1).scaleEffect(0.66)
-                Circle().stroke(c.opacity(0.4), lineWidth: 1).scaleEffect(0.33)
+                Circle().stroke(c.opacity(0.55), lineWidth: 1).scaleEffect(CGFloat(0.66))
+                Circle().stroke(c.opacity(0.4), lineWidth: 1).scaleEffect(CGFloat(0.33))
                 Rectangle().fill(c.opacity(0.35)).frame(width: 1)
                 Rectangle().fill(c.opacity(0.35)).frame(height: 1)
                 Circle().fill(AngularGradient(gradient: Gradient(stops: [
