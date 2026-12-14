@@ -277,6 +277,12 @@ final class NativeAPI {
         return ok
     }
 
+    /// Jeton d'accès valide (renouvelé si besoin), pour les envois directs vers le stockage.
+    func validAccessToken() async -> String? {
+        guard currentTokens() != nil, await refreshIfNeeded(force: false) else { return nil }
+        return currentTokens()?.access
+    }
+
     /// Appel métier authentifié : /rides/active?view=rider, etc.
     @discardableResult
     func call(_ method: String, _ path: String, body: JSON? = nil) async throws -> JSON {

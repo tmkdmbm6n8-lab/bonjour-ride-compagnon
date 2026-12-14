@@ -30,6 +30,36 @@ export async function createCardSetupIntent(admin, { userId, email }) {
   return { clientSecret: intent.client_secret, customerId };
 }
 
+/** App native : enregistrement de carte via la page Stripe hébergée (sans SDK dans l'app). */
+export async function createCardSetupSession(admin, { userId, email, returnUrl }) {
+  requiredId(userId, 'Utilisateur');
+  const stripe = stripeClient();
+  const customerId = await resolveOrCreateCustomer(stripe, { userId, email });
+  const session = await stripe.checkout.sessions.create({
+    mode: 'setup', customer: customerId, payment_method_types: ['card'], currency: 'eur',
+    success_url: `${returnUrl}?card_session={CHECKOUT_SESSION_ID}`,
+    cancel_url: returnUrl,
+    setup_intent_data: { metadata: { userId } },
+    metadata: { userId, kind: 'card_setup' },
+  });
+  return { url: session.url, sessionId: session.id };
+}
+
+export async function completeCardSetupSession(admin, { userId, sessionId }) {
+  requiredId(userId, 'Utilisateur');
+  if (typeof sessionId !== 'string' || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) throw new Error('Session invalide');
+  const stripe = stripeClient();
+  const customerId = await resolveOrCreateCustomer(stripe, { userId });
+  const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['setup_intent'] });
+  if (session.customer !== customerId || session.metadata?.userId !== userId || session.metadata?.kind !== 'card_setup')
+    throw new Error('Session inaccessible');
+  const intent = session.setup_intent;
+  if (session.status !== 'complete' || !intent || intent.status !== 'succeeded' || !intent.payment_method)
+    throw new Error('Carte non confirmée');
+  const paymentMethodId = typeof intent.payment_method === 'string' ? intent.payment_method : intent.payment_method.id;
+  return saveRiderCard(admin, { userId, paymentMethodId, isDefault: true });
+}
+
 /** N'enregistre que les métadonnées d'une carte confirmée et appartenant à ce client Stripe. */
 export async function saveRiderCard(admin, { userId, paymentMethodId, isDefault = false }) {
   requiredId(userId, 'Utilisateur');

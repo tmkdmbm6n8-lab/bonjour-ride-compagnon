@@ -471,6 +471,18 @@ export async function handleVtc(input, context) {
     const { createCardSetupIntent } = await import("./vtc-card-hold.server.js");
     return createCardSetupIntent(admin, { userId: uid, email: context.email || profile.email });
   }
+  if (p === "/api/rider/cards/hosted-setup" && method === "POST") {
+    const { createCardSetupSession } = await import("./vtc-card-hold.server.js");
+    return createCardSetupSession(admin, {
+      userId: uid,
+      email: context.email || profile.email,
+      returnUrl: `${process.env.APP_URL || "https://strasdrive.fr"}/wallet`,
+    });
+  }
+  if (p === "/api/rider/cards/hosted-save" && method === "POST") {
+    const { completeCardSetupSession } = await import("./vtc-card-hold.server.js");
+    return { card: await completeCardSetupSession(admin, { userId: uid, sessionId: body.sessionId }) };
+  }
   if (p === "/api/rider/cards/save" && method === "POST") {
     const { saveRiderCard } = await import("./vtc-card-hold.server.js");
     const card = await saveRiderCard(admin, {

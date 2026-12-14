@@ -692,6 +692,9 @@ struct WalletView: View {
     @State private var transactions: [JSON] = []
     @State private var loading = true
     @State private var error = ""
+    @State private var paying = false
+    @State private var payPage: WebPage?
+    @State private var paySession = ""
 
     var body: some View {
         Screen("Portefeuille") {
@@ -701,7 +704,18 @@ struct WalletView: View {
                     Text(euro(balance)).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.gold)
                 }
             }
-            Button { WebFallback.open("/wallet") } label: { Text("Recharger ou gérer mes cartes") }
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Recharger").foregroundColor(Theme.muted).font(.system(size: 13))
+                    HStack(spacing: 8) {
+                        ForEach([10, 20, 50, 100], id: \.self) { amount in
+                            Button { topUp(amount) } label: { Text("\(amount) €") }
+                                .buttonStyle(GoldButtonStyle(filled: false)).disabled(paying)
+                        }
+                    }
+                }
+            }
+            NavigationLink(destination: CardsView()) { Text("Mes cartes bancaires") }
                 .buttonStyle(GoldButtonStyle(filled: false))
             ErrorText(message: error)
             if loading { ProgressView() }
@@ -719,7 +733,36 @@ struct WalletView: View {
                 }
             }
         }
+        .sheet(item: $payPage, onDismiss: { finishTopUp() }) { page in SafariView(url: page.url) }
         .onAppear { load() }
+    }
+
+    private func topUp(_ amount: Int) {
+        paying = true; error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("POST", "/wallet/checkout", body: [
+                    "amount": amount, "hosted": true, "origin": "https://strasdrive.fr", "view": "rider",
+                ])
+                guard let url = URL(string: res.s("url")), res.has("sessionId") else {
+                    throw NativeError(message: res.s("error", "Recharge indisponible pour le moment."))
+                }
+                paySession = res.s("sessionId")
+                payPage = WebPage(url: url)
+            } catch { self.error = error.localizedDescription }
+            paying = false
+        }
+    }
+
+    private func finishTopUp() {
+        let id = paySession
+        guard !id.isEmpty else { return }
+        paySession = ""
+        Task {
+            _ = try? await NativeAPI.shared.call("GET", "/wallet/checkout?session_id=\(id)&hosted=1")
+            await session.refreshUser()
+            load()
+        }
     }
 
     private func label(_ type: String) -> String {
@@ -818,6 +861,87 @@ struct ProfileView: View {
                 message = "Profil enregistré."
             } catch { message = error.localizedDescription }
             saving = false
+        }
+    }
+}
+
+
+// MARK: - Cartes bancaires
+
+struct CardsView: View {
+    @State private var cards: [JSON] = []
+    @State private var loading = true
+    @State private var error = ""
+    @State private var page: WebPage?
+    @State private var setupSession = ""
+
+    var body: some View {
+        Screen("Mes cartes") {
+            if loading { ProgressView() }
+            ErrorText(message: error)
+            if !loading && cards.isEmpty { Text("Aucune carte enregistrée.").foregroundColor(Theme.muted) }
+            ForEach(Array(cards.enumerated()), id: \.offset) { _, c in
+                Card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("\(c.s("brand").capitalized) •••• \(c.s("last4"))").foregroundColor(.white).font(.system(size: 17, weight: .semibold))
+                            Spacer()
+                            if c.b("is_default") { Text("Par défaut").foregroundColor(Theme.gold).font(.system(size: 13, weight: .semibold)) }
+                        }
+                        Text("Expire \(String(format: "%02d", c.i("exp_month")))/\(c.i("exp_year"))").foregroundColor(Theme.muted).font(.system(size: 13))
+                        HStack(spacing: 10) {
+                            if !c.b("is_default") {
+                                Button { act("/rider/cards/default", c.s("id")) } label: { Text("Par défaut") }
+                                    .buttonStyle(GoldButtonStyle(filled: false))
+                            }
+                            Button { act("/rider/cards/delete", c.s("id")) } label: { Text("Supprimer") }
+                                .buttonStyle(GoldButtonStyle(filled: false, danger: true))
+                        }
+                    }
+                }
+            }
+            Button { addCard() } label: { Text("Ajouter une carte") }
+                .buttonStyle(GoldButtonStyle())
+        }
+        .sheet(item: $page, onDismiss: { finishSetup() }) { p in SafariView(url: p.url) }
+        .onAppear { load() }
+    }
+
+    private func load() {
+        Task {
+            do { cards = try await NativeAPI.shared.call("GET", "/rider/cards").a("cards") }
+            catch { self.error = error.localizedDescription }
+            loading = false
+        }
+    }
+
+    private func act(_ path: String, _ id: String) {
+        Task {
+            do { _ = try await NativeAPI.shared.call("POST", path, body: ["cardId": id]); load() }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func addCard() {
+        error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("POST", "/rider/cards/hosted-setup", body: [:])
+                guard let url = URL(string: res.s("url")) else { throw NativeError(message: "Ajout de carte indisponible.") }
+                setupSession = res.s("sessionId")
+                page = WebPage(url: url)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func finishSetup() {
+        let id = setupSession
+        guard !id.isEmpty else { return }
+        setupSession = ""
+        Task {
+            do { _ = try await NativeAPI.shared.call("POST", "/rider/cards/hosted-save", body: ["sessionId": id]) }
+            catch { self.error = error.localizedDescription }
+            load()
         }
     }
 }

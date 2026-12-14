@@ -85,7 +85,9 @@ function embeddedSession(stripe, { uid, customer, amount, name, returnUrl, metad
  * A card ride credits the exact fare to the wallet, then the ride is booked with that fare and settled from the wallet.
  */
 export async function handleCheckout({ admin, uid, role, email, p, q, method, body, createRide, quoteRide, resolveFavorite, serializeRide, cardBookingProblem, preparePassenger }) {
-  const env = method === "GET" ? q.get("env") : body.environment;
+  // L'app native n'a pas le jeton Stripe du navigateur : elle demande « hosted » et le serveur impose son propre environnement.
+  const hosted = method === "GET" ? q.get("hosted") === "1" : body.hosted === true;
+  const env = (method === "GET" ? q.get("env") : body.environment) || (hosted ? process.env.PAYMENTS_STRIPE_ENV : undefined);
   // Never let a request select the Stripe account whose payments fund the real wallet.
   // Configure PAYMENTS_STRIPE_ENV (sandbox/live) on the server; no implicit sandbox fallback.
   const configuredEnv = process.env.PAYMENTS_STRIPE_ENV;
@@ -106,6 +108,21 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       if (!origin) return { error: "Adresse de retour invalide" };
       const customer = await resolveOrCreateCustomer(stripe, { email, userId: uid });
       const metadata = { userId: uid, kind: "topup" };
+      if (hosted) {
+        const base = process.env.APP_URL || "https://strasdrive.fr";
+        const name = "Recharge du portefeuille StrasDrive";
+        const page = await stripe.checkout.sessions.create({
+          mode: "payment",
+          customer,
+          client_reference_id: uid,
+          line_items: [{ price_data: { currency: "eur", unit_amount: toCents(Number(body.amount)), product_data: { name } }, quantity: 1 }],
+          payment_intent_data: { description: name, metadata },
+          metadata,
+          success_url: `${base}/wallet?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${base}/wallet`,
+        });
+        return { url: page.url, sessionId: page.id };
+      }
       const session = await embeddedSession(stripe, {
         uid, customer, amount: Number(body.amount), metadata,
         name: "Recharge du portefeuille StrasDrive",
