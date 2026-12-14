@@ -342,7 +342,7 @@ struct GuidanceOverlayView: View {
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 Image(systemName: cash ? "banknote" : "creditcard").font(.system(size: 20, weight: .semibold)).foregroundColor(money)
                     .accessibilityLabel(cash ? "Paiement en espèces" : "Paiement par carte")
-                Button { withAnimation(.easeOut(duration: 0.2)) { detailsOpen.toggle() } } label: {
+                Button { detailsOpen.toggle() } label: {  // sans animation : le volet et les boutons bougent ensemble
                     Image(systemName: detailsOpen ? "chevron.down" : "chevron.up").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                         .frame(width: 42, height: 42).background(Color.white.opacity(0.08)).clipShape(Circle())
                 }.accessibilityLabel("Détails")
@@ -368,7 +368,6 @@ struct GuidanceOverlayView: View {
                         }
                     }
                 }
-                .transition(.opacity)
             }
 
             if model.status == "arrived" { waitingBars }
@@ -710,7 +709,21 @@ final class NativeGuidance {
     private var lastSheetTop: CGFloat = 0
 
     /// Le haut du volet a bougé : le bouton du son (et l'emplacement du bouton recentrer) se replacent juste au-dessus.
+    private var pendingSheetTop: CGFloat = 0
+    private var sheetTask: Task<Void, Never>?
+
     func sheetMoved(top: CGFloat) {
+        // On attend que le volet ait fini de bouger, puis on replace le bouton du son en une seule fois.
+        pendingSheetTop = top
+        sheetTask?.cancel()
+        sheetTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            guard let self = self, !Task.isCancelled else { return }
+            self.placeForSheet(top: self.pendingSheetTop)
+        }
+    }
+
+    private func placeForSheet(top: CGFloat) {
         guard active, !changing, top > 100, abs(top - lastSheetTop) > 2, let plugin = plugin,
               let window = bridgeVC?.view.window else { return }
         lastSheetTop = top
