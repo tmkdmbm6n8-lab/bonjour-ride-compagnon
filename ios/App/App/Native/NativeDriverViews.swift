@@ -284,48 +284,119 @@ struct SOSView: View {
 
 // MARK: - Offre
 
+/// Notification de course : même habillage que le site (strasdrive.fr), mais les adresses
+/// sont remplacées par une carte (bonhomme = prise en charge, point = arrivée, ligne GPS dorée).
 struct OfferView: View {
     @EnvironmentObject var model: DriverModel
     let offer: JSON
     @State private var remaining: Int = 0
+    @State private var duration: Int = 45
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
+        Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
+    }
+    private let cardTop = OfferView.rgb(0x11141D), cardBottom = OfferView.rgb(0x0B0D13)
+    private let goldTitle = OfferView.rgb(0xF5C518), goldBorder = OfferView.rgb(0x3A3020)
+    private let priceBorder = OfferView.rgb(0x4A3D1C), priceBg = OfferView.rgb(0x1D1B19)
+    private let green = OfferView.rgb(0x2EE07B), greenDark = OfferView.rgb(0x16A34A)
+    private let red = OfferView.rgb(0xFF3B5C), redBorder = OfferView.rgb(0xE11D48)
+    private let soft = OfferView.rgb(0xA9ADB8)
+
+    private var title: String {
+        if offer.b("isChained") { return "Prochaine course" }
+        if !(offer["airportReturn"] is NSNull) && offer["airportReturn"] != nil { return "Course Gold" }
+        switch offer.s("rideClass") {
+        case "economy": return "StrasDrive Go"
+        case "comfort": return "StrasDrive Comfort"
+        case "pet": return "StrasDrive Pet"
+        case "xl": return "StrasDrive XL"
+        default: return "Nouvelle course"
+        }
+    }
+    private var payment: String { offer.s("paymentMethod", "wallet") }
+    private var paymentIcon: String { payment == "cash" ? "banknote" : payment == "card" ? "creditcard" : "wallet.pass" }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                Card {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Nouvelle course").font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
-                            Spacer()
-                            Text("\(remaining) s").font(.system(size: 20, weight: .bold, design: .monospaced)).foregroundColor(Theme.gold)
-                        }
-                        Text(euro(offer.d("earnings"))).font(.system(size: 36, weight: .bold)).foregroundColor(Theme.gold)
-                        Row(title: "Passager", value: offer.o("rider").s("name", "Passager"))
-                        Row(title: "Approche", value: "\(offer.i("etaMinutes")) min · \(kmLabel(offer.d("distanceToPickupMeters")))")
-                        Row(title: "Trajet", value: "\(kmLabel(offer.d("distanceMeters"))) · \(minutesLabel(offer.d("durationSeconds")))")
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "calendar.badge.clock").font(.system(size: 20, weight: .semibold)).foregroundColor(goldTitle)
+                    Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(goldTitle).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer()
+                    Image(systemName: paymentIcon).font(.system(size: 22, weight: .semibold))
+                        .foregroundColor(payment == "cash" ? green : Theme.text)
+                        .accessibilityLabel(payment == "cash" ? "Paiement en espèces" : payment == "card" ? "Paiement par carte" : "Paiement portefeuille")
+                    Button { decline() } label: {
+                        Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.text)
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(goldBorder, lineWidth: 1.5))
+                    }.disabled(model.busy).accessibilityLabel("Refuser")
                 }
-                Card {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Row(title: "Départ", value: offer.o("pickup").s("address"))
-                        Row(title: "Arrivée", value: offer.o("dropoff").s("address"))
-                    }
+                HStack {
+                    Text("Net chauffeur").font(.system(size: 15)).foregroundColor(Theme.text.opacity(0.9))
+                    Spacer()
+                    Text(euro(offer.d("earnings"))).font(.system(size: 34, weight: .heavy)).foregroundColor(green).minimumScaleFactor(0.6).lineLimit(1)
                 }
+                .padding(.horizontal, 16).padding(.vertical, 20)
+                .background(priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(priceBorder, lineWidth: 1))
+                .padding(.top, 22)
+                Text("Prise en charge à \(max(1, offer.i("etaMinutes"))) min · \(kmLabel(offer.d("distanceToPickupMeters")))")
+                    .font(.system(size: 14)).foregroundColor(soft).padding(.top, 16).padding(.bottom, 12)
+                OfferRouteMap(offer: offer)
+                    .frame(height: 300)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                    .accessibilityLabel("Carte : départ \(offer.o("pickup").s("address")), arrivée \(offer.o("dropoff").s("address"))")
+                Text("\(kmLabel(offer.d("distanceMeters"))) · \(minutesLabel(offer.d("durationSeconds")))")
+                    .font(.system(size: 14)).foregroundColor(soft).padding(.top, 12).padding(.bottom, 16)
                 ErrorText(message: model.error)
-                Button {
-                    Task { _ = await model.rideAction(offer.s("rideId"), "accept") }
-                } label: { if model.busy { ProgressView() } else { Text("Accepter") } }
-                    .buttonStyle(GoldButtonStyle()).disabled(model.busy)
-                Button {
-                    Task { _ = await model.rideAction(offer.s("rideId"), "decline") }
-                } label: { Text("Refuser") }
-                    .buttonStyle(GoldButtonStyle(filled: false, danger: true)).disabled(model.busy)
-            }.padding(14)
+                HStack(spacing: 12) {
+                    Button { decline() } label: {
+                        Text("Refuser").font(.system(size: 19, weight: .heavy)).foregroundColor(red).lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity).frame(height: 58)
+                            .background(rgbBg(0x1C0D14)).clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(redBorder, lineWidth: 2))
+                    }
+                    .frame(maxWidth: .infinity)
+                    Button { Task { _ = await model.rideAction(offer.s("rideId"), "accept") } } label: {
+                        ZStack(alignment: .leading) {
+                            rgbBg(0x12301F)
+                            GeometryReader { g in
+                                LinearGradient(colors: [greenDark, green], startPoint: .leading, endPoint: .trailing)
+                                    .frame(width: g.size.width * CGFloat(min(1, Double(remaining) / Double(max(1, duration)))))
+                                    .animation(.linear(duration: 1), value: remaining)
+                            }
+                            HStack { Spacer()
+                                if model.busy { ProgressView().tint(.white) } else {
+                                    Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
+                                }
+                                Spacer() }
+                        }
+                        .frame(height: 58).clipShape(RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(green, lineWidth: 2))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .disabled(model.busy || remaining == 0)
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
+            .background(LinearGradient(colors: [cardTop, cardBottom], startPoint: .top, endPoint: .bottom))
+            .clipShape(RoundedRectangle(cornerRadius: 30))
+            .overlay(RoundedRectangle(cornerRadius: 30).stroke(goldBorder, lineWidth: 1))
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
         }
-        .onAppear { remaining = max(0, offer.i("expiresInSeconds")) }
+        .background(Theme.bg.ignoresSafeArea())
+        .onAppear {
+            let left = max(0, offer.i("expiresInSeconds"))
+            remaining = left
+            duration = max(1, left > 0 ? left : 45)
+        }
         .onReceive(timer) { _ in if remaining > 0 { remaining -= 1 } }
     }
+
+    private func rgbBg(_ hex: UInt32) -> Color { OfferView.rgb(hex) }
+    private func decline() { Task { _ = await model.rideAction(offer.s("rideId"), "decline") } }
 }
 
 // MARK: - Course en cours (chauffeur)
