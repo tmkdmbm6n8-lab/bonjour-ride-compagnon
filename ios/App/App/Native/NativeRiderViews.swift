@@ -118,16 +118,19 @@ struct RiderRootView: View {
         TabView {
             NavigationView { RiderHomeView().environmentObject(model) }
                 .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Réserver", systemImage: "car.fill") }
-            NavigationView { RidesListView(view: "rider") }
+                .tabItem { Label("Voyager", systemImage: "location.north.fill") }
+            NavigationView { FavoriteView() }
                 .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Courses", systemImage: "clock.fill") }
-            NavigationView { WalletView() }
+                .tabItem { Label("Favori", systemImage: "heart") }
+            NavigationView { ScheduledListView(kind: "transport") }
                 .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Portefeuille", systemImage: "creditcard.fill") }
+                .tabItem { Label("Réservation", systemImage: "calendar.badge.clock") }
+            NavigationView { ScheduledListView(kind: "recurring") }
+                .navigationViewStyle(StackNavigationViewStyle())
+                .tabItem { Label("Récurrents", systemImage: "repeat") }
             NavigationView { ProfileView() }
                 .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Profil", systemImage: "person.fill") }
+                .tabItem { Label("Menu", systemImage: "line.3.horizontal") }
         }
         .accentColor(Theme.gold)
         .onAppear {
@@ -342,7 +345,7 @@ struct ActiveRideView: View {
                     VStack(spacing: 12) {
                         Card {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(statusTitle).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                                Text(statusTitle).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                                 if status == "searching" { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold)) }
                                 Text(statusDetail).foregroundColor(Theme.muted).font(.system(size: 15))
                             }
@@ -423,10 +426,10 @@ struct ActiveRideView: View {
         let v = driver.o("vehicle")
         return Card {
             VStack(alignment: .leading, spacing: 6) {
-                Text(driver.s("name", "Chauffeur")).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                Text(driver.s("name", "Chauffeur")).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text)
                 Text("★ \(String(format: "%.1f", driver.d("rating", 5))) · \(driver.i("totalTrips")) courses").foregroundColor(Theme.muted).font(.system(size: 14))
                 let car = [v.s("make"), v.s("model"), v.s("color")].filter { !$0.isEmpty }.joined(separator: " ")
-                if !car.isEmpty { Text(car).foregroundColor(.white).font(.system(size: 15)) }
+                if !car.isEmpty { Text(car).foregroundColor(Theme.text).font(.system(size: 15)) }
                 if !v.s("plate").isEmpty { Text(v.s("plate")).font(.system(size: 17, weight: .bold, design: .monospaced)).foregroundColor(Theme.gold) }
             }
         }
@@ -478,7 +481,7 @@ struct RateRideView: View {
         Screen("Course terminée") {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Merci d’avoir voyagé avec StrasDrive").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    Text("Merci d’avoir voyagé avec StrasDrive").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text)
                     Row(title: "Total", value: euro(ride.o("fare").d("total")))
                     Row(title: "Trajet", value: "\(ride.o("pickup").s("address")) → \(ride.o("dropoff").s("address"))")
                 }
@@ -546,7 +549,7 @@ struct ChatView: View {
                                 .foregroundColor(voice.recording ? Theme.danger : Theme.gold).padding(10)
                         }
                         TextField("Votre message", text: $text)
-                            .foregroundColor(.white).padding(12).background(Theme.card)
+                            .foregroundColor(Theme.text).padding(12).background(Theme.card)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                         Button { send() } label: { Image(systemName: "paperplane.fill").foregroundColor(.black).padding(12).background(Theme.gold).clipShape(Circle()) }
                             .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -644,8 +647,8 @@ struct RidesListView: View {
                                 Spacer()
                                 Text(statusLabel(r.s("status"))).font(.system(size: 13, weight: .semibold)).foregroundColor(statusColor(r.s("status")))
                             }
-                            Text(r.o("pickup").s("address")).foregroundColor(.white).font(.system(size: 15)).lineLimit(1)
-                            Text("→ \(r.o("dropoff").s("address"))").foregroundColor(.white).font(.system(size: 15)).lineLimit(1)
+                            Text(r.o("pickup").s("address")).foregroundColor(Theme.text).font(.system(size: 15)).lineLimit(1)
+                            Text("→ \(r.o("dropoff").s("address"))").foregroundColor(Theme.text).font(.system(size: 15)).lineLimit(1)
                             Text(view == "driver" ? euro(r.o("fare").d("driverEarnings", r.o("fare").d("total"))) : euro(r.o("fare").d("total")))
                                 .foregroundColor(Theme.gold).font(.system(size: 16, weight: .bold))
                         }
@@ -755,7 +758,7 @@ struct WalletView: View {
                 Card {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(label(t.s("type"))).foregroundColor(.white).font(.system(size: 15, weight: .medium))
+                            Text(label(t.s("type"))).foregroundColor(Theme.text).font(.system(size: 15, weight: .medium))
                             Text(shortDate(t.s("created_at"))).foregroundColor(Theme.muted).font(.system(size: 12))
                         }
                         Spacer()
@@ -836,7 +839,7 @@ struct ProfileView: View {
         Screen("Profil") {
             Card {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(session.name.isEmpty ? "Mon compte" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Text(session.name.isEmpty ? "Mon compte" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                     Text(session.user.s("email")).foregroundColor(Theme.muted)
                     Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.gold)
                 }
@@ -861,7 +864,8 @@ struct ProfileView: View {
                     .buttonStyle(GoldButtonStyle(filled: false))
             }
             Group {
-                NavigationLink(destination: ScheduledListView()) { linkLabel("Réservations à l’avance") }
+                NavigationLink(destination: RidesListView(view: "rider")) { linkLabel("Mes courses") }
+                NavigationLink(destination: WalletView()) { linkLabel("Portefeuille") }
                 NavigationLink(destination: TransportBoardView()) { linkLabel("Arrivées gare et aéroport") }
                 NavigationLink(destination: FavoriteView()) { linkLabel("Mon chauffeur favori") }
                 NavigationLink(destination: DebtsView()) { linkLabel("Solde à régulariser") }
@@ -889,13 +893,13 @@ struct ProfileView: View {
     }
 
     private func linkLabel(_ title: String) -> some View {
-        HStack { Text(title).foregroundColor(.white); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
+        HStack { Text(title).foregroundColor(Theme.text); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
             .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func linkRow(_ title: String, _ url: String) -> some View {
         Button { legal = WebPage(url: URL(string: url)!) } label: {
-            HStack { Text(title).foregroundColor(.white); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
+            HStack { Text(title).foregroundColor(Theme.text); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
                 .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
@@ -932,7 +936,7 @@ struct CardsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("\(c.s("brand").capitalized) •••• \(c.s("last4"))").foregroundColor(.white).font(.system(size: 17, weight: .semibold))
+                            Text("\(c.s("brand").capitalized) •••• \(c.s("last4"))").foregroundColor(Theme.text).font(.system(size: 17, weight: .semibold))
                             Spacer()
                             if c.b("is_default") { Text("Par défaut").foregroundColor(Theme.gold).font(.system(size: 13, weight: .semibold)) }
                         }

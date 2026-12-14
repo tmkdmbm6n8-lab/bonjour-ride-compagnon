@@ -21,7 +21,7 @@ struct DriverPrefsView: View {
             if loading { ProgressView() }
             Card {
                 Toggle(isOn: $acceptCash) {
-                    Text("Accepter les paiements en espèces").foregroundColor(.white)
+                    Text("Accepter les paiements en espèces").foregroundColor(Theme.text)
                 }.toggleStyle(SwitchToggleStyle(tint: Theme.gold))
             }
             Card {
@@ -180,7 +180,7 @@ struct DocumentsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(spec.label).foregroundColor(.white).font(.system(size: 16, weight: .semibold))
+                            Text(spec.label).foregroundColor(Theme.text).font(.system(size: 16, weight: .semibold))
                             Spacer()
                             Text(current == nil ? "Manquant" : label(current!.s("status")))
                                 .font(.system(size: 13, weight: .semibold))
@@ -367,7 +367,7 @@ struct PrivateClientsView: View {
             ForEach(Array(clients.enumerated()), id: \.offset) { _, c in
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(c.s("name")).foregroundColor(.white).font(.system(size: 17, weight: .semibold))
+                        Text(c.s("name")).foregroundColor(Theme.text).font(.system(size: 17, weight: .semibold))
                         Text("\(c.i("completedTogether")) course(s) ensemble").foregroundColor(Theme.muted).font(.system(size: 13))
                         HStack(spacing: 10) {
                             Button { setBlocked(c.s("id"), !c.b("blocked")) } label: { Text(c.b("blocked") ? "Débloquer" : "Bloquer") }
@@ -422,7 +422,7 @@ struct DiscoverView: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                 Card {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(title(it)).foregroundColor(.white).font(.system(size: 16, weight: .semibold))
+                        Text(title(it)).foregroundColor(Theme.text).font(.system(size: 16, weight: .semibold))
                         let time = it.s("estimated", it.s("scheduled"))
                         if !time.isEmpty { Text(shortDate(time)).foregroundColor(Theme.gold).font(.system(size: 14)) }
                     }

@@ -169,7 +169,7 @@ struct ScanFavoriteView: View {
                 }.padding(20)
             } else if let c = claim {
                 VStack(spacing: 14) {
-                    Text(c.o("driver").s("name", "Votre chauffeur")).font(.system(size: 24, weight: .bold)).foregroundColor(.white)
+                    Text(c.o("driver").s("name", "Votre chauffeur")).font(.system(size: 24, weight: .bold)).foregroundColor(Theme.text)
                     Text(needsConfirm ? "Vous avez déjà un chauffeur favori. Le remplacer par celui-ci ?" : "Il verra votre prénom dans sa liste de clients privés. Vous pourrez le retirer à tout moment.")
                         .foregroundColor(Theme.muted).multilineTextAlignment(.center)
                     ErrorText(message: message)
@@ -180,7 +180,7 @@ struct ScanFavoriteView: View {
                 ZStack(alignment: .bottom) {
                     QRScannerView { handle($0) }.ignoresSafeArea()
                     Text(message.isEmpty ? "Scannez le QR code de votre chauffeur" : message)
-                        .foregroundColor(.white).padding(10).background(Color.black.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: 10)).padding(24)
+                        .foregroundColor(Theme.text).padding(10).background(Color.black.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: 10)).padding(24)
                 }
             }
         }
@@ -243,7 +243,7 @@ struct RoadAlertsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(a.s("kind") == "radar" ? "Radar" : "Contrôle de police").foregroundColor(.white).font(.system(size: 16, weight: .bold))
+                            Text(a.s("kind") == "radar" ? "Radar" : "Contrôle de police").foregroundColor(Theme.text).font(.system(size: 16, weight: .bold))
                             Spacer()
                             if let d = distance(a) { Text(kmLabel(d)).foregroundColor(Theme.gold) }
                         }

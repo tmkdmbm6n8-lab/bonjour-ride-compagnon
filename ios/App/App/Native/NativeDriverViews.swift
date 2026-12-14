@@ -141,13 +141,16 @@ struct DriverRootView: View {
         TabView {
             NavigationView { DriverHomeView().environmentObject(model) }
                 .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("En ligne", systemImage: "steeringwheel") }
+                .tabItem { Label("Accueil", systemImage: "gauge") }
             NavigationView { ReservationsView() }
                 .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Réservations", systemImage: "calendar") }
+                .tabItem { Label("Réserv", systemImage: "calendar") }
+            NavigationView { PrivateClientsView() }
+                .navigationViewStyle(StackNavigationViewStyle())
+                .tabItem { Label("Clients", systemImage: "qrcode") }
             NavigationView { EarningsView() }
                 .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Revenus", systemImage: "eurosign.circle.fill") }
+                .tabItem { Label("Revenus", systemImage: "wallet.pass") }
             NavigationView { DriverMenuView() }
                 .navigationViewStyle(StackNavigationViewStyle())
                 .tabItem { Label("Menu", systemImage: "line.3.horizontal") }
@@ -200,7 +203,7 @@ struct DriverHomeView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Course suivante").foregroundColor(Theme.muted).font(.system(size: 13))
-                            Text(next.o("pickup").s("address")).foregroundColor(.white)
+                            Text(next.o("pickup").s("address")).foregroundColor(Theme.text)
                         }
                     }
                 }
@@ -223,7 +226,7 @@ struct OfferView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("Nouvelle course").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                            Text("Nouvelle course").font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                             Spacer()
                             Text("\(remaining) s").font(.system(size: 20, weight: .bold, design: .monospaced)).foregroundColor(Theme.gold)
                         }
@@ -274,7 +277,7 @@ struct DriverRideView: View {
                 MapPane(pins: pins).frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 18))
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(title).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                        Text(title).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                         Row(title: "Passager", value: ride.o("rider").s("name", "Passager"))
                         Row(title: status == "in_progress" ? "Destination" : "Prise en charge",
                             value: status == "in_progress" ? ride.o("dropoff").s("address") : ride.o("pickup").s("address"))
@@ -363,7 +366,7 @@ struct ReservationsView: View {
         Screen("Réservations") {
             ErrorText(message: error)
             if loading { ProgressView() }
-            Text("Acceptées").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+            Text("Acceptées").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text)
             if accepted.isEmpty && !loading { Text("Aucune réservation acceptée.").foregroundColor(Theme.muted) }
             ForEach(Array(accepted.enumerated()), id: \.offset) { _, r in
                 card(r) {
@@ -371,7 +374,7 @@ struct ReservationsView: View {
                         .buttonStyle(GoldButtonStyle(filled: false, danger: true))
                 }
             }
-            Text("Disponibles").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(.top, 8)
+            Text("Disponibles").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text).padding(.top, 8)
             if pending.isEmpty && !loading { Text("Aucune réservation disponible.").foregroundColor(Theme.muted) }
             ForEach(Array(pending.enumerated()), id: \.offset) { _, r in
                 card(r) {
@@ -387,8 +390,8 @@ struct ReservationsView: View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
                 Text(shortDate(r.s("scheduled_at"))).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.gold)
-                Text(r.s("pickup_address")).foregroundColor(.white).font(.system(size: 15))
-                Text("→ \(r.s("dropoff_address"))").foregroundColor(.white).font(.system(size: 15))
+                Text(r.s("pickup_address")).foregroundColor(Theme.text).font(.system(size: 15))
+                Text("→ \(r.s("dropoff_address"))").foregroundColor(Theme.text).font(.system(size: 15))
                 if r.has("estimated_price") { Text(euro(r.d("estimated_price"))).foregroundColor(Theme.muted) }
                 actions()
             }
@@ -444,12 +447,12 @@ struct EarningsView: View {
             ForEach(Array(week.a("byDay").enumerated()), id: \.offset) { _, day in
                 Card { Row(title: day.s("_id"), value: euro(day.d("earnings"))) }
             }
-            Text("Courses du jour").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(.top, 6)
+            Text("Courses du jour").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text).padding(.top, 6)
             ForEach(Array(data.a("recentRides").enumerated()), id: \.offset) { _, r in
                 Card {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(r.o("pickup").s("address")).foregroundColor(.white).font(.system(size: 14)).lineLimit(1)
+                            Text(r.o("pickup").s("address")).foregroundColor(Theme.text).font(.system(size: 14)).lineLimit(1)
                             Text("→ \(r.o("dropoff").s("address"))").foregroundColor(Theme.muted).font(.system(size: 13)).lineLimit(1)
                         }
                         Spacer()
@@ -481,7 +484,7 @@ struct DriverMenuView: View {
         Screen("Menu") {
             Card {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(session.name.isEmpty ? "Chauffeur" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Text(session.name.isEmpty ? "Chauffeur" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                     Text(session.user.s("email")).foregroundColor(Theme.muted)
                     Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.gold)
                 }
@@ -518,7 +521,7 @@ struct DriverMenuView: View {
     private func menuRow(_ title: String, _ icon: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon).foregroundColor(Theme.gold).frame(width: 26)
-            Text(title).foregroundColor(.white)
+            Text(title).foregroundColor(Theme.text)
             Spacer()
             Image(systemName: "chevron.right").foregroundColor(Theme.muted)
         }
@@ -539,7 +542,7 @@ struct InboxView: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, m in
                 Card {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(m.s("subject", m.s("title", "Message"))).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                        Text(m.s("subject", m.s("title", "Message"))).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.text)
                         Text(m.s("message", m.s("body", m.s("text")))).foregroundColor(Theme.muted).font(.system(size: 14))
                         if m.has("created_at") { Text(shortDate(m.s("created_at"))).foregroundColor(Theme.muted).font(.system(size: 12)) }
                     }

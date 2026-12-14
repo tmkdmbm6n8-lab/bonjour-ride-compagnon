@@ -95,7 +95,7 @@ struct SignupView: View {
             if sent {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Vérifiez votre boîte mail").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                        Text("Vérifiez votre boîte mail").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text)
                         Text("Nous avons envoyé un lien de confirmation à \(email). Une fois votre adresse confirmée, revenez vous connecter.")
                             .foregroundColor(Theme.muted)
                     }

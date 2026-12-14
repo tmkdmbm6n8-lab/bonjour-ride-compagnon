@@ -7,26 +7,28 @@ import PhotosUI
 // MARK: - Réservations à l'avance (passager)
 
 struct ScheduledListView: View {
+    /// "transport" (onglet Réservation) ou "recurring" (onglet Récurrents) ; nil = les deux.
+    var kind: String? = nil
     @State private var requests: [JSON] = []
     @State private var loading = true
     @State private var error = ""
     @State private var creating: String?
 
     var body: some View {
-        Screen("Réservations à l’avance") {
+        Screen(kind == "recurring" ? "Réservations récurrentes" : (kind == "transport" ? "Réservation" : "Réservations à l’avance")) {
             ErrorText(message: error)
             HStack(spacing: 10) {
-                Button { creating = "transport" } label: { Text("Vol ou train") }.buttonStyle(GoldButtonStyle())
-                Button { creating = "recurring" } label: { Text("Récurrente") }.buttonStyle(GoldButtonStyle(filled: false))
+                if kind != "recurring" { Button { creating = "transport" } label: { Text("Vol ou train") }.buttonStyle(GoldButtonStyle()) }
+                if kind != "transport" { Button { creating = "recurring" } label: { Text("Récurrente") }.buttonStyle(GoldButtonStyle(filled: kind == "recurring")) }
             }
             if loading { ProgressView() }
-            if !loading && requests.isEmpty { Text("Aucune réservation.").foregroundColor(Theme.muted) }
-            ForEach(Array(requests.enumerated()), id: \.offset) { _, r in
+            if !loading && requests.filter({ kind == nil || $0.s("kind") == kind }).isEmpty { Text("Aucune réservation.").foregroundColor(Theme.muted) }
+            ForEach(Array(requests.filter { kind == nil || $0.s("kind") == kind }.enumerated()), id: \.offset) { _, r in
                 Card {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(r.s("kind") == "transport" ? "\(r.s("transport_type") == "flight" ? "Vol" : "Train") \(r.s("transport_number"))" : "Course récurrente")
-                                .foregroundColor(.white).font(.system(size: 16, weight: .bold))
+                                .foregroundColor(Theme.text).font(.system(size: 16, weight: .bold))
                             Spacer()
                             Text(statusText(r.s("status"))).foregroundColor(r.s("status") == "canceled" ? Theme.danger : Theme.gold).font(.system(size: 13, weight: .semibold))
                         }
@@ -34,8 +36,8 @@ struct ScheduledListView: View {
                         if r.s("kind") == "recurring" {
                             Text("\(dayName(r.i("weekday"))) à \(r.s("local_time"))").foregroundColor(Theme.gold).font(.system(size: 14))
                         }
-                        Text(r.s("pickup_address")).foregroundColor(.white).font(.system(size: 14))
-                        Text("→ \(r.s("dropoff_address"))").foregroundColor(.white).font(.system(size: 14))
+                        Text(r.s("pickup_address")).foregroundColor(Theme.text).font(.system(size: 14))
+                        Text("→ \(r.s("dropoff_address"))").foregroundColor(Theme.text).font(.system(size: 14))
                         if ["pending", "confirmed", "modified_pending"].contains(r.s("status")) {
                             Button { cancel(r.s("id")) } label: { Text("Annuler") }
                                 .buttonStyle(GoldButtonStyle(filled: false, danger: true))
@@ -107,14 +109,14 @@ struct NewScheduledView: View {
                     Picker("Type", selection: $transportType) { Text("Vol").tag("flight"); Text("Train").tag("train") }
                         .pickerStyle(SegmentedPickerStyle())
                     Field(title: "Numéro de vol ou de train", text: $number)
-                    DatePicker("Date et heure", selection: $date, in: Date()...).colorScheme(.dark).foregroundColor(.white)
+                    DatePicker("Date et heure", selection: $date, in: Date()...).colorScheme(.dark).foregroundColor(Theme.text)
                     Picker("Paiement", selection: $payment) { Text("Portefeuille").tag("wallet"); Text("Carte").tag("card"); Text("Espèces").tag("cash") }
                         .pickerStyle(SegmentedPickerStyle())
                 } else {
                     Picker("Jour", selection: $weekday) {
                         ForEach(0..<7, id: \.self) { Text(["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"][$0]).tag($0) }
                     }.pickerStyle(SegmentedPickerStyle())
-                    DatePicker("Heure", selection: $date, displayedComponents: .hourAndMinute).colorScheme(.dark).foregroundColor(.white)
+                    DatePicker("Heure", selection: $date, displayedComponents: .hourAndMinute).colorScheme(.dark).foregroundColor(Theme.text)
                 }
                 ErrorText(message: error)
                 Button { send() } label: { if sending { ProgressView() } else { Text("Réserver") } }
@@ -185,7 +187,7 @@ struct TransportBoardView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 4) {
                         Text([it.s("number"), it.s("origin"), it.s("from")].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .foregroundColor(.white).font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(Theme.text).font(.system(size: 16, weight: .semibold))
                         let time = it.s("estimated", it.s("scheduled"))
                         if !time.isEmpty { Text(shortDate(time)).foregroundColor(Theme.gold).font(.system(size: 14)) }
                     }
@@ -217,7 +219,7 @@ struct FavoriteView: View {
             if !driver.s("name").isEmpty {
                 Card {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(driver.s("name")).foregroundColor(.white).font(.system(size: 20, weight: .bold))
+                        Text(driver.s("name")).foregroundColor(Theme.text).font(.system(size: 20, weight: .bold))
                         let v = driver.o("vehicle")
                         let car = [v.s("color"), v.s("make"), v.s("model")].filter { !$0.isEmpty }.joined(separator: " ")
                         if !car.isEmpty { Text(car).foregroundColor(Theme.muted) }
@@ -274,7 +276,7 @@ struct BecomeDriverView: View {
                 ForEach(driverDocSpecs.filter { $0.type != "technical_inspection" }, id: \.type) { spec in
                     Toggle(isOn: Binding(get: { confirmed.contains(spec.type) },
                                          set: { on in if on { confirmed.insert(spec.type) } else { confirmed.remove(spec.type) } })) {
-                        Text(spec.label).foregroundColor(.white).font(.system(size: 15))
+                        Text(spec.label).foregroundColor(Theme.text).font(.system(size: 15))
                     }.toggleStyle(SwitchToggleStyle(tint: Theme.gold))
                 }
                 Button { submit() } label: { if sending { ProgressView() } else { Text("Envoyer ma candidature") } }
@@ -387,7 +389,7 @@ struct SupportView: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, t in
                 Card {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(t.s("subject", "Demande")).foregroundColor(.white).font(.system(size: 16, weight: .bold))
+                        Text(t.s("subject", "Demande")).foregroundColor(Theme.text).font(.system(size: 16, weight: .bold))
                         ForEach(Array(t.a("messages").suffix(3).enumerated()), id: \.offset) { _, m in
                             Text("\(m.s("from") == "admin" ? "Assistance" : "Vous") : \(m.s("text"))").foregroundColor(Theme.muted).font(.system(size: 13))
                         }
@@ -571,7 +573,7 @@ struct RatingsView: View {
                     Card { Row(title: "\(row.i("stars")) étoiles", value: "\(row.i("count"))") }
                 }
                 ForEach(Array(data.a("comments").enumerated()), id: \.offset) { _, c in
-                    Card { Text(c.s("comment", c.s("text"))).foregroundColor(.white).font(.system(size: 14)) }
+                    Card { Text(c.s("comment", c.s("text"))).foregroundColor(Theme.text).font(.system(size: 14)) }
                 }
             }
         }

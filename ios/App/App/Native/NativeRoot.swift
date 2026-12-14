@@ -8,7 +8,9 @@ struct NativeRootView: View {
     @StateObject private var session = Session()
 
     var body: some View {
-        ZStack {
+        Theme.driver = session.phase == .signedIn && session.driverMode && session.canDrive
+        Theme.applyAppearance()
+        return ZStack {
             Theme.bg.ignoresSafeArea()
             switch session.phase {
             case .loading:
@@ -59,7 +61,7 @@ enum NativeHost {
         presented = true
         let host = UIHostingController(rootView: NativeRootView())
         host.modalPresentationStyle = .fullScreen
-        host.view.backgroundColor = UIColor(red: 0.055, green: 0.059, blue: 0.071, alpha: 1)
+        host.view.backgroundColor = UIColor(red: 11 / 255, green: 13 / 255, blue: 18 / 255, alpha: 1)
         hosting = host
         DispatchQueue.main.async { root.present(host, animated: false) }
     }

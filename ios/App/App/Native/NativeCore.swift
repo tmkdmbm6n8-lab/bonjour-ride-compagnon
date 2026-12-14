@@ -397,29 +397,66 @@ final class Session: ObservableObject {
 // MARK: - Thème
 
 enum Theme {
-    static let gold = Color(red: 0.96, green: 0.72, blue: 0.0)
-    static let bg = Color(red: 0.055, green: 0.059, blue: 0.071)
-    static let card = Color(red: 0.10, green: 0.105, blue: 0.125)
-    static let line = Color.white.opacity(0.10)
-    static let text = Color.white
-    static let muted = Color.white.opacity(0.62)
-    static let danger = Color(red: 0.93, green: 0.30, blue: 0.30)
-    static let ok = Color(red: 0.25, green: 0.78, blue: 0.45)
+    /// Espace chauffeur (palette chaude) ou espace client (palette bleu nuit), comme sur le site.
+    static var driver = false
+
+    private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
+        Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
+    }
+    static var gold: Color { driver ? rgb(0xEAB308) : rgb(0xE9BD50) }
+    static var goldSoft: Color { driver ? rgb(0xEAB308, 0.12) : rgb(0xE2B74B, 0.10) }
+    static var bg: Color { driver ? rgb(0x0C0A09) : rgb(0x0B0D12) }
+    static var card: Color { driver ? rgb(0x1C1917) : rgb(0x10131B) }
+    static var raised: Color { driver ? rgb(0x292524) : rgb(0x1A1D26) }
+    static var line: Color { driver ? Color(red: 0.98, green: 0.98, blue: 0.976, opacity: 0.09) : rgb(0xE2B74B, 0.22) }
+    static var text: Color { driver ? rgb(0xFAFAF9) : rgb(0xF1F5F9) }
+    static var muted: Color { driver ? Color(red: 0.98, green: 0.98, blue: 0.976, opacity: 0.62) : rgb(0xAEBACA) }
+    static var tabBar: UIColor { driver ? UIColor(red: 14 / 255, green: 14 / 255, blue: 14 / 255, alpha: 1) : UIColor(red: 16 / 255, green: 19 / 255, blue: 27 / 255, alpha: 1) }
+    static let danger = Color(red: 0.863, green: 0.149, blue: 0.149)
+    static let ok = Color(red: 0.020, green: 0.588, blue: 0.412)
+
+    /// Barres d'onglets et de navigation aux couleurs du site.
+    static func applyAppearance() {
+        let tab = UITabBarAppearance()
+        tab.configureWithOpaqueBackground()
+        tab.backgroundColor = tabBar
+        tab.shadowColor = driver ? UIColor.white.withAlphaComponent(0.08) : UIColor(red: 226 / 255, green: 183 / 255, blue: 75 / 255, alpha: 0.22)
+        let goldUI = driver ? UIColor(red: 234 / 255, green: 179 / 255, blue: 8 / 255, alpha: 1) : UIColor(red: 246 / 255, green: 212 / 255, blue: 124 / 255, alpha: 1)
+        let idle = driver ? UIColor(white: 0.667, alpha: 1) : UIColor(red: 168 / 255, green: 178 / 255, blue: 195 / 255, alpha: 1)
+        for item in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
+            item.normal.iconColor = idle
+            item.normal.titleTextAttributes = [.foregroundColor: idle, .font: UIFont.systemFont(ofSize: 11, weight: .semibold)]
+            item.selected.iconColor = goldUI
+            item.selected.titleTextAttributes = [.foregroundColor: goldUI, .font: UIFont.systemFont(ofSize: 11, weight: .semibold)]
+        }
+        UITabBar.appearance().standardAppearance = tab
+        UITabBar.appearance().scrollEdgeAppearance = tab
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        nav.backgroundColor = UIColor(bg)
+        nav.titleTextAttributes = [.foregroundColor: UIColor(text), .font: UIFont.systemFont(ofSize: 17, weight: .bold)]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor(text), .font: UIFont.systemFont(ofSize: 30, weight: .bold)]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UINavigationBar.appearance().tintColor = UIColor(gold)
+    }
 }
 
+/// Bouton « pilule » du site : doré plein, ou contour discret.
 struct GoldButtonStyle: ButtonStyle {
     var filled: Bool = true
     var danger: Bool = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundColor(filled ? .black : (danger ? Theme.danger : Theme.gold))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 15)
-            .background(filled ? (danger ? Theme.danger : Theme.gold) : Theme.card)
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(filled ? Color.clear : (danger ? Theme.danger : Theme.gold), lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundColor(filled ? (danger ? .white : .black) : (danger ? Theme.danger : Theme.text))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, 18)
+            .background(filled ? (danger ? Theme.danger : Theme.gold) : (danger ? Theme.danger.opacity(0.12) : Theme.raised))
+            .overlay(Capsule().stroke(filled || danger ? Color.clear : Theme.line, lineWidth: 1))
+            .clipShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
     }
 }
 
@@ -428,11 +465,11 @@ struct Card<Content: View>: View {
     init(@ViewBuilder _ content: () -> Content) { self.content = content() }
     var body: some View {
         content
-            .padding(16)
+            .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 1))
     }
 }
 
@@ -443,16 +480,18 @@ struct Field: View {
     var keyboard: UIKeyboardType = .default
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.muted)
+            Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.muted)
             Group {
                 if secure { SecureField("", text: $text) }
                 else { TextField("", text: $text).keyboardType(keyboard).autocapitalization(keyboard == .emailAddress ? .none : .sentences).disableAutocorrection(keyboard == .emailAddress) }
             }
-            .foregroundColor(.white)
-            .padding(14)
-            .background(Theme.card)
+            .font(.system(size: 15.2))
+            .foregroundColor(Theme.text)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(Theme.raised)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1.5))
         }
     }
 }
@@ -489,7 +528,7 @@ struct Screen<Content: View>: View {
                 VStack(alignment: .leading, spacing: 14) { content }.padding(16)
             }
         }
-        .navigationBarTitle(title, displayMode: .inline)
+        .navigationBarTitle(title, displayMode: .large)
     }
 }
 
