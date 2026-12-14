@@ -1,8 +1,8 @@
-import {apiFetch as fetch} from '@/lib/archive-fetch';
-'use client';
+import { apiFetch as fetch } from "@/lib/archive-fetch";
+("use client");
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSocket } from '@/context/SocketProvider';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSocket } from "@/context/SocketProvider";
 
 /**
  * Owns the rider's live ride state:
@@ -36,7 +36,7 @@ export default function useRiderRide({ onEvent } = {}) {
     let ignore = false;
     (async () => {
       try {
-        const res = await fetch('/api/rides/active?view=rider');
+        const res = await fetch("/api/rides/active?view=rider");
         if (res.ok) {
           const { ride: active } = await res.json();
           if (!ignore && active) {
@@ -57,10 +57,10 @@ export default function useRiderRide({ onEvent } = {}) {
 
   // Relais passager automatique pour les paliers du dispatch.
   useEffect(() => {
-    if (!ride?.id || ride.status !== 'searching') return undefined;
+    if (!ride?.id || ride.status !== "searching") return undefined;
     const sync = () => {
-      fetch('/api/rides/active?view=rider', {
-        headers: { 'Cache-Control': 'no-cache' },
+      fetch("/api/rides/active?view=rider", {
+        headers: { "Cache-Control": "no-cache" },
       }).catch(() => {});
     };
     const t1 = setTimeout(sync, 3200);
@@ -73,15 +73,15 @@ export default function useRiderRide({ onEvent } = {}) {
 
   // Rafraîchissement de l'ETA toutes les 45 secondes pour un passager en course enchaînée
   useEffect(() => {
-    if (!ride?.id || ride.status !== 'queued') return undefined;
+    if (!ride?.id || ride.status !== "queued") return undefined;
     const interval = setInterval(() => {
-      fetch('/api/rides/active?view=rider', {
-        headers: { 'Cache-Control': 'no-cache' },
+      fetch("/api/rides/active?view=rider", {
+        headers: { "Cache-Control": "no-cache" },
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (data?.ride) {
-            setRide((r) => (r && r.status === 'queued' ? { ...r, ...data.ride } : r));
+            setRide((r) => (r && r.status === "queued" ? { ...r, ...data.ride } : r));
             if (data.ride.etaMinutes !== undefined) setEtaMinutes(data.ride.etaMinutes);
           }
         })
@@ -96,47 +96,47 @@ export default function useRiderRide({ onEvent } = {}) {
 
     const subscribe = () => {
       const current = rideRef.current;
-      if (current?.id) socket.emit('ride:subscribe', { rideId: current.id });
+      if (current?.id) socket.emit("ride:subscribe", { rideId: current.id });
     };
 
     // (Re)subscribe on connect — covers reconnects mid-ride
-    socket.on('connect', subscribe);
+    socket.on("connect", subscribe);
     if (isConnected) subscribe();
 
     const handlers = {
-      'ride:searching-update': (data) => {
+      "ride:searching-update": (data) => {
         setOffersSent(data.offersSent || 0);
       },
-      'ride:accepted': (data) => {
+      "ride:accepted": (data) => {
         setRide(data.ride);
         setEtaMinutes(data.etaMinutes ?? null);
         if (data.ride?.driver?.location) setDriverPosition(data.ride.driver.location);
-        socket.emit('ride:subscribe', { rideId: data.ride.id });
-        notify('accepted', data);
+        socket.emit("ride:subscribe", { rideId: data.ride.id });
+        notify("accepted", data);
       },
-      'ride:queued': (data) => {
+      "ride:queued": (data) => {
         setRide(data.ride);
         setDriverPosition(null);
       },
-      'ride:no-drivers': (data) => {
+      "ride:no-drivers": (data) => {
         setRide(null);
         setOffersSent(0);
-        notify('no-drivers', data);
+        notify("no-drivers", data);
       },
-      'ride:driver-arrived': () => {
-        setRide((r) => (r ? { ...r, status: 'arrived' } : r));
-        notify('arrived');
+      "ride:driver-arrived": () => {
+        setRide((r) => (r ? { ...r, status: "arrived" } : r));
+        notify("arrived");
       },
-      'ride:started': () => {
-        setRide((r) => (r ? { ...r, status: 'in_progress' } : r));
-        notify('started');
+      "ride:started": () => {
+        setRide((r) => (r ? { ...r, status: "in_progress" } : r));
+        notify("started");
       },
-      'ride:completed': (data) => {
+      "ride:completed": (data) => {
         setRide((r) => {
           if (r) {
             setCompletedRide({
               ...r,
-              status: 'completed',
+              status: "completed",
               messages: [],
               fare: data.fare,
               payment: data.payment,
@@ -147,43 +147,43 @@ export default function useRiderRide({ onEvent } = {}) {
         });
         setDriverPosition(null);
         setEtaMinutes(null);
-        notify('completed', data);
+        notify("completed", data);
       },
-      'ride:driver-cancelled': (data) => {
+      "ride:driver-cancelled": (data) => {
         // Ride went back to searching with a new dispatch
-        setRide((r) => (r ? { ...r, status: 'searching', driver: undefined, messages: [] } : r));
+        setRide((r) => (r ? { ...r, status: "searching", driver: undefined, messages: [] } : r));
         setDriverPosition(null);
-        notify('driver-cancelled', data);
+        notify("driver-cancelled", data);
       },
-      'driver:location': (data) => {
+      "driver:location": (data) => {
         if (data?.location) setDriverPosition(data.location);
       },
-      'ride:message': (data) => {
+      "ride:message": (data) => {
         setRide((r) => {
           if (!r || r.id !== data.rideId) return r;
           return { ...r, messages: [...(r.messages || []), { ...data, rideId: undefined }] };
         });
-        notify('message', data);
+        notify("message", data);
       },
     };
 
     for (const [event, fn] of Object.entries(handlers)) socket.on(event, fn);
 
     return () => {
-      socket.off('connect', subscribe);
+      socket.off("connect", subscribe);
       for (const [event, fn] of Object.entries(handlers)) socket.off(event, fn);
     };
   }, [socket, isConnected, notify]);
 
   // ── Actions ──
-  const book = useCallback(async ({ pickup, dropoff, vehicleType, paymentMethod, favorite = false, luckySpinId }) => {
-    const res = await fetch('/api/rides', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pickup, dropoff, vehicleType, paymentMethod, favorite: favorite === true, ...(luckySpinId ? { luckySpinId } : {}) }),
+  const book = useCallback(async ({ pickup, dropoff, vehicleType, paymentMethod, favorite = false }) => {
+    const res = await fetch("/api/rides", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pickup, dropoff, vehicleType, paymentMethod, favorite: favorite === true }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Impossible de réserver la course');
+    if (!res.ok) throw new Error(data.error || "Impossible de réserver la course");
     setOffersSent(0);
     setRide(data.ride);
     return data.ride;
@@ -200,12 +200,12 @@ export default function useRiderRide({ onEvent } = {}) {
     const current = rideRef.current;
     if (!current) return;
     const res = await fetch(`/api/rides/${current.id}/cancel`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason, expectedCancellationCents }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Échec de l’annulation');
+    if (!res.ok) throw new Error(data.error || "Échec de l’annulation");
     setRide(null);
     setDriverPosition(null);
     return data.ride;
@@ -213,23 +213,17 @@ export default function useRiderRide({ onEvent } = {}) {
 
   const rate = useCallback(async (rideId, rating, comment) => {
     const res = await fetch(`/api/rides/${rideId}/rate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rating, comment }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || 'Impossible d’envoyer la note');
+      throw new Error(data.error || "Impossible d’envoyer la note");
     }
   }, []);
 
-  const phase = ride
-    ? ride.status === 'searching'
-      ? 'searching'
-      : 'active'
-    : completedRide
-      ? 'done'
-      : 'idle';
+  const phase = ride ? (ride.status === "searching" ? "searching" : "active") : completedRide ? "done" : "idle";
 
   return {
     phase,

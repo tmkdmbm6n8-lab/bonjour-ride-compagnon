@@ -63,6 +63,7 @@ export default function MapView({
   const navFixRef = useRef(userPosition);
   navFixRef.current = valid(followPosition) ? followPosition : userPosition;
   const lastUserMoveRef = useRef(0);
+  const zoomAnimUntilRef = useRef(0);
   const initialUserCenterRef = useRef(false);
   const onClickRef = useRef(onClick);
 
@@ -262,15 +263,9 @@ export default function MapView({
       if (time - lastDraw >= 65) {
         lastDraw = time;
         drawRoute(map, onRoute ? [[pos.lng, pos.lat], ...route.slice(snap.index + 1)] : route);
-        if (Date.now() - lastUserMoveRef.current >= 6000)
-          map.jumpTo({
-            center: [pos.lng, pos.lat],
-            bearing,
-            zoom: Math.max(map.getZoom(), 17.5),
-            pitch: 60,
-            // Flèche sous le bandeau de guidage, avec la route visible devant.
-            padding: { ...fitPadding(map), top: 240 },
-          });
+        if (Date.now() >= zoomAnimUntilRef.current && Date.now() - lastUserMoveRef.current >= 6000)
+          // Accueil : la carte suit le curseur sans changer de forme (pas de zoom ni d'inclinaison forcés).
+          map.jumpTo({ center: [pos.lng, pos.lat], bearing: 0, pitch: 0 });
       }
     };
     frame = requestAnimationFrame(tick);
@@ -292,6 +287,15 @@ export default function MapView({
     if (lastUserMoveRef.current) return;
     map.easeTo({ center: [userPosition.lng, userPosition.lat], duration: 600 });
   }, [userPosition?.lat, userPosition?.lng, fit, Boolean(followPosition), navigationMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Passage en ligne (GO) : la carte zoome en douceur sur le curseur, comme sur l'app d'Uber.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !navigationMode || !homeZoomTransition) return;
+    zoomAnimUntilRef.current = Date.now() + 1800;
+    const center = userPosition ? [userPosition.lng, userPosition.lat] : map.getCenter().toArray();
+    map.easeTo({ center, zoom: 16, duration: 1400, essential: true });
+  }, [navigationMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const map = mapRef.current;

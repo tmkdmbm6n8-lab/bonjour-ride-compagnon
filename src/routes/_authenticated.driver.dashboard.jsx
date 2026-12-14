@@ -125,7 +125,7 @@ function DriverDashboard() {
   const [toggling, setToggling] = useState(null); // "pet" | "cash"
 
   const status = ride?.status;
-  const moving = status === "accepted" || status === "in_progress";
+  const moving = status === "accepted" || status === "arrived" || status === "in_progress"; // le guidage reste affiché une fois arrivé
   const currentPosition = position || idlePosition;
   const liveRoute = useLiveRoute(ride?.id, status);
   const route = liveRoute || (status === "in_progress" ? ride?.route : null);
@@ -295,7 +295,9 @@ function DriverDashboard() {
   // Zone laissée au guidage natif : sous la fiche passager, au-dessus du volet du bas.
   // Le guidage natif occupe tout l'écran de la page ; la fiche passager et le volet du bas sont posés par-dessus.
   // focus = haut du volet du bas : la caméra place le curseur dans la zone visible au-dessus.
-  const blocked = detailsOpen || infoOpen || pinOpen || cancelOpen || waybillOpen || chatOpen || !!receipt;
+  const [finishOpen, setFinishOpen] = useState(false);
+  const blocked =
+    detailsOpen || infoOpen || pinOpen || cancelOpen || waybillOpen || chatOpen || finishOpen || !!receipt;
   const blockedRef = useRef(false);
   blockedRef.current = blocked;
   const measure = () => {
@@ -378,15 +380,7 @@ function DriverDashboard() {
   }, [nativeNav, blocked, freeCam, slot, detailsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (
-      !NATIVE_NAV ||
-      nativeFailed ||
-      alreadyThere ||
-      !moving ||
-      !ride?.id ||
-      !Number.isFinite(tLat) ||
-      !originRef.current
-    )
+    if (!NATIVE_NAV || nativeFailed || !moving || !ride?.id || !Number.isFinite(tLat) || !originRef.current)
       return undefined;
     let cancelled = false;
     const origin = originRef.current;
@@ -416,6 +410,11 @@ function DriverDashboard() {
     const slotListener = StrasDriveNavigation.addListener("slot", (e) => {
       if (!cancelled && e && e.w) setSlot(e);
     });
+    const startTimer = setTimeout(() => {
+      if (cancelled) return;
+      toast("Le GPS natif ne répond pas (délai dépassé)", "error", 8000);
+      setNativeFailed(true);
+    }, 15000);
     StrasDriveNavigation.layout(measure())
       .then(() =>
         StrasDriveNavigation.start({
@@ -429,16 +428,19 @@ function DriverDashboard() {
         }),
       )
       .then(() => {
+        clearTimeout(startTimer);
         if (cancelled) StrasDriveNavigation.stop().catch(() => {});
         else setNativeNav(true);
       })
       .catch((err) => {
+        clearTimeout(startTimer);
         if (cancelled) return;
         toast(`GPS natif indisponible : ${err?.message || err}`, "error", 8000); // diagnostic
         setNativeFailed(true);
       });
     return () => {
       cancelled = true;
+      clearTimeout(startTimer);
       setNativeNav(false);
       setFreeCam(false);
       if (unmountingRef.current) StrasDriveNavigation.hide().catch(() => {});
@@ -450,7 +452,7 @@ function DriverDashboard() {
       suspendedListener.then((h) => h.remove()).catch(() => {});
       resumeListener.then((h) => h.remove()).catch(() => {});
     };
-  }, [ride?.id, status, tLat, tLng, moving, nativeFailed, haveOrigin, alreadyThere, restartTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ride?.id, tLat, tLng, moving, nativeFailed, haveOrigin, restartTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Le volet du bas change de taille (détails, minuteur, boutons) : on ajuste la zone native.
   useEffect(() => {
@@ -505,7 +507,7 @@ function DriverDashboard() {
   return (
     <div className="drv-active-ride-page">
       <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; } html.native-nav .drv-active-ride-page { bottom: 0 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + 12px) !important; background-color: #0e1117 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet.drv-b { padding: 10px 14px calc(78px + env(safe-area-inset-bottom, 0px) + 10px) !important; border-radius: 24px 24px 0 0 !important; } .drv-b-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .drv-b-eta { display: flex; flex-direction: column; line-height: 1.15; } .drv-b-eta strong { font-size: 26px; font-weight: 800; color: #fff; } .drv-b-eta span { font-size: 13px; color: #aab0bd; } .drv-b-price { display: flex; align-items: center; gap: 8px; } .drv-b-price strong { font-size: 20px; font-weight: 800; color: #f5b800; } .drv-b-toggle { width: 30px; height: 30px; border-radius: 50%; background: #1a1f2a; border: 0; color: #aab0bd; display: grid; place-items: center; padding: 0; } .drv-b .drv-sheet-address { margin: 4px 0 8px; font-size: 13px; color: #aab0bd; text-align: left; } .drv-b-actions { display: flex; gap: 8px; align-items: center; } .drv-b-actions > :first-child:not(.drv-b-cancel) { flex: 1; } .drv-b-arrive { flex: 1; height: 44px; border-radius: 12px; background: #05281b; border: 1px solid #136842; color: #4ee39a; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; } .drv-b-cancel { width: 44px; height: 44px; border-radius: 50%; background: #1c0b0e; border: 1px solid #5a1d25; color: #f26d78; display: grid; place-items: center; padding: 0; flex: 0 0 auto; } .drv-b-top { position: absolute; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 14px; background: #0e1117; border-radius: 0 0 26px 26px; } .drv-b-top-main { display: flex; align-items: center; gap: 12px; min-width: 0; } .drv-b-arrow { width: 38px; height: 38px; object-fit: contain; flex: 0 0 auto; } .drv-b-turn { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; } .drv-b-turn strong { font-size: 19px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .drv-b-turn span { font-size: 16px; font-weight: 800; color: #f5b800; } .drv-b-top-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; } .drv-b-round, .drv-b-avatar { position: relative; width: 42px; height: 42px; border-radius: 50%; padding: 0; display: grid; place-items: center; color: #fff; } .drv-b-round { background: #161a24; border: 1.5px solid #2e3442; } .drv-b-avatar { background: #1e1a10; border: 1.5px solid #78590a; overflow: hidden; } .drv-b-badge { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; border-radius: 8px; background: #f26d78; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; } .drv-b-actions .drv-b-pause, .drv-b-actions .drv-b-cancel { width: 44px; height: 44px; flex: 0 0 44px; } .drv-b-pause { border-radius: 50%; background: #14110a; border: 1.5px solid #f5b800; color: #f5b800; display: grid; place-items: center; padding: 0; font-size: 11px; font-weight: 700; } .drv-b-arrive { height: 44px !important; }`}</style>
-      {!alreadyThere && (!NATIVE_NAV || nativeFailed) && (
+      {(!NATIVE_NAV || nativeFailed) && (
         <div
           role="alert"
           style={{
@@ -610,7 +612,7 @@ function DriverDashboard() {
         <div className="drv-bottom-sheet is-minimal drv-b">
           <div className="drv-b-header">
             <div className="drv-b-eta">
-              {moving && route?.durationSeconds > 0 ? (
+              {(status === "accepted" || status === "in_progress") && route?.durationSeconds > 0 ? (
                 <>
                   <strong>{formatDuration(route.durationSeconds)}</strong>
                   <span>
@@ -673,7 +675,9 @@ function DriverDashboard() {
                 <KeyRound size={16} /> Saisir le PIN pour démarrer
               </button>
             )}
-            {status === "in_progress" && <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} />}
+            {status === "in_progress" && (
+              <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} onOpenChange={setFinishOpen} />
+            )}
             <RidePauseButton key={ride.id} rideId={ride.id} compact className="drv-b-pause" />
             {status !== "in_progress" && (
               <button

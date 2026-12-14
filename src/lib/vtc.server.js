@@ -1676,28 +1676,8 @@ export async function handleVtc(input, context) {
     const { favoriteBooking } = await import("./private-clients.server");
     return favoriteBooking(admin, uid, await dispatchPool(admin));
   };
-  const createRide = async ({
-    vehicleType,
-    pickup,
-    dropoff,
-    route,
-    fare,
-    payment,
-    favoriteDriverId = null,
-    luckyClaim: claimed,
-  }) => {
+  const createRide = async ({ vehicleType, pickup, dropoff, route, fare, payment, favoriteDriverId = null }) => {
     await preparePassengerBooking(admin, uid, canDrive);
-    // Any pending draw (lost, or the matching win) is attached to this booking; a win stays tied to its own trip.
-    let luckyClaim = claimed;
-    if (luckyClaim === undefined) {
-      const { claimSpinForBooking } = await import("./lucky-wheel.server");
-      luckyClaim = await claimSpinForBooking(admin, uid, { vehicleType, pickup, dropoff }, fare).catch(() => null);
-      if (luckyClaim?.free) {
-        const { releaseSpin } = await import("./lucky-wheel.server");
-        await releaseSpin(admin, luckyClaim.spinId);
-        luckyClaim = null; // a free ride is booked only through the explicit wheel booking path
-      }
-    }
     const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
     // Note moyenne laissée par les chauffeurs, figée à la commande (filtre « note minimale » des chauffeurs).
     const past = required(
@@ -1730,10 +1710,6 @@ export async function handleVtc(input, context) {
         .select("*")
         .single(),
     );
-    if (luckyClaim) {
-      const { linkSpinRide } = await import("./lucky-wheel.server");
-      await linkSpinRide(admin, luckyClaim.spinId, r.id);
-    }
     const assigned = await assignOffer(admin, r);
     if (assigned.dispatch_windows?.version === 2 && assigned.dispatch_phase === "nearest") {
       const dueAt = assigned.dispatch_windows.broadcastDueAt;
@@ -1750,15 +1726,6 @@ export async function handleVtc(input, context) {
     }
     return serialize(admin, assigned, uid);
   };
-  if (p.startsWith("/api/lucky-wheel/")) {
-    const { handleLuckyWheel } = await import("./lucky-wheel.server");
-    const out = await handleLuckyWheel({ admin, uid, p, method, body, quoteRide });
-    if (out !== undefined) return out;
-  }
-  if (p === "/api/admin/lucky-wheel") {
-    const { handleLuckyWheelAdmin } = await import("./lucky-wheel.server");
-    return handleLuckyWheelAdmin({ admin, method, body, q });
-  }
   if (p === "/api/rides/card-checkout" && method === "POST") await guardUnpaid();
   if (
     p === "/api/wallet/checkout" ||
@@ -1792,33 +1759,11 @@ export async function handleVtc(input, context) {
     const favorite = body.favorite === true ? await resolveFavorite() : null;
     const vehicleType = favorite ? favorite.vehicleType : body.vehicleType;
     const quoted = await quoteRide({ ...body, vehicleType });
-    let { fare } = quoted;
+    const { fare } = quoted;
     const { route } = quoted;
     let paymentMeta = { method: paymentMethod };
     let holdIntentId = null;
-    let luckyClaim;
-    if (body.luckySpinId) {
-      const { claimSpinForBooking } = await import("./lucky-wheel.server");
-      luckyClaim = await claimSpinForBooking(
-        admin,
-        uid,
-        { vehicleType, pickup: body.pickup, dropoff: body.dropoff },
-        fare,
-        body.luckySpinId,
-      );
-      if (!luckyClaim?.free || luckyClaim.spinId !== body.luckySpinId) {
-        if (luckyClaim) {
-          const { releaseSpin } = await import("./lucky-wheel.server");
-          await releaseSpin(admin, luckyClaim.spinId);
-        }
-        throw new Error("Ce gain n’est plus valable.");
-      }
-    }
-    if (luckyClaim?.free) {
-      // StrasDrive pays the driver's usual earnings; the rider owes nothing.
-      paymentMeta = { method: "wallet", free: "lucky_wheel", spin_id: luckyClaim.spinId };
-      fare = { ...fare, luckyWheel: { free: true, originalTotal: fare.total, spinId: luckyClaim.spinId } };
-    } else if (paymentMethod === "card") {
+    if (paymentMethod === "card") {
       const cards = required(
         await admin
           .from("rider_payment_methods")
@@ -1854,14 +1799,9 @@ export async function handleVtc(input, context) {
         fare,
         payment: paymentMeta,
         favoriteDriverId: favorite?.driverId || null,
-        ...(luckyClaim ? { luckyClaim } : {}),
       });
       return { ride };
     } catch (error) {
-      if (luckyClaim) {
-        const { releaseSpin } = await import("./lucky-wheel.server");
-        await releaseSpin(admin, luckyClaim.spinId).catch(() => {});
-      }
       if (holdIntentId) {
         try {
           const { cancelRideHold } = await import("./vtc-card-hold.server.js");

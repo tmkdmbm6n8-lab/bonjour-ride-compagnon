@@ -54,6 +54,7 @@ export default function AppShell({ nav, children, variant = "default" }) {
       ref={shellRef}
       className={`shell ${variant === "rider" ? "shell-rider" : variant === "admin" ? "shell-admin" : variant === "driver" ? "shell-driver" : ""} shell-dark`}
     >
+      <style>{`.nav-item[data-nav="reservations"].active, .nav-item[data-nav="reservations"].active svg { color: #60a5fa !important; stroke: #60a5fa !important; } .nav-item[data-nav="reservations"].active::before { background: #60a5fa !important; } .drv-res-theme { --gold-500: #60a5fa; --gold-600: #60a5fa; --gold-700: #3b82f6; } .drv-res-theme .btn-primary { background: #3b82f6; border-color: #3b82f6; color: #fff; }`}</style>
       <aside ref={sidebarRef} className="sidebar">
         <div className="sidebar-brand">
           <Link href={homeHref} aria-label="Accueil StrasDrive">
@@ -68,7 +69,8 @@ export default function AppShell({ nav, children, variant = "default" }) {
               <Link
                 key={href}
                 href={href}
-                data-nav={href === "/driver/reservations" ? "reservations" : undefined}
+                data-nav={href === "/driver/reservations" && active ? "reservations" : undefined}
+                style={href === "/driver/reservations" && active ? { color: "#60a5fa" } : undefined}
                 className={`nav-item ${active ? "active" : ""}`}
                 activeProps={{}}
                 activeOptions={{ exact: true, includeSearch: true }}
@@ -76,7 +78,11 @@ export default function AppShell({ nav, children, variant = "default" }) {
                 aria-current={active ? "page" : undefined}
               >
                 <span style={{ position: "relative", display: "inline-flex" }}>
-                  <Icon size={19} strokeWidth={2} />
+                  <Icon
+                    size={19}
+                    strokeWidth={2}
+                    {...(href === "/driver/reservations" && active ? { color: "#60a5fa" } : {})}
+                  />
                   {Number(badge) > 0 && (
                     <span
                       style={{

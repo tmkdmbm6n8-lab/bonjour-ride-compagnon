@@ -1,11 +1,16 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 
-export default function FinishRideButton({ onConfirm, disabled = false }) {
+export default function FinishRideButton({ onConfirm, disabled = false, onOpenChange = undefined }) {
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  // Prévient la page : tant que la fenêtre est ouverte, la carte native ne doit plus capter les touchers.
+  useEffect(() => {
+    onOpenChange?.(open);
+    return () => onOpenChange?.(false);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState("");
   async function confirm() {
     if (pending.current || disabled) return;

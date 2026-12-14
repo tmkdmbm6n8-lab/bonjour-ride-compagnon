@@ -1,3 +1,4 @@
+
 import UIKit
 import Capacitor
 import ActivityKit
@@ -59,10 +60,72 @@ class StrasDriveBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(StrasDriveSecurityPlugin())
         bridge?.registerPluginInstance(StrasDriveNavigationPlugin())
+        bridge?.registerPluginInstance(StrasDriveTrackingPlugin())
         #if canImport(LiveActivityPlugin)
         bridge?.registerPluginInstance(StrasDriveOffersPlugin())
         #endif
     }
+}
+
+/// Position du chauffeur en ligne, même quand l'app est en arrière-plan (la page web envoie ensuite la position au serveur).
+@objc(StrasDriveTrackingPlugin)
+public class StrasDriveTrackingPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
+    public let identifier = "StrasDriveTrackingPlugin"
+    public let jsName = "StrasDriveTracking"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
+    ]
+
+    private var manager: CLLocationManager?
+
+    @objc func start(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            // Le mode « Location updates » doit être activé dans Xcode, sinon iOS ferait planter l'app : on vérifie avant.
+            let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+            let background = modes.contains("location")
+            if self.manager == nil {
+                let m = CLLocationManager()
+                m.delegate = self
+                m.desiredAccuracy = kCLLocationAccuracyBest
+                m.distanceFilter = 5
+                m.activityType = .automotiveNavigation
+                m.pausesLocationUpdatesAutomatically = false
+                if background {
+                    m.allowsBackgroundLocationUpdates = true
+                    m.showsBackgroundLocationIndicator = true
+                }
+                self.manager = m
+                let status = m.authorizationStatus
+                if status == .notDetermined || status == .authorizedWhenInUse { m.requestAlwaysAuthorization() }
+                m.startUpdatingLocation()
+            }
+            call.resolve(["background": background])
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.manager?.stopUpdatingLocation()
+            self.manager?.delegate = nil
+            self.manager = nil
+            call.resolve()
+        }
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let l = locations.last, l.horizontalAccuracy >= 0, l.horizontalAccuracy < 200 else { return }
+        notifyListeners("location", data: [
+            "lat": l.coordinate.latitude,
+            "lng": l.coordinate.longitude,
+            "heading": l.course >= 0 ? l.course : NSNull(),
+            "speed": l.speed >= 0 ? l.speed : NSNull(),
+            "accuracy": l.horizontalAccuracy,
+            "timestamp": l.timestamp.timeIntervalSince1970 * 1000
+        ])
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 }
 
 #if canImport(LiveActivityPlugin)
@@ -298,6 +361,8 @@ enum NavPassThrough {
     static var holes: [CGRect] = []
     static var enabled = false
     static weak var navView: UIView?
+    static weak var soundView: UIView?
+    static var soundFrame: CGRect = .zero
     static var installed = false
 
     /// Fait en sorte que la WKWebView laisse la carte native recevoir les touchers (déplacer, zoomer, pivoter)
@@ -311,6 +376,7 @@ enum NavPassThrough {
         typealias HitTestFn = @convention(c) (AnyObject, Selector, CGPoint, UIEvent?) -> UIView?
         let original = unsafeBitCast(method_getImplementation(method), to: HitTestFn.self)
         let block: @convention(block) (UIView, CGPoint, UIEvent?) -> UIView? = { view, point, event in
+            if enabled, let sound = soundView, sound.alpha > 0, soundFrame.contains(point) { return sound }
             if enabled, let nav = navView, rect.contains(point), !holes.contains(where: { $0.contains(point) }) {
                 let converted = view.convert(point, to: nav)
                 if let target = nav.hitTest(converted, with: event) { return target }
@@ -344,14 +410,30 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
 
     public override func load() {
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.suspendForBackground() }
+            Task { @MainActor in self?.muteForBackground() }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.resumeFromBackground() }
+            Task { @MainActor in self?.unmuteFromBackground() }
         }
     }
 
-    /// App en arrière-plan : plus de guidage, plus de voix, plus de notification de trajet.
+    @MainActor private var mutedBeforeBackground: Bool?
+
+    /// App en arrière-plan : le guidage continue (GPS actif) mais la voix est coupée.
+    @MainActor private func muteForBackground() {
+        guard var synth = provider?.routeVoiceController.speechSynthesizer else { return }
+        mutedBeforeBackground = synth.muted
+        synth.muted = true
+    }
+
+    /// Retour dans l'app : la voix retrouve son état d'avant (actif ou coupé par le chauffeur).
+    @MainActor private func unmuteFromBackground() {
+        guard var synth = provider?.routeVoiceController.speechSynthesizer, let before = mutedBeforeBackground else { return }
+        synth.muted = before
+        mutedBeforeBackground = nil
+    }
+
+    /// (Ancien comportement, plus utilisé) App en arrière-plan : plus de guidage, plus de voix.
     @MainActor private func suspendForBackground() {
         guard navigationController != nil || pending else { return }
         generation = UUID()
@@ -448,22 +530,53 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             button.alpha = 0
             button.isUserInteractionEnabled = false
         }
-        // Le bouton du son descend d'un cran : la place libre au-dessus est celle de « Recentrer ».
-        keep.transform = .identity
-        let base = frameOf(keep)
-        if focusLine > 0 {
-            // Bas à gauche, juste au-dessus du volet ; « Recentrer » (page web) se pose juste au-dessus.
-            let bottomY = focusLine - 6 - base.height
-            keep.transform = CGAffineTransform(translationX: 12 - base.minX, y: bottomY - base.minY)
-            slotRect = CGRect(x: 12, y: bottomY - 10 - base.height, width: base.width, height: base.height)
-        } else {
-            keep.transform = CGAffineTransform(translationX: 0, y: base.height + 10)
-            slotRect = base
+        // Le bouton du SDK reste caché à sa place d'origine ; on pose le nôtre, qui lui transmet le toucher.
+        keep.alpha = 0
+        keep.isUserInteractionEnabled = false
+        let base = keep.superview.map { $0.convert(keep.frame, to: root) } ?? frameOf(keep)
+        let size = max(base.width, 44)
+        let bottomY = (focusLine > 0 ? focusLine - 6 - size : base.maxY + 10)
+        let upperY = bottomY - 10 - size
+        slotRect = CGRect(x: 12, y: bottomY, width: size, height: size)
+        let mine: UIButton
+        if let existing = mySound { mine = existing } else {
+            mine = UIButton(type: .custom)
+            mine.backgroundColor = UIColor(red: 14 / 255, green: 17 / 255, blue: 23 / 255, alpha: 1)
+            mine.layer.borderWidth = 1.5
+            mine.layer.borderColor = UIColor(red: 46 / 255, green: 52 / 255, blue: 66 / 255, alpha: 1).cgColor
+            mine.tintColor = .white
+            mine.addTarget(self, action: #selector(soundTapped), for: .touchUpInside)
+            root.addSubview(mine)
+            mySound = mine
         }
-        keep.backgroundColor = UIColor(red: 14 / 255, green: 17 / 255, blue: 23 / 255, alpha: 1)
-        keep.layer.borderWidth = 1.5
-        keep.layer.borderColor = UIColor(red: 46 / 255, green: 52 / 255, blue: 66 / 255, alpha: 1).cgColor
-        keep.tintColor = .white
+        mine.frame = CGRect(x: 12, y: upperY, width: size, height: size)
+        mine.layer.cornerRadius = size / 2
+        root.bringSubviewToFront(mine)
+        syncSoundIcon()
+        if let web = bridge?.webView {
+            NavPassThrough.soundView = mine
+            NavPassThrough.soundFrame = mine.convert(mine.bounds, to: web).insetBy(dx: -4, dy: -4)
+        }
+    }
+
+    @MainActor private var mySound: UIButton?
+
+    /// Le toucher sur notre bouton est transmis au bouton du son du SDK.
+    @MainActor @objc private func soundTapped() {
+        if let control = soundButton as? UIControl { control.sendActions(for: .touchUpInside) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            Task { @MainActor in self?.syncSoundIcon() }
+        }
+    }
+
+    /// Recopie le pictogramme du bouton du SDK (haut-parleur actif ou barré).
+    @MainActor private func syncSoundIcon() {
+        guard let mine = mySound else { return }
+        if let image = (soundButton as? UIButton)?.currentImage {
+            mine.setImage(image.withRenderingMode(.alwaysTemplate), for: .normal)
+        } else if mine.currentImage == nil {
+            mine.setImage(UIImage(systemName: "speaker.wave.2.fill"), for: .normal)
+        }
     }
 
     @MainActor private func slotPayload() -> [String: Any] {
@@ -477,8 +590,12 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             let id = info.id.lowercased()
             guard id.contains("route"), !id.contains("case"), !id.contains("casing"),
                   !id.contains("alt"), !id.contains("restricted") else { continue }
-            try? map.setLayerProperty(for: info.id, property: "line-gradient",
-                                      value: ["interpolate", ["linear"], ["line-progress"], 0, "#f5b800", 1, "#f5b800"])
+            // Doré sur le trajet restant ; la partie déjà parcourue devient transparente (le trait s'efface derrière le curseur).
+            let traveled = max(0, min(0.999, lastFraction))
+            let gradient: [Any] = traveled > 0.0005
+                ? ["step", ["line-progress"], "rgba(245,184,0,0)", traveled, "#f5b800"]
+                : ["interpolate", ["linear"], ["line-progress"], 0, "#f5b800", 1, "#f5b800"]
+            try? map.setLayerProperty(for: info.id, property: "line-gradient", value: gradient)
             try? map.setLayerProperty(for: info.id, property: "line-color", value: "#f5b800")
         }
     }
@@ -582,19 +699,37 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             let setter = NSSelectorFromString("set" + key.prefix(1).uppercased() + key.dropFirst() + ":")
             if map.responds(to: setter) { map.setValue(color, forKey: key) }
         }
-        let size = CGSize(width: 56, height: 56)
-        let arrow = UIGraphicsImageRenderer(size: size).image { _ in
+        applyPuck()
+    }
+
+    /// Flèche dorée du chauffeur (même dessin pour le curseur fixe et pour le curseur du SDK).
+    private func makeArrowImage() -> UIImage {
+        let gold = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
+        return UIGraphicsImageRenderer(size: CGSize(width: 36, height: 36)).image { _ in
             let path = UIBezierPath()
-            path.move(to: CGPoint(x: 28, y: 4))
-            path.addLine(to: CGPoint(x: 50, y: 50))
-            path.addLine(to: CGPoint(x: 28, y: 38))
-            path.addLine(to: CGPoint(x: 6, y: 50))
+            path.move(to: CGPoint(x: 18, y: 3))
+            path.addLine(to: CGPoint(x: 31, y: 32))
+            path.addLine(to: CGPoint(x: 18, y: 24))
+            path.addLine(to: CGPoint(x: 5, y: 32))
             path.close()
             gold.setFill(); path.fill()
             UIColor(red: 8 / 255, green: 9 / 255, blue: 12 / 255, alpha: 1).setStroke()
-            path.lineWidth = 3; path.lineJoinStyle = .round; path.stroke()
+            path.lineWidth = 2.5; path.lineJoinStyle = .round; path.stroke()
         }
-        map.puckType = .puck2D(Puck2DConfiguration(topImage: arrow, bearingImage: arrow, scale: .constant(1.0)))
+    }
+
+    /// Caméra pilotée : le curseur est une flèche fixe à l'écran (le SDK ne dessine pas le sien).
+    /// Caméra libre (le chauffeur a déplacé la carte) : on rend le curseur du SDK, posé sur la carte.
+    @MainActor private func applyPuck() {
+        guard embedded, let map = navigationController?.navigationMapView else { return }
+        if ownCamera {
+            map.puckType = nil
+            fixedArrow?.isHidden = false
+        } else {
+            let arrow = makeArrowImage()
+            map.puckType = .puck2D(Puck2DConfiguration(topImage: arrow, bearingImage: arrow, scale: .constant(1.0)))
+            fixedArrow?.isHidden = true
+        }
     }
 
     @MainActor private var themeTimer: Timer?
@@ -666,6 +801,24 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     }
 
     @MainActor private var focusLine: CGFloat = 0
+    @MainActor private var soundTransform: CGAffineTransform?
+    @MainActor private var displayLink: CADisplayLink?
+
+    /// Le SDK remet parfois le bouton du son à sa place d'origine ou le masque une fraction de seconde : on le replace à chaque image.
+    @MainActor @objc private func pinSound() {
+        guard embedded, let keep = soundButton else { return }
+        if keep.alpha != 0 { keep.alpha = 0 }
+        if let mine = mySound { mine.superview?.bringSubviewToFront(mine) }
+    }
+    @MainActor private var nearTarget = false
+    @MainActor private var startCoord: CLLocationCoordinate2D?
+
+    /// Déjà sur place : le guidage n'a pas de trajet à suivre, on centre la carte sur la position du chauffeur.
+    @MainActor private func centerOnUser() {
+        guard embedded, nearTarget, !ownCamera, let c = startCoord, let nav = navigationController?.navigationMapView else { return }
+        nav.navigationCamera.stop()
+        nav.mapView.mapboxMap.setCamera(to: CameraOptions(center: c, zoom: 17, bearing: 0, pitch: 0))
+    }
     @MainActor private var bannerBottom: CGFloat = 175
     @MainActor private var touchSpy: UILongPressGestureRecognizer?
 
@@ -682,7 +835,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
 
     @objc func recenter(_ call: CAPPluginCall) {
         Task { @MainActor in
-            self.navigationController?.navigationMapView?.navigationCamera.update(cameraState: .following)
+            self.ownCamera = true
+            self.applyPuck()
+            self.navigationController?.navigationMapView?.navigationCamera.stop()
             self.applyCamera()
             self.trimFloatingButtons()
             for delay in [0.1, 0.4, 1.0] {
@@ -697,15 +852,151 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     /// Premier toucher de la carte : la caméra arrête de suivre, la page affiche « Recentrer ».
     @MainActor @objc private func mapTouched(_ gesture: UILongPressGestureRecognizer) {
         guard gesture.state == .began, let nav = navigationController else { return }
+        // Un appui sur le bouton du son n'est pas un geste sur la carte : la caméra continue de suivre.
+        if NavPassThrough.soundFrame.contains(gesture.location(in: nav.view)) { return }
         if let hit = nav.view.hitTest(gesture.location(in: nav.view), with: nil) {
             var view: UIView? = hit
             while let v = view { if v is UIControl { return }; view = v.superview }
         }
         nav.navigationMapView?.navigationCamera.stop()
+        ownCamera = false
+        applyPuck()
         trimFloatingButtons()
         notifyListeners("userMoved", data: slotPayload())
     }
 
+
+    // MARK: Caméra pilotée (curseur fixe, sans retard, sans cadrage du virage)
+    @MainActor private var ownCamera = true
+    @MainActor private var fixedArrow: UIImageView?
+    @MainActor private var camLink: CADisplayLink?
+    @MainActor private var camCenter: CLLocationCoordinate2D?
+    @MainActor private var camBearing: CLLocationDirection = 0
+    @MainActor private var camZoom: Double = 17
+    @MainActor private var camFocusY: CGFloat = 0
+    @MainActor private var camLastFrame: CFTimeInterval = 0
+    @MainActor private var lastFix: CLLocation?
+    @MainActor private var lastFixAt: CFTimeInterval = 0
+    @MainActor private var lastFraction: Double = 0
+    @MainActor private var camStartedAt: CFTimeInterval = 0
+
+    /// Position, cap et avancement sur l'itinéraire donnés par le SDK à chaque mise à jour.
+    public func navigationViewController(_ navigationViewController: NavigationViewController, didUpdate progress: RouteProgress, with location: CLLocation, rawLocation: CLLocation) {
+        let fraction = progress.fractionTraveled
+        Task { @MainActor in
+            self.lastFix = location
+            self.lastFixAt = CACurrentMediaTime()
+            self.lastFraction = fraction
+            self.paintRoute()
+        }
+    }
+
+    @MainActor private func startOwnCamera() {
+        camLink?.invalidate()
+        ownCamera = true
+        camCenter = nil
+        camLastFrame = 0
+        camStartedAt = CACurrentMediaTime()
+        lastFix = nil
+        lastFraction = 0
+        if fixedArrow == nil {
+            let view = UIImageView(image: makeArrowImage())
+            view.isUserInteractionEnabled = false
+            fixedArrow = view
+        }
+        if let nav = navigationController?.view, let arrow = fixedArrow, arrow.superview !== nav {
+            arrow.frame = CGRect(x: 0, y: 0, width: 36, height: 36)
+            nav.addSubview(arrow)
+        }
+        let link = CADisplayLink(target: self, selector: #selector(driveCamera(_:)))
+        link.add(to: .main, forMode: .common)
+        camLink = link
+    }
+
+    @MainActor private func stopOwnCamera() {
+        camLink?.invalidate()
+        camLink = nil
+        fixedArrow?.removeFromSuperview()
+        fixedArrow = nil
+        camCenter = nil
+        lastFix = nil
+    }
+
+    /// Chaque image : la caméra se cale sur la position (avancée selon la vitesse entre deux mises à jour GPS),
+    /// le cap suit la route, et le curseur reste au même point de l'écran.
+    @MainActor @objc private func driveCamera(_ link: CADisplayLink) {
+        guard embedded, ownCamera, focusLine > 0, let nav = navigationController,
+              let map = nav.navigationMapView?.mapView.mapboxMap else { return }
+        let now = CACurrentMediaTime()
+        let dt = camLastFrame == 0 ? 1.0 / 60 : min(0.1, now - camLastFrame)
+        camLastFrame = now
+
+        // Sans aucune position du SDK après 4 s, on rend la main à la caméra d'origine.
+        guard let fix = lastFix else {
+            if now - camStartedAt > 4 {
+                ownCamera = false
+                applyPuck()
+                nav.navigationMapView?.navigationCamera.update(cameraState: .following)
+                return
+            }
+            if let c = startCoord, camCenter == nil { camCenter = c }
+            if let c = camCenter { place(map: map, nav: nav, center: c, dt: dt, speed: 0) }
+            return
+        }
+
+        // Position estimée : dernier point + vitesse × temps écoulé, dans le sens de la route.
+        var lat = fix.coordinate.latitude, lon = fix.coordinate.longitude
+        let speed = max(0, fix.speed)
+        if fix.course >= 0 { camBearingTarget = fix.course }
+        let elapsed = min(1.2, now - lastFixAt)
+        if speed > 0.8 {
+            let d = speed * elapsed
+            let rad = camBearingTarget * .pi / 180
+            lat += d * cos(rad) / 111_320
+            lon += d * sin(rad) / (111_320 * max(0.2, cos(lat * .pi / 180)))
+        }
+        let target = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        if camCenter == nil { camBearing = camBearingTarget }
+        if let current = camCenter {
+            let k = 1 - exp(-dt / 0.12)
+            camCenter = CLLocationCoordinate2D(latitude: current.latitude + (target.latitude - current.latitude) * k,
+                                               longitude: current.longitude + (target.longitude - current.longitude) * k)
+        } else {
+            camCenter = target
+        }
+        place(map: map, nav: nav, center: camCenter ?? target, dt: dt, speed: speed)
+    }
+
+    @MainActor private var camBearingTarget: CLLocationDirection = 0
+
+    @MainActor private func place(map: MapboxMap, nav: NavigationViewController, center: CLLocationCoordinate2D, dt: Double, speed: Double) {
+        // Cap : on tourne vers le cap de la route par le plus court chemin.
+        var diff = camBearingTarget - camBearing
+        while diff > 180 { diff -= 360 }
+        while diff < -180 { diff += 360 }
+        camBearing += diff * (1 - exp(-dt / 0.25))
+        camBearing = camBearing.truncatingRemainder(dividingBy: 360)
+        if camBearing < 0 { camBearing += 360 }
+        // Zoom : plus large quand on roule vite, stable sinon.
+        let kmh = speed * 3.6
+        let zoomTarget = 17.4 - min(1.4, max(0, (kmh - 20) / 60) * 1.4)
+        camZoom += (zoomTarget - camZoom) * (1 - exp(-dt / 1.2))
+        // Point fixe du curseur : centré à l'horizontale, à 72 % de la zone visible (sous la bannière, au-dessus du volet).
+        let height = nav.view.bounds.height
+        guard height > 0 else { return }
+        let targetY = bannerBottom + 0.72 * max(0, focusLine - bannerBottom)
+        if camFocusY == 0 { camFocusY = targetY }
+        camFocusY += (targetY - camFocusY) * (1 - exp(-dt / 0.2))
+        var top: CGFloat = 0, bottom: CGFloat = 0
+        if camFocusY >= height / 2 { top = 2 * camFocusY - height } else { bottom = height - 2 * camFocusY }
+        map.setCamera(to: CameraOptions(center: center,
+                                        padding: UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0),
+                                        zoom: CGFloat(camZoom), bearing: camBearing, pitch: 45))
+        if let arrow = fixedArrow {
+            if arrow.superview !== nav.view { nav.view.addSubview(arrow) }
+            arrow.center = CGPoint(x: nav.view.bounds.width / 2, y: camFocusY)
+        }
+    }
 
     /// Style Waze : le curseur reste à ~70 % de la zone visible (entre la bannière et le volet du bas),
     /// caméra fixe, sans décalage vers le virage suivant.
@@ -741,7 +1032,15 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         themeTimer = nil
         NavPassThrough.enabled = false
         NavPassThrough.navView = nil
+        NavPassThrough.soundView = nil
+        stopOwnCamera()
+        displayLink?.invalidate()
+        displayLink = nil
+        soundTransform = nil
+        mySound?.removeFromSuperview()
+        mySound = nil
         activeKey = nil
+        nearTarget = false
         soundButton = nil
         styledMap = false
         radarManager = nil
@@ -818,6 +1117,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let key = call.getString("key") ?? ""
         Task { @MainActor in
             if focus > 0 { self.focusLine = focus }
+            self.nearTarget = CLLocation(latitude: a, longitude: b).distance(from: CLLocation(latitude: c, longitude: d)) < 60
+            self.startCoord = CLLocationCoordinate2D(latitude: a, longitude: b)
             // Même course, même destination : on réaffiche le guidage déjà en cours (retour d'un autre onglet).
             if self.embedded, !key.isEmpty, self.activeKey == key, let existing = self.navigationController {
                 existing.view.isHidden = false
@@ -907,11 +1208,13 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                             guard let self else { return }
                             self.themeTicks += 1
                             self.applyCamera()
+                            if self.ownCamera { self.navigationController?.navigationMapView?.navigationCamera.stop() }
                             self.trimFloatingButtons()
                             if self.themeTicks == 5 { self.styleMap() }
+                            if self.nearTarget && [3, 10, 25, 50].contains(self.themeTicks) { self.centerOnUser() }
                             if self.themeTicks == 8 || self.themeTicks % 60 == 0 { self.renderRadars() }
                             if self.themeTicks >= 5 && self.themeTicks % 4 == 0 { self.publishBanner() }
-                            if self.themeTicks > 5 && self.themeTicks % 5 == 0 { self.paintRoute() }
+                            if self.themeTicks > 5 && self.themeTicks % 2 == 0 { self.paintRoute() }
                             if abs(self.slotRect.minY - self.sentSlot.minY) > 2 || abs(self.slotRect.minX - self.sentSlot.minX) > 2 {
                                 self.sentSlot = self.slotRect
                                 self.notifyListeners("slot", data: self.slotPayload())
@@ -927,6 +1230,11 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                             }
                         }
                     }
+                    self.startOwnCamera()
+                    self.displayLink?.invalidate()
+                    let link = CADisplayLink(target: self, selector: #selector(self.pinSound))
+                    link.add(to: .main, forMode: .common)
+                    self.displayLink = link
                     for delay in [0.3, 1.0, 2.5, 5.0] {
                         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                             Task { @MainActor in self?.trimFloatingButtons() }

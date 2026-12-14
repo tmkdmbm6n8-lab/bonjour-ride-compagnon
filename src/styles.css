@@ -12853,100 +12853,6 @@ body:has(.mobile-ride-chat input:focus) {
   align-items: end;
 }
 
-/* Roue de la chance (espace client) */
-.lucky-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: 18px;
-  padding: 16px;
-  background: linear-gradient(160deg, #1c1917, #0c0a09);
-  color: #fafaf9;
-  border: 1px solid rgba(202, 138, 4, 0.45);
-  text-align: center;
-}
-.lucky-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #fde68a;
-}
-.lucky-sub {
-  margin: 4px 0 10px;
-  color: #a8a29e;
-}
-.lucky-wheel-frame {
-  position: relative;
-  width: min(230px, 70vw);
-  margin: 0 auto;
-  aspect-ratio: 1;
-}
-.lucky-wheel-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  will-change: transform;
-}
-.lucky-wheel-pointer {
-  position: absolute;
-  top: -4px;
-  left: 50%;
-  z-index: 2;
-  width: 0;
-  height: 0;
-  transform: translateX(-50%);
-  border-left: 11px solid transparent;
-  border-right: 11px solid transparent;
-  border-top: 20px solid #eab308;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
-}
-.lucky-result {
-  margin: 12px 0 0;
-  font-weight: 600;
-  color: #e7e5e4;
-}
-.lucky-result--win {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: #fde68a;
-}
-.lucky-result--win s {
-  color: #a8a29e;
-  font-weight: 500;
-}
-.lucky-result--win b {
-  font-size: 1.3rem;
-  color: #eab308;
-}
-.lucky-confetti {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 3;
-}
-.lucky-confetti span {
-  position: absolute;
-  top: -12px;
-  width: 7px;
-  height: 11px;
-  border-radius: 2px;
-  animation-name: lucky-fall;
-  animation-timing-function: ease-in;
-  animation-fill-mode: forwards;
-}
-@keyframes lucky-fall {
-  to {
-    top: 105%;
-    opacity: 0.2;
-    transform: rotate(720deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lucky-confetti {
-    display: none;
-  }
-}
-
 /* Pickup waiting and PIN are full-width rows, never side-by-side. */
 .drv-ride-dock .drv-sheet-actions:has(> .pickup-wait-timer) {
   grid-template-columns: minmax(0, 1fr);
@@ -13023,13 +12929,28 @@ body:has(.mobile-ride-chat input:focus) {
 .driver-incoming-card.is-reservation-offer .driver-incoming-heading > span:first-child {
   color: #60a5fa;
 }
+
+/* Onglet Réservations : même bleu que la notification de réservation (texte, icône et barre) */
 .nav-item[data-nav="reservations"],
-.nav-item[data-nav="reservations"] svg {
-  color: #60a5fa;
+.nav-item[data-nav="reservations"] svg,
+.shell-dark .nav-item[data-nav="reservations"],
+.shell-dark .nav-item[data-nav="reservations"] svg,
+.nav-item[data-nav="reservations"].active svg,
+.shell-dark .nav-item[data-nav="reservations"].active svg {
+  color: #60a5fa !important;
+  stroke: #60a5fa !important;
 }
-.nav-item[data-nav="reservations"].active {
-  color: #60a5fa;
+.nav-item[data-nav="reservations"].active::before,
+.shell-dark .nav-item[data-nav="reservations"].active::before {
+  background: #60a5fa !important;
 }
-.nav-item[data-nav="reservations"].active::before {
-  background: #60a5fa;
+.drv-res-theme {
+  --gold-500: #60a5fa;
+  --gold-600: #60a5fa;
+  --gold-700: #3b82f6;
+}
+.drv-res-theme .btn-primary {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #fff;
 }

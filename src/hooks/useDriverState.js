@@ -1,15 +1,23 @@
 import { nativeSecuritySignals } from "@/lib/security-native";
-import { playSound } from '@/lib/sounds';
-import {apiFetch as fetch} from '@/lib/archive-fetch';
-'use client';
+import { nativeTrackingAvailable, watchNativeLocation } from "@/lib/native-tracking";
+import { playSound } from "@/lib/sounds";
+import { apiFetch as fetch } from "@/lib/archive-fetch";
+("use client");
 
-import { setNativeOnlineIndicator } from '@/lib/live-activity-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSocket } from '@/context/SocketProvider';
-import { watchRefresh } from '@/lib/live-refresh';
-import { haversineDistance } from '@/lib/utils/geo';
-import { DESTINATION_ARRIVAL_METERS } from '@/lib/vtc-dispatch';
-import { enqueue, flushQueue, isNetworkFailure, readQueue, QUEUEABLE_ACTIONS, OPTIMISTIC_STATUS } from '@/lib/offline-queue';
+import { setNativeOnlineIndicator } from "@/lib/live-activity-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSocket } from "@/context/SocketProvider";
+import { watchRefresh } from "@/lib/live-refresh";
+import { haversineDistance } from "@/lib/utils/geo";
+import { DESTINATION_ARRIVAL_METERS } from "@/lib/vtc-dispatch";
+import {
+  enqueue,
+  flushQueue,
+  isNetworkFailure,
+  readQueue,
+  QUEUEABLE_ACTIONS,
+  OPTIMISTIC_STATUS,
+} from "@/lib/offline-queue";
 
 const PING_INTERVAL_MS = 3500;
 
@@ -22,7 +30,9 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   const [profile, setProfile] = useState(null); // Driver doc
   const [online, setOnline] = useState(false);
   // Tells the iPhone whether to show the gold "online" arrow when the app is left.
-  useEffect(() => { setNativeOnlineIndicator(online); }, [online]);
+  useEffect(() => {
+    setNativeOnlineIndicator(online);
+  }, [online]);
   const [offer, setOffer] = useState(null); // incoming ride offer
   const [ride, setRide] = useState(null); // active serialized ride
   const [nextRide, setNextRide] = useState(null); // queued reservation, never a second active ride
@@ -49,27 +59,41 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   // ── Initial active ride; the profile poll already runs immediately ──
   useEffect(() => {
     if (!enabled) {
-      setProfile(null); setOffer(null); setRide(null); setNextRide(null); setOnline(false); setPosition(null); setLoadingRide(true); setLoadingProfile(true);
+      setProfile(null);
+      setOffer(null);
+      setRide(null);
+      setNextRide(null);
+      setOnline(false);
+      setPosition(null);
+      setLoadingRide(true);
+      setLoadingProfile(true);
       return;
     }
     setLoadingRide(true);
     setLoadingProfile(true);
-    setProfile(null); setOffer(null); setRide(null); setNextRide(null); setOnline(false);
+    setProfile(null);
+    setOffer(null);
+    setRide(null);
+    setNextRide(null);
+    setOnline(false);
     let ignore = false;
     (async () => {
       try {
-        const activeRes = await fetch('/api/rides/active?view=driver');
+        const activeRes = await fetch("/api/rides/active?view=driver");
         if (activeRes.ok) {
           const { ride: active, nextRide: queued } = await activeRes.json();
           if (!ignore && active) setRide(active);
           if (!ignore) setNextRide(queued || null);
         }
-      } catch { /* offline — retry on action */ }
-      finally {
+      } catch {
+        /* offline — retry on action */
+      } finally {
         if (!ignore) setLoadingRide(false);
       }
     })();
-    return () => { ignore = true; };
+    return () => {
+      ignore = true;
+    };
   }, [enabled, userId]);
 
   useEffect(() => {
@@ -78,7 +102,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
       if (availabilityAction.current) return;
       const revision = availabilityRevision.current;
       try {
-        const res = await fetch('/api/drivers/me', { signal });
+        const res = await fetch("/api/drivers/me", { signal });
         if (!res.ok) return;
         const { driver } = await res.json();
         if (active() && revision === availabilityRevision.current) {
@@ -86,8 +110,11 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
           setOnline(Boolean(driver.isOnline));
           if (driver.isReportSuspended) setOffer(null);
         }
-      } catch { /* retain last known status while offline */ }
-      finally { if (active()) setLoadingProfile(false); }
+      } catch {
+        /* retain last known status while offline */
+      } finally {
+        if (active()) setLoadingProfile(false);
+      }
     }, 5000);
   }, [enabled, userId]);
 
@@ -98,25 +125,40 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   useEffect(() => {
     if (!enabled || online || ride || targetLat == null || targetLng == null || !navigator.geolocation) return;
     let pending = false;
-    const watcher = navigator.geolocation.watchPosition(({ coords }) => {
-      if (pending || haversineDistance(coords.latitude, coords.longitude, targetLat, targetLng) * 1000 > DESTINATION_ARRIVAL_METERS) return;
-      pending = true;
-      fetch('/api/drivers/location', {
-        method: 'POST',
-        body: JSON.stringify({ lat: coords.latitude, lng: coords.longitude, destinationArrival: true }),
-      }).catch(() => {}).finally(() => { pending = false; });
-    }, () => {}, { enableHighAccuracy: true });
+    const watcher = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        if (
+          pending ||
+          haversineDistance(coords.latitude, coords.longitude, targetLat, targetLng) * 1000 > DESTINATION_ARRIVAL_METERS
+        )
+          return;
+        pending = true;
+        fetch("/api/drivers/location", {
+          method: "POST",
+          body: JSON.stringify({ lat: coords.latitude, lng: coords.longitude, destinationArrival: true }),
+        })
+          .catch(() => {})
+          .finally(() => {
+            pending = false;
+          });
+      },
+      () => {},
+      { enableHighAccuracy: true },
+    );
     return () => navigator.geolocation.clearWatch(watcher);
   }, [enabled, online, Boolean(ride), targetLat, targetLng]);
 
   // ── GPS watch + socket ping while online (or on a trip) ──
   useEffect(() => {
     const shouldTrack = enabled && (online || Boolean(ride));
-    if (!shouldTrack || !navigator.geolocation) return undefined;
+    const nativeTracking = nativeTrackingAvailable();
+    if (!shouldTrack || (!navigator.geolocation && !nativeTracking)) return undefined;
 
     let stopped = false;
     let checking = false;
     const options = { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 };
+    let lastNativeFix = null;
+    let stopNative = null;
     const sendFix = (pos) => {
       if (stopped) return;
       const point = {
@@ -129,27 +171,60 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
       const now = Date.now();
       if (now - lastPingRef.current >= PING_INTERVAL_MS && socketRef.current) {
         lastPingRef.current = now;
-        socketRef.current.emit('driver:location', { ...point, rideId: rideRef.current?.id });
+        socketRef.current.emit("driver:location", { ...point, rideId: rideRef.current?.id });
       }
     };
-    watchIdRef.current = navigator.geolocation.watchPosition(sendFix, () => {}, options);
+    const startWebWatch = () => {
+      if (!navigator.geolocation || watchIdRef.current != null || stopped) return;
+      watchIdRef.current = navigator.geolocation.watchPosition(sendFix, () => {}, options);
+    };
+    if (nativeTracking) {
+      // Suivi natif : continue en arrière-plan. Si le plugin échoue, on retombe sur le GPS du navigateur.
+      watchNativeLocation((pos) => {
+        lastNativeFix = pos;
+        sendFix(pos);
+      })
+        .then((stop) => {
+          if (stopped) stop();
+          else stopNative = stop;
+        })
+        .catch(() => startWebWatch());
+    } else {
+      startWebWatch();
+    }
     // Stationary drivers may receive no new watch event. Request a fresh fix,
     // rather than keeping an old position alive while GPS is unavailable.
-    const heartbeat = online && typeof navigator.geolocation.getCurrentPosition === 'function'
-      ? setInterval(() => {
-          if (checking || document.hidden || Date.now() - lastPingRef.current < 12000) return;
-          checking = true;
-          navigator.geolocation.getCurrentPosition(
-            (pos) => { checking = false; sendFix(pos); },
-            () => { checking = false; },
-            options,
-          );
-        }, 12000)
-      : null;
+    const heartbeat =
+      online && (nativeTracking || typeof navigator.geolocation?.getCurrentPosition === "function")
+        ? setInterval(() => {
+            if (Date.now() - lastPingRef.current < 12000) return;
+            // Suivi natif : l'immobilité n'envoie aucun point, on renvoie le dernier connu.
+            if (nativeTracking && stopNative) {
+              if (lastNativeFix) sendFix(lastNativeFix);
+              return;
+            }
+            if (checking || document.hidden || !navigator.geolocation) return;
+            checking = true;
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                checking = false;
+                sendFix(pos);
+              },
+              () => {
+                checking = false;
+              },
+              options,
+            );
+          }, 12000)
+        : null;
 
     return () => {
       stopped = true;
       clearInterval(heartbeat);
+      if (stopNative) {
+        stopNative();
+        stopNative = null;
+      }
       if (watchIdRef.current != null) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
@@ -163,52 +238,54 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
 
     const subscribe = () => {
       const current = rideRef.current;
-      if (current?.id) socket.emit('ride:subscribe', { rideId: current.id });
+      if (current?.id) socket.emit("ride:subscribe", { rideId: current.id });
     };
-    socket.on('connect', subscribe);
+    socket.on("connect", subscribe);
     if (isConnected) subscribe();
 
     const handlers = {
-      'ride:offer': (data) => {
+      "ride:offer": (data) => {
         // Only an explicitly chained offer may appear over an in-progress trip.
-        if (rideRef.current && !(rideRef.current.status === 'in_progress' && data.isChained)) return;
+        if (rideRef.current && !(rideRef.current.status === "in_progress" && data.isChained)) return;
         setOffer({ ...data, receivedAt: Date.now() });
-        notify('offer', data);
+        notify("offer", data);
       },
-      'ride:next': (data) => {
+      "ride:next": (data) => {
         setNextRide(data.nextRide || null);
       },
-      'ride:offer-updated': (data) => {
+      "ride:offer-updated": (data) => {
         // Enrich the current offer without restarting the countdown or ringing.
-        setOffer((current) => current?.rideId === data.rideId ? { ...current, airportReturn: data.airportReturn } : current);
-        notify('offer-updated', data);
+        setOffer((current) =>
+          current?.rideId === data.rideId ? { ...current, airportReturn: data.airportReturn } : current,
+        );
+        notify("offer-updated", data);
       },
-      'ride:offer-expired': (data) => {
+      "ride:offer-expired": (data) => {
         setOffer((o) => (o && o.rideId === data.rideId ? null : o));
-        notify('offer-expired', data);
+        notify("offer-expired", data);
       },
-      'ride:offer-withdrawn': (data) => {
+      "ride:offer-withdrawn": (data) => {
         setOffer((o) => (o && o.rideId === data.rideId ? null : o));
-        notify('offer-withdrawn', data);
+        notify("offer-withdrawn", data);
       },
-      'ride:cancelled': (data) => {
+      "ride:cancelled": (data) => {
         if (rideRef.current?.id === data.rideId) {
           setRide(null);
-          notify('rider-cancelled', data);
+          notify("rider-cancelled", data);
         }
       },
-      'ride:message': (data) => {
+      "ride:message": (data) => {
         setRide((r) => {
           if (!r || r.id !== data.rideId) return r;
           return { ...r, messages: [...(r.messages || []), { ...data, rideId: undefined }] };
         });
-        notify('message', data);
+        notify("message", data);
       },
     };
 
     for (const [event, fn] of Object.entries(handlers)) socket.on(event, fn);
     return () => {
-      socket.off('connect', subscribe);
+      socket.off("connect", subscribe);
       for (const [event, fn] of Object.entries(handlers)) socket.off(event, fn);
     };
   }, [enabled, socket, isConnected, notify]);
@@ -218,25 +295,25 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     new Promise((resolve, reject) => {
       // Browsers only allow geolocation on https:// or localhost. Opening the
       // app via an IP like 0.0.0.0 silently blocks it with no prompt.
-      if (typeof window !== 'undefined' && !window.isSecureContext) {
+      if (typeof window !== "undefined" && !window.isSecureContext) {
         return reject(
           new Error(
-            `La géolocalisation est bloquée sur ${window.location.hostname} — ouvrez l’application sur http://localhost:${window.location.port || 3000} (ou via https) pour passer en ligne`
-          )
+            `La géolocalisation est bloquée sur ${window.location.hostname} — ouvrez l’application sur http://localhost:${window.location.port || 3000} (ou via https) pour passer en ligne`,
+          ),
         );
       }
-      if (!navigator.geolocation) return reject(new Error('Géolocalisation non prise en charge'));
+      if (!navigator.geolocation) return reject(new Error("Géolocalisation non prise en charge"));
       navigator.geolocation.getCurrentPosition(
         (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
         (err) =>
           reject(
             new Error(
               err.code === 1
-                ? 'Autorisation de géolocalisation refusée — autorisez la localisation pour ce site dans les paramètres de votre navigateur, puis réessayez'
-                : 'Impossible d’obtenir votre position — réessayez'
-            )
+                ? "Autorisation de géolocalisation refusée — autorisez la localisation pour ce site dans les paramètres de votre navigateur, puis réessayez"
+                : "Impossible d’obtenir votre position — réessayez",
+            ),
           ),
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
       );
     });
 
@@ -248,22 +325,26 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     try {
       const location = await getFix();
       const securitySignals = await nativeSecuritySignals();
-      const res = await fetch('/api/drivers/me/status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/drivers/me/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ online: true, location, securitySignals }),
       });
       const data = await res.json();
       if (!res.ok) {
-        const err = new Error(data.error || 'Impossible de passer en ligne');
+        const err = new Error(data.error || "Impossible de passer en ligne");
         err.code = data.code;
         throw err;
       }
       setPosition(location);
       setOnline(true);
-      try { playSound('driver-online'); } catch { /* audio must not affect availability */ }
+      try {
+        playSound("driver-online");
+      } catch {
+        /* audio must not affect availability */
+      }
       // Announce immediately so the H3 index has a fresh ping
-      socketRef.current?.emit('driver:location', { ...location });
+      socketRef.current?.emit("driver:location", { ...location });
     } finally {
       availabilityAction.current = false;
       ++availabilityRevision.current;
@@ -277,16 +358,20 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     ++availabilityRevision.current;
     setBusy(true);
     try {
-      const res = await fetch('/api/drivers/me/status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/drivers/me/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ online: false }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Impossible de passer hors ligne');
-      socketRef.current?.emit('driver:offline');
+      if (!res.ok) throw new Error(data.error || "Impossible de passer hors ligne");
+      socketRef.current?.emit("driver:offline");
       setOnline(false);
-      try { playSound('driver-offline'); } catch { /* audio must not affect availability */ }
+      try {
+        playSound("driver-offline");
+      } catch {
+        /* audio must not affect availability */
+      }
     } finally {
       availabilityAction.current = false;
       ++availabilityRevision.current;
@@ -302,75 +387,99 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
       const res = await fetch(`/api/rides/${rideId}/${action}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: body ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
       const data = await res.json();
-      if (!res.ok && data.code === 'OFFLINE') throw Object.assign(new Error(data.error), { code: 'OFFLINE' });
-      if (!res.ok) throw new Error(data.error || ({
-        accept: 'Impossible d’accepter la course',
-        decline: 'Impossible de refuser la demande',
-        arrive: 'Impossible de signaler votre arrivée',
-        start: 'Impossible de démarrer la course',
-        complete: 'Impossible de terminer la course',
-        cancel: 'Impossible d’annuler la course',
-      }[action] || 'Impossible d’effectuer cette action'));
+      if (!res.ok && data.code === "OFFLINE") throw Object.assign(new Error(data.error), { code: "OFFLINE" });
+      if (!res.ok)
+        throw new Error(
+          data.error ||
+            {
+              accept: "Impossible d’accepter la course",
+              decline: "Impossible de refuser la demande",
+              arrive: "Impossible de signaler votre arrivée",
+              start: "Impossible de démarrer la course",
+              complete: "Impossible de terminer la course",
+              cancel: "Impossible d’annuler la course",
+            }[action] ||
+            "Impossible d’effectuer cette action",
+        );
       return data;
-    } finally { clearTimeout(timeout); }
+    } finally {
+      clearTimeout(timeout);
+    }
   }, []);
 
   // Without network, ride steps succeed on screen at once and are replayed later.
-  const act = useCallback(async (rideId, action, body) => {
-    try {
-      const data = await send(rideId, action, body);
-      setNetworkDown(false);
-      return data;
-    } catch (error) {
-      if (!QUEUEABLE_ACTIONS.includes(action) || !isNetworkFailure(error)) throw error;
-      enqueue(rideId, action, body);
-      setNetworkDown(true);
-      setPendingSync(readQueue().length);
-      const current = rideRef.current;
-      const status = OPTIMISTIC_STATUS[action] || 'completed';
-      return { ride: { ...(current || { id: rideId }), status, offline: true } };
-    }
-  }, [send]);
+  const act = useCallback(
+    async (rideId, action, body) => {
+      try {
+        const data = await send(rideId, action, body);
+        setNetworkDown(false);
+        return data;
+      } catch (error) {
+        if (!QUEUEABLE_ACTIONS.includes(action) || !isNetworkFailure(error)) throw error;
+        enqueue(rideId, action, body);
+        setNetworkDown(true);
+        setPendingSync(readQueue().length);
+        const current = rideRef.current;
+        const status = OPTIMISTIC_STATUS[action] || "completed";
+        return { ride: { ...(current || { id: rideId }), status, offline: true } };
+      }
+    },
+    [send],
+  );
 
   useEffect(() => {
-    if (!enabled || typeof window === 'undefined') return undefined;
+    if (!enabled || typeof window === "undefined") return undefined;
     let running = false;
     const flush = async () => {
-      if (running || !readQueue().length) { setPendingSync(readQueue().length); return; }
+      if (running || !readQueue().length) {
+        setPendingSync(readQueue().length);
+        return;
+      }
       running = true;
       try {
         const results = await flushQueue((item) => send(item.rideId, item.action, item.body));
-        for (const r of results) if (!r.ok) notify('offline-sync-refused', { action: r.item.action, error: r.error?.message });
+        for (const r of results)
+          if (!r.ok) notify("offline-sync-refused", { action: r.item.action, error: r.error?.message });
         const left = readQueue().length;
         setPendingSync(left);
         if (!left) setNetworkDown(false);
-      } finally { running = false; }
+      } finally {
+        running = false;
+      }
     };
     const down = () => setNetworkDown(true);
     flush();
-    window.addEventListener('online', flush);
-    window.addEventListener('offline', down);
+    window.addEventListener("online", flush);
+    window.addEventListener("offline", down);
     const timer = setInterval(flush, 15000);
     if (navigator.onLine === false) setNetworkDown(true);
-    return () => { window.removeEventListener('online', flush); window.removeEventListener('offline', down); clearInterval(timer); };
+    return () => {
+      window.removeEventListener("online", flush);
+      window.removeEventListener("offline", down);
+      clearInterval(timer);
+    };
   }, [enabled, send]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const accept = useCallback(async () => {
     if (!offer) return;
-    const version = offer.phase === 'destination' ? { destinationExpiresAt: offer.expiresAt } : undefined;
+    const version = offer.phase === "destination" ? { destinationExpiresAt: offer.expiresAt } : undefined;
     let data;
-    try { data = await act(offer.rideId, 'accept', version); }
-    catch (error) { setOffer(current => current?.rideId === offer.rideId ? null : current); throw error; }
+    try {
+      data = await act(offer.rideId, "accept", version);
+    } catch (error) {
+      setOffer((current) => (current?.rideId === offer.rideId ? null : current));
+      throw error;
+    }
     setOffer(null);
-    if (data.ride.status === 'queued') setNextRide(data.ride);
+    if (data.ride.status === "queued") setNextRide(data.ride);
     else setRide(data.ride);
-    socketRef.current?.emit('ride:subscribe', { rideId: data.ride.id });
+    socketRef.current?.emit("ride:subscribe", { rideId: data.ride.id });
     return data.ride;
   }, [offer, act]);
 
@@ -379,36 +488,46 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     const { rideId } = offer;
     setOffer(null);
     try {
-      const version = offer.phase === 'destination' ? { destinationExpiresAt: offer.expiresAt } : undefined;
-      await act(rideId, 'decline', version);
-    } catch { /* timeout already advanced the cascade */ }
+      const version = offer.phase === "destination" ? { destinationExpiresAt: offer.expiresAt } : undefined;
+      await act(rideId, "decline", version);
+    } catch {
+      /* timeout already advanced the cascade */
+    }
   }, [offer, act]);
 
   const arrive = useCallback(async () => {
     const rideId = rideRef.current.id;
-    const data = await act(rideId, 'arrive');
-    setRide((current) => current?.id === rideId ? data.ride : current);
+    const data = await act(rideId, "arrive");
+    setRide((current) => (current?.id === rideId ? data.ride : current));
   }, [act]);
 
-  const start = useCallback(async (pin) => {
-    const rideId = rideRef.current.id;
-    const data = await act(rideId, 'start', { pin });
-    setRide((current) => current?.id === rideId ? data.ride : current);
-  }, [act]);
+  const start = useCallback(
+    async (pin) => {
+      const rideId = rideRef.current.id;
+      const data = await act(rideId, "start", { pin });
+      setRide((current) => (current?.id === rideId ? data.ride : current));
+    },
+    [act],
+  );
 
   const complete = useCallback(async () => {
-    const data = await act(rideRef.current.id, 'complete');
+    const data = await act(rideRef.current.id, "complete");
     setRide(data.nextRide || null);
     setNextRide(null);
     return data.ride;
   }, [act]);
 
-  const cancelTrip = useCallback(async (reason) => {
-    const result = await act(rideRef.current.id, reason === 'rider_no_show' ? 'cancel_no_show' : 'cancel', { reason });
-    setRide(null);
-    setNextRide(null);
-    return result;
-  }, [act]);
+  const cancelTrip = useCallback(
+    async (reason) => {
+      const result = await act(rideRef.current.id, reason === "rider_no_show" ? "cancel_no_show" : "cancel", {
+        reason,
+      });
+      setRide(null);
+      setNextRide(null);
+      return result;
+    },
+    [act],
+  );
 
   return {
     loading: loadingProfile || loadingRide,
