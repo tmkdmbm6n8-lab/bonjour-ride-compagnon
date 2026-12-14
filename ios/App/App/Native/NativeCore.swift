@@ -759,6 +759,8 @@ final class AppLog {
 
     private let queue = DispatchQueue(label: "fr.strasdrive.applog")
     private var buffer: [[String: Any]] = []
+    /// Historique local (les 1500 dernières lignes), visible dans l'app même après envoi au serveur.
+    private var recent: [[String: Any]] = []
     private var started = false
     private var sending = false
     private let maxLines = 3000
@@ -779,6 +781,9 @@ final class AppLog {
         shared.add(level: level, message: message, origin: "\(file):\(line)")
     }
 
+    /// Copie de l'historique local (pour l'écran « Journal de l'app »).
+    func history() -> [[String: Any]] { queue.sync { recent } }
+
     func start() {
         queue.async {
             guard !self.started else { return }
@@ -790,7 +795,9 @@ final class AppLog {
             }
             // Crash de la dernière ouverture.
             if let crash = try? String(contentsOf: Self.crashFile, encoding: .utf8), !crash.isEmpty {
-                self.buffer.append(self.entry(level: "crash", message: crash, origin: "lancement précédent"))
+                let e = self.entry(level: "crash", message: crash, origin: "lancement précédent")
+                self.buffer.append(e)
+                self.recent.append(e)
                 try? FileManager.default.removeItem(at: Self.crashFile)
             }
             self.buffer.append(self.entry(level: "info", message: "Ouverture de l'app (\(Self.appVersion), iOS \(UIDevice.current.systemVersion), \(Self.model))", origin: "AppLog"))
@@ -807,7 +814,10 @@ final class AppLog {
 
     private func add(level: String, message: String, origin: String) {
         queue.async {
-            self.buffer.append(self.entry(level: level, message: message, origin: origin))
+            let e = self.entry(level: level, message: message, origin: origin)
+            self.buffer.append(e)
+            self.recent.append(e)
+            if self.recent.count > 1500 { self.recent.removeFirst(self.recent.count - 1500) }
             if self.buffer.count > self.maxLines { self.buffer.removeFirst(self.buffer.count - self.maxLines) }
             self.persist()
         }

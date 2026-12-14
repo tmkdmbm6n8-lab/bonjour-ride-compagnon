@@ -1223,13 +1223,25 @@ struct DriverMenuView: View {
     @EnvironmentObject var session: Session
     @State private var legal: WebPage?
     @State private var confirmSignOut = false
+    @State private var titleTaps = 0
+    @State private var lastTitleTap = Date.distantPast
+    @State private var logsOpen = false
 
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    // 5 appuis rapides sur « Menu » : journal de l'app (diagnostic).
                     Text("Menu").font(.system(size: 30, weight: .bold)).foregroundColor(Theme.text).padding(.top, 6)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            let now = Date()
+                            titleTaps = now.timeIntervalSince(lastTitleTap) < 1.2 ? titleTaps + 1 : 1
+                            lastTitleTap = now
+                            if titleTaps >= 5 { titleTaps = 0; logsOpen = true }
+                        }
+                        .sheet(isPresented: $logsOpen) { AppLogView() }
                     Card {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(session.name.isEmpty ? "Chauffeur" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
@@ -1339,4 +1351,77 @@ struct InboxView: View {
             }
         }
     }
+}
+
+// MARK: - Journal de l'app (5 appuis sur « Menu »)
+
+struct AppLogView: View {
+    @Environment(\.presentationMode) private var presentation
+    @State private var lines: [[String: Any]] = []
+    @State private var filter = "tout"
+    @State private var sharing = false
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private var shown: [[String: Any]] {
+        let l = filter == "tout" ? lines : lines.filter { ($0["level"] as? String) == filter || (filter == "error" && ($0["level"] as? String) == "crash") }
+        return Array(l.reversed())
+    }
+
+    private var asText: String {
+        "StrasDrive \(AppLog.appVersion) — \(AppLog.model) iOS \(UIDevice.current.systemVersion)\n" +
+        lines.map { "\($0["at"] as? String ?? "") [\($0["level"] as? String ?? "")] \($0["message"] as? String ?? "")  (\($0["origin"] as? String ?? ""))" }
+            .joined(separator: "\n")
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(spacing: 10) {
+                HStack {
+                    Text("Journal de l'app").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text)
+                    Spacer()
+                    Button { sharing = true } label: { Image(systemName: "square.and.arrow.up").foregroundColor(Theme.gold) }
+                        .accessibilityLabel("Partager le journal")
+                    Button { presentation.wrappedValue.dismiss() } label: {
+                        Image(systemName: "xmark").foregroundColor(Theme.text).frame(width: 36, height: 36).background(Color.white.opacity(0.1)).clipShape(Circle())
+                    }.accessibilityLabel("Fermer")
+                }
+                Picker("", selection: $filter) {
+                    Text("Tout").tag("tout")
+                    Text("Erreurs").tag("error")
+                    Text("Crashs").tag("crash")
+                }.pickerStyle(SegmentedPickerStyle())
+                Text("\(lines.count) lignes gardées sur ce téléphone · envoi au serveur toutes les 5 s")
+                    .font(.system(size: 12)).foregroundColor(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(shown.enumerated()), id: \.offset) { _, l in
+                            let level = l["level"] as? String ?? "info"
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(String((l["at"] as? String ?? "").prefix(19)).replacingOccurrences(of: "T", with: " ")) · \(level.uppercased())")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(level == "crash" || level == "error" ? Theme.danger : Theme.muted)
+                                Text(l["message"] as? String ?? "").font(.system(size: 13, design: .monospaced))
+                                    .foregroundColor(level == "crash" ? Theme.danger : Theme.text).textSelection(.enabled)
+                            }
+                            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.white.opacity(level == "crash" ? 0.08 : 0.04)).clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .onAppear { lines = AppLog.shared.history() }
+        .onReceive(timer) { _ in lines = AppLog.shared.history() }
+        .sheet(isPresented: $sharing) { LogShareSheet(text: asText) }
+    }
+}
+
+private struct LogShareSheet: UIViewControllerRepresentable {
+    let text: String
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
