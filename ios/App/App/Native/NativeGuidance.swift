@@ -63,10 +63,14 @@ final class GuidanceModel: ObservableObject {
         }
         let before = status
         ride = next
-        if next.s("status") != before { onStatusChange?(next.s("status")) }
+        if next.s("status") != before {
+            AppLog.log("guidage : statut \(before) → \(next.s("status"))")
+            onStatusChange?(next.s("status"))
+        }
     }
 
     func act(_ action: String, body: JSON = [:]) async {
+        AppLog.log("guidage : action \(action) (course \(id), statut \(status))")
         busy = true; error = ""
         defer { busy = false }
         do {
@@ -77,6 +81,7 @@ final class GuidanceModel: ObservableObject {
             if action == "complete" || action == "cancel" || action == "cancel_no_show" { onEnd?() }
         } catch {
             self.error = error.localizedDescription
+            AppLog.log("guidage : action \(action) refusée : \(error.localizedDescription)", level: "error")
             // Action refusée : la course a sans doute déjà changé d'état côté serveur → on se recale dessus.
             await refresh()
         }
@@ -817,6 +822,7 @@ final class NativeGuidance {
 
     /// Lance le guidage de la course. `completion` reçoit un message d'erreur, ou nil si tout va bien.
     func begin(ride: JSON, completion: @escaping (String?) -> Void) {
+        AppLog.log("guidage : ouverture (course \(ride.s("id")), statut \(ride.s("status")), déjà actif \(active))")
         guard !active else { completion(nil); return }
         guard let plugin = plugin, bridgeVC != nil else { completion("Guidage indisponible sur cet appareil."); return }
         guard let here = NativeLocation.shared.last else { completion("Position GPS indisponible. Activez la localisation."); return }
@@ -874,6 +880,7 @@ final class NativeGuidance {
     }
 
     private func fail(_ message: String, _ completion: @escaping (String?) -> Void) {
+        AppLog.log("guidage : échec — \(message)", level: "error")
         active = false
         StrasDriveNavigationPlugin.nativeControlled = false
         StrasDriveNavigationPlugin.eventSink = nil
@@ -884,6 +891,7 @@ final class NativeGuidance {
     }
 
     private func showOverlay(window: UIWindow) {
+        AppLog.log("guidage : écran affiché")
         guard let model = model, let bridge = bridgeVC else { return }
         // La page web est masquée : seule la carte (derrière) et l'écran natif (devant) restent visibles.
         (plugin?.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
@@ -965,6 +973,7 @@ final class NativeGuidance {
 
     /// La course passe à l'étape suivante (arrivé, démarrée) : nouvelle destination et nouveau volet.
     private func restartForStatus(attempt: Int = 0) {
+        AppLog.log("guidage : redémarrage (essai \(attempt), fenêtre ouverte \(bridgeVC?.presentedViewController != nil), changement en cours \(changing))")
         guard active, !changing, let plugin = plugin, let model = model,
               let window = bridgeVC?.view.window, let here = NativeLocation.shared.last else { return }
         let status = model.status
@@ -1004,7 +1013,8 @@ final class NativeGuidance {
                             self.hideSdkBottomBanner()
                         }
                     }
-                }, reject: { _ in
+                }, reject: { message in
+                    AppLog.log("guidage : redémarrage refusé — \(message)", level: "error")
                     // Échec : on retente (quelques fois) au lieu de laisser un écran vide.
                     Task { @MainActor in
                         self.changing = false
@@ -1027,6 +1037,7 @@ final class NativeGuidance {
     /// Ferme le guidage et revient à l'interface native.
     func end() {
         guard active else { return }
+        AppLog.log("guidage : fermeture")
         active = false
         lastSheetTop = 0
         model?.stopPolling()

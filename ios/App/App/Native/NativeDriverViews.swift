@@ -49,7 +49,7 @@ final class DriverModel: ObservableObject {
                 await refreshRide()
                 if tick % 2 == 0 { await refreshProfile() }
                 if tick % 4 == 0 {
-                    print("[StrasDrive] chauffeur en ligne=\(online) course=\(ride?.s("id") ?? "aucune") statut=\(ride?.s("status") ?? "-") offre=\(offer?.s("rideId") ?? "aucune")")
+                    AppLog.log("chauffeur en ligne=\(online) course=\(ride?.s("id") ?? "aucune") statut=\(ride?.s("status") ?? "-") offre=\(offer?.s("rideId") ?? "aucune")")
                 }
                 if online || ride != nil { await refreshOffer() }
                 if online && ride == nil && offer == nil { await refreshReservation() } else if reservation != nil { clearReservation() }
@@ -124,10 +124,10 @@ final class DriverModel: ObservableObject {
     private func refreshOffer() async {
         let res: JSON
         do { res = try await NativeAPI.shared.call("GET", "/drivers/offers") } catch {
-            print("[StrasDrive] ERREUR lecture des offres : \(error.localizedDescription)")
+            AppLog.log("ERREUR lecture des offres : \(error.localizedDescription)", level: "error")
             return
         }
-        if let n = res["offer"] as? JSON, n.s("rideId") != lastOfferId { print("[StrasDrive] nouvelle offre reçue : \(n.s("rideId"))") }
+        if let n = res["offer"] as? JSON, n.s("rideId") != lastOfferId { AppLog.log("nouvelle offre reçue : \(n.s("rideId"))") }
         let next = res["offer"] as? JSON
         if let n = next, n.s("rideId") != lastOfferId {
             lastOfferId = n.s("rideId")
@@ -152,6 +152,7 @@ final class DriverModel: ObservableObject {
             r["deadline"] = Date().addingTimeInterval(45).timeIntervalSince1970
             reservationRing?()
             reservationRing = NativeSound.ring("reservation-offer")
+            AppLog.log("réservation proposée \(r.s("id"))")
             reservation = r
         } else if reservation != nil {
             clearReservation()
@@ -180,6 +181,7 @@ final class DriverModel: ObservableObject {
 
     func acceptReservation() async {
         guard let r = reservation else { return }
+        AppLog.log("acceptation réservation \(r.s("id"))")
         busy = true; error = ""
         defer { busy = false }
         do {
@@ -243,6 +245,7 @@ final class DriverModel: ObservableObject {
     }
 
     func rideAction(_ id: String, _ action: String, body: JSON = [:]) async -> Bool {
+        AppLog.log("action course \(action) (course \(id))")
         busy = true; error = ""
         defer { busy = false }
         do {
@@ -257,6 +260,7 @@ final class DriverModel: ObservableObject {
             return true
         } catch {
             self.error = error.localizedDescription
+            AppLog.log("action \(action) refusée : \(error.localizedDescription)", level: "error")
             return false
         }
     }

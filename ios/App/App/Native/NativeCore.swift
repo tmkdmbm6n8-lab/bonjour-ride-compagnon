@@ -351,6 +351,7 @@ final class Session: ObservableObject {
     var balance: Double { user.o("wallet").d("balance") }
 
     init() {
+        AppLog.shared.start()
         NativeAPI.shared.onSessionExpired = { [weak self] in
             Task { @MainActor in self?.phase = .signedOut; self?.user = [:] }
         }
@@ -747,3 +748,136 @@ struct WebTabHost: View {
 }
 
 struct SheetID: Identifiable { let id: String }
+
+// MARK: - Journal de l'app (comportement + crashs), envoyé au serveur toutes les 5 s
+
+/// Toutes les étapes importantes de l'app sont notées ici. Les lignes sont gardées dans un fichier
+/// (elles survivent à un crash) et envoyées au serveur par paquets toutes les 5 secondes (POST /app-logs).
+/// Un crash est noté au moment où il arrive, puis envoyé au redémarrage suivant.
+final class AppLog {
+    static let shared = AppLog()
+
+    private let queue = DispatchQueue(label: "fr.strasdrive.applog")
+    private var buffer: [[String: Any]] = []
+    private var started = false
+    private var sending = false
+    private let maxLines = 3000
+    private let session = UUID().uuidString
+    private static let crashFile: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("strasdrive-crash.txt")
+    }()
+    private static let pendingFile: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("strasdrive-logs.json")
+    }()
+
+    /// Note une ligne (aussi visible dans la console Xcode avec le préfixe [StrasDrive]).
+    static func log(_ message: String, level: String = "info", file: String = #fileID, line: Int = #line) {
+        print("[StrasDrive] \(message)")
+        shared.add(level: level, message: message, origin: "\(file):\(line)")
+    }
+
+    func start() {
+        queue.async {
+            guard !self.started else { return }
+            self.started = true
+            // Lignes pas encore envoyées lors de la dernière ouverture.
+            if let data = try? Data(contentsOf: Self.pendingFile),
+               let old = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                self.buffer = old + self.buffer
+            }
+            // Crash de la dernière ouverture.
+            if let crash = try? String(contentsOf: Self.crashFile, encoding: .utf8), !crash.isEmpty {
+                self.buffer.append(self.entry(level: "crash", message: crash, origin: "lancement précédent"))
+                try? FileManager.default.removeItem(at: Self.crashFile)
+            }
+            self.buffer.append(self.entry(level: "info", message: "Ouverture de l'app (\(Self.appVersion), iOS \(UIDevice.current.systemVersion), \(Self.model))", origin: "AppLog"))
+            DispatchQueue.main.async { Self.installCrashHandlers() }
+            self.scheduleFlush()
+        }
+    }
+
+    private func entry(level: String, message: String, origin: String) -> [String: Any] {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return ["at": f.string(from: Date()), "level": level, "message": String(message.prefix(4000)), "origin": origin]
+    }
+
+    private func add(level: String, message: String, origin: String) {
+        queue.async {
+            self.buffer.append(self.entry(level: level, message: message, origin: origin))
+            if self.buffer.count > self.maxLines { self.buffer.removeFirst(self.buffer.count - self.maxLines) }
+            self.persist()
+        }
+    }
+
+    private func persist() {
+        if let data = try? JSONSerialization.data(withJSONObject: buffer) { try? data.write(to: Self.pendingFile, options: .atomic) }
+    }
+
+    private func scheduleFlush() {
+        queue.asyncAfter(deadline: .now() + 5) { [weak self] in
+            self?.flush()
+            self?.scheduleFlush()
+        }
+    }
+
+    private func flush() {
+        guard !sending, !buffer.isEmpty else { return }
+        sending = true
+        let batch = Array(buffer.prefix(200))
+        let body: JSON = ["session": session, "app": Self.appVersion, "device": Self.model,
+                          "os": UIDevice.current.systemVersion, "entries": batch]
+        Task {
+            let ok = (try? await NativeAPI.shared.call("POST", "/app-logs", body: body)) != nil
+            self.queue.async {
+                if ok {
+                    self.buffer.removeFirst(min(batch.count, self.buffer.count))
+                    self.persist()
+                }
+                self.sending = false
+            }
+        }
+    }
+
+    static var appVersion: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return "\(v) (\(b))"
+    }
+
+    static var model: String {
+        var info = utsname(); uname(&info)
+        return withUnsafePointer(to: &info.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
+    }
+
+    // Crash : on écrit tout de suite la raison et la pile d'appels dans un fichier (envoyé au prochain lancement).
+    private static func writeCrash(_ text: String) {
+        try? text.write(to: crashFile, atomically: true, encoding: .utf8)
+        if let data = try? JSONSerialization.data(withJSONObject: shared.buffer) { try? data.write(to: pendingFile) }
+    }
+
+    private static var previousExceptionHandler: (@convention(c) (NSException) -> Void)?
+
+    private static func installCrashHandlers() {
+        previousExceptionHandler = NSGetUncaughtExceptionHandler()
+        NSSetUncaughtExceptionHandler { exception in
+            let text = "Exception : \(exception.name.rawValue)\nRaison : \(exception.reason ?? "-")\n"
+                + exception.callStackSymbols.prefix(40).joined(separator: "\n")
+            AppLog.writeCrash(text)
+            AppLog.previousExceptionHandler?(exception)
+        }
+        for sig in [SIGABRT, SIGILL, SIGSEGV, SIGFPE, SIGBUS, SIGTRAP] {
+            signal(sig) { code in
+                let names: [Int32: String] = [SIGABRT: "SIGABRT", SIGILL: "SIGILL", SIGSEGV: "SIGSEGV",
+                                              SIGFPE: "SIGFPE", SIGBUS: "SIGBUS", SIGTRAP: "SIGTRAP (erreur Swift)"]
+                let text = "Crash signal \(names[code] ?? "\(code)")\n" + Thread.callStackSymbols.prefix(40).joined(separator: "\n")
+                AppLog.writeCrash(text)
+                signal(code, SIG_DFL)
+                raise(code)
+            }
+        }
+    }
+}
