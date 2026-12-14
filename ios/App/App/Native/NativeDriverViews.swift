@@ -38,8 +38,20 @@ final class DriverModel: ObservableObject {
     /// Change à chaque passage en ligne / hors ligne : une lecture du profil partie avant ne doit pas écraser le nouvel état.
     private var statusVersion = 0
 
+    private var endObserver: NSObjectProtocol?
+
     func start() {
         loop?.cancel()
+        if endObserver == nil {
+            // Fin de course signalée par le guidage : l'accueil oublie la course tout de suite et se met à jour.
+            endObserver = NotificationCenter.default.addObserver(forName: .strasDriveRideEnded, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.ride = nil
+                    self?.nextRide = nil
+                    await self?.refreshRide()
+                }
+            }
+        }
         NativeLocation.shared.onFix = { [weak self] loc in
             Task { @MainActor in self?.sendLocation(loc) }
         }

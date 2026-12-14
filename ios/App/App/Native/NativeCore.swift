@@ -3,6 +3,7 @@ import Foundation
 import Security
 import CoreLocation
 import SafariServices
+import AVFoundation
 
 typealias JSON = [String: Any]
 
@@ -352,6 +353,7 @@ final class Session: ObservableObject {
 
     init() {
         AppLog.shared.start()
+        VolumeCombo.shared.start()
         NativeAPI.shared.onSessionExpired = { [weak self] in
             Task { @MainActor in self?.phase = .signedOut; self?.user = [:] }
         }
@@ -889,5 +891,65 @@ final class AppLog {
                 raise(code)
             }
         }
+    }
+}
+
+extension Notification.Name {
+    static let strasDriveRideEnded = Notification.Name("strasDriveRideEnded")
+}
+
+// MARK: - Combinaison secrète des boutons de volume → journal de l'app
+
+/// Volume + ×3, volume − ×2, volume + ×1, puis les deux boutons ensemble : ouvre « Journal de l'app » depuis n'importe quel écran.
+/// iOS ne voit un appui que si le volume change : ne pas être déjà au maximum ou au minimum.
+final class VolumeCombo: NSObject {
+    static let shared = VolumeCombo()
+    private var observation: NSKeyValueObservation?
+    private var last: Float = -1
+    private var presses: [(up: Bool, at: Date)] = []
+    private let pattern: [Bool] = [true, true, true, false, false, true]
+
+    func start() {
+        guard observation == nil else { return }
+        let audio = AVAudioSession.sharedInstance()
+        // Catégorie « ambiante, mélangée » : n'interrompt ni la musique ni la voix du guidage.
+        if audio.category == .soloAmbient { try? audio.setCategory(.ambient, options: [.mixWithOthers]) }
+        try? audio.setActive(true, options: [])
+        last = audio.outputVolume
+        observation = audio.observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
+            DispatchQueue.main.async { self?.changed(session.outputVolume) }
+        }
+    }
+
+    private func changed(_ volume: Float) {
+        defer { last = volume }
+        guard last >= 0, volume != last else { return }
+        let now = Date()
+        presses.append((volume > last, now))
+        presses = presses.filter { now.timeIntervalSince($0.at) < 10 }
+        check(now)
+    }
+
+    private func check(_ now: Date) {
+        // Les deux boutons ensemble = un + et un − à moins de 0,35 s d'intervalle, juste après la séquence.
+        guard presses.count >= pattern.count + 2 else { return }
+        let tail = Array(presses.suffix(2))
+        let both = tail[0].up != tail[1].up && tail[1].at.timeIntervalSince(tail[0].at) < 0.35
+        let seq = presses.dropLast(2).suffix(pattern.count).map { $0.up }
+        guard both, Array(seq) == pattern else { return }
+        presses.removeAll()
+        AppLog.log("journal ouvert (combinaison volume)")
+        openLogs()
+    }
+
+    private func openLogs() {
+        guard let root = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController else { return }
+        var top = root
+        while let next = top.presentedViewController { top = next }
+        if top is UIHostingController<AppLogView> { return }
+        let host = UIHostingController(rootView: AppLogView())
+        host.modalPresentationStyle = .pageSheet
+        top.present(host, animated: true)
     }
 }

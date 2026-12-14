@@ -831,7 +831,12 @@ final class NativeGuidance {
         let model = GuidanceModel(ride: ride)
         self.model = model
         model.onStatusChange = { [weak self] _ in self?.restartForStatus() }
-        model.onEnd = { [weak self] in self?.end() }
+        model.onEnd = { [weak self] in
+            // Course terminée ou annulée : on ne la rouvre plus automatiquement (évite le clignotement de fin de course).
+            if let id = self?.model?.id { self?.closedRides.insert(id) }
+            self?.end()
+            NotificationCenter.default.post(name: .strasDriveRideEnded, object: nil)
+        }
         StrasDriveNavigationPlugin.eventSink = { [weak model] name, data in
             Task { @MainActor in
                 switch name {
