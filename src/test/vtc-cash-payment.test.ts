@@ -48,3 +48,11 @@ describe('Protection de la redevance espèces', () => {
   expect(cashRideAllowed(ride, NaN, settings)).toBe(false);
  });
 });
+
+import {test} from "vitest";
+test('cash debt exemption: -30 € cash ride allowed only when the admin flag is on', () => {
+  const s = {enabled: true, cashDebtLimit: true};
+  const cashRide = {payment: {method: 'cash'}};
+  expect(cashRideAllowed(cashRide, -30, s, true)).toBe(true);
+  expect(cashRideAllowed(cashRide, -30, s, false)).toBe(false);
+});

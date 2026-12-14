@@ -1018,6 +1018,7 @@ export type Database = {
       drivers: {
         Row: {
           accepts_classes: string[]
+          cash_debt_exempt: boolean
           documents_override: boolean
           id: string
           is_approved: boolean
@@ -1035,6 +1036,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           accepts_classes?: string[]
+          cash_debt_exempt?: boolean
           documents_override?: boolean
           id?: string
           is_approved?: boolean
@@ -1051,6 +1053,7 @@ export type Database = {
         }
         Update: {
           accepts_classes?: string[]
+          cash_debt_exempt?: boolean
           documents_override?: boolean
           id?: string
           is_approved?: boolean

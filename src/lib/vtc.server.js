@@ -178,6 +178,7 @@ function driverShape(d) {
     isOnline: d.is_online,
     isApproved: d.is_approved,
     isPriority: Boolean(d.is_priority),
+    cashDebtExempt: Boolean(d.cash_debt_exempt),
     userId: d.user_id,
     vehicleClass: vc,
     acceptsClasses: sanitizeAcceptedClasses(vc, d.accepts_classes),
@@ -1517,7 +1518,7 @@ export async function handleVtc(input, context) {
         );
         if (!dc.canDrive) throw new Error(`${complianceProblem(dc)} — mettez à jour vos documents dans votre profil`);
       }
-      if (Number(profile.balance) < -25) throw new Error("Régularisez votre solde avant de passer en ligne");
+      if (!d.cash_debt_exempt && Number(profile.balance) < -25) throw new Error("Régularisez votre solde avant de passer en ligne");
       if (!validLocation(body.location)) throw new Error("Position invalide");
       const { deviceIntegrity, fakeGps } = await getSecuritySettings(admin);
       const signals = body.securitySignals;
@@ -1862,7 +1863,7 @@ export async function handleVtc(input, context) {
   if (p === "/api/drivers/offers") {
     if (!canDrive) throw new Error("Accès refusé");
     const { driverAccess } = await import("./driver-warnings.server");
-    const accessDriver = required(await admin.from("drivers").select("is_approved").eq("user_id", uid).single());
+    const accessDriver = required(await admin.from("drivers").select("is_approved,cash_debt_exempt").eq("user_id", uid).single());
     if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
     if (await hasPassengerRide(admin, uid)) return { offer: null };
     const pool = await dispatchPool(admin);
@@ -1891,7 +1892,7 @@ export async function handleVtc(input, context) {
       : pool;
     const goldMe = goldPool.find((driver) => driver.user_id === uid);
     let r = fresh
-      .filter((ride) => !cash || cashRideAllowed(ride, profile.balance, cash))
+      .filter((ride) => !cash || cashRideAllowed(ride, profile.balance, cash, accessDriver.cash_debt_exempt === true))
       .filter((ride) =>
         ride.route?.goldReturn
           ? canSeeOffer(ride, goldMe, Date.now(), goldPool)
@@ -2093,11 +2094,13 @@ export async function handleVtc(input, context) {
       if ((r.messages || []).length) await closeRideChat(admin, id, { allowSearching: true });
       const fare = await fareForDriver(admin, r, uid);
       if (!r.is_test && r.payment?.method === "cash") {
-        const [{ financialSafety }, balanceRow] = await Promise.all([
+        const [{ financialSafety }, balanceRow, exemptRow] = await Promise.all([
           getSecuritySettings(admin),
           admin.from("profiles").select("balance").eq("id", uid).single(),
+          admin.from("drivers").select("cash_debt_exempt").eq("user_id", uid).single(),
         ]);
-        if (!cashRideAllowed({ ...r, fare }, required(balanceRow).balance, financialSafety)) {
+        const exempt = required(exemptRow).cash_debt_exempt === true;
+        if (!cashRideAllowed({ ...r, fare }, required(balanceRow).balance, financialSafety, exempt)) {
           throw new Error("Course en espèces indisponible. Votre redevance doit être inférieure à 20 €.");
         }
       }
@@ -2834,13 +2837,15 @@ export async function handleVtc(input, context) {
         patch =
           "isPriority" in body
             ? { is_priority: Boolean(body.isPriority) }
+            : "cashDebtExempt" in body
+            ? { cash_debt_exempt: body.cashDebtExempt === true }
             : {
                 is_approved: Boolean(body.isApproved),
                 documents_override: body.isApproved === true && body.force === true,
                 ...(body.isApproved ? {} : { is_online: false }),
               };
       required(await admin.from("drivers").update(patch).eq("id", body.driverId));
-      if ("isApproved" in body && !("isPriority" in body) && !("vehicleClass" in body)) {
+      if ("isApproved" in body && !("isPriority" in body) && !("vehicleClass" in body) && !("cashDebtExempt" in body)) {
         const target = required(await admin.from("drivers").select("user_id").eq("id", body.driverId).single());
         const { recordDriverAccess } = await import("./driver-warnings.server");
         await recordDriverAccess(admin, target.user_id, body.isApproved !== true);
@@ -3220,7 +3225,7 @@ async function assignOffer(db, r, pool, skipDestination = false) {
           ),
       );
       const byId = new Map(balances.map(({ id, balance }) => [id, balance]));
-      drivers = drivers.filter((driver) => cashRideAllowed(r, byId.get(driver.user_id), financialSafety));
+      drivers = drivers.filter((driver) => cashRideAllowed(r, byId.get(driver.user_id), financialSafety, driver.cash_debt_exempt === true));
     }
   }
   // Enrich only the candidates near drop-off; a failed/approximate route removes them, never free drivers.

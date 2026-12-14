@@ -24,9 +24,11 @@ export function plausibleDriverLocation(previous, next, now = Date.now()) {
   return distance <= Math.max(0.05, (Math.max(0, now - observedAt) / 3600000) * 200);
 }
 
-export function cashRideAllowed(ride, balance, settings) {
+export function cashRideAllowed(ride, balance, settings, exempt = false) {
   if (ride.payment?.method !== "cash" || !settings.enabled) return true;
   if (!settings.cashDebtLimit) return true;
+  // Exception admin (drivers.cash_debt_exempt) : la limite de dette espèces ne s'applique pas.
+  if (exempt === true) return true;
 
   if (balance == null || !Number.isFinite(Number(balance))) return false;
   const balanceCents = Math.round(Number(balance) * 100);

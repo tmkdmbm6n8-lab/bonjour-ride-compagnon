@@ -316,6 +316,13 @@
       "when": 1797021711784,
       "tag": "0044_remove_promotional_wheel",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797262204857,
+      "tag": "0045_driver_cash_debt_exempt",
+      "breakpoints": true
     }
   ]
 }

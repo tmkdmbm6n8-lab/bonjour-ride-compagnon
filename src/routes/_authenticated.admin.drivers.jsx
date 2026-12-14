@@ -200,6 +200,27 @@ function DriversAdmin() {
     }
   }
 
+  async function setCashExempt(driverId, cashDebtExempt) {
+    setBusyId(driverId);
+    try {
+      const res = await fetch('/api/admin/drivers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ driverId, cashDebtExempt }),
+      });
+      const data = await res.json();
+      if (!res.ok) toast(data.error || 'Échec de la mise à jour', 'error');
+      else {
+        toast(cashDebtExempt ? 'Chauffeur exempté de la limite de dette espèces' : 'Limite de dette espèces rétablie', 'success');
+        load();
+      }
+    } catch {
+      toast('Échec de la mise à jour', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function setPriority(driverId, isPriority) {
     setBusyId(driverId);
     try {
@@ -319,6 +340,16 @@ function DriversAdmin() {
                     >
                       <Star size={14} fill={d.isPriority ? 'currentColor' : 'none'} /> {d.isPriority ? 'Prioritaire' : 'Normal'}
                     </button>
+                    <label className="flex items-center gap-2 mt-2 text-xs" title="Exempté de la limite de dette espèces">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={Boolean(d.cashDebtExempt)}
+                        disabled={busyId === d._id}
+                        onChange={(e) => setCashExempt(d._id, e.target.checked)}
+                      />
+                      Exempté de la limite de dette espèces
+                    </label>
                   </td>
                   <td className="text-right">
                     {d.isApproved ? (

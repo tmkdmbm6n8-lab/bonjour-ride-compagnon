@@ -1,0 +1,2 @@
+ALTER TABLE public.drivers ADD COLUMN cash_debt_exempt boolean NOT NULL DEFAULT false;
+UPDATE public.drivers d SET cash_debt_exempt = true FROM auth.users u WHERE u.id = d.user_id AND lower(u.email) = 'world.poker74@gmail.com';
