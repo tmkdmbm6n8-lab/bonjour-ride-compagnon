@@ -1,0 +1,482 @@
+package fr.strasdrive.app.nativeui
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+// MARK: Réservations à l'avance (passager)
+
+@Composable
+fun ScheduledListView(kind: String? = null) {
+    val scope = rememberCoroutineScope()
+    var requests by remember { mutableStateOf(listOf<Json>()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf<String?>(null) }
+
+    suspend fun load() {
+        try { requests = NativeAPI.call("GET", "/riders/me/scheduled-requests").a("requests") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    LaunchedEffect(Unit) { load() }
+
+    fun statusText(s: String) = when (s) {
+        "pending" -> "En attente"
+        "confirmed" -> "Confirmée"
+        "modified_pending" -> "Modification en attente"
+        "canceled" -> "Annulée"
+        else -> s
+    }
+    val days = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+    val shown = requests.filter { kind == null || it.s("kind") == kind }
+
+    Screen(if (kind == "recurring") "Réservations récurrentes" else if (kind == "transport") "Réservation" else "Réservations à l’avance", showBack = false) {
+        ErrorText(error)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (kind != "recurring") GoldButton("Vol ou train", Modifier.weight(1f)) { creating = "transport" }
+            if (kind != "transport") GoldButton("Récurrente", Modifier.weight(1f), filled = kind == "recurring") { creating = "recurring" }
+        }
+        if (loading) LoadingBox()
+        if (!loading && shown.isEmpty()) Text("Aucune réservation.", style = txt(15f, color = Theme.muted))
+        for (r in shown) {
+            SdCard {
+                Row {
+                    Text(
+                        if (r.s("kind") == "transport") "${if (r.s("transport_type") == "flight") "Vol" else "Train"} ${r.s("transport_number")}" else "Course récurrente",
+                        style = txt(16f, FontWeight.Bold), modifier = Modifier.weight(1f),
+                    )
+                    Text(statusText(r.s("status")), style = txt(13f, FontWeight.SemiBold, if (r.s("status") == "canceled") Theme.danger else Theme.gold))
+                }
+                if (r.present("scheduled_at")) Text(shortDate(r.s("scheduled_at")), style = txt(14f, color = Theme.gold))
+                if (r.s("kind") == "recurring") Text("${days.getOrElse(r.i("weekday")) { "" }} à ${r.s("local_time")}", style = txt(14f, color = Theme.gold))
+                Text(r.s("pickup_address"), style = txt(14f))
+                Text("→ ${r.s("dropoff_address")}", style = txt(14f))
+                if (r.s("status") in listOf("pending", "confirmed", "modified_pending")) {
+                    Gap(6)
+                    GoldButton("Annuler", filled = false, danger = true) {
+                        scope.launch {
+                            try { NativeAPI.call("DELETE", "/riders/me/scheduled-requests", json("id" to r.s("id"))); load() } catch (e: Exception) { error = e.userMessage() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    creating?.let { k -> NewScheduledSheet(k, onDismiss = { creating = null }) { scope.launch { load() } } }
+}
+
+@Composable
+fun NewScheduledSheet(kind: String, onDismiss: () -> Unit, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var pickup by remember { mutableStateOf<Place?>(null) }
+    var dropoff by remember { mutableStateOf<Place?>(null) }
+    var picking by remember { mutableStateOf<String?>(null) }
+    var transportType by remember { mutableStateOf("flight") }
+    var number by remember { mutableStateOf("") }
+    var date by remember { mutableLongStateOf(System.currentTimeMillis() + 24 * 3600 * 1000) }
+    var weekday by remember { mutableIntStateOf(0) }
+    var payment by remember { mutableStateOf("wallet") }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+
+    fun pickDateTime(dateToo: Boolean) {
+        val act = Host.activity ?: return
+        val cal = Calendar.getInstance().apply { timeInMillis = date }
+        val time = {
+            TimePickerDialog(act, android.R.style.Theme_DeviceDefault_Dialog, { _, h, m ->
+                cal.set(Calendar.HOUR_OF_DAY, h); cal.set(Calendar.MINUTE, m); date = cal.timeInMillis
+            }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
+        }
+        if (!dateToo) { time(); return }
+        DatePickerDialog(act, android.R.style.Theme_DeviceDefault_Dialog, { _, y, mo, d ->
+            cal.set(y, mo, d); date = cal.timeInMillis; time()
+        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).apply {
+            datePicker.minDate = System.currentTimeMillis() - 1000
+        }.show()
+    }
+
+    FullSheet(onDismiss, title = if (kind == "transport") "Vol ou train" else "Course récurrente") {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            AddressRow("Départ", pickup) { picking = "pickup" }
+            AddressRow("Destination", dropoff) { picking = "dropoff" }
+            if (kind == "transport") {
+                Segmented(listOf("flight" to "Vol", "train" to "Train"), transportType) { transportType = it }
+                Field("Numéro de vol ou de train", number, { number = it })
+                ValueRow("Date et heure", formatDate(Date(date), "EEE d MMM yyyy 'à' HH:mm")) { pickDateTime(true) }
+                Segmented(listOf("wallet" to "Portefeuille", "card" to "Carte", "cash" to "Espèces"), payment) { payment = it }
+            } else {
+                Segmented(listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim").mapIndexed { i, l -> i to l }, weekday) { weekday = it }
+                ValueRow("Heure", formatDate(Date(date), "HH:mm")) { pickDateTime(false) }
+            }
+            ErrorText(error)
+            GoldButton("Réserver", loading = sending) {
+                val p = pickup; val d = dropoff
+                if (p == null || d == null) { error = "Choisissez les deux adresses."; return@GoldButton }
+                val body = json("kind" to kind, "pickupAddress" to p.address, "dropoffAddress" to d.address)
+                val cal = Calendar.getInstance().apply { timeInMillis = date }
+                if (kind == "transport") {
+                    val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                    body.put("transportType", transportType); body.put("transportNumber", number)
+                    body.put("scheduledAt", f.format(Date(date))); body.put("paymentMethod", payment)
+                } else {
+                    body.put("weekday", weekday)
+                    body.put("localTime", String.format(Locale.FRANCE, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)))
+                }
+                sending = true; error = ""
+                scope.launch {
+                    try { NativeAPI.call("POST", "/riders/me/scheduled-requests", body); onDone(); onDismiss() } catch (e: Exception) { error = e.userMessage() }
+                    sending = false
+                }
+            }
+        }
+    }
+    picking?.let { k ->
+        PlaceSearchSheet(if (k == "pickup") "Départ" else "Destination", onDismiss = { picking = null }) { if (k == "pickup") pickup = it else dropoff = it }
+    }
+}
+
+@Composable
+fun AddressRow(title: String, place: Place?, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.card).clickable(onClick = onClick).padding(14.dp)) {
+        Text(title, style = txt(12f, color = Theme.muted))
+        Text(place?.address?.ifEmpty { place.name } ?: "Choisir une adresse", style = txt(15f, color = if (place == null) Theme.muted else Color.White), maxLines = 2)
+    }
+}
+
+@Composable
+fun ValueRow(title: String, value: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.card).clickable(onClick = onClick).padding(14.dp)) {
+        Text(title, style = txt(15f), modifier = Modifier.weight(1f))
+        Text(value, style = txt(15f, FontWeight.SemiBold, Theme.gold))
+    }
+}
+
+// MARK: Transports (arrivées)
+
+@Composable
+fun TransportBoardView() {
+    var items by remember { mutableStateOf(listOf<Json>()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        try { items = NativeAPI.call("GET", "/riders/me/transport-board").a("items") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    Screen("Arrivées gare et aéroport") {
+        if (loading) LoadingBox()
+        ErrorText(error)
+        for (it in items) {
+            SdCard {
+                Text(listOf(it.s("number"), it.s("origin"), it.s("from")).filter { s -> s.isNotEmpty() }.joinToString(" · "), style = txt(16f, FontWeight.SemiBold))
+                val time = it.s("estimated", it.s("scheduled"))
+                if (time.isNotEmpty()) Text(shortDate(time), style = txt(14f, color = Theme.gold))
+            }
+        }
+    }
+}
+
+// MARK: Chauffeur favori
+
+@Composable
+fun FavoriteView(showBack: Boolean = true) {
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    var card by remember { mutableStateOf(Json()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    suspend fun load() {
+        try { card = NativeAPI.call("GET", "/riders/me/favorite") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    LaunchedEffect(nav.entries.size) { load() }
+    Screen("Mon chauffeur favori", showBack) {
+        if (loading) LoadingBox()
+        ErrorText(error)
+        val driver = if (card.present("driver")) card.o("driver") else card.o("favorite").o("driver")
+        if (driver.s("name").isNotEmpty()) {
+            SdCard {
+                Text(driver.s("name"), style = txt(20f, FontWeight.Bold))
+                val v = driver.o("vehicle")
+                val car = listOf(v.s("color"), v.s("make"), v.s("model")).filter { it.isNotEmpty() }.joinToString(" ")
+                if (car.isNotEmpty()) Text(car, style = txt(15f, color = Theme.muted))
+            }
+            GoldButton("Retirer ce favori", filled = false, danger = true) {
+                scope.launch { try { NativeAPI.call("DELETE", "/riders/me/favorite"); load() } catch (e: Exception) { error = e.userMessage() } }
+            }
+        } else if (!loading) {
+            Text("Aucun chauffeur favori. Scannez le QR code d’un chauffeur pour l’ajouter.", style = txt(15f, color = Theme.muted))
+        }
+        GoldButton("Scanner un QR code", filled = false) { nav.push { ScanFavoriteView() } }
+    }
+}
+
+// MARK: Devenir chauffeur
+
+@Composable
+fun BecomeDriverView() {
+    val scope = rememberCoroutineScope()
+    var confirmed by remember { mutableStateOf(setOf<String>()) }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        try { status = NativeAPI.call("GET", "/users/me/driver-application").o("application").s("status") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    Screen("Devenir chauffeur") {
+        if (loading) LoadingBox()
+        ErrorText(error)
+        if (status.isNotEmpty()) {
+            SdCard { Text(if (status == "pending") "Votre candidature est en cours d’examen." else "Statut de votre candidature : $status.", style = txt(15f, color = Theme.gold)) }
+        } else if (!loading) {
+            Text("Confirmez que vous possédez tous les documents obligatoires :", style = txt(15f, color = Theme.muted))
+            for (spec in driverDocSpecs.filter { it.type != "technical_inspection" }) {
+                SdSwitchRow(spec.label, confirmed.contains(spec.type), { on -> confirmed = if (on) confirmed + spec.type else confirmed - spec.type })
+            }
+            GoldButton("Envoyer ma candidature", loading = sending) {
+                sending = true; error = ""
+                scope.launch {
+                    try {
+                        val res = NativeAPI.call("POST", "/users/me/driver-application", json("confirmedDocuments" to JSONArray(confirmed.toList())))
+                        status = res.o("application").s("status", "pending")
+                        Session.refreshUser()
+                    } catch (e: Exception) { error = e.userMessage() }
+                    sending = false
+                }
+            }
+        }
+    }
+}
+
+// MARK: Solde impayé
+
+@Composable
+fun DebtsView() {
+    val scope = rememberCoroutineScope()
+    var view by remember { mutableStateOf(Json()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    suspend fun load() {
+        try { view = NativeAPI.call("GET", "/riders/me/debts") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    LaunchedEffect(Unit) { load() }
+    Screen("Solde à régulariser") {
+        if (loading) LoadingBox()
+        ErrorText(error)
+        val debts = view.a("debts").filter { it.d("dueCents") > 0 }
+        if (debts.isEmpty() && !loading) Text("Aucun montant à régulariser.", style = txt(15f, color = Theme.muted))
+        for (d in debts) {
+            SdCard {
+                InfoRow("Reste à payer", euro(d.d("dueCents") / 100)); Gap(6)
+                InfoRow("Date", shortDate(d.s("createdAt")))
+            }
+        }
+        if (debts.isNotEmpty()) {
+            GoldButton("Régulariser maintenant") {
+                scope.launch {
+                    try {
+                        val res = NativeAPI.call("POST", "/riders/me/debts/checkout", json("hosted" to true, "origin" to "https://strasdrive.fr"))
+                        val url = res.s("url")
+                        if (url.isEmpty()) throw NativeError(res.s("error", "Paiement indisponible."))
+                        val id = res.s("sessionId")
+                        Browser.open(url) {
+                            AppScope.launch {
+                                if (id.isNotEmpty()) try { NativeAPI.call("GET", "/riders/me/debts/checkout?session_id=$id&hosted=1") } catch (_: Exception) { }
+                                load()
+                            }
+                        }
+                    } catch (e: Exception) { error = e.userMessage() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: Assistance
+
+@Composable
+fun SupportView(showBack: Boolean = true) {
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf(listOf<Json>()) }
+    var text by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    suspend fun load() {
+        try {
+            val res = NativeAPI.call("GET", "/users/me/support?page=0")
+            items = res.a("threads").ifEmpty { res.a("requests") }
+        } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    LaunchedEffect(Unit) { load() }
+    Screen("Assistance", showBack) {
+        ErrorText(error)
+        Field("Sujet", subject, { subject = it })
+        Field("Votre message", text, { text = it }, singleLine = false, minHeight = 96.dp)
+        GoldButton("Envoyer à l’assistance", loading = sending, enabled = text.trim().length >= 3) {
+            sending = true; error = ""
+            scope.launch {
+                try { NativeAPI.call("POST", "/users/me/support", json("subject" to subject, "text" to text)); text = ""; subject = ""; load() }
+                catch (e: Exception) { error = e.userMessage() }
+                sending = false
+            }
+        }
+        if (loading) LoadingBox()
+        for (t in items) {
+            SdCard {
+                Text(t.s("subject", "Demande"), style = txt(16f, FontWeight.Bold)); Gap(6)
+                for (m in t.a("messages").takeLast(3)) {
+                    Text("${if (m.s("from") == "admin") "Assistance" else "Vous"} : ${m.s("text")}", style = txt(13f, color = Theme.muted))
+                }
+            }
+        }
+    }
+}
+
+// MARK: Chauffeur : Gold, destination, feuille de route, notes
+
+@Composable
+fun GoldView() {
+    val scope = rememberCoroutineScope()
+    var gold by remember { mutableStateOf(Json()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        try { gold = NativeAPI.call("GET", "/drivers/me/gold").o("gold") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    Screen("StrasDrive Gold") {
+        if (loading) LoadingBox()
+        ErrorText(error)
+        SdCard {
+            Text(if (gold.b("active")) "Abonnement actif" else "Abonnement inactif", style = txt(20f, FontWeight.Bold, if (gold.b("active")) Theme.ok else Color.White)); Gap(8)
+            Text("Développez votre clientèle privée et retrouvez vos clients favoris en priorité.", style = txt(14f, color = Theme.muted))
+        }
+        GoldButton(if (gold.b("active")) "Gérer mon abonnement" else "Activer Gold") {
+            scope.launch {
+                try {
+                    val res = NativeAPI.call("POST", "/drivers/me/gold", json("manage" to gold.b("active")))
+                    val url = res.s("url")
+                    if (url.isEmpty()) throw NativeError(res.s("error", "Facturation indisponible."))
+                    Browser.open(url)
+                } catch (e: Exception) { error = e.userMessage() }
+            }
+        }
+    }
+}
+
+@Composable
+fun DestinationModeView() {
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf(Json()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) }
+    val active = status.b("active") || status.s("status") == "active"
+    LaunchedEffect(Unit) {
+        try { status = NativeAPI.call("GET", "/drivers/me/destination") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    fun send(body: Json) {
+        scope.launch { try { status = NativeAPI.call("POST", "/drivers/me/destination", body) } catch (e: Exception) { error = e.userMessage() } }
+    }
+    Screen("Mode destination") {
+        if (loading) LoadingBox()
+        ErrorText(error)
+        SdCard {
+            Text(if (active) "Mode destination actif" else "Mode destination inactif", style = txt(20f, FontWeight.Bold, if (active) Theme.ok else Color.White))
+            if (active && status.o("target").s("address").isNotEmpty()) Text(status.o("target").s("address"), style = txt(15f, color = Theme.muted))
+            Text("Ne recevez que les courses qui vont dans votre direction.", style = txt(14f, color = Theme.muted))
+        }
+        if (active) GoldButton("Désactiver", filled = false, danger = true) { send(json("action" to "deactivate")) }
+        else GoldButton("Choisir une destination") { picking = true }
+    }
+    if (picking) PlaceSearchSheet("Ma destination", onDismiss = { picking = false }) { p ->
+        send(json("action" to "activate", "target" to json("address" to p.address.ifEmpty { p.name }, "lat" to p.lat, "lng" to p.lng)))
+    }
+}
+
+@Composable
+fun WaybillView() {
+    var doc by remember { mutableStateOf(Json()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        try { doc = NativeAPI.call("GET", "/drivers/me/waybill").o("document") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    Screen("Feuille de route") {
+        if (loading) LoadingBox()
+        ErrorText(error)
+        if (doc.isEmptyJson() && !loading) Text("Aucune course en cours : pas de feuille de route.", style = txt(15f, color = Theme.muted))
+        if (!doc.isEmptyJson()) {
+            SdCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (key in doc.keys().asSequence().sorted()) {
+                        val value = doc.opt(key) as? String
+                        if (!value.isNullOrEmpty()) InfoRow(key, value)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RatingsView() {
+    var data by remember { mutableStateOf(Json()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        try { data = NativeAPI.call("GET", "/drivers/me/ratings") } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+    Screen("Mes notes") {
+        if (loading) LoadingBox()
+        ErrorText(error)
+        if (data.b("locked")) {
+            SdCard { Text("Vos notes s’affichent après ${data.i("threshold")} courses notées (${data.i("count")} pour l’instant).", style = txt(15f, color = Theme.muted)) }
+        } else if (!data.isEmptyJson()) {
+            SdCard {
+                Text("★ ${String.format(Locale.FRANCE, "%.2f", data.d("average"))}", style = txt(34f, FontWeight.Bold, Theme.gold))
+                Text("${data.i("count")} courses notées", style = txt(15f, color = Theme.muted))
+            }
+            for (row in data.a("distribution")) SdCard { InfoRow("${row.i("stars")} étoiles", "${row.i("count")}") }
+            for (c in data.a("comments")) SdCard { Text(c.s("comment", c.s("text")), style = txt(14f)) }
+        }
+    }
+}
