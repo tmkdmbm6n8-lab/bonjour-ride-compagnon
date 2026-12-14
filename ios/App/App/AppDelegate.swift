@@ -63,9 +63,62 @@ class StrasDriveBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(StrasDriveNavigationPlugin())
         bridge?.registerPluginInstance(StrasDriveTrackingPlugin())
         bridge?.registerPluginInstance(StrasDriveDevicePlugin())
+        bridge?.registerPluginInstance(StrasDriveSecureStorePlugin())
         #if canImport(LiveActivityPlugin)
         bridge?.registerPluginInstance(StrasDriveOffersPlugin())
         #endif
+    }
+}
+
+/// Coffre-fort de l'iPhone (Keychain) : copie de secours de la session pour ne pas être déconnecté.
+@objc(StrasDriveSecureStorePlugin)
+public class StrasDriveSecureStorePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "StrasDriveSecureStorePlugin"
+    public let jsName = "StrasDriveSecureStore"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
+    ]
+
+    private let service = "fr.strasdrive.secure"
+
+    private func query(_ key: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: key]
+    }
+
+    @objc func get(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), !key.isEmpty else { call.reject("Clé manquante"); return }
+        var q = query(key)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+           let data = out as? Data, let value = String(data: data, encoding: .utf8) {
+            call.resolve(["value": value])
+        } else {
+            call.resolve([:])
+        }
+    }
+
+    @objc func set(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), !key.isEmpty, let value = call.getString("value"),
+              let data = value.data(using: .utf8) else { call.reject("Valeur manquante"); return }
+        SecItemDelete(query(key) as CFDictionary)
+        var q = query(key)
+        q[kSecValueData as String] = data
+        // Accessible après le premier déverrouillage : la session reste lisible quand l'écran est verrouillé.
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(q as CFDictionary, nil)
+        if status == errSecSuccess { call.resolve() } else { call.reject("Keychain indisponible (\(status))") }
+    }
+
+    @objc func remove(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), !key.isEmpty else { call.reject("Clé manquante"); return }
+        SecItemDelete(query(key) as CFDictionary)
+        call.resolve()
     }
 }
 
