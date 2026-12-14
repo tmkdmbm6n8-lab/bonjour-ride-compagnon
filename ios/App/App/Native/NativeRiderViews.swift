@@ -20,6 +20,7 @@ struct MapPane: UIViewRepresentable {
         map.showsUserLocation = true
         map.pointOfInterestFilter = .excludingAll
         map.delegate = context.coordinator
+        if follow && pins.isEmpty { map.userTrackingMode = .follow }
         return map
     }
 
@@ -115,23 +116,17 @@ struct RiderRootView: View {
     @StateObject private var model = RiderModel()
 
     var body: some View {
-        TabView {
-            NavigationView { RiderHomeView().environmentObject(model) }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Voyager", systemImage: "location.north.fill") }
-            NavigationView { FavoriteView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Favori", systemImage: "heart") }
-            NavigationView { ScheduledListView(kind: "transport") }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Réservation", systemImage: "calendar.badge.clock") }
-            NavigationView { ScheduledListView(kind: "recurring") }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Récurrents", systemImage: "repeat") }
-            NavigationView { ProfileView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Menu", systemImage: "line.3.horizontal") }
-        }
+        WebTabHost(tabs: [
+            WebTab(title: "Voyager", icon: "location.north"), WebTab(title: "Favori", icon: "heart"),
+            WebTab(title: "Réservation", icon: "calendar.badge.clock"), WebTab(title: "Récurrents", icon: "repeat"),
+            WebTab(title: "Menu", icon: "line.3.horizontal"),
+        ], pages: [
+            AnyView(NavigationView { RiderHomeView().environmentObject(model) }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { FavoriteView() }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { ScheduledListView(kind: "transport") }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { ScheduledListView(kind: "recurring") }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { ProfileView() }.navigationViewStyle(StackNavigationViewStyle())),
+        ])
         .accentColor(Theme.gold)
         .onAppear {
             model.start()

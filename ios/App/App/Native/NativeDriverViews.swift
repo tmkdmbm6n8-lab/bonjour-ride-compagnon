@@ -16,6 +16,7 @@ final class DriverModel: ObservableObject {
     @Published var busy = false
     @Published var error = ""
     @Published var loaded = false
+    @Published var todayEarnings: Double = 0
 
     private var loop: Task<Void, Never>?
     private var lastSent: Date = .distantPast
@@ -46,6 +47,7 @@ final class DriverModel: ObservableObject {
     private func refreshProfile() async {
         if let res = try? await NativeAPI.shared.call("GET", "/drivers/me") {
             driver = res.o("driver")
+            if let e = try? await NativeAPI.shared.call("GET", "/drivers/me/earnings") { todayEarnings = e.o("today").d("earnings") }
             if !busy { online = driver.b("isOnline") }
             updateTracking()
         }
@@ -138,23 +140,20 @@ struct DriverRootView: View {
     @StateObject private var model = DriverModel()
 
     var body: some View {
-        TabView {
-            NavigationView { DriverHomeView().environmentObject(model) }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Accueil", systemImage: "gauge") }
-            NavigationView { ReservationsView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Réserv", systemImage: "calendar") }
-            NavigationView { PrivateClientsView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Clients", systemImage: "qrcode") }
-            NavigationView { EarningsView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Revenus", systemImage: "wallet.pass") }
-            NavigationView { DriverMenuView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Menu", systemImage: "line.3.horizontal") }
-        }
+        WebTabHost(tabs: [
+            WebTab(title: "Accueil", icon: "gauge"), WebTab(title: "Réserv", icon: "calendar"),
+            WebTab(title: "Clients", icon: "qrcode"), WebTab(title: "Trafic", icon: "point.topleft.down.curvedto.point.bottomright.up"),
+            WebTab(title: "Revenus", icon: "wallet.pass"), WebTab(title: "Inbox", icon: "bubble.left.and.bubble.right"),
+            WebTab(title: "Menu", icon: "line.3.horizontal"),
+        ], pages: [
+            AnyView(NavigationView { DriverHomeView().environmentObject(model) }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { ReservationsView() }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { PrivateClientsView() }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { DiscoverView() }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { EarningsView() }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { InboxView() }.navigationViewStyle(StackNavigationViewStyle())),
+            AnyView(NavigationView { DriverMenuView() }.navigationViewStyle(StackNavigationViewStyle())),
+        ])
         .accentColor(Theme.gold)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
@@ -178,36 +177,176 @@ struct DriverHomeView: View {
                 idle
             }
         }
-        .navigationBarTitle("Chauffeur", displayMode: .inline)
     }
 
+    @State private var sheet: String?
+
     private var idle: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                MapPane(pins: []).frame(height: 260).clipShape(RoundedRectangle(cornerRadius: 18))
-                Card {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(model.online ? "Vous êtes en ligne" : "Vous êtes hors ligne")
-                            .font(.system(size: 22, weight: .bold)).foregroundColor(model.online ? Theme.ok : .white)
-                        Text(model.online ? "Vous recevez les demandes de course proches de vous." : "Passez en ligne pour recevoir des courses.")
-                            .foregroundColor(Theme.muted).font(.system(size: 15))
-                    }
-                }
-                ErrorText(message: model.error)
-                Button { model.setOnline(!model.online) } label: {
-                    if model.busy { ProgressView() } else { Text(model.online ? "Passer hors ligne" : "Passer en ligne") }
-                }
-                .buttonStyle(GoldButtonStyle(filled: !model.online, danger: false))
-                .disabled(model.busy)
-                if let next = model.nextRide {
-                    Card {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Course suivante").foregroundColor(Theme.muted).font(.system(size: 13))
-                            Text(next.o("pickup").s("address")).foregroundColor(Theme.text)
+        ZStack {
+            MapPane(pins: []).ignoresSafeArea()
+            VStack(spacing: 0) {
+                topCard
+                Spacer()
+            }
+            VStack {
+                Spacer()
+                HStack(alignment: .bottom) {
+                    VStack(spacing: 10) {
+                        roundButton("lightbulb", tint: Theme.gold) { sheet = "idea" }
+                        roundButton("exclamationmark.triangle", tint: Theme.gold) { sheet = "problem" }
+                        Button { sheet = "sos" } label: {
+                            Text("SOS").font(.system(size: 13, weight: .heavy)).foregroundColor(Color(red: 1, green: 0.35, blue: 0.4))
+                                .frame(width: 46, height: 46).background(Color.black.opacity(0.78)).clipShape(Circle())
+                                .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
                         }
                     }
+                    Spacer()
+                    if !model.online { goButton }
+                    Spacer()
+                    Color.clear.frame(width: 46, height: 46)
                 }
-            }.padding(14)
+                .padding(.horizontal, 14).padding(.bottom, model.online ? 14 : 18)
+                if model.online { onlineSheet }
+            }
+            if !model.error.isEmpty {
+                VStack { Spacer(); ErrorText(message: model.error).padding(10).background(Theme.card).cornerRadius(12).padding(.bottom, 130) }
+            }
+        }
+        .navigationBarHidden(true)
+        .sheet(item: Binding(get: { sheet.map { SheetID(id: $0) } }, set: { sheet = $0?.id })) { k in
+            if k.id == "sos" { SOSView() }
+            else { NavigationView { SupportView() }.accentColor(Theme.gold) }
+        }
+    }
+
+    private func roundButton(_ icon: String, tint: Color, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundColor(tint)
+                .frame(width: 46, height: 46).background(Color.black.opacity(0.78)).clipShape(Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+        }
+    }
+
+    private var topCard: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Text("S").font(.system(size: 18, weight: .black)).foregroundColor(Theme.gold)
+                    .frame(width: 30, height: 30).background(Color.white.opacity(0.08)).clipShape(Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text("StrasDrive").font(.system(size: 16, weight: .bold)).foregroundColor(Theme.text)
+                        Text("Gold").font(.system(size: 10, weight: .bold)).foregroundColor(Theme.gold)
+                            .padding(.horizontal, 5).padding(.vertical, 1).overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.gold.opacity(0.6), lineWidth: 1))
+                    }
+                    HStack(spacing: 5) {
+                        Circle().fill(model.online ? Theme.gold : Color.gray).frame(width: 6, height: 6)
+                        Text(model.online ? "EN LIGNE" : "HORS LIGNE").font(.system(size: 10.5, weight: .bold)).foregroundColor(model.online ? Theme.gold : Theme.muted)
+                    }
+                }
+                Spacer()
+                NavigationLink(destination: GoldView()) { chip("sparkles") }
+                NavigationLink(destination: WalletView()) { chip("banknote") }
+            }
+            VStack(spacing: 1) {
+                Text("Aujourd’hui").font(.system(size: 13)).foregroundColor(Theme.muted)
+                Text(euro(model.todayEarnings)).font(.system(size: 17, weight: .bold)).foregroundColor(Theme.text)
+            }
+        }
+        .padding(12)
+        .background(Color(red: 0.07, green: 0.07, blue: 0.075).opacity(0.94))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
+        .padding(.horizontal, 12).padding(.top, 8)
+    }
+
+    private func chip(_ icon: String) -> some View {
+        Image(systemName: icon).font(.system(size: 15)).foregroundColor(Theme.gold)
+            .frame(width: 38, height: 38).background(Theme.gold.opacity(0.10)).clipShape(Circle())
+            .overlay(Circle().stroke(Theme.gold.opacity(0.5), lineWidth: 1.2))
+    }
+
+    private var goButton: some View {
+        Button { model.setOnline(true) } label: {
+            ZStack {
+                Capsule().stroke(Theme.gold.opacity(0.35), lineWidth: 1.5).frame(width: 120, height: 84)
+                Capsule().fill(Color.black.opacity(0.8)).frame(width: 104, height: 68)
+                Capsule().stroke(Theme.gold, lineWidth: 2).frame(width: 104, height: 68)
+                if model.busy { ProgressView() } else { Text("GO").font(.system(size: 22, weight: .heavy)).foregroundColor(Theme.gold) }
+            }
+        }.disabled(model.busy)
+    }
+
+    private var onlineSheet: some View {
+        VStack(spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Vous êtes en ligne").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
+                    Text("En attente d’une course").font(.system(size: 13)).foregroundColor(Theme.muted)
+                }
+                Spacer()
+            }
+            if let next = model.nextRide {
+                Text("Course suivante : \(next.o("pickup").s("address"))").font(.system(size: 13)).foregroundColor(Theme.gold)
+            }
+            Text("Prêt pour votre prochaine course").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text).padding(.top, 6)
+            Text("Vous recevez les nouvelles demandes ici. Vos clients privés peuvent voir votre position approximative tant que vous êtes en ligne.")
+                .font(.system(size: 14)).foregroundColor(Theme.muted).multilineTextAlignment(.center)
+            Button { model.setOnline(false) } label: {
+                ZStack {
+                    Circle().stroke(Color(red: 0.93, green: 0.25, blue: 0.3).opacity(0.7), lineWidth: 3).frame(width: 76, height: 76)
+                    Image(systemName: "power").font(.system(size: 26, weight: .semibold)).foregroundColor(Color(red: 0.93, green: 0.25, blue: 0.3))
+                }
+            }.disabled(model.busy).padding(.vertical, 4)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .background(Color(red: 0.07, green: 0.07, blue: 0.075))
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line, lineWidth: 1))
+        .padding(.horizontal, 8)
+    }
+}
+
+struct SOSView: View {
+    @Environment(\.presentationMode) private var presentation
+    private let items: [(String, String, String)] = [
+        ("SAMU", "Urgence médicale", "15"), ("Police / Gendarmerie", "Danger, agression, accident", "17"),
+        ("Sapeurs-pompiers", "Incendie, accident, secours", "18"), ("Urgences européennes", "Tous types d’urgence", "112"),
+        ("Urgence par SMS", "Personnes sourdes, malentendantes ou ne pouvant pas parler", "114"),
+        ("Enfance en danger", "Enfant en danger ou en risque de l’être", "119"), ("Prévention du suicide", "Détresse psychologique", "3114"),
+    ]
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("SOS — Urgences en France").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text)
+                        Spacer()
+                        Button { presentation.wrappedValue.dismiss() } label: {
+                            Image(systemName: "xmark").foregroundColor(Theme.text).frame(width: 34, height: 34).background(Color.white.opacity(0.1)).clipShape(Circle())
+                        }
+                    }
+                    Text("Mode discret. StrasDrive n’avertit pas le passager lorsque vous utilisez ces raccourcis d’urgence. StrasDrive ne contacte pas les secours à votre place. Pour votre sécurité, arrêtez-vous dès que possible dans un endroit sûr.")
+                        .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                    ForEach(items, id: \.2) { item in
+                        Button {
+                            if let url = URL(string: "tel://\(item.2)") { UIApplication.shared.open(url) }
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.0).font(.system(size: 15, weight: .bold)).foregroundColor(Theme.text)
+                                    Text(item.1).font(.system(size: 12)).foregroundColor(Theme.muted).multilineTextAlignment(.leading)
+                                }
+                                Spacer()
+                                Text(item.2).font(.system(size: 24, weight: .bold)).foregroundColor(Theme.gold)
+                            }
+                            .padding(12).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                        }
+                    }
+                }.padding(16)
+            }
         }
     }
 }
@@ -426,43 +565,80 @@ struct EarningsView: View {
     @State private var loading = true
     @State private var error = ""
 
-    var body: some View {
-        Screen("Revenus") {
-            ErrorText(message: error)
-            if loading { ProgressView() }
-            let week = data.o("week")
-            Card {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Solde du portefeuille").foregroundColor(Theme.muted).font(.system(size: 13))
-                    Text(euro(data.o("wallet").d("balance"))).font(.system(size: 32, weight: .bold)).foregroundColor(Theme.gold)
-                }
-            }
-            Card {
-                VStack(alignment: .leading, spacing: 8) {
-                    Row(title: "Aujourd’hui", value: euro(data.o("today").d("earnings")))
-                    Row(title: "Cette semaine", value: euro(week.d("earnings", week.d("total"))))
-                    Row(title: "Courses terminées", value: "\(data.o("stats").i("totalTrips"))")
-                }
-            }
-            ForEach(Array(week.a("byDay").enumerated()), id: \.offset) { _, day in
-                Card { Row(title: day.s("_id"), value: euro(day.d("earnings"))) }
-            }
-            Text("Courses du jour").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text).padding(.top, 6)
-            ForEach(Array(data.a("recentRides").enumerated()), id: \.offset) { _, r in
-                Card {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(r.o("pickup").s("address")).foregroundColor(Theme.text).font(.system(size: 14)).lineLimit(1)
-                            Text("→ \(r.o("dropoff").s("address"))").foregroundColor(Theme.muted).font(.system(size: 13)).lineLimit(1)
-                        }
-                        Spacer()
-                        Text(euro(r.o("fare").d("driverEarnings"))).foregroundColor(Theme.gold).font(.system(size: 16, weight: .bold))
-                    }
-                }
-            }
-            NavigationLink(destination: RidesListView(view: "driver")) { Text("Historique complet") }
-                .buttonStyle(GoldButtonStyle(filled: false))
+    private func tile(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(value).font(.system(size: 24, weight: .bold)).foregroundColor(Theme.text)
+            Text(label).font(.system(size: 12.5)).foregroundColor(Theme.muted)
         }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Revenus").font(.system(size: 30, weight: .bold)).foregroundColor(Theme.text).padding(.top, 6)
+                    ErrorText(message: error)
+                    if loading { ProgressView() }
+                    let week = data.o("week")
+                    Card {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("AUJOURD’HUI").font(.system(size: 12, weight: .bold)).tracking(1).foregroundColor(Theme.muted)
+                            Text(euro(data.o("today").d("earnings"))).font(.system(size: 40, weight: .bold)).foregroundColor(Theme.text)
+                            HStack {
+                                Text("Cette semaine").foregroundColor(Theme.muted)
+                                Spacer()
+                                Text(euro(week.d("earnings", week.d("total")))).foregroundColor(Theme.gold).font(.system(size: 15, weight: .bold))
+                            }.font(.system(size: 14))
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        tile("\(data.o("stats").i("totalTrips"))", "Courses")
+                        tile(String(format: "%.2f", data.o("stats").d("rating", 5)), "Note chauffeur")
+                    }
+                    ForEach(Array(week.a("byDay").enumerated()), id: \.offset) { _, day in
+                        HStack {
+                            Text(day.s("_id")).foregroundColor(Theme.muted)
+                            Spacer()
+                            Text(euro(day.d("earnings"))).foregroundColor(Theme.text).font(.system(size: 15, weight: .semibold))
+                        }.font(.system(size: 14)).padding(.horizontal, 6)
+                    }
+                    Text("COURSES DU JOUR").font(.system(size: 13, weight: .bold)).tracking(1).foregroundColor(Theme.muted).padding(.top, 8)
+                    ForEach(Array(data.a("recentRides").enumerated()), id: \.offset) { _, r in
+                        Card {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Terminée").font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.ok)
+                                        .padding(.horizontal, 9).padding(.vertical, 3).background(Theme.ok.opacity(0.15)).clipShape(Capsule())
+                                    Spacer()
+                                }
+                                Text(r.o("pickup").s("address")).foregroundColor(Theme.text).font(.system(size: 14.5)).lineLimit(2)
+                                Text(r.o("dropoff").s("address")).foregroundColor(Theme.text).font(.system(size: 14.5)).lineLimit(2)
+                                HStack {
+                                    Text("Vous avez gagné").foregroundColor(Theme.muted).font(.system(size: 13))
+                                    Spacer()
+                                    Text("+" + euro(r.o("fare").d("driverEarnings"))).foregroundColor(Theme.gold).font(.system(size: 15, weight: .bold))
+                                }
+                            }
+                        }
+                    }
+                    HStack {
+                        Text("Solde").foregroundColor(Theme.text)
+                        Spacer()
+                        Text(euro(data.o("wallet").d("balance"))).foregroundColor(Theme.gold).font(.system(size: 17, weight: .bold))
+                    }
+                    .font(.system(size: 16, weight: .semibold)).padding(16).background(Theme.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+                    NavigationLink(destination: RidesListView(view: "driver")) { Text("Historique complet") }
+                        .buttonStyle(GoldButtonStyle(filled: false))
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+        .navigationBarHidden(true)
         .onAppear {
             Task {
                 do { data = try await NativeAPI.shared.call("GET", "/drivers/me/earnings") }
@@ -481,53 +657,89 @@ struct DriverMenuView: View {
     @State private var confirmSignOut = false
 
     var body: some View {
-        Screen("Menu") {
-            Card {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(session.name.isEmpty ? "Chauffeur" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
-                    Text(session.user.s("email")).foregroundColor(Theme.muted)
-                    Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.gold)
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Menu").font(.system(size: 30, weight: .bold)).foregroundColor(Theme.text).padding(.top, 6)
+                    Card {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(session.name.isEmpty ? "Chauffeur" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
+                            Text(session.user.s("email")).foregroundColor(Theme.muted)
+                            Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.gold)
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        tile(WalletView(), "creditcard", "Portefeuille & Virements", "Solde et retraits automatiques")
+                        tile(DriverPrefsView(), "slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS")
+                        tile(WaybillView(), "doc.badge.checkmark", "Feuille de route VTC", "Registre officiel de la journée")
+                        tile(GoldView(), "crown", "StrasDrive Gold", "Gérer mon abonnement")
+                        tile(DocumentsView(), "doc.text", "Véhicule & Documents", "Gérer l’agrément et l’assurance")
+                        tile(ProfileView(), "person", "Mon profil", "Informations du compte")
+                        tile(RatingsView(), "star", "Mes notes", "Avis des passagers")
+                        tile(RoadAlertsView(), "exclamationmark.triangle", "Alertes routières", "Police et radars")
+                        tile(DestinationModeView(), "location", "Mode destination", "Courses vers ma direction")
+                        tile(VehicleView(), "car", "Mon véhicule", "Modèle, plaque, couleur")
+                    }
+                    Text("ASSISTANCE & LÉGAL").font(.system(size: 13, weight: .bold)).tracking(1).foregroundColor(Theme.text).padding(.top, 14)
+                    VStack(spacing: 0) {
+                        NavigationLink(destination: SupportView()) { listRow("questionmark.circle", "Assistance StrasDrive", "Discuter avec l’équipe de régulation") }
+                        Divider().background(Theme.line)
+                        Button { legal = WebPage(url: URL(string: "https://strasdrive.fr/terms")!) } label: {
+                            listRow("checkmark.shield", "Sécurité & Charte", "Conseils et respect de la législation")
+                        }
+                    }
+                    .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
+                    if session.isAdmin { Button { WebFallback.open("/admin") } label: { Text("Administration") }.buttonStyle(GoldButtonStyle(filled: false)) }
+                    Button { session.setDriverMode(false) } label: { Text("Passer en mode passager") }
+                        .buttonStyle(GoldButtonStyle(filled: false))
+                    Button { confirmSignOut = true } label: { Label("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right") }
+                        .buttonStyle(GoldButtonStyle(filled: false, danger: true)).padding(.top, 6)
                 }
+                .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            Group {
-            NavigationLink(destination: WalletView()) { menuRow("Portefeuille et virements", "creditcard.fill") }
-            NavigationLink(destination: ProfileView()) { menuRow("Mon profil", "person.fill") }
-            NavigationLink(destination: InboxView()) { menuRow("Messages de l’assistance", "tray.fill") }
-            NavigationLink(destination: SupportView()) { menuRow("Contacter l’assistance", "questionmark.circle.fill") }
-            NavigationLink(destination: GoldView()) { menuRow("StrasDrive Gold", "star.fill") }
-            NavigationLink(destination: DestinationModeView()) { menuRow("Mode destination", "location.fill") }
-            }
-            Group {
-            NavigationLink(destination: WaybillView()) { menuRow("Feuille de route", "doc.plaintext.fill") }
-            NavigationLink(destination: RatingsView()) { menuRow("Mes notes", "star.leadinghalf.filled") }
-            NavigationLink(destination: RoadAlertsView()) { menuRow("Alertes routières", "exclamationmark.triangle.fill") }
-            NavigationLink(destination: VehicleView()) { menuRow("Mon véhicule", "car.fill") }
-            NavigationLink(destination: DocumentsView()) { menuRow("Mes documents", "doc.text.fill") }
-            NavigationLink(destination: DriverPrefsView()) { menuRow("Préférences de course", "slider.horizontal.3") }
-            NavigationLink(destination: PrivateClientsView()) { menuRow("Clients privés", "person.2.fill") }
-            NavigationLink(destination: DiscoverView()) { menuRow("Demande à venir", "map.fill") }
-            }
-            if session.isAdmin { Button { WebFallback.open("/admin") } label: { menuRow("Administration", "gearshape.fill") } }
-            Button { session.setDriverMode(false) } label: { Text("Passer en mode passager") }
-                .buttonStyle(GoldButtonStyle(filled: false))
-            Button { confirmSignOut = true } label: { Text("Se déconnecter") }
-                .buttonStyle(GoldButtonStyle(filled: false, danger: true))
         }
+        .navigationBarHidden(true)
+        .sheet(item: $legal) { page in SafariView(url: page.url) }
         .alert(isPresented: $confirmSignOut) {
             Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
         }
     }
 
-    private func menuRow(_ title: String, _ icon: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundColor(Theme.gold).frame(width: 26)
-            Text(title).foregroundColor(Theme.text)
-            Spacer()
-            Image(systemName: "chevron.right").foregroundColor(Theme.muted)
+    private func tile<D: View>(_ destination: D, _ icon: String, _ title: String, _ subtitle: String) -> some View {
+        NavigationLink(destination: destination) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    Image(systemName: icon).font(.system(size: 20)).foregroundColor(Theme.gold)
+                        .frame(width: 46, height: 46).background(Theme.gold.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 12))
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 12)).foregroundColor(Theme.muted)
+                }
+                Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(Theme.text).multilineTextAlignment(.leading)
+                Text(subtitle).font(.system(size: 12.5)).foregroundColor(Theme.muted).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+            .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
         }
-        .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func listRow(_ icon: String, _ title: String, _ subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundColor(Theme.gold).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(Theme.text)
+                Text(subtitle).font(.system(size: 12.5)).foregroundColor(Theme.muted)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.system(size: 12)).foregroundColor(Theme.muted)
+        }.padding(14)
     }
 }
+
 
 struct InboxView: View {
     @State private var items: [JSON] = []

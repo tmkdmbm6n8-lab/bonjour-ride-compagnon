@@ -699,3 +699,51 @@ struct PlaceSearchView: View {
         }
     }
 }
+
+
+// MARK: - Barre d'onglets identique au site
+
+struct WebTab {
+    let title: String
+    let icon: String
+}
+
+/// Onglets du site : icônes fines, libellé dessous, trait doré au-dessus de l'onglet actif.
+struct WebTabHost: View {
+    let tabs: [WebTab]
+    let pages: [AnyView]
+    @State private var selected = 0
+    @State private var visited: Set<Int> = [0]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                ForEach(0..<pages.count, id: \.self) { i in
+                    if visited.contains(i) {
+                        pages[i].opacity(selected == i ? 1 : 0).allowsHitTesting(selected == i).zIndex(selected == i ? 1 : 0)
+                    }
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(0..<tabs.count, id: \.self) { i in
+                    Button {
+                        visited.insert(i); selected = i
+                    } label: {
+                        VStack(spacing: 4) {
+                            Rectangle().fill(selected == i ? Theme.gold : Color.clear).frame(width: 22, height: 3).clipShape(Capsule())
+                            Image(systemName: tabs[i].icon).font(.system(size: 20, weight: .regular)).frame(height: 24)
+                            Text(tabs[i].title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .foregroundColor(selected == i ? Theme.gold : Color(white: 0.62))
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .padding(.top, 2).padding(.bottom, 4)
+            .background(Color(Theme.tabBar).ignoresSafeArea(edges: .bottom))
+            .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
+        }
+    }
+}
+
+struct SheetID: Identifiable { let id: String }
