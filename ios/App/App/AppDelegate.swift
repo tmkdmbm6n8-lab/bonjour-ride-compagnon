@@ -1381,6 +1381,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 let controller = NavigationViewController(navigationRoutes: routes, navigationOptions: options)
                 controller.modalPresentationStyle = .fullScreen
                 controller.routeLineTracksTraversal = true
+                // Pas de notifications du guidage (manœuvres) quand l'app passe en arrière-plan.
+                controller.sendsNotifications = false
                 self.navigationController = controller
                 if wantsEmbedded, let web = self.bridge?.webView {
                     // Guidage derrière la page web (rendue transparente) : la fiche passager,
