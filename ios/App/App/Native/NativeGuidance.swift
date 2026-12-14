@@ -919,18 +919,34 @@ final class NativeGuidance {
     }
 
     /// La course passe à l'étape suivante (arrivé, démarrée) : nouvelle destination et nouveau volet.
-    private func restartForStatus() {
+    private func restartForStatus(attempt: Int = 0) {
         guard active, !changing, let plugin = plugin, let model = model,
               let window = bridgeVC?.view.window, let here = NativeLocation.shared.last else { return }
         let status = model.status
-        let focus = lastSheetTop > 0 ? lastSheetTop : window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
         let bannerBottom = window.safeAreaInsets.top + 96
-        if status == "in_progress" {
-            changing = true
-            let t = target(of: model.ride)
-            StrasDriveNavigationPlugin.nativeControlled = false
-            plugin.performStop {
-                guard t.has("lat") else { self.changing = false; return }
+        guard status == "in_progress" else {
+            let focus = lastSheetTop > 0 ? lastSheetTop : window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
+            plugin.applyLayout(top: 0, bottom: mapOverscan, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {}
+            return
+        }
+        // Le guidage ne peut pas redémarrer tant qu'une fenêtre (saisie du PIN, chat…) est encore ouverte par-dessus :
+        // c'est ce qui laissait l'écran tout blanc après la validation du PIN. On attend qu'elle soit fermée.
+        if bridgeVC?.presentedViewController != nil {
+            if attempt < 50 {
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    self?.restartForStatus(attempt: attempt + 1)
+                }
+            }
+            return
+        }
+        changing = true
+        let t = target(of: model.ride)
+        StrasDriveNavigationPlugin.nativeControlled = false
+        plugin.performStop {
+            guard t.has("lat") else { Task { @MainActor in self.changing = false }; return }
+            Task { @MainActor in
+                let focus = self.lastSheetTop > 0 ? self.lastSheetTop : window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
                 plugin.performStart(a: here.coordinate.latitude, b: here.coordinate.longitude, c: t.d("lat"), d: t.d("lng"),
                                     wantsEmbedded: true, top: 0, bottom: mapOverscan, focus: focus, key: "\(model.id)-d",
                                     resolve: {
@@ -939,13 +955,21 @@ final class NativeGuidance {
                             StrasDriveNavigationPlugin.nativeControlled = true
                             (plugin.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
                             self.changing = false
+                            self.passView.map { $0.superview?.bringSubviewToFront($0) }
                             self.hideSdkBottomBanner()
                         }
                     }
-                }, reject: { _ in Task { @MainActor in self.changing = false } })
+                }, reject: { _ in
+                    // Échec : on retente (quelques fois) au lieu de laisser un écran vide.
+                    Task { @MainActor in
+                        self.changing = false
+                        if attempt < 50 {
+                            try? await Task.sleep(nanoseconds: 800_000_000)
+                            self.restartForStatus(attempt: attempt + 10)
+                        }
+                    }
+                })
             }
-        } else {
-            plugin.applyLayout(top: 0, bottom: mapOverscan, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {}
         }
     }
 
