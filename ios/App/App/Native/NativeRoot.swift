@@ -19,11 +19,15 @@ struct NativeRootView: View {
             case .signedOut:
                 AuthRootView()
             case .signedIn:
-                if session.driverMode && session.canDrive {
-                    DriverRootView()
-                } else {
-                    RiderRootView()
+                VStack(spacing: 0) {
+                    OfflineBanner()
+                    if session.driverMode && session.canDrive {
+                        DriverRootView()
+                    } else {
+                        RiderRootView()
+                    }
                 }
+                .onAppear { NativePush.start() }
             }
         }
         .environmentObject(session)

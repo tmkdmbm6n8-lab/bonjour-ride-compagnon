@@ -51,6 +51,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
+        // Jeton pour l'interface native (même valeur que celle du plugin web).
+        NotificationCenter.default.post(name: Notification.Name("StrasDriveAPNsToken"), object: deviceToken.map { String(format: "%02x", $0) }.joined())
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {

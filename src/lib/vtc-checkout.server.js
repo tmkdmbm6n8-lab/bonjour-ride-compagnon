@@ -147,6 +147,22 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       const origin = safeOrigin(body.origin, process.env.APP_URL || '');
       if (!origin) return { error: "Adresse de retour invalide" };
       const customer = await resolveOrCreateCustomer(stripe, { email, userId: uid });
+      if (hosted) {
+        const base = process.env.APP_URL || "https://strasdrive.fr";
+        const name = "Régularisation du solde StrasDrive";
+        const metadata = { userId: uid, kind: "debt", debtId: debt.id };
+        const page = await stripe.checkout.sessions.create({
+          mode: "payment",
+          customer,
+          client_reference_id: uid,
+          line_items: [{ price_data: { currency: "eur", unit_amount: toCents(debt.dueCents / 100), product_data: { name } }, quantity: 1 }],
+          payment_intent_data: { description: name, metadata },
+          metadata,
+          success_url: `${base}/dashboard?debt_session={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${base}/dashboard`,
+        });
+        return { url: page.url, sessionId: page.id };
+      }
       const session = await embeddedSession(stripe, {
         uid, customer, amount: debt.dueCents / 100, metadata: { userId: uid, kind: "debt", debtId: debt.id },
         name: "Régularisation du solde StrasDrive",

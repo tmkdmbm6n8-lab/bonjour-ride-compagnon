@@ -120,6 +120,7 @@ final class DriverModel: ObservableObject {
         defer { busy = false }
         do {
             _ = try await NativeAPI.shared.call("POST", "/rides/\(id)/\(action)", body: body)
+            if action == "complete" { ReviewPrompt.noteCompletedRide() }
             offer = nil
             await refreshRide()
             return true
@@ -392,6 +393,7 @@ struct ReservationsView: View {
             do {
                 let a = try await NativeAPI.shared.call("GET", "/drivers/me/accepted-reservations")
                 accepted = a.a("reservations")
+                NativePush.scheduleReminders(accepted)
                 let p = try await NativeAPI.shared.call("GET", "/drivers/me/advance-reservations")
                 pending = p.a("reservations").isEmpty ? p.a("requests") : p.a("reservations")
             } catch { self.error = error.localizedDescription }
@@ -477,14 +479,23 @@ struct DriverMenuView: View {
                     Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.gold)
                 }
             }
+            Group {
             NavigationLink(destination: WalletView()) { menuRow("Portefeuille et virements", "creditcard.fill") }
             NavigationLink(destination: ProfileView()) { menuRow("Mon profil", "person.fill") }
             NavigationLink(destination: InboxView()) { menuRow("Messages de l’assistance", "tray.fill") }
+            NavigationLink(destination: SupportView()) { menuRow("Contacter l’assistance", "questionmark.circle.fill") }
+            NavigationLink(destination: GoldView()) { menuRow("StrasDrive Gold", "star.fill") }
+            NavigationLink(destination: DestinationModeView()) { menuRow("Mode destination", "location.fill") }
+            }
+            Group {
+            NavigationLink(destination: WaybillView()) { menuRow("Feuille de route", "doc.plaintext.fill") }
+            NavigationLink(destination: RatingsView()) { menuRow("Mes notes", "star.leadinghalf.filled") }
             NavigationLink(destination: VehicleView()) { menuRow("Mon véhicule", "car.fill") }
             NavigationLink(destination: DocumentsView()) { menuRow("Mes documents", "doc.text.fill") }
             NavigationLink(destination: DriverPrefsView()) { menuRow("Préférences de course", "slider.horizontal.3") }
             NavigationLink(destination: PrivateClientsView()) { menuRow("Clients privés", "person.2.fill") }
             NavigationLink(destination: DiscoverView()) { menuRow("Demande à venir", "map.fill") }
+            }
             if session.isAdmin { Button { WebFallback.open("/admin") } label: { menuRow("Administration", "gearshape.fill") } }
             Button { session.setDriverMode(false) } label: { Text("Passer en mode passager") }
                 .buttonStyle(GoldButtonStyle(filled: false))

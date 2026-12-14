@@ -525,6 +525,7 @@ struct ChatView: View {
     @State private var text = ""
     @State private var error = ""
     @State private var task: Task<Void, Never>?
+    @State private var pickingPhoto = false
 
     var body: some View {
         NavigationView {
@@ -538,6 +539,7 @@ struct ChatView: View {
                     }
                     ErrorText(message: error).padding(.horizontal, 14)
                     HStack(spacing: 10) {
+                        Button { pickingPhoto = true } label: { Image(systemName: "photo").foregroundColor(Theme.gold).padding(10) }
                         TextField("Votre message", text: $text)
                             .foregroundColor(.white).padding(12).background(Theme.card)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -550,13 +552,22 @@ struct ChatView: View {
             .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.gold))
         }
         .accentColor(Theme.gold)
+        .sheet(isPresented: $pickingPhoto) { PhotoPicker { sendPhoto($0) } }
         .onAppear { poll() }
         .onDisappear { task?.cancel() }
     }
 
+    private func sendPhoto(_ data: Data) {
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/rides/\(rideId)/attachment", body: ["mime": "image/jpeg", "data": data.base64EncodedString()])
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func bubble(_ m: JSON) -> some View {
         let mine = m.s("from") == me
-        let content = m.s("type") == "location" ? "📍 Position partagée" : (m.has("text") ? m.s("text") : "Pièce jointe")
+        let content = m.s("type") == "location" ? "📍 Position partagée" : (m.s("type") == "image" ? "📷 Photo" : (m.s("type") == "audio" ? "🎤 Message vocal" : m.s("text")))
         return HStack {
             if mine { Spacer() }
             Text(content).foregroundColor(mine ? .black : .white).padding(10)
@@ -814,6 +825,7 @@ struct ProfileView: View {
             Text(message).foregroundColor(Theme.ok).font(.system(size: 14))
             Button { save() } label: { if saving { ProgressView() } else { Text("Enregistrer") } }
                 .buttonStyle(GoldButtonStyle()).disabled(saving)
+            Group {
             if session.canDrive {
                 Button { session.setDriverMode(!session.driverMode) } label: {
                     Text(session.driverMode ? "Passer en mode passager" : "Passer en mode chauffeur")
@@ -824,8 +836,16 @@ struct ProfileView: View {
                     .buttonStyle(GoldButtonStyle(filled: false))
             }
             if !session.canDrive && !session.isAdmin {
-                Button { WebFallback.open("/become-driver") } label: { Text("Devenir chauffeur") }
+                NavigationLink(destination: BecomeDriverView()) { Text("Devenir chauffeur") }
                     .buttonStyle(GoldButtonStyle(filled: false))
+            }
+            Group {
+                NavigationLink(destination: ScheduledListView()) { linkLabel("Réservations à l’avance") }
+                NavigationLink(destination: TransportBoardView()) { linkLabel("Arrivées gare et aéroport") }
+                NavigationLink(destination: FavoriteView()) { linkLabel("Mon chauffeur favori") }
+                NavigationLink(destination: DebtsView()) { linkLabel("Solde à régulariser") }
+                NavigationLink(destination: SupportView()) { linkLabel("Assistance") }
+            }
             }
             Group {
                 linkRow("Aide et contact", "https://strasdrive.fr/contact")
@@ -833,16 +853,23 @@ struct ProfileView: View {
                 linkRow("Politique de confidentialité", "https://strasdrive.fr/privacy")
                 linkRow("Mentions légales", "https://strasdrive.fr/mentions-legales")
             }
-            NavigationLink(destination: PrivacyView()) { Text("Données personnelles et suppression du compte") }
-                .buttonStyle(GoldButtonStyle(filled: false))
-            Button { confirmSignOut = true } label: { Text("Se déconnecter") }
-                .buttonStyle(GoldButtonStyle(filled: false, danger: true))
+            Group {
+                NavigationLink(destination: PrivacyView()) { Text("Données personnelles et suppression du compte") }
+                    .buttonStyle(GoldButtonStyle(filled: false))
+                Button { confirmSignOut = true } label: { Text("Se déconnecter") }
+                    .buttonStyle(GoldButtonStyle(filled: false, danger: true))
+            }
         }
         .onAppear { name = session.name; phone = session.user.s("phone") }
         .sheet(item: $legal) { page in SafariView(url: page.url) }
         .alert(isPresented: $confirmSignOut) {
             Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
         }
+    }
+
+    private func linkLabel(_ title: String) -> some View {
+        HStack { Text(title).foregroundColor(.white); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
+            .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func linkRow(_ title: String, _ url: String) -> some View {
