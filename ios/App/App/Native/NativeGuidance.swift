@@ -646,8 +646,11 @@ struct GuidanceOverlayView: View {
                 }.disabled(model.busy)
                 Button {
                     Task {
+                        // On ferme la fenêtre avant de terminer : le retour à l'écran d'accueil ne doit pas être bloqué.
+                        confirmFinish = false
+                        try? await Task.sleep(nanoseconds: 350_000_000)
                         await model.act("complete")
-                        if model.error.isEmpty { confirmFinish = false }
+                        if !model.error.isEmpty { confirmFinish = true }
                     }
                 } label: {
                     HStack(spacing: 8) {

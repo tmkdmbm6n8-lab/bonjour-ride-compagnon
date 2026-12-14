@@ -123,9 +123,18 @@ enum NativeHost {
         NativeAPI.shared.adoptSharedSession()
         NativeAPI.shared.paused = false
         guard let host = hosting, let root = findBridge() else { return }
-        if host.presentingViewController == nil && root.presentedViewController == nil {
-            root.present(host, animated: false)
+        if host.presentingViewController != nil { return }
+        if let other = root.presentedViewController {
+            // Une fenêtre (confirmation de fin de course, PIN, chat…) est restée ouverte au-dessus du guidage :
+            // on la ferme d'abord, sinon l'écran natif (et les nouvelles courses) ne revient jamais.
+            other.dismiss(animated: false) {
+                if host.presentingViewController == nil && root.presentedViewController == nil {
+                    root.present(host, animated: false)
+                }
+            }
+            return
         }
+        root.present(host, animated: false)
     }
 }
 
