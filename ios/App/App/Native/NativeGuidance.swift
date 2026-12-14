@@ -508,6 +508,7 @@ final class NativeGuidance {
         container.addSubview(pass)
         container.bringSubviewToFront(pass)
         host.didMove(toParent: bridge)
+        NavPassThrough.overlay = pass
         hosting = host
         passView = pass
         model.startPolling()
@@ -561,6 +562,7 @@ final class NativeGuidance {
             host.removeFromParent()
         }
         passView?.removeFromSuperview()
+        NavPassThrough.overlay = nil
         hosting = nil
         passView = nil
         StrasDriveNavigationPlugin.eventSink = nil

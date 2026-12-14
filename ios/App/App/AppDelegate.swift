@@ -533,6 +533,8 @@ enum NavPassThrough {
     static weak var soundView: UIView?
     static var soundFrame: CGRect = .zero
     static var installed = false
+    /// Écran de guidage natif (bandeau + volet) posé au-dessus de la carte : ses boutons passent avant la carte.
+    static weak var overlay: UIView?
 
     /// Fait en sorte que la WKWebView laisse la carte native recevoir les touchers (déplacer, zoomer, pivoter)
     /// dans la zone de carte, tout en gardant la fiche, le volet et les boutons web actifs ailleurs.
@@ -545,6 +547,8 @@ enum NavPassThrough {
         typealias HitTestFn = @convention(c) (AnyObject, Selector, CGPoint, UIEvent?) -> UIView?
         let original = unsafeBitCast(method_getImplementation(method), to: HitTestFn.self)
         let block: @convention(block) (UIView, CGPoint, UIEvent?) -> UIView? = { view, point, event in
+            if let o = overlay, o.window != nil, o.isDescendant(of: view),
+               let hit = o.hitTest(view.convert(point, to: o), with: event) { return hit }
             if enabled, let sound = soundView, sound.alpha > 0, soundFrame.contains(point) { return sound }
             if enabled, let nav = navView, rect.contains(point), !holes.contains(where: { $0.contains(point) }) {
                 let converted = view.convert(point, to: nav)
