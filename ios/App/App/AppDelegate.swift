@@ -8,6 +8,7 @@ import MapboxNavigationUIKit
 import MapboxMaps
 import UserNotifications
 import AudioToolbox
+import LocalAuthentication
 #if canImport(LiveActivityPlugin)
 import LiveActivityPlugin
 #endif
@@ -64,9 +65,39 @@ class StrasDriveBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(StrasDriveTrackingPlugin())
         bridge?.registerPluginInstance(StrasDriveDevicePlugin())
         bridge?.registerPluginInstance(StrasDriveSecureStorePlugin())
+        bridge?.registerPluginInstance(StrasDriveBiometricPlugin())
         #if canImport(LiveActivityPlugin)
         bridge?.registerPluginInstance(StrasDriveOffersPlugin())
         #endif
+    }
+}
+
+/// Face ID / Touch ID (avec le code de l'iPhone en secours) pour verrouiller l'app.
+@objc(StrasDriveBiometricPlugin)
+public class StrasDriveBiometricPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "StrasDriveBiometricPlugin"
+    public let jsName = "StrasDriveBiometric"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "isAvailable", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "authenticate", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func isAvailable(_ call: CAPPluginCall) {
+        let context = LAContext()
+        var error: NSError?
+        let ok = context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
+        var type = "passcode"
+        if context.biometryType == .faceID { type = "faceid" }
+        else if context.biometryType == .touchID { type = "touchid" }
+        call.resolve(["available": ok, "type": type])
+    }
+
+    @objc func authenticate(_ call: CAPPluginCall) {
+        let reason = call.getString("reason") ?? "Déverrouiller StrasDrive"
+        let context = LAContext()
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
+            call.resolve(["success": success])
+        }
     }
 }
 

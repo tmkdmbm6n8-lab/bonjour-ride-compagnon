@@ -1,4 +1,5 @@
 import DriverPageClose from "@/components/driver/DriverPageClose";
+import BiometricToggle from "@/components/driver/BiometricToggle";
 import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
 import { apiFetch as fetch } from "@/lib/archive-fetch";
@@ -107,6 +108,7 @@ function PreferencesPage() {
           <label className="sd-settings-field"><strong>Note minimale du passager</strong><select className="input" value={prefs.minRiderRating??''} disabled={busy!==null} onChange={event=>setPrefs('rating',{minRiderRating:event.target.value===''?null:Number(event.target.value)})}><option value="">Sans filtre de note</option>{MIN_RIDER_RATING_OPTIONS.map(value=><option value={value} key={value}>{num(value,1)} étoiles ou plus</option>)}</select><small>Les nouveaux passagers ayant moins de 3 notes restent visibles.</small></label>
           <label className="sd-settings-field"><strong>Gain minimum par kilomètre</strong><select className="input" value={prefs.minPayPerKm??''} disabled={busy!==null} onChange={event=>setPrefs('pay',{minPayPerKm:event.target.value===''?null:Number(event.target.value)})}><option value="">1,00 €/km (minimum garanti)</option>{MIN_PAY_PER_KM_OPTIONS.map(value=><option value={value} key={value}>{num(value)} €/km ou plus</option>)}</select><small>Gain net, approche comprise. Un minimum plus élevé réduit le nombre de demandes reçues.</small></label>
           {isFiltering(prefs)&&<p className="sd-settings-note">Vos critères personnalisés sont actifs.</p>}
+          <BiometricToggle />
         </section>}
         {section==='navigation' && <section className="sd-settings-panel" id="settings-panel-navigation" role="tabpanel" aria-labelledby="settings-tab-navigation">
           <span className="sd-settings-kicker">03 · Votre navigation</span><h2>Votre GPS, prêt au départ</h2><p>Choisissez l’application à ouvrir lorsque vous appuyez sur « Démarrer le trajet ».</p>

@@ -132,7 +132,8 @@ function DriverDashboard() {
   useEffect(() => {
     if (!moving) return undefined;
     keepScreenAwake(true);
-    return () => keepScreenAwake(false);
+    window.__sdNoLock = true; // pas de verrouillage Face ID pendant une course
+    return () => { keepScreenAwake(false); window.__sdNoLock = false; };
   }, [moving]);
   const liveRoute = useLiveRoute(ride?.id, status);
   const route = liveRoute || (status === "in_progress" ? ride?.route : null);
