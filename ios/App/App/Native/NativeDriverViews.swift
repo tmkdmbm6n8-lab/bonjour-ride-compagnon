@@ -4,6 +4,7 @@ import MapboxMaps
 import CoreLocation
 import AudioToolbox
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // MARK: - Modèle chauffeur
 
@@ -443,6 +444,10 @@ struct OfferMiniMap: UIViewRepresentable {
         map.gestures.options.doubleTapToZoomInEnabled = true
         map.gestures.options.doubleTouchToZoomOutEnabled = true
         map.gestures.options.quickZoomEnabled = true
+        // Pendant qu'un doigt est sur la carte, la page autour ne défile plus : seule la carte bouge.
+        let lock = ScrollLockGesture(target: nil, action: nil)
+        lock.delegate = context.coordinator
+        map.addGestureRecognizer(lock)
         context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
         context.coordinator.points = map.annotations.makePointAnnotationManager()
         return map
@@ -532,10 +537,52 @@ struct OfferMiniMap: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var lines: PolylineAnnotationManager?
         var points: PointAnnotationManager?
         var key = ""
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+/// Bloque le défilement des ScrollView parentes tant qu'un doigt touche la carte,
+/// sans gêner les gestes de la carte (déplacer, pincer, pivoter).
+final class ScrollLockGesture: UIGestureRecognizer {
+    private var locked: [UIScrollView] = []
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if locked.isEmpty {
+            var v = view?.superview
+            while let current = v {
+                if let scroll = current as? UIScrollView, scroll.isScrollEnabled {
+                    scroll.isScrollEnabled = false
+                    locked.append(scroll)
+                }
+                v = current.superview
+            }
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { finishIfDone(event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finishIfDone(event) }
+
+    private func finishIfDone(_ event: UIEvent) {
+        let stillDown = event.allTouches?.contains { t in t.view?.isDescendant(of: view ?? UIView()) == true && t.phase != .ended && t.phase != .cancelled } ?? false
+        if !stillDown { unlock(); state = .failed }
+    }
+
+    override func reset() { super.reset(); unlock() }
+
+    private func unlock() {
+        locked.forEach { $0.isScrollEnabled = true }
+        locked.removeAll()
     }
 }
 
