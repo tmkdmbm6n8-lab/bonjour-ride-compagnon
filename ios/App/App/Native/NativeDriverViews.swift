@@ -22,6 +22,8 @@ final class DriverModel: ObservableObject {
     @Published var loaded = false
     @Published var todayEarnings: Double = 0
     @Published var lastRideEarnings: Double = 0
+    /// Solde du portefeuille chauffeur (négatif = somme due à StrasDrive). nil tant qu'il n'est pas connu.
+    @Published var walletBalance: Double?
     @Published var toggling: String?
 
     private var loop: Task<Void, Never>?
@@ -69,6 +71,9 @@ final class DriverModel: ObservableObject {
             // Réponse partie avant un changement d'état : on garde l'état que l'on vient d'enregistrer.
             if version != statusVersion || busy { fresh["isOnline"] = online }
             driver = fresh
+            if let me = try? await NativeAPI.shared.call("GET", "/users/me"), let wallet = me.o("user").o("wallet")["balance"] ?? me.o("wallet")["balance"] {
+                walletBalance = (wallet as? NSNumber)?.doubleValue ?? Double("\(wallet)")
+            }
             if let e = try? await NativeAPI.shared.call("GET", "/drivers/me/earnings") {
                 todayEarnings = e.o("today").d("earnings")
                 lastRideEarnings = (e.a("recentRides").first ?? [:]).o("fare").d("driverEarnings")

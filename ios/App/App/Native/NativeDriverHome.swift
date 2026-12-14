@@ -427,6 +427,31 @@ struct DriverIdleView: View {
         return model.driver.s("vehicleClass") == "pet" || classes.contains("pet")
     }
     private var cashActive: Bool { (model.driver.o("tripPrefs")["acceptCash"] as? Bool) ?? true }
+
+    /// Règle serveur : à −20 € de solde ou moins, plus de courses en espèces ; sous −25 €, plus de passage en ligne.
+    /// Sans ce bandeau, le chauffeur ne comprend pas pourquoi aucune course n'arrive.
+    @ViewBuilder private var debtBanner: some View {
+        if let balance = model.walletBalance, balance <= -20 {
+            let blocked = balance < -25
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 18)).foregroundColor(Color(red: 1, green: 0.62, blue: 0.2))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(blocked ? "Solde à régulariser" : "Courses en espèces suspendues")
+                        .font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    Text(blocked
+                         ? "Votre solde est de \(euro(balance)). En dessous de −25 €, vous ne pouvez plus passer en ligne. Rechargez votre solde pour recevoir des courses."
+                         : "Votre solde est de \(euro(balance)). À partir de −20 €, vous ne recevez plus de courses payées en espèces. Rechargez votre solde pour les recevoir à nouveau.")
+                        .font(.system(size: 13)).foregroundColor(Color.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(Color(red: 0.24, green: 0.13, blue: 0.04).opacity(0.95))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(red: 1, green: 0.62, blue: 0.2).opacity(0.6), lineWidth: 1))
+            .padding(.horizontal, 12).padding(.top, 8)
+        }
+    }
     private var destinationActive: Bool { model.driver.o("destination").b("active") }
     /// Taille commune des petits boutons ronds (haut et bas de l'accueil).
     static let small: CGFloat = 36
@@ -434,7 +459,7 @@ struct DriverIdleView: View {
     var body: some View {
         ZStack {
             MapPane(pins: [], follow: true, online: model.online, isClient: false).ignoresSafeArea()
-            VStack(spacing: 0) { topCard; Spacer() }
+            VStack(spacing: 0) { topCard; debtBanner; Spacer() }
             VStack(spacing: 0) {
                 Spacer()
                 HStack(alignment: .bottom) {
