@@ -24,16 +24,18 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>StrasDrive utilise le microphone lorsque vous enregistrez un message vocal dans une discussion de course.</string>
+	<key>MBXAccessToken</key>
+	<string>pk.eyJ1Ijoic3RyYXNkcml2ZSIsImEiOiJjbXhrcHhtajQxMW95MzBxcmYweHhiYjhqIn0.BFOqLzV_haUJud2Yip4UZw</string>
 	<key>NSCameraUsageDescription</key>
 	<string>StrasDrive utilise l’appareil photo lorsque vous prenez une photo à partager dans une discussion ou pour transmettre vos documents chauffeur.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>StrasDrive vous permet de sélectionner une photo pour votre profil, une discussion de course ou vos documents chauffeur.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>StrasDrive utilise votre position pour assurer le suivi de vos courses lorsque vous êtes en ligne.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>StrasDrive utilise votre position pour vous proposer des courses à proximité.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>StrasDrive utilise le microphone lorsque vous enregistrez un message vocal dans une discussion de course.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>StrasDrive vous permet de sélectionner une photo pour votre profil, une discussion de course ou vos documents chauffeur.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -56,11 +58,11 @@
 		</dict>
 	</dict>
 	<key>UIBackgroundModes</key>
-	<array>
-		<string>remote-notification</string>
-		<string>audio</string>
-		<string>location</string>
-	</array>
+    <array>
+        <string>audio</string>
+        <string>remote-notification</string>
+        <string>location</string>
+    </array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

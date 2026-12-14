@@ -1,0 +1,131 @@
+import SwiftUI
+import UIKit
+import Capacitor
+
+// MARK: - Racine SwiftUI
+
+struct NativeRootView: View {
+    @StateObject private var session = Session()
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            switch session.phase {
+            case .loading:
+                VStack(spacing: 14) {
+                    Text("StrasDrive").font(.system(size: 36, weight: .bold)).foregroundColor(Theme.gold)
+                    ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold))
+                }
+            case .signedOut:
+                AuthRootView()
+            case .signedIn:
+                VStack(spacing: 0) {
+                    OfflineBanner()
+                    if session.driverMode && session.canDrive {
+                        DriverRootView()
+                    } else {
+                        RiderRootView()
+                    }
+                }
+                .onAppear { NativePush.start() }
+            }
+        }
+        .environmentObject(session)
+        .preferredColorScheme(.dark)
+        .accentColor(Theme.gold)
+        .onAppear { Task { await session.bootstrap() } }
+    }
+}
+
+// MARK: - Hébergement dans l'app Capacitor
+
+/// L'interface native est présentée au-dessus du conteneur web. Le web reste disponible
+/// pour les écrans qui dépendent de Stripe, de l'administration et des documents.
+enum NativeHost {
+    private static var hosting: UIHostingController<NativeRootView>?
+    private static var backButton: UIButton?
+    private static var presented = false
+
+    static var disabledForThisLaunch = false
+
+    private static func bridgeController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow }) ?? scenes.flatMap { $0.windows }.first
+        return window?.rootViewController
+    }
+
+    static func presentIfNeeded(from root: UIViewController) {
+        guard !presented, !disabledForThisLaunch else { return }
+        presented = true
+        let host = UIHostingController(rootView: NativeRootView())
+        host.modalPresentationStyle = .fullScreen
+        host.view.backgroundColor = UIColor(red: 0.055, green: 0.059, blue: 0.071, alpha: 1)
+        hosting = host
+        DispatchQueue.main.async { root.present(host, animated: false) }
+    }
+
+    /// Affiche une page du site à la place de l'interface native, avec un bouton pour revenir.
+    static func openWeb(_ path: String) {
+        guard let root = bridgeController() as? CAPBridgeViewController ?? findBridge() else { return }
+        NativeAPI.shared.paused = true
+        let show = {
+            let urlString = "https://strasdrive.fr" + path
+            if let url = URL(string: urlString) { root.webView?.load(URLRequest(url: url)) }
+            addBackButton(on: root.view)
+        }
+        if let host = hosting, host.presentingViewController != nil {
+            host.dismiss(animated: false, completion: show)
+        } else {
+            show()
+        }
+    }
+
+    private static func findBridge() -> CAPBridgeViewController? {
+        var vc = bridgeController()
+        while let current = vc {
+            if let b = current as? CAPBridgeViewController { return b }
+            vc = current.presentedViewController
+        }
+        return nil
+    }
+
+    private static func addBackButton(on view: UIView) {
+        backButton?.removeFromSuperview()
+        let button = UIButton(type: .system)
+        button.setTitle("‹  Retour à l’app", for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        button.setTitleColor(.black, for: .normal)
+        button.backgroundColor = UIColor(red: 0.96, green: 0.72, blue: 0, alpha: 1)
+        button.layer.cornerRadius = 18
+        button.contentEdgeInsets = UIEdgeInsets(top: 9, left: 16, bottom: 9, right: 16)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.addTarget(NativeHostTarget.shared, action: #selector(NativeHostTarget.back), for: .touchUpInside)
+        view.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            button.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+        ])
+        backButton = button
+    }
+
+    static func backToNative() {
+        backButton?.removeFromSuperview()
+        backButton = nil
+        NativeAPI.shared.adoptSharedSession()
+        NativeAPI.shared.paused = false
+        guard let host = hosting, let root = findBridge() else { return }
+        if host.presentingViewController == nil && root.presentedViewController == nil {
+            root.present(host, animated: false)
+        }
+    }
+}
+
+final class NativeHostTarget: NSObject {
+    static let shared = NativeHostTarget()
+    @objc func back() { NativeHost.backToNative() }
+}
+
+/// Utilisé par les écrans natifs pour ouvrir une page du site (paiement, documents, administration).
+enum WebFallback {
+    static func open(_ path: String) { NativeHost.openWeb(path) }
+}

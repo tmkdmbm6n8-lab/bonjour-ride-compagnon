@@ -8,9 +8,7 @@ struct NativeRootView: View {
     @StateObject private var session = Session()
 
     var body: some View {
-        Theme.driver = session.phase == .signedIn && session.driverMode && session.canDrive
-        Theme.applyAppearance()
-        return ZStack {
+        ZStack {
             Theme.bg.ignoresSafeArea()
             switch session.phase {
             case .loading:
@@ -21,15 +19,11 @@ struct NativeRootView: View {
             case .signedOut:
                 AuthRootView()
             case .signedIn:
-                VStack(spacing: 0) {
-                    OfflineBanner()
-                    if session.driverMode && session.canDrive {
-                        DriverRootView()
-                    } else {
-                        RiderRootView()
-                    }
+                if session.driverMode && session.canDrive {
+                    DriverRootView()
+                } else {
+                    RiderRootView()
                 }
-                .onAppear { NativePush.start() }
             }
         }
         .environmentObject(session)
@@ -50,7 +44,7 @@ enum NativeHost {
 
     static var disabledForThisLaunch = false
 
-    static func bridgeController() -> UIViewController? {
+    private static func bridgeController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow }) ?? scenes.flatMap { $0.windows }.first
         return window?.rootViewController
@@ -61,16 +55,9 @@ enum NativeHost {
         presented = true
         let host = UIHostingController(rootView: NativeRootView())
         host.modalPresentationStyle = .fullScreen
-        host.view.backgroundColor = UIColor(red: 11 / 255, green: 13 / 255, blue: 18 / 255, alpha: 1)
+        host.view.backgroundColor = UIColor(red: 0.055, green: 0.059, blue: 0.071, alpha: 1)
         hosting = host
         DispatchQueue.main.async { root.present(host, animated: false) }
-    }
-
-    /// Retire l'interface native pour laisser voir le guidage derrière (l'état des écrans est conservé).
-    static func suspendForGuidance(_ done: @escaping () -> Void) {
-        if let host = hosting, host.presentingViewController != nil {
-            host.dismiss(animated: false, completion: done)
-        } else { done() }
     }
 
     /// Affiche une page du site à la place de l'interface native, avec un bouton pour revenir.
@@ -89,7 +76,7 @@ enum NativeHost {
         }
     }
 
-    static func findBridge() -> CAPBridgeViewController? {
+    private static func findBridge() -> CAPBridgeViewController? {
         var vc = bridgeController()
         while let current = vc {
             if let b = current as? CAPBridgeViewController { return b }
@@ -123,18 +110,9 @@ enum NativeHost {
         NativeAPI.shared.adoptSharedSession()
         NativeAPI.shared.paused = false
         guard let host = hosting, let root = findBridge() else { return }
-        if host.presentingViewController != nil { return }
-        if let other = root.presentedViewController {
-            // Une fenêtre (confirmation de fin de course, PIN, chat…) est restée ouverte au-dessus du guidage :
-            // on la ferme d'abord, sinon l'écran natif (et les nouvelles courses) ne revient jamais.
-            other.dismiss(animated: false) {
-                if host.presentingViewController == nil && root.presentedViewController == nil {
-                    root.present(host, animated: false)
-                }
-            }
-            return
+        if host.presentingViewController == nil && root.presentedViewController == nil {
+            root.present(host, animated: false)
         }
-        root.present(host, animated: false)
     }
 }
 

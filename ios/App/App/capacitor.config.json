@@ -1,5 +1,5 @@
 {
-	"appId": "fr.strasdrive.app",
+	"appId": "fr.strasdrive.ios",
 	"appName": "StrasDrive",
 	"webDir": "capacitor-shell",
 	"server": {

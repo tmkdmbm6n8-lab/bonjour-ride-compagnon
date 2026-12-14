@@ -3,7 +3,6 @@ import Foundation
 import Security
 import CoreLocation
 import SafariServices
-import AVFoundation
 
 typealias JSON = [String: Any]
 
@@ -278,12 +277,6 @@ final class NativeAPI {
         return ok
     }
 
-    /// Jeton d'accès valide (renouvelé si besoin), pour les envois directs vers le stockage.
-    func validAccessToken() async -> String? {
-        guard currentTokens() != nil, await refreshIfNeeded(force: false) else { return nil }
-        return currentTokens()?.access
-    }
-
     /// Appel métier authentifié : /rides/active?view=rider, etc.
     @discardableResult
     func call(_ method: String, _ path: String, body: JSON? = nil) async throws -> JSON {
@@ -352,8 +345,6 @@ final class Session: ObservableObject {
     var balance: Double { user.o("wallet").d("balance") }
 
     init() {
-        AppLog.shared.start()
-        VolumeCombo.shared.start()
         NativeAPI.shared.onSessionExpired = { [weak self] in
             Task { @MainActor in self?.phase = .signedOut; self?.user = [:] }
         }
@@ -400,66 +391,29 @@ final class Session: ObservableObject {
 // MARK: - Thème
 
 enum Theme {
-    /// Espace chauffeur (palette chaude) ou espace client (palette bleu nuit), comme sur le site.
-    static var driver = false
-
-    private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
-        Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
-    }
-    static var gold: Color { driver ? rgb(0xEAB308) : rgb(0xE9BD50) }
-    static var goldSoft: Color { driver ? rgb(0xEAB308, 0.12) : rgb(0xE2B74B, 0.10) }
-    static var bg: Color { driver ? rgb(0x0C0A09) : rgb(0x0B0D12) }
-    static var card: Color { driver ? rgb(0x1C1917) : rgb(0x10131B) }
-    static var raised: Color { driver ? rgb(0x292524) : rgb(0x1A1D26) }
-    static var line: Color { driver ? Color(red: 0.98, green: 0.98, blue: 0.976, opacity: 0.09) : rgb(0xE2B74B, 0.22) }
-    static var text: Color { driver ? rgb(0xFAFAF9) : rgb(0xF1F5F9) }
-    static var muted: Color { driver ? Color(red: 0.98, green: 0.98, blue: 0.976, opacity: 0.62) : rgb(0xAEBACA) }
-    static var tabBar: UIColor { driver ? UIColor(red: 14 / 255, green: 14 / 255, blue: 14 / 255, alpha: 1) : UIColor(red: 16 / 255, green: 19 / 255, blue: 27 / 255, alpha: 1) }
-    static let danger = Color(red: 0.863, green: 0.149, blue: 0.149)
-    static let ok = Color(red: 0.020, green: 0.588, blue: 0.412)
-
-    /// Barres d'onglets et de navigation aux couleurs du site.
-    static func applyAppearance() {
-        let tab = UITabBarAppearance()
-        tab.configureWithOpaqueBackground()
-        tab.backgroundColor = tabBar
-        tab.shadowColor = driver ? UIColor.white.withAlphaComponent(0.08) : UIColor(red: 226 / 255, green: 183 / 255, blue: 75 / 255, alpha: 0.22)
-        let goldUI = driver ? UIColor(red: 234 / 255, green: 179 / 255, blue: 8 / 255, alpha: 1) : UIColor(red: 246 / 255, green: 212 / 255, blue: 124 / 255, alpha: 1)
-        let idle = driver ? UIColor(white: 0.667, alpha: 1) : UIColor(red: 168 / 255, green: 178 / 255, blue: 195 / 255, alpha: 1)
-        for item in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
-            item.normal.iconColor = idle
-            item.normal.titleTextAttributes = [.foregroundColor: idle, .font: UIFont.systemFont(ofSize: 11, weight: .semibold)]
-            item.selected.iconColor = goldUI
-            item.selected.titleTextAttributes = [.foregroundColor: goldUI, .font: UIFont.systemFont(ofSize: 11, weight: .semibold)]
-        }
-        UITabBar.appearance().standardAppearance = tab
-        UITabBar.appearance().scrollEdgeAppearance = tab
-        let nav = UINavigationBarAppearance()
-        nav.configureWithTransparentBackground()
-        nav.backgroundColor = UIColor(bg)
-        nav.titleTextAttributes = [.foregroundColor: UIColor(text), .font: UIFont.systemFont(ofSize: 17, weight: .bold)]
-        nav.largeTitleTextAttributes = [.foregroundColor: UIColor(text), .font: UIFont.systemFont(ofSize: 30, weight: .bold)]
-        UINavigationBar.appearance().standardAppearance = nav
-        UINavigationBar.appearance().scrollEdgeAppearance = nav
-        UINavigationBar.appearance().tintColor = UIColor(gold)
-    }
+    static let gold = Color(red: 0.96, green: 0.72, blue: 0.0)
+    static let bg = Color(red: 0.055, green: 0.059, blue: 0.071)
+    static let card = Color(red: 0.10, green: 0.105, blue: 0.125)
+    static let line = Color.white.opacity(0.10)
+    static let text = Color.white
+    static let muted = Color.white.opacity(0.62)
+    static let danger = Color(red: 0.93, green: 0.30, blue: 0.30)
+    static let ok = Color(red: 0.25, green: 0.78, blue: 0.45)
 }
 
-/// Bouton « pilule » du site : doré plein, ou contour discret.
 struct GoldButtonStyle: ButtonStyle {
     var filled: Bool = true
     var danger: Bool = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundColor(filled ? (danger ? .white : .black) : (danger ? Theme.danger : Theme.text))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .padding(.horizontal, 18)
-            .background(filled ? (danger ? Theme.danger : Theme.gold) : (danger ? Theme.danger.opacity(0.12) : Theme.raised))
-            .overlay(Capsule().stroke(filled || danger ? Color.clear : Theme.line, lineWidth: 1))
-            .clipShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundColor(filled ? .black : (danger ? Theme.danger : Theme.gold))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background(filled ? (danger ? Theme.danger : Theme.gold) : Theme.card)
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(filled ? Color.clear : (danger ? Theme.danger : Theme.gold), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -468,11 +422,11 @@ struct Card<Content: View>: View {
     init(@ViewBuilder _ content: () -> Content) { self.content = content() }
     var body: some View {
         content
-            .padding(18)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
     }
 }
 
@@ -483,18 +437,16 @@ struct Field: View {
     var keyboard: UIKeyboardType = .default
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.muted)
+            Text(title).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.muted)
             Group {
                 if secure { SecureField("", text: $text) }
                 else { TextField("", text: $text).keyboardType(keyboard).autocapitalization(keyboard == .emailAddress ? .none : .sentences).disableAutocorrection(keyboard == .emailAddress) }
             }
-            .font(.system(size: 15.2))
-            .foregroundColor(Theme.text)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .background(Theme.raised)
+            .foregroundColor(.white)
+            .padding(14)
+            .background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
         }
     }
 }
@@ -531,7 +483,7 @@ struct Screen<Content: View>: View {
                 VStack(alignment: .leading, spacing: 14) { content }.padding(16)
             }
         }
-        .navigationBarTitle(title, displayMode: .large)
+        .navigationBarTitle(title, displayMode: .inline)
     }
 }
 
@@ -700,269 +652,5 @@ struct PlaceSearchView: View {
             let place = first ?? Place(name: "Ma position", address: "Ma position", lat: loc.coordinate.latitude, lng: loc.coordinate.longitude)
             await MainActor.run { onPick(place); presentation.wrappedValue.dismiss() }
         }
-    }
-}
-
-
-// MARK: - Barre d'onglets identique au site
-
-struct WebTab {
-    let title: String
-    let icon: String
-}
-
-/// Onglets du site : icônes fines, libellé dessous, trait doré au-dessus de l'onglet actif.
-struct WebTabHost: View {
-    let tabs: [WebTab]
-    let pages: [AnyView]
-    @State private var selected = 0
-    @State private var visited: Set<Int> = [0]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                ForEach(0..<pages.count, id: \.self) { i in
-                    if visited.contains(i) {
-                        pages[i].opacity(selected == i ? 1 : 0).allowsHitTesting(selected == i).zIndex(selected == i ? 1 : 0)
-                    }
-                }
-            }
-            HStack(spacing: 0) {
-                ForEach(0..<tabs.count, id: \.self) { i in
-                    Button {
-                        visited.insert(i); selected = i
-                    } label: {
-                        VStack(spacing: 4) {
-                            Rectangle().fill(selected == i ? Theme.gold : Color.clear).frame(width: 22, height: 3).clipShape(Capsule())
-                            Image(systemName: tabs[i].icon).font(.system(size: 20, weight: .regular)).frame(height: 24)
-                            Text(tabs[i].title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                        .foregroundColor(selected == i ? Theme.gold : Color(white: 0.62))
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .padding(.top, 2).padding(.bottom, 4)
-            .background(Color(Theme.tabBar).ignoresSafeArea(edges: .bottom))
-            .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
-        }
-    }
-}
-
-struct SheetID: Identifiable { let id: String }
-
-// MARK: - Journal de l'app (comportement + crashs), envoyé au serveur toutes les 5 s
-
-/// Toutes les étapes importantes de l'app sont notées ici. Les lignes sont gardées dans un fichier
-/// (elles survivent à un crash) et envoyées au serveur par paquets toutes les 5 secondes (POST /app-logs).
-/// Un crash est noté au moment où il arrive, puis envoyé au redémarrage suivant.
-final class AppLog {
-    static let shared = AppLog()
-
-    private let queue = DispatchQueue(label: "fr.strasdrive.applog")
-    private var buffer: [[String: Any]] = []
-    /// Historique local (les 1500 dernières lignes), visible dans l'app même après envoi au serveur.
-    private var recent: [[String: Any]] = []
-    private var started = false
-    private var sending = false
-    private let maxLines = 3000
-    private let session = UUID().uuidString
-    private static let crashFile: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("strasdrive-crash.txt")
-    }()
-    private static let pendingFile: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return dir.appendingPathComponent("strasdrive-logs.json")
-    }()
-
-    /// Note une ligne (aussi visible dans la console Xcode avec le préfixe [StrasDrive]).
-    static func log(_ message: String, level: String = "info", file: String = #fileID, line: Int = #line) {
-        print("[StrasDrive] \(message)")
-        shared.add(level: level, message: message, origin: "\(file):\(line)")
-    }
-
-    /// Copie de l'historique local (pour l'écran « Journal de l'app »).
-    func history() -> [[String: Any]] { queue.sync { recent } }
-
-    func start() {
-        queue.async {
-            guard !self.started else { return }
-            self.started = true
-            // Lignes pas encore envoyées lors de la dernière ouverture.
-            if let data = try? Data(contentsOf: Self.pendingFile),
-               let old = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
-                self.buffer = old + self.buffer
-            }
-            // Crash de la dernière ouverture.
-            if let crash = try? String(contentsOf: Self.crashFile, encoding: .utf8), !crash.isEmpty {
-                let e = self.entry(level: "crash", message: crash, origin: "lancement précédent")
-                self.buffer.append(e)
-                self.recent.append(e)
-                try? FileManager.default.removeItem(at: Self.crashFile)
-            }
-            self.buffer.append(self.entry(level: "info", message: "Ouverture de l'app (\(Self.appVersion), iOS \(UIDevice.current.systemVersion), \(Self.model))", origin: "AppLog"))
-            DispatchQueue.main.async { Self.installCrashHandlers() }
-            self.scheduleFlush()
-        }
-    }
-
-    private func entry(level: String, message: String, origin: String) -> [String: Any] {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return ["at": f.string(from: Date()), "level": level, "message": String(message.prefix(4000)), "origin": origin]
-    }
-
-    private func add(level: String, message: String, origin: String) {
-        queue.async {
-            let e = self.entry(level: level, message: message, origin: origin)
-            self.buffer.append(e)
-            self.recent.append(e)
-            if self.recent.count > 1500 { self.recent.removeFirst(self.recent.count - 1500) }
-            if self.buffer.count > self.maxLines { self.buffer.removeFirst(self.buffer.count - self.maxLines) }
-            self.persist()
-        }
-    }
-
-    private func persist() {
-        if let data = try? JSONSerialization.data(withJSONObject: buffer) { try? data.write(to: Self.pendingFile, options: .atomic) }
-    }
-
-    private func scheduleFlush() {
-        queue.asyncAfter(deadline: .now() + 5) { [weak self] in
-            self?.flush()
-            self?.scheduleFlush()
-        }
-    }
-
-    private func flush() {
-        guard !sending, !buffer.isEmpty else { return }
-        sending = true
-        let batch = Array(buffer.prefix(200))
-        let body: JSON = ["session": session, "app": Self.appVersion, "device": Self.model,
-                          "os": UIDevice.current.systemVersion, "entries": batch]
-        Task {
-            let ok = (try? await NativeAPI.shared.call("POST", "/app-logs", body: body)) != nil
-            self.queue.async {
-                if ok {
-                    self.buffer.removeFirst(min(batch.count, self.buffer.count))
-                    self.persist()
-                }
-                self.sending = false
-            }
-        }
-    }
-
-    static var appVersion: String {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "\(v) (\(b))"
-    }
-
-    static var model: String {
-        var info = utsname(); uname(&info)
-        return withUnsafePointer(to: &info.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
-    }
-
-    // Crash : on écrit tout de suite la raison et la pile d'appels dans un fichier (envoyé au prochain lancement).
-    private static func writeCrash(_ text: String) {
-        try? text.write(to: crashFile, atomically: true, encoding: .utf8)
-        if let data = try? JSONSerialization.data(withJSONObject: shared.buffer) { try? data.write(to: pendingFile) }
-    }
-
-    private static var previousExceptionHandler: (@convention(c) (NSException) -> Void)?
-
-    private static func installCrashHandlers() {
-        previousExceptionHandler = NSGetUncaughtExceptionHandler()
-        NSSetUncaughtExceptionHandler { exception in
-            let text = "Exception : \(exception.name.rawValue)\nRaison : \(exception.reason ?? "-")\n"
-                + exception.callStackSymbols.prefix(40).joined(separator: "\n")
-            AppLog.writeCrash(text)
-            AppLog.previousExceptionHandler?(exception)
-        }
-        for sig in [SIGABRT, SIGILL, SIGSEGV, SIGFPE, SIGBUS, SIGTRAP] {
-            signal(sig) { code in
-                let names: [Int32: String] = [SIGABRT: "SIGABRT", SIGILL: "SIGILL", SIGSEGV: "SIGSEGV",
-                                              SIGFPE: "SIGFPE", SIGBUS: "SIGBUS", SIGTRAP: "SIGTRAP (erreur Swift)"]
-                let text = "Crash signal \(names[code] ?? "\(code)")\n" + Thread.callStackSymbols.prefix(40).joined(separator: "\n")
-                AppLog.writeCrash(text)
-                signal(code, SIG_DFL)
-                raise(code)
-            }
-        }
-    }
-}
-
-extension Notification.Name {
-    static let strasDriveRideEnded = Notification.Name("strasDriveRideEnded")
-}
-
-// MARK: - Combinaison secrète des boutons de volume → journal de l'app
-
-/// Volume + ×3, volume − ×2, volume + ×1, puis les deux boutons ensemble : ouvre « Journal de l'app » depuis n'importe quel écran.
-/// iOS ne voit un appui que si le volume change : ne pas être déjà au maximum ou au minimum.
-final class VolumeCombo: NSObject {
-    static let shared = VolumeCombo()
-    private var observation: NSKeyValueObservation?
-    private var last: Float = -1
-    private var presses: [(up: Bool, at: Date)] = []
-    private let pattern: [Bool] = [true, true, true, false, false, true]
-
-    func start() {
-        guard observation == nil else { return }
-        let audio = AVAudioSession.sharedInstance()
-        // Catégorie « ambiante, mélangée » : n'interrompt ni la musique ni la voix du guidage.
-        if audio.category == .soloAmbient { try? audio.setCategory(.ambient, options: [.mixWithOthers]) }
-        try? audio.setActive(true, options: [])
-        last = audio.outputVolume
-        AppLog.log("combinaison volume prête (volume actuel \(Int(last * 100)) %)")
-        observation = audio.observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
-            DispatchQueue.main.async { self?.changed(session.outputVolume) }
-        }
-        // Le guidage (voix) peut désactiver la session audio : on la réactive au retour dans l'app.
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            try? AVAudioSession.sharedInstance().setActive(true, options: [])
-            self?.last = AVAudioSession.sharedInstance().outputVolume
-        }
-    }
-
-    private var armedAt: Date?
-
-    private func changed(_ volume: Float) {
-        defer { last = volume }
-        guard last >= 0, volume != last else { return }
-        let now = Date()
-        let up = volume > last
-        print("[StrasDrive] volume \(up ? "+" : "−") détecté")
-        // Étape finale : après la séquence, les deux boutons ensemble. iOS ne remonte parfois qu'un seul des deux
-        // appuis (ou deux très rapprochés) : tout appui dans les 2 s qui suivent la séquence ouvre le journal.
-        if let armed = armedAt {
-            if now.timeIntervalSince(armed) < 2 {
-                armedAt = nil
-                presses.removeAll()
-                AppLog.log("journal ouvert (combinaison volume)")
-                openLogs()
-                return
-            }
-            armedAt = nil
-        }
-        presses.append((up, now))
-        presses = presses.filter { now.timeIntervalSince($0.at) < 10 }
-        if presses.suffix(pattern.count).map({ $0.up }) == pattern {
-            armedAt = now
-            presses.removeAll()
-        }
-    }
-
-    private func openLogs() {
-        guard let root = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController else { return }
-        var top = root
-        while let next = top.presentedViewController { top = next }
-        if top is UIHostingController<AppLogView> { return }
-        let host = UIHostingController(rootView: AppLogView())
-        host.modalPresentationStyle = .pageSheet
-        top.present(host, animated: true)
     }
 }

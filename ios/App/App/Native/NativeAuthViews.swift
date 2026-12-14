@@ -39,18 +39,16 @@ struct LoginView: View {
                     .font(.system(size: 38, weight: .bold)).foregroundColor(Theme.gold)
                 Text("Votre chauffeur à Strasbourg")
                     .foregroundColor(Theme.muted).padding(.bottom, 12)
-                Group {
-                    Field(title: "Adresse e-mail", text: $email, keyboard: .emailAddress)
-                    Field(title: "Mot de passe", text: $password, secure: true)
-                    ErrorText(message: error)
-                    Button { submit() } label: {
-                        if loading { ProgressView() } else { Text("Se connecter") }
-                    }
-                    .buttonStyle(GoldButtonStyle())
-                    .disabled(loading || email.isEmpty || password.isEmpty)
-                    Button("Mot de passe oublié ?") { showRecover = true }
-                        .foregroundColor(Theme.gold).font(.system(size: 15))
+                Field(title: "Adresse e-mail", text: $email, keyboard: .emailAddress)
+                Field(title: "Mot de passe", text: $password, secure: true)
+                ErrorText(message: error)
+                Button { submit() } label: {
+                    if loading { ProgressView() } else { Text("Se connecter") }
                 }
+                .buttonStyle(GoldButtonStyle())
+                .disabled(loading || email.isEmpty || password.isEmpty)
+                Button("Mot de passe oublié ?") { showRecover = true }
+                    .foregroundColor(Theme.gold).font(.system(size: 15))
                 Divider().background(Theme.line).padding(.vertical, 6)
                 Button("Créer un compte") { showSignup = true }
                     .buttonStyle(GoldButtonStyle(filled: false))
@@ -95,7 +93,7 @@ struct SignupView: View {
             if sent {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Vérifiez votre boîte mail").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text)
+                        Text("Vérifiez votre boîte mail").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
                         Text("Nous avons envoyé un lien de confirmation à \(email). Une fois votre adresse confirmée, revenez vous connecter.")
                             .foregroundColor(Theme.muted)
                     }
