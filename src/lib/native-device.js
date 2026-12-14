@@ -22,6 +22,13 @@ export function vibrate(pattern) {
   } catch { /* non pris en charge */ }
 }
 
+/** Pastille rouge sur l'icône de l'app (0 = aucune). */
+export function setAppBadge(count) {
+  try {
+    if (available()) Device.setBadge({ count: Math.max(0, Math.round(Number(count) || 0)) }).catch(() => {});
+  } catch { /* non pris en charge */ }
+}
+
 /** Empêche (ou autorise de nouveau) la mise en veille de l'écran. */
 export function keepScreenAwake(on) {
   try {

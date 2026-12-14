@@ -55,7 +55,7 @@ import { syncLiveActivity, stopLiveActivity } from "@/lib/live-activity-native";
 import { routeQualityLabel } from "@/lib/vtc-routing";
 import { readRideDraft, clearRideDraft } from "@/lib/ride-draft";
 import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
-import { vibrate } from "@/lib/native-device";
+import { vibrate, setAppBadge } from "@/lib/native-device";
 import {
   formatDistance,
   formatDuration,
@@ -110,6 +110,7 @@ function RiderDashboard() {
   const [ratingComment, setRatingComment] = useState("");
   const [submittingRating, setSubmittingRating] = useState(false);
   const [unread, setUnread] = useState(0);
+  useEffect(() => { setAppBadge(unread); }, [unread]); // pastille sur l'icône = messages non lus
   const [lastMsg, setLastMsg] = useState(null);
   const [searchFocused, setSearchFocused] = useState(false);
   const blurTimerRef = useRef(null);

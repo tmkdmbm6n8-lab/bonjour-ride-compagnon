@@ -142,8 +142,21 @@ public class StrasDriveDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "StrasDriveDevice"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "vibrate", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise)
     ]
+
+    @objc func setBadge(_ call: CAPPluginCall) {
+        let count = max(0, call.getInt("count") ?? 0)
+        DispatchQueue.main.async {
+            if #available(iOS 16.0, *) {
+                UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
+            } else {
+                UIApplication.shared.applicationIconBadgeNumber = count
+            }
+            call.resolve()
+        }
+    }
 
     /// Motif [vibration, pause, vibration, …] en millisecondes : une vibration longue fait vibrer l'iPhone, une courte donne un tap.
     @objc func vibrate(_ call: CAPPluginCall) {

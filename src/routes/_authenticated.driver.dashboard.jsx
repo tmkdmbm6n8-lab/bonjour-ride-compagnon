@@ -9,7 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/archive-navigation";
-import { vibrate, keepScreenAwake } from "@/lib/native-device";
+import { vibrate, keepScreenAwake, setAppBadge } from "@/lib/native-device";
 import {
   MessageCircle,
   KeyRound,
@@ -63,6 +63,7 @@ function DriverDashboard() {
   const [receipt, setReceipt] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [unread, setUnread] = useState(0);
+  useEffect(() => { setAppBadge(unread); }, [unread]); // pastille sur l'icône = messages non lus
   const [lastMsg, setLastMsg] = useState(null);
   const chatOpenRef = useRef(false);
   useEffect(() => {
