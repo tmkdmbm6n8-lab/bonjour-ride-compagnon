@@ -1065,15 +1065,24 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @MainActor private var lastFixAt: CFTimeInterval = 0
     @MainActor private var lastFraction: Double = 0
     @MainActor private var camStartedAt: CFTimeInterval = 0
+    @MainActor private var lastProgressEmit: CFTimeInterval = 0
 
     /// Position, cap et avancement sur l'itinéraire donnés par le SDK à chaque mise à jour.
     public func navigationViewController(_ navigationViewController: NavigationViewController, didUpdate progress: RouteProgress, with location: CLLocation, rawLocation: CLLocation) {
         let fraction = progress.fractionTraveled
+        let remainingSeconds = progress.durationRemaining
+        let remainingMeters = progress.distanceRemaining
         Task { @MainActor in
             self.lastFix = location
             self.lastFixAt = CACurrentMediaTime()
             self.lastFraction = fraction
             self.paintRoute()
+            // Temps et distance restants pour le volet natif (au plus une fois par seconde).
+            let now = CACurrentMediaTime()
+            if now - self.lastProgressEmit >= 1 {
+                self.lastProgressEmit = now
+                self.emit("progress", data: ["durationRemaining": remainingSeconds, "distanceRemaining": remainingMeters])
+            }
         }
     }
 

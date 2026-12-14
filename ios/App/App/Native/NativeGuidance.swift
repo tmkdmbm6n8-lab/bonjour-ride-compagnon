@@ -9,9 +9,9 @@ import CoreLocation
 
 private func sheetHeight(_ status: String) -> CGFloat {
     switch status {
-    case "arrived": return 300
-    case "in_progress": return 210
-    default: return 240
+    case "arrived": return 200
+    case "in_progress": return 190
+    default: return 200
     }
 }
 
@@ -25,6 +25,9 @@ final class GuidanceModel: ObservableObject {
     @Published var busy = false
     @Published var error = ""
     @Published var pin = ""
+    /// Temps / distance restants donnés par le SDK de navigation (événement « progress »).
+    @Published var remainingSeconds: Double = 0
+    @Published var remainingMeters: Double = 0
     var onStatusChange: ((String) -> Void)?
     var onEnd: (() -> Void)?
     private var loop: Task<Void, Never>?
@@ -69,6 +72,11 @@ final class GuidanceModel: ObservableObject {
         } catch { self.error = error.localizedDescription }
     }
 
+    func apply(progress data: [String: Any]) {
+        if let s = (data["durationRemaining"] as? NSNumber)?.doubleValue { remainingSeconds = max(0, s) }
+        if let m = (data["distanceRemaining"] as? NSNumber)?.doubleValue { remainingMeters = max(0, m) }
+    }
+
     func apply(banner data: [String: Any]) {
         street = (data["street"] as? String) ?? ""
         distance = (data["distance"] as? String) ?? ""
@@ -85,32 +93,53 @@ struct GuidanceOverlayView: View {
     let quit: () -> Void
     @State private var showChat = false
     @State private var confirmCancel = false
+    @State private var detailsOpen = false
+    @State private var pinOpen = false
+    @State private var now = Date()
+    private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    // Couleurs du volet du site (drv-b).
+    private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
+        Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
+    }
+    private let sheetBg = GuidanceOverlayView.rgb(0x0E121B)
+    private let priceGold = GuidanceOverlayView.rgb(0xF5B800)
+    private let money = GuidanceOverlayView.rgb(0x34D399)
+    private let greenBg = GuidanceOverlayView.rgb(0x0B2A1E), greenLine = GuidanceOverlayView.rgb(0x16A34A)
+    private let redBg = GuidanceOverlayView.rgb(0x2A0E12), redLine = GuidanceOverlayView.rgb(0x7F1D1D), red = GuidanceOverlayView.rgb(0xF87171)
+    private let soft = GuidanceOverlayView.rgb(0xA9B1C2)
 
     private var target: JSON { model.status == "in_progress" ? model.ride.o("dropoff") : model.ride.o("pickup") }
+    private var cash: Bool { model.ride.o("payment").s("method") == "cash" }
 
     var body: some View {
         VStack(spacing: 0) {
             banner
             Spacer(minLength: 0)
             HStack {
+                Spacer()
                 if model.userMoved {
                     Button(action: { model.userMoved = false; recenter() }) {
-                        Image(systemName: "location.fill").font(.system(size: 18, weight: .bold)).foregroundColor(.black)
-                            .frame(width: 46, height: 46).background(Theme.gold).clipShape(Circle())
-                    }
+                        Image(systemName: "location.fill").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                            .frame(width: 48, height: 48).background(Color(red: 20 / 255, green: 36 / 255, blue: 61 / 255)).clipShape(Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.15), lineWidth: 1))
+                    }.accessibilityLabel("Recentrer la carte")
                 }
-                Spacer()
-            }.padding(.horizontal, 12).padding(.bottom, 6)
+            }.padding(.horizontal, 14).padding(.bottom, 8)
             sheet
         }
+        .onReceive(clock) { now = $0 }
         .sheet(isPresented: $showChat) { ChatView(rideId: model.id, me: "driver") }
+        .sheet(isPresented: $pinOpen) { pinSheet }
         .alert(isPresented: $confirmCancel) {
-            Alert(title: Text("Annuler la course ?"), message: Text("Le passager sera prévenu et la course relancée."),
+            Alert(title: Text("Annuler cette course ?"), message: Text("Le passager sera prévenu et la course relancée."),
                   primaryButton: .destructive(Text("Annuler la course")) {
                       Task { await model.act("cancel", body: ["reason": "Annulation par le chauffeur"]) }
                   }, secondaryButton: .cancel(Text("Retour")))
         }
     }
+
+    // MARK: Bandeau de manœuvre (en haut)
 
     private var banner: some View {
         HStack(spacing: 12) {
@@ -128,7 +157,7 @@ struct GuidanceOverlayView: View {
             Button(action: quit) {
                 Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                     .frame(width: 34, height: 34).background(Color.white.opacity(0.14)).clipShape(Circle())
-            }
+            }.accessibilityLabel("Fermer le guidage")
         }
         .padding(12)
         .background(Color(red: 11 / 255, green: 13 / 255, blue: 18 / 255))
@@ -136,51 +165,209 @@ struct GuidanceOverlayView: View {
         .padding(.horizontal, 10).padding(.top, 6)
     }
 
+    // MARK: Volet du bas (comme sur le site)
+
+    private var stage: String {
+        switch model.status {
+        case "arrived": return "Arrivé chez le passager"
+        case "in_progress": return "Course en cours"
+        default: return "En route vers le passager"
+        }
+    }
+
+    private func durationText(_ s: Double) -> String {
+        let sec = Int(s.rounded())
+        if sec < 60 { return "\(max(sec, 1)) sec" }
+        let m = Int((s / 60).rounded())
+        if m < 60 { return "\(m) min" }
+        return "\(m / 60) h \(String(format: "%02d", m % 60))"
+    }
+
+    private func arrivalClock(_ s: Double) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.timeZone = TimeZone(identifier: "Europe/Paris")
+        f.dateFormat = "HH:mm"
+        return f.string(from: now.addingTimeInterval(s))
+    }
+
     private var sheet: some View {
-        VStack(spacing: 10) {
-            HStack {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.status == "in_progress" ? "Course en cours" : (model.status == "arrived" ? "Arrivé chez le passager" : "En route vers le passager"))
-                        .font(.system(size: 18, weight: .bold)).foregroundColor(.white)
-                    Text("\(model.ride.o("rider").s("name", "Passager")) · \(target.s("address"))")
-                        .font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1)
+                    if model.status != "arrived" && model.remainingSeconds > 0 {
+                        Text(durationText(model.remainingSeconds)).font(.system(size: 30, weight: .heavy)).foregroundColor(.white)
+                            .monospacedDigit().lineLimit(1)
+                        Text("\(kmLabel(model.remainingMeters)) · \(arrivalClock(model.remainingSeconds))")
+                            .font(.system(size: 15)).foregroundColor(soft).monospacedDigit()
+                    } else {
+                        Text(stage).font(.system(size: 17, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8)
+                    }
                 }
-                Spacer()
-                Text(euro(model.ride.o("fare").d("driverEarnings"))).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.gold)
+                Spacer(minLength: 6)
+                Text(euro(model.ride.o("fare").d("driverEarnings"))).font(.system(size: 24, weight: .heavy)).foregroundColor(priceGold)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: cash ? "banknote" : "creditcard").font(.system(size: 20, weight: .semibold)).foregroundColor(money)
+                    .accessibilityLabel(cash ? "Paiement en espèces" : "Paiement par carte")
+                Button { withAnimation(.easeOut(duration: 0.2)) { detailsOpen.toggle() } } label: {
+                    Image(systemName: detailsOpen ? "chevron.down" : "chevron.up").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                        .frame(width: 42, height: 42).background(Color.white.opacity(0.08)).clipShape(Circle())
+                }.accessibilityLabel("Détails")
             }
+
+            Text(target.s("address")).font(.system(size: 15)).foregroundColor(Theme.text.opacity(0.9)).lineLimit(2)
+
+            if detailsOpen {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Passager : \(model.ride.o("rider").s("name", "Passager"))").font(.system(size: 14)).foregroundColor(soft)
+                    if model.status != "in_progress" {
+                        Text("Destination : \(model.ride.o("dropoff").s("address"))").font(.system(size: 14)).foregroundColor(soft).lineLimit(2)
+                    }
+                    HStack(spacing: 10) {
+                        Button { showChat = true } label: { Label("Messages", systemImage: "message.fill") }
+                            .buttonStyle(GoldButtonStyle(filled: false))
+                        if !model.ride.o("rider").s("phone").isEmpty {
+                            Button {
+                                let digits = model.ride.o("rider").s("phone").filter { "+0123456789".contains($0) }
+                                if let url = URL(string: "tel://\(digits)") { UIApplication.shared.open(url) }
+                            } label: { Label("Appeler", systemImage: "phone.fill") }
+                                .buttonStyle(GoldButtonStyle(filled: false))
+                        }
+                    }
+                }
+                .transition(.opacity)
+            }
+
             if !model.error.isEmpty { Text(model.error).font(.system(size: 13)).foregroundColor(Theme.danger) }
-            if model.status == "accepted" {
-                Button { Task { await model.act("arrive") } } label: { Text("Je suis arrivé") }
-                    .buttonStyle(GoldButtonStyle()).disabled(model.busy)
-            } else if model.status == "arrived" {
-                TextField("Code PIN du passager", text: $model.pin).keyboardType(.numberPad)
-                    .padding(12).background(Color.white.opacity(0.1)).cornerRadius(12).foregroundColor(.white)
-                Button { Task { await model.act("start", body: ["pin": model.pin]) } } label: { Text("Démarrer la course") }
-                    .buttonStyle(GoldButtonStyle()).disabled(model.busy || model.pin.count < 4)
-            } else {
-                Button { Task { await model.act("complete") } } label: { Text("Terminer la course") }
-                    .buttonStyle(GoldButtonStyle()).disabled(model.busy)
-            }
+
             HStack(spacing: 10) {
-                Button { showChat = true } label: { Label("Messages", systemImage: "message.fill") }
-                    .buttonStyle(GoldButtonStyle(filled: false))
-                if !model.ride.o("rider").s("phone").isEmpty {
-                    Button {
-                        let digits = model.ride.o("rider").s("phone").filter { "+0123456789".contains($0) }
-                        if let url = URL(string: "tel://\(digits)") { UIApplication.shared.open(url) }
-                    } label: { Label("Appeler", systemImage: "phone.fill") }
-                        .buttonStyle(GoldButtonStyle(filled: false))
-                }
+                mainAction
+                RidePauseControl(rideId: model.id)
                 if model.status != "in_progress" {
-                    Button { confirmCancel = true } label: { Text("Annuler") }
-                        .buttonStyle(GoldButtonStyle(filled: false, danger: true))
+                    Button { confirmCancel = true } label: {
+                        Image(systemName: "xmark").font(.system(size: 18, weight: .bold)).foregroundColor(red)
+                            .frame(width: 54, height: 54).background(redBg).clipShape(Circle())
+                            .overlay(Circle().stroke(redLine, lineWidth: 2))
+                    }.disabled(model.busy).accessibilityLabel("Annuler la course")
                 }
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity)
-        .background(Color(red: 11 / 255, green: 13 / 255, blue: 18 / 255))
-        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(sheetBg.ignoresSafeArea(edges: .bottom))
+        .clipShape(RoundedRectangle(cornerRadius: 26))
+        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.06), lineWidth: 1))
+    }
+
+    @ViewBuilder private var mainAction: some View {
+        switch model.status {
+        case "accepted":
+            greenButton("Je suis arrivé", icon: "flag") { Task { await model.act("arrive") } }
+        case "arrived":
+            greenButton("Saisir le PIN pour démarrer", icon: "key.fill") { model.pin = ""; pinOpen = true }
+        default:
+            greenButton("Terminer la course", icon: "flag.checkered") { Task { await model.act("complete") } }
+        }
+    }
+
+    private func greenButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if model.busy { ProgressView().tint(money) } else { Image(systemName: icon).font(.system(size: 16, weight: .semibold)) }
+                Text(title).font(.system(size: 17, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundColor(money)
+            .frame(maxWidth: .infinity).frame(height: 54)
+            .background(greenBg).clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(greenLine, lineWidth: 1.5))
+        }.disabled(model.busy)
+    }
+
+    private var pinSheet: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("PIN du passager").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                Text("Demandez au passager son PIN à 4 chiffres.").font(.system(size: 14)).foregroundColor(soft)
+                TextField("••••", text: $model.pin)
+                    .keyboardType(.numberPad).multilineTextAlignment(.center)
+                    .font(.system(size: 30, weight: .bold, design: .monospaced))
+                    .padding(14).background(Color.white.opacity(0.08)).cornerRadius(14).foregroundColor(.white)
+                    .onChange(of: model.pin) { v in
+                        let digits = String(v.filter { $0.isNumber }.prefix(4))
+                        if digits != v { model.pin = digits }
+                    }
+                if !model.error.isEmpty { Text(model.error).font(.system(size: 13)).foregroundColor(Theme.danger) }
+                Button {
+                    Task {
+                        await model.act("start", body: ["pin": model.pin])
+                        if model.error.isEmpty { pinOpen = false }
+                    }
+                } label: { Text("Démarrer la course") }
+                    .buttonStyle(GoldButtonStyle()).disabled(model.busy || model.pin.count != 4)
+                Button("Fermer") { pinOpen = false }.foregroundColor(soft)
+            }
+            .padding(22)
+        }
+    }
+}
+
+/// Pause de 2 minutes, une seule fois par course (comme le bouton main du site) : prévient le passager par message.
+struct RidePauseControl: View {
+    let rideId: String
+    @State private var startedAt: Double = 0
+    @State private var stopped = false
+    @State private var now = Date().timeIntervalSince1970
+    private let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+
+    private var key: String { "strasdrive:ride-pause:\(rideId)" }
+    private var seconds: Int { startedAt > 0 && !stopped ? max(0, Int((startedAt + 120 - now).rounded(.up))) : 0 }
+    private var used: Bool { startedAt > 0 && seconds == 0 }
+
+    var body: some View {
+        Button(action: press) {
+            ZStack {
+                Circle().fill(Color(red: 0.1, green: 0.08, blue: 0.02))
+                Circle().stroke(Color(red: 245 / 255, green: 184 / 255, blue: 0), lineWidth: 2)
+                if seconds > 0 {
+                    Text("\(seconds / 60):\(String(format: "%02d", seconds % 60))").font(.system(size: 13, weight: .bold)).monospacedDigit()
+                        .foregroundColor(Color(red: 245 / 255, green: 184 / 255, blue: 0))
+                } else {
+                    Image(systemName: "hand.raised.fill").font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(Color(red: 245 / 255, green: 184 / 255, blue: 0))
+                }
+            }
+            .frame(width: 54, height: 54)
+            .opacity(used ? 0.4 : 1)
+        }
+        .disabled(used)
+        .accessibilityLabel(seconds > 0 ? "Arrêter la pause" : used ? "Pause utilisée" : "Pause de 2 minutes")
+        .onAppear(perform: load)
+        .onReceive(timer) { _ in now = Date().timeIntervalSince1970 }
+    }
+
+    private func load() {
+        let saved = UserDefaults.standard.dictionary(forKey: key) ?? [:]
+        startedAt = (saved["startedAt"] as? Double) ?? 0
+        stopped = (saved["stopped"] as? Bool) ?? false
+        now = Date().timeIntervalSince1970
+    }
+
+    private func press() {
+        now = Date().timeIntervalSince1970
+        if used { return }
+        if startedAt == 0 {
+            startedAt = now
+            stopped = false
+            Task {
+                _ = try? await NativeAPI.shared.call("POST", "/rides/\(rideId)/messages", body: [
+                    "text": "Votre chauffeur a mis la course en pause pendant 2 minutes maximum. Il reprend ensuite la route.",
+                ])
+            }
+        } else {
+            stopped = true
+        }
+        UserDefaults.standard.set(["startedAt": startedAt, "stopped": stopped], forKey: key)
     }
 }
 
@@ -201,8 +388,28 @@ final class NativeGuidance {
     private var model: GuidanceModel?
     private var passView: GuidancePassView?
     private var hosting: UIHostingController<GuidanceOverlayView>?
-    private var active = false
+    private(set) var active = false
     private var changing = false
+    /// Courses dont le chauffeur a fermé le guidage : il ne se rouvre plus tout seul (bouton « Ouvrir le guidage GPS »).
+    private(set) var closedRides: Set<String> = []
+
+    /// Ouvre automatiquement le guidage intégré (Mapbox) dès qu'une course est acceptée.
+    func autoBegin(ride: JSON, attempt: Int = 0) {
+        let id = ride.s("id")
+        guard !active, !id.isEmpty, !closedRides.contains(id),
+              ["accepted", "arrived", "in_progress"].contains(ride.s("status")) else { return }
+        guard NativeLocation.shared.last != nil, bridgeVC?.view.window != nil else {
+            // Position GPS ou fenêtre pas encore prêtes : on réessaie quelques fois.
+            if attempt < 10 {
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    self?.autoBegin(ride: ride, attempt: attempt + 1)
+                }
+            }
+            return
+        }
+        begin(ride: ride) { _ in }
+    }
 
     private var plugin: StrasDriveNavigationPlugin? { StrasDriveNavigationPlugin.shared }
     private var bridgeVC: UIViewController? { plugin?.bridge?.viewController }
@@ -222,8 +429,9 @@ final class NativeGuidance {
             Task { @MainActor in
                 switch name {
                 case "banner": model?.apply(banner: data)
+                case "progress": model?.apply(progress: data)
                 case "userMoved": model?.userMoved = true
-                case "closed": NativeGuidance.shared.end()
+                case "closed": NativeGuidance.shared.closeByUser()
                 default: break
                 }
             }
@@ -279,7 +487,7 @@ final class NativeGuidance {
         (plugin?.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
         let root = GuidanceOverlayView(model: model,
                                        recenter: { [weak self] in self?.plugin?.performRecenter {} },
-                                       quit: { [weak self] in self?.end() })
+                                       quit: { [weak self] in self?.closeByUser() })
         let host = UIHostingController(rootView: root)
         host.view.backgroundColor = .clear
         let pass = GuidancePassView(frame: window.bounds)
@@ -325,6 +533,12 @@ final class NativeGuidance {
         } else {
             plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: []) {}
         }
+    }
+
+    /// Le chauffeur ferme lui-même le guidage : pas de réouverture automatique pour cette course.
+    func closeByUser() {
+        if let id = model?.id { closedRides.insert(id) }
+        end()
     }
 
     /// Ferme le guidage et revient à l'interface native.
