@@ -431,7 +431,8 @@ struct DriverIdleView: View {
     /// Règle serveur : à −20 € de solde ou moins, plus de courses en espèces ; sous −25 €, plus de passage en ligne.
     /// Sans ce bandeau, le chauffeur ne comprend pas pourquoi aucune course n'arrive.
     @ViewBuilder private var debtBanner: some View {
-        if let balance = model.walletBalance, balance <= -20 {
+        // Chauffeur exempté par l'admin (drivers.cash_debt_exempt) : la règle ne s'applique pas, pas de bandeau.
+        if !model.driver.b("cashDebtExempt"), let balance = model.walletBalance, balance <= -20 {
             let blocked = balance < -25
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 18)).foregroundColor(Color(red: 1, green: 0.62, blue: 0.2))
