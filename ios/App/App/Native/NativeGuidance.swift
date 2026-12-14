@@ -87,6 +87,20 @@ final class GuidanceModel: ObservableObject {
     }
 }
 
+private struct OverlayRectsKey: PreferenceKey {
+    static var defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
+}
+
+private extension View {
+    /// Signale la zone occupée par ce bloc, en coordonnées écran (= celles de la page web qui couvre l'écran).
+    func reportsOverlayRect() -> some View {
+        background(GeometryReader { g in
+            Color.clear.preference(key: OverlayRectsKey.self, value: [g.frame(in: .global)])
+        })
+    }
+}
+
 struct GuidanceOverlayView: View {
     @ObservedObject var model: GuidanceModel
     let recenter: () -> Void
@@ -114,7 +128,7 @@ struct GuidanceOverlayView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            banner
+            banner.reportsOverlayRect()
             Spacer(minLength: 0)
             HStack {
                 Spacer()
@@ -126,8 +140,10 @@ struct GuidanceOverlayView: View {
                     }.accessibilityLabel("Recentrer la carte")
                 }
             }.padding(.horizontal, 14).padding(.bottom, 8)
-            sheet
+            .reportsOverlayRect()
+            sheet.reportsOverlayRect()
         }
+        .onPreferenceChange(OverlayRectsKey.self) { rects in NativeGuidance.setOverlayHoles(rects) }
         .onReceive(clock) { now = $0 }
         .sheet(isPresented: $showChat) { ChatView(rideId: model.id, me: "driver") }
         .sheet(isPresented: $pinOpen) { pinSheet }
@@ -390,6 +406,12 @@ final class NativeGuidance {
     private var hosting: UIHostingController<GuidanceOverlayView>?
     private(set) var active = false
     private var changing = false
+    /// Zones du bandeau et du volet natifs : les touchers y vont aux boutons, pas à la carte.
+    static var overlayHoles: [CGRect] = []
+    static func setOverlayHoles(_ rects: [CGRect]) {
+        overlayHoles = rects.filter { $0.width > 0 && $0.height > 0 }.map { $0.insetBy(dx: -4, dy: -4) }
+        NavPassThrough.holes = overlayHoles
+    }
     /// Courses dont le chauffeur a fermé le guidage : il ne se rouvre plus tout seul (bouton « Ouvrir le guidage GPS »).
     private(set) var closedRides: Set<String> = []
 
@@ -463,7 +485,7 @@ final class NativeGuidance {
         plugin.performStart(a: here.latitude, b: here.longitude, c: t.d("lat"), d: t.d("lng"), wantsEmbedded: true,
                             top: 0, bottom: 0, focus: focus, key: key,
                             resolve: { [weak self] in
-            plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: []) {
+            plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {
                 Task { @MainActor in
                     StrasDriveNavigationPlugin.nativeControlled = true
                     self?.showOverlay(window: window)
@@ -508,7 +530,7 @@ final class NativeGuidance {
         container.addSubview(pass)
         container.bringSubviewToFront(pass)
         host.didMove(toParent: bridge)
-        NavPassThrough.overlay = pass
+
         hosting = host
         passView = pass
         model.startPolling()
@@ -530,7 +552,7 @@ final class NativeGuidance {
                 plugin.performStart(a: here.coordinate.latitude, b: here.coordinate.longitude, c: t.d("lat"), d: t.d("lng"),
                                     wantsEmbedded: true, top: 0, bottom: 0, focus: focus, key: "\(model.id)-d",
                                     resolve: {
-                    plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: []) {
+                    plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {
                         Task { @MainActor in
                             StrasDriveNavigationPlugin.nativeControlled = true
                             (plugin.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
@@ -540,7 +562,7 @@ final class NativeGuidance {
                 }, reject: { _ in Task { @MainActor in self.changing = false } })
             }
         } else {
-            plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: []) {}
+            plugin.applyLayout(top: 0, bottom: 0, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {}
         }
     }
 
@@ -562,7 +584,6 @@ final class NativeGuidance {
             host.removeFromParent()
         }
         passView?.removeFromSuperview()
-        NavPassThrough.overlay = nil
         hosting = nil
         passView = nil
         StrasDriveNavigationPlugin.eventSink = nil
