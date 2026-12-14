@@ -17,6 +17,8 @@ final class DriverModel: ObservableObject {
     @Published var error = ""
     @Published var loaded = false
     @Published var todayEarnings: Double = 0
+    @Published var lastRideEarnings: Double = 0
+    @Published var toggling: String?
 
     private var loop: Task<Void, Never>?
     private var lastSent: Date = .distantPast
@@ -47,11 +49,43 @@ final class DriverModel: ObservableObject {
     private func refreshProfile() async {
         if let res = try? await NativeAPI.shared.call("GET", "/drivers/me") {
             driver = res.o("driver")
-            if let e = try? await NativeAPI.shared.call("GET", "/drivers/me/earnings") { todayEarnings = e.o("today").d("earnings") }
+            if let e = try? await NativeAPI.shared.call("GET", "/drivers/me/earnings") {
+                todayEarnings = e.o("today").d("earnings")
+                lastRideEarnings = (e.a("recentRides").first ?? [:]).o("fare").d("driverEarnings")
+            }
             if !busy { online = driver.b("isOnline") }
             updateTracking()
         }
         loaded = true
+    }
+
+    func reloadProfile() { Task { await refreshProfile() } }
+
+    /// StrasDrive Pet : ajoute ou retire la gamme « pet » des gammes acceptées.
+    func togglePet() {
+        guard toggling == nil else { return }
+        if driver.s("vehicleClass") == "pet" { error = "StrasDrive Pet est votre gamme principale."; return }
+        var classes = (driver["acceptsClasses"] as? [String]) ?? []
+        if classes.contains("pet") { classes.removeAll { $0 == "pet" } } else { classes.append("pet") }
+        save("pet", "/drivers/me/classes", ["acceptsClasses": classes])
+    }
+
+    /// Courses en espèces : accepte ou refuse.
+    func toggleCash() {
+        guard toggling == nil else { return }
+        let current = (driver.o("tripPrefs")["acceptCash"] as? Bool) ?? true
+        save("cash", "/drivers/me/preferences", ["tripPrefs": ["acceptCash": !current]])
+    }
+
+    private func save(_ key: String, _ path: String, _ body: JSON) {
+        toggling = key; error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("PATCH", path, body: body)
+                if res.has("driver") { driver = res.o("driver") }
+            } catch { self.error = error.localizedDescription }
+            toggling = nil
+        }
     }
 
     private func refreshRide() async {
@@ -179,135 +213,11 @@ struct DriverHomeView: View {
         }
     }
 
-    @State private var sheet: String?
-
-    private var idle: some View {
-        ZStack {
-            MapPane(pins: []).ignoresSafeArea()
-            VStack(spacing: 0) {
-                topCard
-                Spacer()
-            }
-            VStack {
-                Spacer()
-                HStack(alignment: .bottom) {
-                    VStack(spacing: 10) {
-                        roundButton("lightbulb", tint: Theme.gold) { sheet = "idea" }
-                        roundButton("exclamationmark.triangle", tint: Theme.gold) { sheet = "problem" }
-                        Button { sheet = "sos" } label: {
-                            Text("SOS").font(.system(size: 13, weight: .heavy)).foregroundColor(Color(red: 1, green: 0.35, blue: 0.4))
-                                .frame(width: 46, height: 46).background(Color.black.opacity(0.78)).clipShape(Circle())
-                                .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
-                        }
-                    }
-                    Spacer()
-                    if !model.online { goButton }
-                    Spacer()
-                    Color.clear.frame(width: 46, height: 46)
-                }
-                .padding(.horizontal, 14).padding(.bottom, model.online ? 14 : 18)
-                if model.online { onlineSheet }
-            }
-            if !model.error.isEmpty {
-                VStack { Spacer(); ErrorText(message: model.error).padding(10).background(Theme.card).cornerRadius(12).padding(.bottom, 130) }
-            }
-        }
-        .navigationBarHidden(true)
-        .sheet(item: Binding(get: { sheet.map { SheetID(id: $0) } }, set: { sheet = $0?.id })) { k in
-            if k.id == "sos" { SOSView() }
-            else { NavigationView { SupportView() }.accentColor(Theme.gold) }
-        }
-    }
-
-    private func roundButton(_ icon: String, tint: Color, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundColor(tint)
-                .frame(width: 46, height: 46).background(Color.black.opacity(0.78)).clipShape(Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
-        }
-    }
-
-    private var topCard: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                Text("S").font(.system(size: 18, weight: .black)).foregroundColor(Theme.gold)
-                    .frame(width: 30, height: 30).background(Color.white.opacity(0.08)).clipShape(Circle())
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text("StrasDrive").font(.system(size: 16, weight: .bold)).foregroundColor(Theme.text)
-                        Text("Gold").font(.system(size: 10, weight: .bold)).foregroundColor(Theme.gold)
-                            .padding(.horizontal, 5).padding(.vertical, 1).overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.gold.opacity(0.6), lineWidth: 1))
-                    }
-                    HStack(spacing: 5) {
-                        Circle().fill(model.online ? Theme.gold : Color.gray).frame(width: 6, height: 6)
-                        Text(model.online ? "EN LIGNE" : "HORS LIGNE").font(.system(size: 10.5, weight: .bold)).foregroundColor(model.online ? Theme.gold : Theme.muted)
-                    }
-                }
-                Spacer()
-                NavigationLink(destination: GoldView()) { chip("sparkles") }
-                NavigationLink(destination: WalletView()) { chip("banknote") }
-            }
-            VStack(spacing: 1) {
-                Text("Aujourd’hui").font(.system(size: 13)).foregroundColor(Theme.muted)
-                Text(euro(model.todayEarnings)).font(.system(size: 17, weight: .bold)).foregroundColor(Theme.text)
-            }
-        }
-        .padding(12)
-        .background(Color(red: 0.07, green: 0.07, blue: 0.075).opacity(0.94))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
-        .padding(.horizontal, 12).padding(.top, 8)
-    }
-
-    private func chip(_ icon: String) -> some View {
-        Image(systemName: icon).font(.system(size: 15)).foregroundColor(Theme.gold)
-            .frame(width: 38, height: 38).background(Theme.gold.opacity(0.10)).clipShape(Circle())
-            .overlay(Circle().stroke(Theme.gold.opacity(0.5), lineWidth: 1.2))
-    }
-
-    private var goButton: some View {
-        Button { model.setOnline(true) } label: {
-            ZStack {
-                Capsule().stroke(Theme.gold.opacity(0.35), lineWidth: 1.5).frame(width: 120, height: 84)
-                Capsule().fill(Color.black.opacity(0.8)).frame(width: 104, height: 68)
-                Capsule().stroke(Theme.gold, lineWidth: 2).frame(width: 104, height: 68)
-                if model.busy { ProgressView() } else { Text("GO").font(.system(size: 22, weight: .heavy)).foregroundColor(Theme.gold) }
-            }
-        }.disabled(model.busy)
-    }
-
-    private var onlineSheet: some View {
-        VStack(spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Vous êtes en ligne").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
-                    Text("En attente d’une course").font(.system(size: 13)).foregroundColor(Theme.muted)
-                }
-                Spacer()
-            }
-            if let next = model.nextRide {
-                Text("Course suivante : \(next.o("pickup").s("address"))").font(.system(size: 13)).foregroundColor(Theme.gold)
-            }
-            Text("Prêt pour votre prochaine course").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text).padding(.top, 6)
-            Text("Vous recevez les nouvelles demandes ici. Vos clients privés peuvent voir votre position approximative tant que vous êtes en ligne.")
-                .font(.system(size: 14)).foregroundColor(Theme.muted).multilineTextAlignment(.center)
-            Button { model.setOnline(false) } label: {
-                ZStack {
-                    Circle().stroke(Color(red: 0.93, green: 0.25, blue: 0.3).opacity(0.7), lineWidth: 3).frame(width: 76, height: 76)
-                    Image(systemName: "power").font(.system(size: 26, weight: .semibold)).foregroundColor(Color(red: 0.93, green: 0.25, blue: 0.3))
-                }
-            }.disabled(model.busy).padding(.vertical, 4)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        .background(Color(red: 0.07, green: 0.07, blue: 0.075))
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line, lineWidth: 1))
-        .padding(.horizontal, 8)
-    }
+    private var idle: some View { DriverIdleView().environmentObject(model) }
 }
 
 struct SOSView: View {
+    var onClose: (() -> Void)? = nil
     @Environment(\.presentationMode) private var presentation
     private let items: [(String, String, String)] = [
         ("SAMU", "Urgence médicale", "15"), ("Police / Gendarmerie", "Danger, agression, accident", "17"),
@@ -323,7 +233,7 @@ struct SOSView: View {
                     HStack {
                         Text("SOS — Urgences en France").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text)
                         Spacer()
-                        Button { presentation.wrappedValue.dismiss() } label: {
+                        Button { if let close = onClose { close() } else { presentation.wrappedValue.dismiss() } } label: {
                             Image(systemName: "xmark").foregroundColor(Theme.text).frame(width: 34, height: 34).background(Color.white.opacity(0.1)).clipShape(Circle())
                         }
                     }
