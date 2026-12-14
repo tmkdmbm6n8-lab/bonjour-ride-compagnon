@@ -35,6 +35,16 @@ final class RiderModel: ObservableObject {
         do {
             let res = try await NativeAPI.shared.call("GET", "/rides/active?view=rider")
             if let next = res["ride"] as? JSON {
+                let before = ride?.s("status") ?? ""
+                let after = next.s("status")
+                if !before.isEmpty, before != after {
+                    switch after {
+                    case "accepted": NativeSound.play("driver-found")
+                    case "arrived": NativeSound.play("arrived")
+                    case "in_progress": NativeSound.play("started")
+                    default: break
+                    }
+                }
                 ride = next
             } else if let old = ride {
                 ride = nil
@@ -50,7 +60,8 @@ final class RiderModel: ObservableObject {
         guard !id.isEmpty else { return }
         if let res = try? await NativeAPI.shared.call("GET", "/rides/\(id)") {
             let r = res.has("ride") ? res.o("ride") : res
-            if r.s("status") == "completed" { completed = r }
+            if r.s("status") == "completed" { completed = r; NativeSound.play("completed") }
+            else if r.s("status") == "cancelled" { NativeSound.play("cancelled") }
         }
     }
 }

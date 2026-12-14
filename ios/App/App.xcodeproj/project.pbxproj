@@ -33,6 +33,7 @@
 		4F2AA3062FA520000075D006 /* NativeExtraViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2062FA520000075C006 /* NativeExtraViews.swift */; };
 		4F2AA3072FA520000075D007 /* NativeMediaViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2072FA520000075C007 /* NativeMediaViews.swift */; };
 		4F2AA3082FA520000075D008 /* NativeGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2082FA520000075C008 /* NativeGuidance.swift */; };
+		4F2AA30A2FA520000075D00A /* NativeSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA20A2FA520000075C00A /* NativeSound.swift */; };
 		4F2AA3092FA520000075D009 /* NativeDriverHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA2092FA520000075C009 /* NativeDriverHome.swift */; };
 /* End PBXBuildFile section */
 
@@ -87,6 +88,7 @@
 		4F2AA2062FA520000075C006 /* NativeExtraViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeExtraViews.swift; sourceTree = "<group>"; };
 		4F2AA2072FA520000075C007 /* NativeMediaViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMediaViews.swift; sourceTree = "<group>"; };
 		4F2AA2082FA520000075C008 /* NativeGuidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeGuidance.swift; sourceTree = "<group>"; };
+		4F2AA20A2FA520000075C00A /* NativeSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSound.swift; sourceTree = "<group>"; };
 		4F2AA2092FA520000075C009 /* NativeDriverHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDriverHome.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -197,6 +199,7 @@
 				4F2AA2072FA520000075C007 /* NativeMediaViews.swift */,
 				4F2AA2082FA520000075C008 /* NativeGuidance.swift */,
 				4F2AA2092FA520000075C009 /* NativeDriverHome.swift */,
+				4F2AA20A2FA520000075C00A /* NativeSound.swift */,
 			);
 			path = Native;
 			sourceTree = "<group>";
@@ -341,6 +344,7 @@
 				4F2AA3072FA520000075D007 /* NativeMediaViews.swift in Sources */,
 				4F2AA3082FA520000075D008 /* NativeGuidance.swift in Sources */,
 				4F2AA3092FA520000075D009 /* NativeDriverHome.swift in Sources */,
+				4F2AA30A2FA520000075D00A /* NativeSound.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

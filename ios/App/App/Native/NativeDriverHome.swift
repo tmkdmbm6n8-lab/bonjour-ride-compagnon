@@ -26,7 +26,12 @@ struct MapPane: UIViewRepresentable {
 
     func updateUIView(_ map: MapView, context: Context) {
         let c = context.coordinator
-        if c.online != online { Self.applyPuck(map, online: online); c.online = online }
+        if c.online != online {
+            Self.applyPuck(map, online: online); c.online = online
+            if let here = location.last?.coordinate, pins.isEmpty {
+                map.camera.ease(to: CameraOptions(center: here, zoom: online ? 16 : 13, bearing: 0, pitch: 0), duration: online ? 1.4 : 0.65)
+            }
+        }
         let here = location.last?.coordinate
         if pins.isEmpty {
             c.manager?.annotations = []
@@ -364,6 +369,7 @@ struct DriverIdleView: View {
     @State private var showLast = false
     @State private var goldActive = false
     @State private var supportOpen = false
+    @State private var statusOpen = false
 
     private var petActive: Bool {
         let classes = (model.driver["acceptsClasses"] as? [String]) ?? []
@@ -376,11 +382,11 @@ struct DriverIdleView: View {
         ZStack {
             MapPane(pins: [], follow: true, online: model.online).ignoresSafeArea()
             VStack(spacing: 0) { topCard; Spacer() }
-            VStack {
+            VStack(spacing: 0) {
                 Spacer()
                 HStack(alignment: .bottom) {
                     VStack(spacing: 12) {
-                        round("lightbulb.fill", tint: Theme.gold, ring: Color.white.opacity(0.12)) { modal = "idea" }
+                        bulbButton
                         round("exclamationmark.triangle", tint: Theme.gold, ring: Theme.gold.opacity(0.7)) { modal = "report" }
                         Button { modal = "sos" } label: {
                             Text("SOS").font(.system(size: 15, weight: .heavy)).foregroundColor(Color(red: 1, green: 0.5, blue: 0.6))
@@ -393,9 +399,10 @@ struct DriverIdleView: View {
                     Spacer()
                     round("questionmark.circle", tint: Color(white: 0.85), ring: Color.white.opacity(0.18)) { modal = "faq" }
                 }
-                .padding(.horizontal, 14).padding(.bottom, 14)
-                if model.online { onlineSheet }
+                .padding(.horizontal, 14).padding(.bottom, model.online ? 12 : 14)
+                if model.online { onlineStrip.transition(.move(edge: .bottom)) }
             }
+            .animation(.easeInOut(duration: 0.3), value: model.online)
             if !model.error.isEmpty {
                 VStack { Spacer(); ErrorText(message: model.error).padding(10).background(Theme.card).cornerRadius(12).padding(.bottom, 150) }
             }
@@ -432,15 +439,24 @@ struct DriverIdleView: View {
         }
     }
 
+    private var bulbButton: some View {
+        Button { modal = "idea" } label: {
+            Image(systemName: "lightbulb.fill").font(.system(size: 21)).foregroundColor(.white)
+                .frame(width: 56, height: 56).background(Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.92)).clipShape(Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1.5))
+                .shadow(color: Color.white.opacity(0.6), radius: 9)
+        }
+    }
+
     private func islandButton(_ icon: String, active: Bool, busy: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 16, weight: .regular))
-                .foregroundColor(active ? Theme.gold : Color(white: 0.7))
+                .foregroundColor(active ? .white : Color(white: 0.7))
                 .frame(width: 36, height: 36)
-                .background(active ? Theme.gold.opacity(0.14) : Color.white.opacity(0.08))
+                .background(active ? Color.white.opacity(0.16) : Color.white.opacity(0.08))
                 .clipShape(Circle())
-                .overlay(Circle().stroke(active ? Theme.gold : Color.white.opacity(0.1), lineWidth: 1.6))
-                .shadow(color: active ? Theme.gold.opacity(0.5) : .clear, radius: 7)
+                .overlay(Circle().stroke(active ? Color.white : Color.white.opacity(0.1), lineWidth: 1.6))
+                .shadow(color: active ? Color.white.opacity(0.65) : .clear, radius: 7)
                 .opacity(busy ? 0.6 : 1)
         }.disabled(busy)
     }
@@ -484,41 +500,144 @@ struct DriverIdleView: View {
         .padding(.horizontal, 12).padding(.top, 8)
     }
 
+    private func ringFrame(_ t: Double, offset: Double) -> (CGFloat, Double) {
+        let p = (t + offset).truncatingRemainder(dividingBy: 8) / 8
+        let scale = 0.85 + 0.6 * p
+        let opacity = p < 0.2 ? 0.6 * (p / 0.2) : 0.6 * (1 - (p - 0.2) / 0.8)
+        return (CGFloat(scale), opacity)
+    }
+
     private var goButton: some View {
         Button { model.setOnline(true) } label: {
             ZStack {
-                Capsule().fill(Theme.gold.opacity(0.06)).frame(width: 122, height: 80)
-                Capsule().stroke(Theme.gold.opacity(0.4), lineWidth: 2.5).frame(width: 122, height: 80)
+                if !model.busy {
+                    TimelineView(.animation) { tl in
+                        let t = tl.date.timeIntervalSinceReferenceDate
+                        ZStack {
+                            ForEach([0.0, 4.0], id: \.self) { off in
+                                let f = ringFrame(t, offset: off)
+                                Capsule().stroke(Theme.gold, lineWidth: 2).frame(width: 110, height: 72)
+                                    .scaleEffect(f.0).opacity(f.1)
+                            }
+                        }
+                    }
+                }
+                Capsule().fill(Theme.gold.opacity(0.06)).frame(width: 110, height: 72)
+                Capsule().stroke(Theme.gold.opacity(0.4), lineWidth: 2.5).frame(width: 110, height: 72)
                 Capsule().fill(Color(red: 0.1, green: 0.08, blue: 0.02).opacity(0.95)).frame(width: 92, height: 54)
                 Capsule().stroke(Theme.gold.opacity(0.85), lineWidth: 1.6).frame(width: 92, height: 54)
                 if model.busy { ProgressView() } else { Text("GO").font(.system(size: 22, weight: .bold)).tracking(1).foregroundColor(Theme.gold) }
             }
+            .frame(width: 130, height: 90).offset(y: -8)
         }.disabled(model.busy)
     }
 
-    private var onlineSheet: some View {
-        VStack(spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Vous êtes en ligne").font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
-                    Text("En attente d’une course").font(.system(size: 13)).foregroundColor(Color(white: 0.6))
+    private var stripColor: Color { Color(red: 12 / 255, green: 13 / 255, blue: 18 / 255) }
+
+    private var onlineStrip: some View {
+        let panelH = max(210, UIScreen.main.bounds.height * 0.5 - 150)
+        return VStack(spacing: 0) {
+            Button { toggleStatus() } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Vous êtes en ligne").font(.system(size: 14, weight: .medium)).foregroundColor(.white)
+                        Text("En attente d’une course").font(.system(size: 11)).foregroundColor(Color(white: 0.6))
+                    }
+                    Spacer()
+                    VStack(spacing: 2) {
+                        Image(systemName: "chevron.up").font(.system(size: 14, weight: .semibold)).foregroundColor(Color(white: 0.8))
+                            .rotationEffect(.degrees(statusOpen ? 180 : 0))
+                        SonarRadar().frame(width: 30, height: 30)
+                    }
                 }
-                Spacer()
+                .padding(.horizontal, 18).frame(minHeight: 64).frame(maxWidth: .infinity)
+                .background(WaveSweep())
+                .contentShape(Rectangle())
+            }.buttonStyle(PlainButtonStyle())
+            VStack(spacing: 10) {
+                Circle().fill(Theme.gold).frame(width: 7, height: 7).padding(.top, 14)
+                Text("Prêt pour votre prochaine course").font(.system(size: 15, weight: .medium)).foregroundColor(.white)
+                Text("Vous recevrez les nouvelles demandes ici. Vos clients privés peuvent voir votre position approximative tant que vous êtes en ligne.")
+                    .font(.system(size: 12)).foregroundColor(Color(red: 148 / 255, green: 163 / 255, blue: 184 / 255))
+                    .multilineTextAlignment(.center).frame(maxWidth: 320)
+                Spacer(minLength: 4)
+                Button { model.setOnline(false) } label: { PowerOrbit() }.disabled(model.busy)
+                Spacer(minLength: 8)
             }
-            Text("Prêt pour votre prochaine course").font(.system(size: 17, weight: .semibold)).foregroundColor(.white).padding(.top, 6)
-            Text("Vous recevez les nouvelles demandes ici. Vos clients privés peuvent voir votre position approximative tant que vous êtes en ligne.")
-                .font(.system(size: 14)).foregroundColor(Color(white: 0.6)).multilineTextAlignment(.center)
-            Button { model.setOnline(false) } label: {
-                ZStack {
-                    Circle().stroke(Color(red: 0.93, green: 0.25, blue: 0.3).opacity(0.7), lineWidth: 3).frame(width: 76, height: 76)
-                    Image(systemName: "power").font(.system(size: 26, weight: .semibold)).foregroundColor(Color(red: 0.93, green: 0.25, blue: 0.3))
-                }
-            }.disabled(model.busy).padding(.vertical, 4)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity).frame(height: statusOpen ? panelH : 0).clipped().opacity(statusOpen ? 1 : 0)
         }
-        .padding(16).frame(maxWidth: .infinity)
-        .background(Color(red: 14 / 255, green: 17 / 255, blue: 23 / 255))
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.08), lineWidth: 1))
-        .padding(.horizontal, 8)
+        .background(stripColor)
+        .gesture(DragGesture(minimumDistance: 20).onEnded { v in
+            if v.translation.height < -45, !statusOpen { toggleStatus() }
+            else if v.translation.height > 45, statusOpen { toggleStatus() }
+        })
+    }
+
+    private func toggleStatus() {
+        withAnimation(.timingCurve(0.22, 0.61, 0.36, 1, duration: 0.45)) { statusOpen.toggle() }
+    }
+}
+
+// MARK: - Animations de l'état « en ligne » (identiques au site)
+
+/// Radar : 3 cercles, croix, balayage tournant (1 tour / 4 s), jaune #ffd329.
+struct SonarRadar: View {
+    private let c = Color(red: 1, green: 211 / 255, blue: 41 / 255)
+    var body: some View {
+        TimelineView(.animation) { tl in
+            let angle = (tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4) * 360
+            ZStack {
+                Circle().stroke(c.opacity(0.9), lineWidth: 1)
+                Circle().stroke(c.opacity(0.55), lineWidth: 1).scaleEffect(0.66)
+                Circle().stroke(c.opacity(0.4), lineWidth: 1).scaleEffect(0.33)
+                Rectangle().fill(c.opacity(0.35)).frame(width: 1)
+                Rectangle().fill(c.opacity(0.35)).frame(height: 1)
+                Circle().fill(AngularGradient(gradient: Gradient(stops: [
+                    .init(color: c.opacity(0), location: 0.0), .init(color: c.opacity(0), location: 0.7),
+                    .init(color: c.opacity(0.7), location: 1.0)]), center: .center))
+                    .rotationEffect(.degrees(angle))
+            }
+        }
+    }
+}
+
+/// Vague lumineuse qui traverse la bande pendant les derniers 32 % de chaque cycle de 4 s.
+struct WaveSweep: View {
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { tl in
+                let phase = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4
+                let active = phase > 0.68
+                let p = active ? (phase - 0.68) / 0.32 : 0
+                let x = (0.45 - 1.45 * p) * geo.size.width
+                LinearGradient(colors: [.clear, Color(red: 1, green: 0.83, blue: 0.16).opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: geo.size.width * 0.6)
+                    .offset(x: x)
+                    .opacity(active ? 1 - p * 0.6 : 0)
+            }
+        }.clipped()
+    }
+}
+
+/// Bouton rouge d'arrêt avec anneau orbital (arcs haut/bas, -60° ↔ 120°, 8 s).
+struct PowerOrbit: View {
+    @State private var turned = false
+    private let red = Color(red: 248 / 255, green: 113 / 255, blue: 113 / 255)
+    var body: some View {
+        ZStack {
+            Circle().fill(LinearGradient(colors: [Color(red: 42 / 255, green: 11 / 255, blue: 14 / 255), Color(red: 24 / 255, green: 5 / 255, blue: 7 / 255)], startPoint: .top, endPoint: .bottom))
+                .frame(width: 72, height: 72)
+            Circle().stroke(red.opacity(0.45), lineWidth: 1.5).frame(width: 72, height: 72)
+            Image(systemName: "power").font(.system(size: 30, weight: .medium)).foregroundColor(red)
+            ZStack {
+                Circle().trim(from: 0.625, to: 0.875).stroke(red, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                Circle().trim(from: 0.125, to: 0.375).stroke(red, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
+            .frame(width: 88, height: 88)
+            .rotationEffect(.degrees(turned ? 120 : -60))
+        }
+        .frame(width: 96, height: 96)
+        .onAppear { withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) { turned = true } }
     }
 }

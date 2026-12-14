@@ -23,6 +23,8 @@ final class DriverModel: ObservableObject {
     private var loop: Task<Void, Never>?
     private var lastSent: Date = .distantPast
     private var lastOfferId = ""
+    private var stopRing: (() -> Void)?
+    private var lastOfferWasMine = false
 
     func start() {
         loop?.cancel()
@@ -101,10 +103,14 @@ final class DriverModel: ObservableObject {
         let next = res["offer"] as? JSON
         if let n = next, n.s("rideId") != lastOfferId {
             lastOfferId = n.s("rideId")
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            AudioServicesPlaySystemSound(1007)
+            stopRing?()
+            let kind = n.s("rideId").isEmpty ? "reservation-offer" : (n.s("phase") == "destination" ? "destination-offer" : "offer")
+            stopRing = NativeSound.ring(kind)
         }
-        if next == nil { lastOfferId = "" }
+        if next == nil {
+            if !lastOfferId.isEmpty { stopRing?(); stopRing = nil; if lastOfferWasMine == false { NativeSound.play("cancelled") } }
+            lastOfferId = ""; lastOfferWasMine = false
+        }
         offer = next
     }
 
@@ -144,7 +150,8 @@ final class DriverModel: ObservableObject {
                 }
                 _ = try await NativeAPI.shared.call("POST", "/drivers/me/status", body: body)
                 online = on
-                if !on { offer = nil }
+                NativeSound.play(on ? "driver-online" : "driver-offline")
+                if !on { offer = nil; stopRing?(); stopRing = nil }
                 updateTracking()
             } catch { self.error = error.localizedDescription }
             busy = false
@@ -156,7 +163,11 @@ final class DriverModel: ObservableObject {
         defer { busy = false }
         do {
             _ = try await NativeAPI.shared.call("POST", "/rides/\(id)/\(action)", body: body)
-            if action == "complete" { ReviewPrompt.noteCompletedRide() }
+            if action == "complete" { ReviewPrompt.noteCompletedRide(); NativeSound.play("completed") }
+            if action == "accept" || action == "decline" {
+                stopRing?(); stopRing = nil; lastOfferWasMine = true
+                NativeSound.play(action == "accept" ? "offer-accepted" : "offer-dismissed")
+            }
             offer = nil
             await refreshRide()
             return true
