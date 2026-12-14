@@ -29,7 +29,9 @@ struct MapPane: UIViewRepresentable {
         if c.online != online {
             Self.applyPuck(map, online: online); c.online = online
             if let here = location.last?.coordinate, pins.isEmpty {
-                map.camera.ease(to: CameraOptions(center: here, zoom: online ? 16 : 13, bearing: 0, pitch: 0), duration: online ? 1.4 : 0.65)
+                let target = CameraOptions(center: here, zoom: online ? CGFloat(16) : CGFloat(13), bearing: 0, pitch: 0)
+                let seconds: TimeInterval = online ? 1.4 : 0.65
+                _ = map.camera.ease(to: target, duration: seconds, curve: .easeInOut, completion: nil)
             }
         }
         let here = location.last?.coordinate
@@ -514,8 +516,8 @@ struct DriverIdleView: View {
                     TimelineView(.animation) { tl in
                         let t = tl.date.timeIntervalSinceReferenceDate
                         ZStack {
-                            ForEach([0.0, 4.0], id: \.self) { off in
-                                let f = ringFrame(t, offset: off)
+                            ForEach(0..<2, id: \.self) { i in
+                                let f = ringFrame(t, offset: i == 0 ? 0 : 4)
                                 Capsule().stroke(Theme.gold, lineWidth: 2).frame(width: 110, height: 72)
                                     .scaleEffect(f.0).opacity(f.1)
                             }
