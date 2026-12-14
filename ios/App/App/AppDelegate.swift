@@ -8,6 +8,7 @@ import MapboxNavigationUIKit
 import MapboxMaps
 import UserNotifications
 import AudioToolbox
+import AVFoundation
 #if canImport(LiveActivityPlugin)
 import LiveActivityPlugin
 #endif
@@ -58,7 +59,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 // Controller unique pour enregistrer les plugins Capacitor
 class StrasDriveBridgeViewController: CAPBridgeViewController {
+    static func configureAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? session.setActive(true)
+    }
+
     override func capacitorDidLoad() {
+        // Les sons de l'app (nouvelle course, message…) doivent sonner même avec le mode silencieux,
+        // sans couper la musique ni la voix du guidage.
+        Self.configureAudioSession()
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Self.configureAudioSession()
+        }
         bridge?.registerPluginInstance(StrasDriveSecurityPlugin())
         bridge?.registerPluginInstance(StrasDriveNavigationPlugin())
         bridge?.registerPluginInstance(StrasDriveTrackingPlugin())
