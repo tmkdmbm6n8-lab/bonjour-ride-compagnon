@@ -694,7 +694,6 @@ fun DriverRideView(model: DriverModel, ride: Json) {
             NativeGuidance.begin(ride) { guideError = it ?: "" }
         }
         ErrorText(guideError)
-        GoldButton("Guidage version web (secours)", filled = false) { WebFallback.open("/driver/dashboard") }
         val phone = ride.o("rider").s("phone")
         if (phone.isNotEmpty()) GoldButton("Appeler le passager", filled = false, icon = Icons.Filled.Phone) { Browser.dial(phone) }
         GoldButton("Messages", filled = false, icon = Icons.AutoMirrored.Filled.Message) { showChat = true }
