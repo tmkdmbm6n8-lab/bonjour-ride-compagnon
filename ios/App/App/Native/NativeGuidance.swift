@@ -75,7 +75,11 @@ final class GuidanceModel: ObservableObject {
             if action == "start" { pin = "" }
             await refresh()
             if action == "complete" || action == "cancel" || action == "cancel_no_show" { onEnd?() }
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = error.localizedDescription
+            // Action refusée : la course a sans doute déjà changé d'état côté serveur → on se recale dessus.
+            await refresh()
+        }
     }
 
     func apply(slot data: [String: Any]) {
@@ -150,6 +154,7 @@ struct GuidanceOverlayView: View {
     @State private var soundIcon: UIImage?
     @State private var safetyOpen = false
     @State private var confirmNoShow = false
+    @State private var confirmFinish = false
     @State private var shareText: String?
     @State private var webPage: URL?
     @State private var now = Date()
@@ -221,6 +226,7 @@ struct GuidanceOverlayView: View {
         .sheet(isPresented: $pinOpen) { pinSheet }
         .sheet(isPresented: $profileOpen) { profileSheet }
         .sheet(isPresented: $safetyOpen) { safetySheet }
+        .sheet(isPresented: $confirmFinish) { finishSheet }
         .alert(isPresented: $confirmCancel) {
             Alert(title: Text("Annuler cette course ?"), message: Text("Le passager sera prévenu et la course relancée."),
                   primaryButton: .destructive(Text("Annuler la course")) {
@@ -606,7 +612,7 @@ struct GuidanceOverlayView: View {
         case "arrived":
             greenButton("Saisir le PIN pour démarrer", icon: "key.fill") { model.pin = ""; pinOpen = true }
         default:
-            greenButton("Terminer la course", icon: "flag.checkered") { Task { await model.act("complete") } }
+            greenButton("Terminer la course", icon: "checkmark.circle") { confirmFinish = true }
         }
     }
 
@@ -621,6 +627,42 @@ struct GuidanceOverlayView: View {
             .background(greenBg).clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(greenLine, lineWidth: 1.5))
         }.disabled(model.busy)
+    }
+
+    /// Confirmation avant de terminer (comme sur le site) : on peut terminer même avant la destination prévue.
+    private var finishSheet: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Terminer cette course ?").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                Text("Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination prévue.")
+                    .font(.system(size: 15)).foregroundColor(soft).fixedSize(horizontal: false, vertical: true)
+                if !model.error.isEmpty { Text(model.error).font(.system(size: 14)).foregroundColor(Theme.danger) }
+                Button { confirmFinish = false } label: {
+                    Text("Non, continuer la course").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).frame(height: 54)
+                        .background(GuidanceOverlayView.rgb(0x1E222B)).clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(GuidanceOverlayView.rgb(0x353A46), lineWidth: 1.5))
+                }.disabled(model.busy)
+                Button {
+                    Task {
+                        await model.act("complete")
+                        if model.error.isEmpty { confirmFinish = false }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if model.busy { ProgressView().tint(money) }
+                        Text(model.busy ? "Validation…" : "Oui, terminer la course").font(.system(size: 17, weight: .bold))
+                    }
+                    .foregroundColor(money).frame(maxWidth: .infinity).frame(height: 54)
+                    .background(greenBg).clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(greenLine, lineWidth: 1.5))
+                }.disabled(model.busy)
+                Spacer(minLength: 0)
+            }
+            .padding(22)
+        }
+        .onAppear { model.error = "" }
     }
 
     private var pinSheet: some View {
