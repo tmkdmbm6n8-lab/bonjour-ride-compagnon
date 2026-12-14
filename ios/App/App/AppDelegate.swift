@@ -9,6 +9,7 @@ import MapboxMaps
 import UserNotifications
 import AudioToolbox
 import AVFoundation
+import StoreKit
 #if canImport(LiveActivityPlugin)
 import LiveActivityPlugin
 #endif
@@ -143,8 +144,47 @@ public class StrasDriveDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "vibrate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "scheduleReminders", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestReview", returnType: CAPPluginReturnPromise)
     ]
+
+    /// Remplace tous les rappels de réservation (identifiants « resa-… ») par la liste reçue.
+    @objc func scheduleReminders(_ call: CAPPluginCall) {
+        let items = (call.getArray("items") as? [[String: Any]]) ?? []
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { call.resolve(); return }
+            center.getPendingNotificationRequests { pending in
+                let old = pending.map { $0.identifier }.filter { $0.hasPrefix("resa-") }
+                center.removePendingNotificationRequests(withIdentifiers: old)
+                for item in items {
+                    guard let id = item["id"] as? String, id.hasPrefix("resa-"),
+                          let at = (item["at"] as? NSNumber)?.doubleValue else { continue }
+                    let delay = at / 1000 - Date().timeIntervalSince1970
+                    if delay < 5 { continue }
+                    let content = UNMutableNotificationContent()
+                    content.title = (item["title"] as? String) ?? "StrasDrive"
+                    content.body = (item["body"] as? String) ?? ""
+                    content.sound = .default
+                    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+                    center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                }
+                call.resolve()
+            }
+        }
+    }
+
+    /// Demande l'avis App Store (iOS limite lui-même la fréquence d'affichage).
+    @objc func requestReview(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive }) {
+                SKStoreReviewController.requestReview(in: scene)
+            }
+            call.resolve()
+        }
+    }
 
     @objc func setBadge(_ call: CAPPluginCall) {
         let count = max(0, call.getInt("count") ?? 0)

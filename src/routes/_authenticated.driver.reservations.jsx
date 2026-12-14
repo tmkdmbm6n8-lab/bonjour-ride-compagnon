@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Plane, TrainFront, MapPin, Flag, CalendarDays, Clock, AlertCircle, Info, CheckCircle2 } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import { apiFetch } from "@/lib/archive-fetch";
+import { scheduleReminders } from "@/lib/native-device";
 
 function DriverReservations() {
   const [items, setItems] = useState([]);
@@ -45,6 +46,15 @@ function DriverReservations() {
         if (active) {
           setItems(data.reservations || []);
           setError("");
+          // Rappel sur l'iPhone 30 minutes avant chaque réservation acceptée.
+          scheduleReminders((data.reservations || [])
+            .filter((r) => r.scheduled_at && r.status !== "cancelled")
+            .map((r) => ({
+              id: `resa-${r.id}`,
+              title: "Réservation dans 30 minutes",
+              body: r.pickup?.address ? `Départ : ${r.pickup.address}` : "Préparez-vous pour votre réservation.",
+              at: new Date(r.scheduled_at).getTime() - 30 * 60 * 1000,
+            })));
         }
       } catch (e) {
         if (active) setError(e.message);

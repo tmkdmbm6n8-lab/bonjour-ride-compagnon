@@ -9,7 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import DriverLayout from "@/components/DriverLayout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/archive-navigation";
-import { vibrate, keepScreenAwake, setAppBadge } from "@/lib/native-device";
+import { vibrate, keepScreenAwake, setAppBadge, noteCompletedRide } from "@/lib/native-device";
 import {
   MessageCircle,
   KeyRound,
@@ -229,7 +229,7 @@ function DriverDashboard() {
   }
 
   async function handleComplete() {
-    return run(async () => setReceipt(await complete()));
+    return run(async () => { setReceipt(await complete()); noteCompletedRide(); });
   }
 
   async function handleCancel(reason) {
