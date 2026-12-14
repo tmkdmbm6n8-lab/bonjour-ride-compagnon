@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import Capacitor
 import CoreLocation
+import SafariServices
 
 // Guidage GPS piloté par l'interface native.
 // La carte Mapbox (caméra, flèche, bannière) reste celle du plugin existant, posée derrière la fenêtre.
@@ -73,7 +74,7 @@ final class GuidanceModel: ObservableObject {
             if action == "complete" { ReviewPrompt.noteCompletedRide() }
             if action == "start" { pin = "" }
             await refresh()
-            if action == "complete" || action == "cancel" { onEnd?() }
+            if action == "complete" || action == "cancel" || action == "cancel_no_show" { onEnd?() }
         } catch { self.error = error.localizedDescription }
     }
 
@@ -147,6 +148,10 @@ struct GuidanceOverlayView: View {
     @State private var pinOpen = false
     @State private var profileOpen = false
     @State private var soundIcon: UIImage?
+    @State private var safetyOpen = false
+    @State private var confirmNoShow = false
+    @State private var shareText: String?
+    @State private var webPage: URL?
     @State private var now = Date()
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -215,6 +220,7 @@ struct GuidanceOverlayView: View {
         .sheet(isPresented: $showChat) { ChatView(rideId: model.id, me: "driver") }
         .sheet(isPresented: $pinOpen) { pinSheet }
         .sheet(isPresented: $profileOpen) { profileSheet }
+        .sheet(isPresented: $safetyOpen) { safetySheet }
         .alert(isPresented: $confirmCancel) {
             Alert(title: Text("Annuler cette course ?"), message: Text("Le passager sera prévenu et la course relancée."),
                   primaryButton: .destructive(Text("Annuler la course")) {
@@ -387,29 +393,44 @@ struct GuidanceOverlayView: View {
                 }.accessibilityLabel("Détails")
             }
 
-            Text(target.s("address")).font(.system(size: 15)).foregroundColor(Theme.text.opacity(0.9)).lineLimit(2)
-
+            // Adresses cachées : elles n'apparaissent qu'en ouvrant le volet (flèche), avec le bouton Sécurité.
             if detailsOpen {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Passager : \(model.ride.o("rider").s("name", "Passager"))").font(.system(size: 14)).foregroundColor(soft)
-                    if model.status != "in_progress" {
-                        Text("Destination : \(model.ride.o("dropoff").s("address"))").font(.system(size: 14)).foregroundColor(soft).lineLimit(2)
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        addressLine(icon: "circle.fill", tint: GuidanceOverlayView.rgb(0x2EE07B), title: "Prise en charge",
+                                    value: model.ride.o("pickup").s("address", "Non renseignée"))
+                        addressLine(icon: "flag.fill", tint: red, title: "Dépôt",
+                                    value: model.ride.o("dropoff").s("address", "Non renseignée"))
                     }
-                    HStack(spacing: 10) {
-                        Button { showChat = true } label: { Label("Messages", systemImage: "message.fill") }
-                            .buttonStyle(GoldButtonStyle(filled: false))
-                        if !model.ride.o("rider").s("phone").isEmpty {
-                            Button {
-                                let digits = model.ride.o("rider").s("phone").filter { "+0123456789".contains($0) }
-                                if let url = URL(string: "tel://\(digits)") { UIApplication.shared.open(url) }
-                            } label: { Label("Appeler", systemImage: "phone.fill") }
-                                .buttonStyle(GoldButtonStyle(filled: false))
+                    Spacer(minLength: 0)
+                    Button { safetyOpen = true } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "checkmark.shield").font(.system(size: 24, weight: .semibold))
+                            Text("Sécurité").font(.system(size: 11, weight: .bold))
                         }
+                        .foregroundColor(GuidanceOverlayView.rgb(0x93C5FD))
+                        .frame(width: 70).frame(maxHeight: .infinity).padding(.vertical, 10)
+                        .background(GuidanceOverlayView.rgb(0x0F1C33)).clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(GuidanceOverlayView.rgb(0x3B82F6), lineWidth: 1.5))
                     }
+                    .accessibilityLabel("Sécurité et assistance")
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
             }
 
-            if model.status == "arrived" { waitingBars }
+            if model.status == "arrived" {
+                waitingBars
+                if waitElapsed >= 420 {
+                    Button { confirmNoShow = true } label: {
+                        Text("Annuler et recevoir la compensation").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity).frame(height: 50)
+                            .background(GuidanceOverlayView.rgb(0x1A1D25)).clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(GuidanceOverlayView.rgb(0x3A3F4B), lineWidth: 1.5))
+                    }.disabled(model.busy)
+                }
+            }
 
             if !model.error.isEmpty { Text(model.error).font(.system(size: 13)).foregroundColor(Theme.danger) }
 
@@ -430,6 +451,106 @@ struct GuidanceOverlayView: View {
         .background(sheetBg)
         .clipShape(TopRounded(radius: 26))
         .overlay(TopRounded(radius: 26).stroke(Color.white.opacity(0.06), lineWidth: 1))
+        .background(Color.clear.alert(isPresented: $confirmNoShow) {
+            Alert(title: Text("Le passager ne s'est pas présenté ?"),
+                  message: Text("La course sera annulée et la compensation prévue vous sera attribuée."),
+                  primaryButton: .destructive(Text("Annuler et recevoir la compensation")) {
+                      Task { await model.act("cancel_no_show", body: ["reason": "rider_no_show"]) }
+                  }, secondaryButton: .cancel(Text("Retour")))
+        })
+    }
+
+    private func addressLine(icon: String, tint: Color, title: String, value: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).font(.system(size: icon == "circle.fill" ? 10 : 14)).foregroundColor(tint)
+                .frame(width: 16).padding(.top, icon == "circle.fill" ? 5 : 2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 12)).foregroundColor(soft)
+                Text(value).font(.system(size: 15)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: Sécurité et assistance (comme sur le site), affichée en entier et défilable
+
+    private var safetySheet: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Sécurité et assistance").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    Spacer()
+                    Button { safetyOpen = false } label: {
+                        Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(GuidanceOverlayView.rgb(0x5A4A2A), lineWidth: 1.5))
+                    }.accessibilityLabel("Fermer")
+                }
+                .padding(20)
+                Divider().background(Color.white.opacity(0.1))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        (Text("Mode discret. ").bold() + Text("StrasDrive n’avertit pas le passager lorsque vous utilisez ces raccourcis d’urgence."))
+                            .font(.system(size: 15)).foregroundColor(soft)
+                        Text("En cas de danger immédiat, appelez les secours. StrasDrive ne contacte pas les secours à votre place.")
+                            .font(.system(size: 15)).foregroundColor(soft)
+                        dangerButton("Appeler la police ou la gendarmerie au 17", url: "tel://17")
+                        dangerButton("Appeler le 112", url: "tel://112")
+                        plainButton("Contacter le 114 par SMS", icon: nil) { open("sms:114") }
+                        Text("Le 114 est accessible par SMS si vous ne pouvez pas parler.").font(.system(size: 13)).foregroundColor(soft)
+                        plainButton("Partager le résumé du trajet", icon: "square.and.arrow.up") { shareText = rideSummary }
+                        Text("Vous choisissez le destinataire. Le résumé contient les adresses et le véhicule, sans code PIN ni lien de suivi public.")
+                            .font(.system(size: 13)).foregroundColor(soft)
+                        Button("Signaler un problème de sécurité") { webPage = contactURL("safety") }
+                            .font(.system(size: 16, weight: .semibold)).foregroundColor(soft).frame(maxWidth: .infinity).padding(.top, 6)
+                        Button("Contacter l’assistance pour cette course") { webPage = contactURL("ride_issue") }
+                            .font(.system(size: 16, weight: .semibold)).foregroundColor(soft).frame(maxWidth: .infinity).padding(.bottom, 20)
+                    }
+                    .padding(20)
+                }
+            }
+        }
+        .sheet(isPresented: Binding(get: { shareText != nil }, set: { if !$0 { shareText = nil } })) {
+            ShareSheet(items: [shareText ?? ""])
+        }
+        .sheet(isPresented: Binding(get: { webPage != nil }, set: { if !$0 { webPage = nil } })) {
+            if let url = webPage { SafariPage(url: url).ignoresSafeArea() }
+        }
+    }
+
+    private var rideSummary: String {
+        let r = model.ride
+        return ["Mon trajet StrasDrive", "Référence : \(r.s("id"))",
+                "Départ : \(r.o("pickup").s("address", "Non renseigné"))",
+                "Destination : \(r.o("dropoff").s("address", "Non renseignée"))",
+                "Résumé partagé à cet instant, sans suivi en direct."].joined(separator: "\n")
+    }
+
+    private func contactURL(_ topic: String) -> URL? {
+        URL(string: "https://strasdrive.fr/contact?topic=\(topic)&ride=\(model.id)")
+    }
+
+    private func open(_ s: String) { if let url = URL(string: s) { UIApplication.shared.open(url) } }
+
+    private func dangerButton(_ title: String, url: String) -> some View {
+        Button { open(url) } label: {
+            Text(title).font(.system(size: 16, weight: .bold)).foregroundColor(GuidanceOverlayView.rgb(0xDC2626))
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity).frame(height: 54)
+                .background(GuidanceOverlayView.rgb(0xFDF0F0)).clipShape(Capsule())
+        }
+    }
+
+    private func plainButton(_ title: String, icon: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let icon = icon { Image(systemName: icon) }
+                Text(title).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+            .frame(maxWidth: .infinity).frame(height: 54)
+            .background(GuidanceOverlayView.rgb(0x1E222B)).clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(GuidanceOverlayView.rgb(0x353A46), lineWidth: 1.5))
+        }
     }
 
     // MARK: Attente chez le passager : 2 min gratuites (jaune) · 5 min payantes (orange) · délai terminé (vert)
@@ -443,8 +564,10 @@ struct GuidanceOverlayView: View {
         return f.date(from: raw)
     }
 
+    private var waitElapsed: Int { max(0, Int(now.timeIntervalSince(arrivedAt ?? now))) }
+
     private var waitingBars: some View {
-        let elapsed = max(0, Int(now.timeIntervalSince(arrivedAt ?? now)))
+        let elapsed = waitElapsed
         let free = 120, paid = 300
         let p1 = min(1, Double(elapsed) / Double(free))
         let p2 = min(1, max(0, Double(elapsed - free) / Double(paid)))
@@ -854,4 +977,25 @@ final class NativeGuidance {
             Task { @MainActor in NativeHost.backToNative() }
         }
     }
+}
+
+/// Feuille de partage iOS (résumé du trajet).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+/// Page du site ouverte dans l'app (formulaire de contact).
+struct SafariPage: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let vc = SFSafariViewController(url: url)
+        vc.preferredControlTintColor = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
+        vc.preferredBarTintColor = UIColor(red: 14 / 255, green: 18 / 255, blue: 27 / 255, alpha: 1)
+        return vc
+    }
+    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
 }
