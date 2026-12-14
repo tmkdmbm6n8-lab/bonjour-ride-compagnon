@@ -146,6 +146,7 @@ struct GuidanceOverlayView: View {
     @State private var detailsOpen = false
     @State private var pinOpen = false
     @State private var profileOpen = false
+    @State private var soundIcon: UIImage?
     @State private var now = Date()
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -167,7 +168,28 @@ struct GuidanceOverlayView: View {
         VStack(spacing: 0) {
             banner.reportsOverlayRect()
             Spacer(minLength: 0)
-            // Bouton « recentrer » juste au-dessus du volet, sous le bouton du son : il monte et descend avec le volet.
+            // Boutons son + recentrer dessinés ici, juste au-dessus du volet : ils montent et descendent avec lui,
+            // exactement en même temps (le bouton du son du module de navigation est masqué et piloté par celui-ci).
+            HStack {
+                Button(action: toggleSound) {
+                    Group {
+                        if let icon = soundIcon {
+                            Image(uiImage: icon.withRenderingMode(.alwaysTemplate)).resizable().scaledToFit()
+                                .frame(width: roundSize * 0.44, height: roundSize * 0.44)
+                        } else {
+                            Image(systemName: "speaker.wave.2.fill").font(.system(size: roundSize * 0.38, weight: .semibold))
+                        }
+                    }
+                    .foregroundColor(.white)
+                    .frame(width: roundSize, height: roundSize)
+                    .background(GuidanceOverlayView.rgb(0x0E1117)).clipShape(Circle())
+                    .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2E3442), lineWidth: 1.5))
+                }
+                .accessibilityLabel("Son du guidage")
+                .reportsOverlayRect()
+                Spacer()
+            }
+            .padding(.leading, 12).padding(.bottom, 10)
             HStack {
                 Button(action: { model.userMoved = false; recenter() }) {
                     Image(systemName: "scope").font(.system(size: roundSize * 0.42, weight: .semibold)).foregroundColor(.white)
@@ -189,7 +211,7 @@ struct GuidanceOverlayView: View {
         .onPreferenceChange(OverlayRectsKey.self) { rects in NativeGuidance.setOverlayHoles(rects) }
         // Le volet change de hauteur (détails ouverts, attente…) : le bouton du son et la caméra suivent.
         .onPreferenceChange(SheetTopKey.self) { top in NativeGuidance.shared.sheetMoved(top: top) }
-        .onReceive(clock) { now = $0 }
+        .onReceive(clock) { now = $0; syncSoundIcon() }
         .sheet(isPresented: $showChat) { ChatView(rideId: model.id, me: "driver") }
         .sheet(isPresented: $pinOpen) { pinSheet }
         .sheet(isPresented: $profileOpen) { profileSheet }
@@ -202,6 +224,23 @@ struct GuidanceOverlayView: View {
     }
 
     // MARK: Bandeau de manœuvre (en haut)
+
+    private var sdkSound: UIButton? { NavPassThrough.soundView as? UIButton }
+
+    private func syncSoundIcon() {
+        if let b = sdkSound {
+            b.alpha = 0  // le bouton du module reste caché : c'est le nôtre qu'on voit
+            if let img = b.currentImage, img !== soundIcon { soundIcon = img }
+        }
+    }
+
+    private func toggleSound() {
+        sdkSound?.sendActions(for: .touchUpInside)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            syncSoundIcon()
+        }
+    }
 
     /// Même taille que le bouton du son de la navigation.
     private var roundSize: CGFloat { model.slot.width > 10 ? model.slot.width : 49 }
@@ -729,7 +768,9 @@ final class NativeGuidance {
         lastSheetTop = top
         let bannerBottom = window.safeAreaInsets.top + 96
         plugin.applyLayout(top: 0, bottom: mapOverscan, focus: top, bannerBottom: bannerBottom, interactive: true,
-                           holes: NativeGuidance.overlayHoles) {}
+                           holes: NativeGuidance.overlayHoles) {
+            Task { @MainActor in NavPassThrough.soundView?.alpha = 0 }
+        }
     }
 
     /// Le bandeau bas du SDK Mapbox (bloc bleu sous notre volet) est masqué : notre volet le remplace.
@@ -745,6 +786,7 @@ final class NativeGuidance {
             }
             for sub in web.subviews where sub !== passView { walk(sub) }
         }
+        NavPassThrough.soundView?.alpha = 0
         // Le SDK peut le recréer juste après le démarrage : on repasse quelques fois.
         guard repeats > 0, active else { return }
         Task { @MainActor [weak self] in
