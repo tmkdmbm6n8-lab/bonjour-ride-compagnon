@@ -963,7 +963,7 @@ struct DriverRideView: View {
             VStack(spacing: 12) {
                 MapPane(pins: pins).frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 18))
                     // Course acceptée : le guidage Mapbox intégré (carte + volet comme sur le site) s'ouvre tout seul.
-                    .onAppear { NativeGuidance.shared.autoBegin(ride: ride) }
+                    .onAppear { NativeGuidance.shared.autoBegin(ride: ride) { guideError = $0 } }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)

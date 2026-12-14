@@ -394,25 +394,26 @@ final class NativeGuidance {
     private(set) var closedRides: Set<String> = []
 
     /// Ouvre automatiquement le guidage intégré (Mapbox) dès qu'une course est acceptée.
-    func autoBegin(ride: JSON, attempt: Int = 0) {
+    /// `report` reçoit un message si l'ouverture échoue (affiché sous le bouton « Ouvrir le guidage GPS »).
+    func autoBegin(ride: JSON, attempt: Int = 0, report: @escaping (String) -> Void = { _ in }) {
         let id = ride.s("id")
         guard !active, !id.isEmpty, !closedRides.contains(id),
               ["accepted", "arrived", "in_progress"].contains(ride.s("status")) else { return }
-        guard NativeLocation.shared.last != nil, bridgeVC?.view.window != nil else {
-            // Position GPS ou fenêtre pas encore prêtes : on réessaie quelques fois.
-            if attempt < 10 {
+        // Position GPS ou module de navigation pas encore prêts : on réessaie (jusqu'à ~30 s).
+        if NativeLocation.shared.last == nil || plugin == nil || bridgeVC == nil {
+            NativeLocation.shared.start(background: true)
+            if attempt < 30 {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    self?.autoBegin(ride: ride, attempt: attempt + 1)
+                    self?.autoBegin(ride: ride, attempt: attempt + 1, report: report)
                 }
+            } else {
+                report(plugin == nil ? "Module de guidage non chargé." : "Position GPS indisponible. Activez la localisation.")
             }
             return
         }
-        begin(ride: ride) { _ in }
+        begin(ride: ride) { message in if let m = message { report(m) } }
     }
-
-    private var plugin: StrasDriveNavigationPlugin? { StrasDriveNavigationPlugin.shared }
-    private var bridgeVC: UIViewController? { plugin?.bridge?.viewController }
 
     /// Lance le guidage de la course. `completion` reçoit un message d'erreur, ou nil si tout va bien.
     func begin(ride: JSON, completion: @escaping (String?) -> Void) {
