@@ -272,7 +272,8 @@ struct DriverRootView: View {
         ])
         .accentColor(Theme.gold)
         .onAppear { model.start() }
-        .onDisappear { model.stop() }
+        // Pas d'arrêt quand l'écran disparaît : pendant le guidage (écran natif masqué), la position doit
+        // continuer d'être envoyée et les nouvelles courses vérifiées ; sinon plus rien n'arrive après une course.
     }
 }
 
