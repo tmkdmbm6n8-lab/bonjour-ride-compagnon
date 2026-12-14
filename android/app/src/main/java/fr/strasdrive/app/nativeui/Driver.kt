@@ -338,6 +338,7 @@ class DriverModel {
         AppLog.log("action course $action (course $id)")
         busy = true; error = ""
         return try {
+            if (action == "arrive" || action == "start") NativeLocation.pushNow()
             NativeAPI.call("POST", "/rides/$id/$action", body)
             if (action == "complete") { ReviewPrompt.noteCompletedRide(); NativeSound.play("completed") }
             if (action == "accept" || action == "decline") {

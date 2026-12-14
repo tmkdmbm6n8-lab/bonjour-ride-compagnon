@@ -199,6 +199,7 @@ class GuidanceModel(ride: Json) {
         AppLog.log("guidage : action $action (course $id, statut $status)")
         busy = true; error = ""
         try {
+            if (action == "arrive" || action == "start") NativeLocation.pushNow()
             NativeAPI.call("POST", "/rides/$id/$action", body)
             if (action == "complete") { ReviewPrompt.noteCompletedRide(); NativeSound.play("completed") }
             if (action == "start") pin = ""

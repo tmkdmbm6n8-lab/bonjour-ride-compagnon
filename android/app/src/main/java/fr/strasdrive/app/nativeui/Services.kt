@@ -14,7 +14,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
-import android.location.LocationListener
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -377,13 +381,12 @@ object NativeLocation {
     private var background = false
     const val PERMISSION_CODE = 4401
 
-    private val listener = LocationListener { loc -> accept(loc) }
+    private val fused by lazy { LocationServices.getFusedLocationProviderClient(Host.app) }
+    private val callback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) { result.lastLocation?.let { accept(it) } }
+    }
 
     private fun accept(loc: Location) {
-        val prev = last
-        // Une position réseau moins précise ne remplace pas une position GPS récente.
-        if (prev != null && loc.provider != LocationManager.GPS_PROVIDER && prev.provider == LocationManager.GPS_PROVIDER &&
-            loc.elapsedRealtimeNanos - prev.elapsedRealtimeNanos < 10_000_000_000L && loc.accuracy > prev.accuracy) return
         last = loc
         simulated = if (Build.VERSION.SDK_INT >= 31) loc.isMock else @Suppress("DEPRECATION") loc.isFromMockProvider
         onFix?.invoke(loc)
@@ -406,20 +409,18 @@ object NativeLocation {
         startUpdates()
     }
 
+    /** Position haute précision (GPS + Wi-Fi + capteurs) chaque seconde, comme sur l'iPhone. */
     @SuppressLint("MissingPermission")
     private fun startUpdates() {
-        val lm = Host.app.getSystemService(LocationManager::class.java) ?: return
         try {
-            for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
-                lm.getLastKnownLocation(p)?.let { if (last == null) accept(it) }
-            }
-            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 5f, listener, android.os.Looper.getMainLooper())
-            }
-            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000L, 10f, listener, android.os.Looper.getMainLooper())
-            }
-        } catch (_: SecurityException) { running = false }
+            fused.lastLocation.addOnSuccessListener { it?.let { loc -> if (last == null) accept(loc) } }
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+                .setMinUpdateIntervalMillis(500L)
+                .setMinUpdateDistanceMeters(0f)
+                .setWaitForAccurateLocation(false)
+                .build()
+            fused.requestLocationUpdates(request, callback, android.os.Looper.getMainLooper())
+        } catch (_: Exception) { running = false }
     }
 
     /** Autorisation accordée après la demande : on démarre. */
@@ -432,7 +433,16 @@ object NativeLocation {
         LocationService.stop()
         if (!running) return
         running = false
-        try { Host.app.getSystemService(LocationManager::class.java)?.removeUpdates(listener) } catch (_: Exception) { }
+        try { fused.removeLocationUpdates(callback) } catch (_: Exception) { }
+    }
+
+    /** Envoie tout de suite la dernière position (avant « Je suis arrivé » / « Démarrer » : le serveur vérifie la distance). */
+    suspend fun pushNow() {
+        val loc = last ?: return
+        val body = json("lat" to loc.latitude, "lng" to loc.longitude)
+        if (loc.hasBearing()) body.put("heading", loc.bearing.toDouble())
+        if (loc.hasSpeed()) body.put("speed", loc.speed.toDouble())
+        try { NativeAPI.call("POST", "/drivers/location", body) } catch (_: Exception) { }
     }
 
     /** Mêmes signaux que le plugin StrasDriveSecurity côté web. */

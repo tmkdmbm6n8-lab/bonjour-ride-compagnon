@@ -67,6 +67,8 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     implementation 'androidx.browser:browser:1.8.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // Position précise (GPS + Wi-Fi + capteurs), la même source que le guidage Mapbox.
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
     // Cartes et guidage GPS Mapbox (style sombre dark-v11, comme le site).
     implementation 'com.mapbox.navigationcore:android:3.10.0'
     implementation 'com.mapbox.navigationcore:ui-maps:3.10.0'
