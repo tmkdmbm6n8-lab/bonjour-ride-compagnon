@@ -1891,17 +1891,21 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   if (p === "/api/drivers/offers") {
     if (!canDrive) throw new Error("Accès refusé");
     const { driverAccess } = await import("./driver-warnings.server");
-    const accessDriver = required(await admin.from("drivers").select("is_approved,cash_debt_exempt").eq("user_id", uid).single());
-    if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
-    if (await hasPassengerRide(admin, uid)) return { offer: null };
-    const pool = await ownPool();
-    let me = pool.find((d) => d.user_id === uid);
-    const test = await pendingTestOffer(admin, uid);
     // A load-test driver only ever sees load-test rides; real drivers never see them.
     const searching = admin.from("rides").select("*").eq("status", "searching");
-    const rs = required(
-      await (sandbox ? searching.eq("load_test", true) : searching.eq("is_test", false)).limit(100),
-    );
+    // These reads are independent: sent together, a poll waits for one round trip instead of six.
+    const [accessResult, passengerRide, pool, test, searchingResult] = await Promise.all([
+      admin.from("drivers").select("is_approved,cash_debt_exempt").eq("user_id", uid).single(),
+      hasPassengerRide(admin, uid),
+      ownPool(),
+      pendingTestOffer(admin, uid),
+      (sandbox ? searching.eq("load_test", true) : searching.eq("is_test", false)).limit(100),
+    ]);
+    const accessDriver = required(accessResult);
+    if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
+    if (passengerRide) return { offer: null };
+    let me = pool.find((d) => d.user_id === uid);
+    const rs = required(searchingResult);
     if (
       me &&
       rs.some(
@@ -1915,8 +1919,16 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const cash = rs.some((ride) => ride.payment?.method === "cash")
       ? (await getSecuritySettings(admin)).financialSafety
       : null;
-    const fresh = [];
-    for (const r of rs) fresh.push(await assignOffer(admin, r, pool));
+    // A ride whose current window is still open needs no re-planning: refusals, acceptance and
+    // the rider's view advance it themselves. Re-planning every searching ride on every driver
+    // poll made each poll cost about one second per waiting ride.
+    const pollAt = Date.now();
+    const needsPlanning = (ride) => {
+      if (!ride.dispatch_phase || ride.dispatch_phase === "private") return true;
+      const deadline = Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || "");
+      return !Number.isFinite(deadline) || deadline <= pollAt;
+    };
+    const fresh = await Promise.all(rs.map((r) => (needsPlanning(r) ? assignOffer(admin, r, pool) : r)));
     const goldPool = fresh.some((ride) => ride.route?.goldReturn && ride.status === "searching")
       ? await goldDispatchPool(admin, pool)
       : pool;
@@ -3086,22 +3098,22 @@ async function pendingTestOffer(db, uid) {
   return { ride, driver: required(await db.from("drivers").select("*").eq("user_id", uid).single()) };
 }
 async function dispatchPool(db) {
-  const [online, testIds] = await Promise.all([
+  // Independent reads go out together: each sequential round trip used to add to every offer poll.
+  const [online, testIds, activeRows, settings] = await Promise.all([
     db.from("drivers").select("*").eq("is_online", true).eq("is_approved", true),
     loadTestIds(db),
+    db.from("rides").select("id,driver_id,rider_id,status,dropoff,live_route,is_test").in("status", active),
+    getChainedRideSettings(db),
   ]);
   // Tagged here once, so every dispatch decision can keep load-test and real drivers apart.
   const ds = required(online).map((driver) => (testIds.has(driver.user_id) ? { ...driver, load_test: true } : driver));
-  const rows = required(
-    await db.from("rides").select("id,driver_id,rider_id,status,dropoff,live_route,is_test").in("status", active),
-  );
+  const rows = required(activeRows);
   const busy = new Set(rows.flatMap((ride) => [ride.driver_id, ride.rider_id].filter(Boolean)));
   const queuedDrivers = new Set(rows.filter((ride) => ride.status === "queued").map((ride) => ride.driver_id));
   const currentByDriver = new Map(
     rows.filter((ride) => transporting.includes(ride.status) && ride.driver_id).map((ride) => [ride.driver_id, ride]),
   );
   const free = ds.filter((driver) => !busy.has(driver.user_id));
-  const settings = await getChainedRideSettings(db);
   const chained = settings.enabled
     ? ds
         .filter((driver) => {
@@ -3120,26 +3132,22 @@ async function dispatchPool(db) {
   // Today's net earnings (Paris day) for the fair-share rule.
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
   const since = new Date(Date.parse(`${day}T00:00:00Z`) - 2 * 3600e3).toISOString();
-  const done = required(
-    await db
+  const ids = candidates.map((d) => d.user_id);
+  const [doneResult, modesResult] = await Promise.all([
+    db
       .from("rides")
       .select("driver_id,fare,completed_at")
       .eq("status", "completed")
       .eq("is_test", false)
-      .in(
-        "driver_id",
-        candidates.map((d) => d.user_id),
-      )
+      .in("driver_id", ids)
       .gte("completed_at", since),
-  );
-  const modesResult = await db
-    .from("driver_destination_modes")
-    .select("user_id,activation_id,target")
-    .in(
-      "user_id",
-      candidates.map((d) => d.user_id),
-    )
-    .not("activation_id", "is", null);
+    db
+      .from("driver_destination_modes")
+      .select("user_id,activation_id,target")
+      .in("user_id", ids)
+      .not("activation_id", "is", null),
+  ]);
+  const done = required(doneResult);
   const modes =
     modesResult.error?.code === "PGRST205" || modesResult.error?.code === "42P01" ? [] : required(modesResult);
   const modesByDriver = new Map(modes.map((mode) => [mode.user_id, mode]));

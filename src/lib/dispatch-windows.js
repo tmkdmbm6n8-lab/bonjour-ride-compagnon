@@ -1,8 +1,10 @@
 // Persisted recipients are immutable: moving to broadcast never renews an offer.
-export const CLOSE_OFFER_SECONDS = 10;
-export const CLOSE_EXCLUSIVE_SECONDS = 3;
-export const GENERAL_OFFER_SECONDS = 10;
-export const OVERLAP_TOTAL_SECONDS = 13;
+// Close drivers get a 10 s head start, then everyone has 30 s; close offers last until the end.
+// The former 3 s / 13 s windows closed before most drivers could even see the offer (load test, Dec 2026).
+export const CLOSE_EXCLUSIVE_SECONDS = 10;
+export const GENERAL_OFFER_SECONDS = 30;
+export const CLOSE_OFFER_SECONDS = CLOSE_EXCLUSIVE_SECONDS + GENERAL_OFFER_SECONDS;
+export const OVERLAP_TOTAL_SECONDS = CLOSE_OFFER_SECONDS;
 const iso = (ms) => new Date(ms).toISOString();
 
 export function individualOffer(ride, driverId) {
@@ -58,7 +60,7 @@ export function planIndividualWindows(ride, pool, closeIds, now) {
   if (phase === 'nearest') {
     const due = Date.parse(state.broadcastDueAt);
     if (now < due && liveGroup('close')) return null;
-    // Late retries use the persisted target time, never extend the total beyond 13s.
+    // Late retries use the persisted target time, never extend the total beyond OVERLAP_TOTAL_SECONDS.
     const start = Math.min(now, due);
     const patch = broadcast(start);
     return start + GENERAL_OFFER_SECONDS * 1000 <= now ? finish() : patch;
