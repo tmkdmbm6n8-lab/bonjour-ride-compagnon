@@ -1,5 +1,20 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.sp
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -292,61 +307,293 @@ object StorageUpload {
 
 // MARK: Clients privés
 
+/** Onglet Clients du site : « Votre clientèle privée », bouton QR (aperçu 5 s, luminosité max), liste avec Infos. */
 @Composable
 fun PrivateClientsView() {
-    val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    var clients by remember { mutableStateOf(listOf<Json>()) }
-    var loading by remember { mutableStateOf(true) }
+    var data by remember { mutableStateOf<Json?>(null) }
     var error by remember { mutableStateOf("") }
-    suspend fun load() {
-        try { clients = NativeAPI.call("GET", "/drivers/me/private-clients").a("clients") } catch (e: Exception) { error = e.userMessage() }
-        loading = false
+    var qrLink by remember { mutableStateOf("") }
+    var qrError by remember { mutableStateOf("") }
+    var qrAttempt by remember { mutableIntStateOf(0) }
+    var preview by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var actionError by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf<Pair<Json, String>?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload) {
+        while (true) {
+            try { data = NativeAPI.call("GET", "/drivers/me/private-clients"); error = "" } catch (e: Exception) { error = e.userMessage() }
+            delay(15_000)
+        }
     }
-    LaunchedEffect(Unit) { load() }
-    Screen("Clients privés", showBack = false) {
-        if (loading) LoadingBox()
-        ErrorText(error)
-        GoldButton("Afficher mon QR code d’invitation", filled = false) { nav.push { InvitationQRView() } }
-        if (!loading && clients.isEmpty()) Text("Aucun client privé pour le moment.", style = txt(15f, color = Theme.muted))
-        for (c in clients) {
-            SdCard {
-                Text(c.s("name"), style = txt(17f, FontWeight.SemiBold))
-                Text("${c.i("completedTogether")} course(s) ensemble", style = txt(13f, color = Theme.muted)); Gap(8)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GoldButton(if (c.b("blocked")) "Débloquer" else "Bloquer", Modifier.weight(1f), filled = false) {
-                        scope.launch { try { NativeAPI.call("POST", "/drivers/me/private-clients/${c.s("id")}", json("blocked" to !c.b("blocked"))); load() } catch (e: Exception) { error = e.userMessage() } }
-                    }
-                    GoldButton("Retirer", Modifier.weight(1f), filled = false, danger = true) {
-                        scope.launch { try { NativeAPI.call("DELETE", "/drivers/me/private-clients/${c.s("id")}"); load() } catch (e: Exception) { error = e.userMessage() } }
+    val goldActive = data?.o("gold")?.b("active") == true && error.isEmpty()
+    LaunchedEffect(goldActive, qrAttempt) {
+        qrLink = ""; qrError = ""
+        if (!goldActive) return@LaunchedEffect
+        try {
+            val res = NativeAPI.call("POST", "/drivers/me/private-clients/qr", Json())
+            if (res.s("token").isEmpty()) throw NativeError(res.s("error", "Impossible de charger le QR code."))
+            qrLink = "https://strasdrive.fr/join#invite=${res.s("token")}"
+        } catch (e: Exception) { qrError = e.userMessage() }
+    }
+    val qrImage = remember(qrLink) { if (qrLink.isEmpty()) null else qrBitmap(qrLink) }
+    val canPreview = goldActive && qrImage != null
+    Column(
+        Modifier.fillMaxSize().background(rgb(0x0C0A09)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+            .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Text("Votre clientèle privée", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f).padding(top = 4.dp))
+            Box(
+                Modifier.size(44.dp).alpha(if (canPreview) 1f else 0.5f).clip(CircleShape).background(rgb(0x1C1917)).border(1.dp, Theme.cardLine, CircleShape)
+                    .clickable(enabled = canPreview) { preview = true },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Lucide.QrCode, "Afficher mon QR code", tint = rgb(0xFDE68A), modifier = Modifier.size(22.dp)) }
+        }
+        if (error.isEmpty()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.card).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).padding(20.dp)) {
+                Text("VOS CLIENTS PRIVÉS", style = txt(13f, FontWeight.SemiBold, Color.White).copy(letterSpacing = 1.3.sp), modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+                ErrorText(actionError)
+                val clients = data?.a("clients")
+                when {
+                    clients == null -> Text("Chargement…", style = txt(13.6f, color = Theme.muted), modifier = Modifier.padding(top = 12.dp))
+                    clients.isEmpty() -> Text("Vous n’avez pas encore de client privé.", style = txt(13.6f, color = rgb(0x94A3B8)), modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
+                    else -> Column(Modifier.padding(top = 16.dp).alpha(if (goldActive) 1f else 0.55f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (c in clients) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.03f)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Avatar(c.s("name"), c.s("avatar"), 36)
+                                    Text("${c.s("name").ifEmpty { "Client StrasDrive" }}${if (c.b("blocked")) " · Bloqué" else ""}", style = txt(14.5f, FontWeight.Bold), modifier = Modifier.weight(1f))
+                                    GoldButton("Infos", filled = false, fill = false) { expanded = if (expanded == c.s("id")) null else c.s("id") }
+                                }
+                                if (expanded == c.s("id")) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Client privé depuis : ${parseIso(c.s("since"))?.let { formatDate(it, "dd/MM/yyyy") } ?: "Date inconnue"}", style = txt(13.6f))
+                                    Text("Courses terminées ensemble : ${c.i("completedTogether")}", style = txt(13.6f))
+                                    Text("Les coordonnées personnelles du passager ne sont pas divulguées depuis cette liste.", style = txt(13.6f, color = Theme.muted))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        GoldButton(if (c.b("blocked")) "Débloquer" else "Bloquer", filled = false, fill = false, enabled = busy != c.s("id")) { confirm = c to "block" }
+                                        GoldButton("Supprimer", filled = false, fill = false, enabled = busy != c.s("id")) { confirm = c to "remove" }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
+        } else {
+            ErrorText(error); GoldButton("Réessayer", filled = false, fill = false) { reload++ }
+        }
+        if (qrError.isNotEmpty()) { ErrorText(qrError); GoldButton("Réessayer", filled = false, fill = false) { qrAttempt++ } }
+        if (error.isEmpty() && data?.present("gold") == true && !goldActive) Text("Le QR code est disponible avec StrasDrive Gold.", style = txt(13.6f, color = Theme.muted))
+    }
+    confirm?.let { (c, action) ->
+        val label = if (action == "remove") "retirer de vos clients privés" else if (c.b("blocked")) "débloquer" else "bloquer"
+        ConfirmDialog("Voulez-vous $label ${c.s("name").ifEmpty { "ce client" }} ?", null, "Confirmer", onConfirm = {
+            confirm = null; busy = c.s("id"); actionError = ""
+            scope.launch {
+                try {
+                    val path = "/drivers/me/private-clients/${enc(c.s("id"))}"
+                    if (action == "remove") NativeAPI.call("DELETE", path) else NativeAPI.call("POST", path, json("blocked" to !c.b("blocked")))
+                    data = NativeAPI.call("GET", "/drivers/me/private-clients")
+                } catch (e: Exception) { actionError = e.userMessage() }
+                busy = null
+            }
+        }, onDismiss = { confirm = null })
+    }
+    if (preview && qrImage != null) QrPreview(qrImage) { preview = false }
+}
+
+/** Aperçu plein écran du QR (5 s, luminosité au maximum, fermé au toucher). */
+@Composable
+private fun QrPreview(image: Bitmap, onClose: () -> Unit) {
+    LaunchedEffect(Unit) { delay(5000); onClose() }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val window = Host.activity?.window
+        val before = window?.attributes?.screenBrightness
+        window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = 1f } }
+        onDispose { window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = before ?: -1f } } }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.9f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Image(image.asImageBitmap(), "QR code à scanner par votre client", contentScale = ContentScale.Fit, filterQuality = FilterQuality.None,
+                modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth().padding(24.dp).clip(RoundedCornerShape(16.dp)).background(Color.White))
         }
     }
 }
 
 // MARK: Demande à venir (arrivées gares / aéroport)
 
+/** Onglet Trafic du site (StrasDrive Gold) : aéroport / gare, arrivées / départs, changements d'horaires, favoris. */
 @Composable
 fun DiscoverView() {
-    var items by remember { mutableStateOf(listOf<Json>()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        try { items = NativeAPI.call("GET", "/drivers/me/discover").a("items") } catch (e: Exception) { error = e.userMessage() }
-        loading = false
+    val nav = LocalNav.current
+    var gold by remember { mutableStateOf<Boolean?>(null) }
+    var goldError by remember { mutableStateOf("") }
+    var goldTry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(goldTry) {
+        goldError = ""
+        try { gold = NativeAPI.call("GET", "/drivers/me/gold").o("gold").b("active") } catch (e: Exception) { goldError = e.userMessage() }
     }
-    Screen("Demande à venir", showBack = false) {
-        if (loading) LoadingBox()
-        ErrorText(error)
-        if (!loading && items.isEmpty() && error.isEmpty()) Text("Rien à signaler pour le moment.", style = txt(15f, color = Theme.muted))
-        for (it in items) {
-            SdCard {
-                val parts = listOf(it.s("number"), it.s("origin"), it.s("from"), it.s("name"), it.s("kind")).filter { s -> s.isNotEmpty() }
-                Text(if (parts.isEmpty()) "Arrivée" else parts.joinToString(" · "), style = txt(16f, FontWeight.SemiBold))
-                val time = it.s("estimated", it.s("scheduled"))
-                if (time.isNotEmpty()) Text(shortDate(time), style = txt(14f, color = Theme.gold))
+    val page = Modifier.fillMaxSize().background(rgb(0x0C0A09)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+        .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 24.dp)
+    when {
+        goldError.isNotEmpty() -> Column(page, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White)); ErrorText(goldError); GoldButton("Réessayer", filled = false, fill = false) { goldTry++ }
+        }
+        gold == null -> Box(Modifier.fillMaxSize().background(rgb(0x0C0A09))) { LoadingBox() }
+        gold == false -> Column(page, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White))
+            Text("Les arrivées en gare et à l’aéroport sont incluses dans StrasDrive Gold.", style = txt(15f))
+            GoldButton("Découvrir SDGold") { nav.push { GoldView() } }
+        }
+        else -> TrafficPage(page)
+    }
+}
+
+@Composable
+private fun TrafficPage(page: Modifier) {
+    var kind by remember { mutableStateOf("flight") }
+    var direction by remember { mutableStateOf("arrival") }
+    var data by remember { mutableStateOf<Json?>(null) }
+    var error by remember { mutableStateOf("") }
+    var tick by remember { mutableIntStateOf(0) }
+    var changes by remember { mutableStateOf(listOf<Json>()) }
+    var selected by remember { mutableStateOf<Json?>(null) }
+    val savedKey = "saved-transports:${Session.user.s("id").ifEmpty { "account" }}"
+    var saved by remember { mutableStateOf(Prefs.string(savedKey)?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()) }
+    LaunchedEffect(tick) {
+        while (true) {
+            val day = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Paris")).toString()
+            try {
+                val next = NativeAPI.call("GET", "/drivers/me/discover?day=$day")
+                val prev = data
+                if (prev != null && prev.s("day") == next.s("day")) {
+                    val old = prev.a("items").associateBy { it.s("id") }
+                    val updated = next.a("items").filter { item ->
+                        val o = old[item.s("id")] ?: return@filter false
+                        listOf("status", "estimated", "platform", "gate", "terminal").any { f -> o.s(f) != item.s(f) }
+                    }
+                    if (updated.isNotEmpty()) changes = (updated + changes.filter { c -> updated.none { it.s("id") == c.s("id") } }).take(8)
+                } else changes = emptyList()
+                data = next; error = ""
+            } catch (e: Exception) { error = e.userMessage() }
+            delay(60_000)
+        }
+    }
+    fun clock(iso: String) = parseIso(iso)?.let { formatDate(it, "HH:mm") } ?: ""
+    val now = System.currentTimeMillis()
+    val items = (data?.a("items") ?: emptyList()).filter {
+        it.s("kind") == kind && it.s("direction") == direction && it.s("status") != "completed" && it.s("status") != "cancelled" &&
+            (parseIso(it.s("actual").ifEmpty { it.s("estimated").ifEmpty { it.s("scheduled") } })?.time ?: 0L) > now
+    }
+    val gold = rgb(0xEAB308)
+    Column(page, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).clickable { tick++ },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Lucide.RefreshCw, "Actualiser les flux", tint = Color.White, modifier = Modifier.size(20.dp)) }
+        }
+        // Aéroport / Gare (.drv-traffic-tabs).
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).padding(5.dp)) {
+            for ((k, label, icon) in listOf(Triple("flight", "Aéroport d'Entzheim", Lucide.Plane), Triple("train", "Gare Centrale", Lucide.TrainFront))) {
+                val on = kind == k
+                Row(
+                    Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(20.dp)).background(if (on) rgb(0x292524) else Color.Transparent).clickable { kind = k }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(icon, null, tint = if (on) gold else rgb(0xA8A29E), modifier = Modifier.size(18.dp))
+                    Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) gold else rgb(0xD6D3D1)), textAlign = TextAlign.Center)
+                }
+            }
+        }
+        Row(
+            Modifier.clip(CircleShape).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Icon(Lucide.Clock, null, tint = rgb(0xA8A29E), modifier = Modifier.size(14.dp))
+            Text("Aujourd'hui · ${formatDate(java.util.Date(), "EEEE d MMMM")}", style = txt(12.5f, color = rgb(0xD6D3D1)))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((d, label) in listOf("arrival" to "Arrivées", "departure" to "Départs")) {
+                val on = direction == d
+                Box(
+                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp)).background(if (on) rgb(0x2A2210) else rgb(0x1C1917))
+                        .border(1.dp, if (on) gold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)).clickable { direction = d },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) Color.White else rgb(0x78716C))) }
+            }
+        }
+        if (changes.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(gold.copy(alpha = 0.08f)).border(1.dp, gold.copy(alpha = 0.35f), RoundedCornerShape(16.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Lucide.BellRing, null, tint = gold, modifier = Modifier.size(16.dp))
+                    Text("Ajustements d'horaires récents", style = txt(14f, FontWeight.Bold, gold))
+                }
+                for (c in changes) Text(
+                    listOfNotNull("${c.s("number")} · ${c.s("city")} · ${c.s("statusText")}", c.s("estimated").takeIf { it.isNotEmpty() }?.let { clock(it) }, c.s("platform").takeIf { it.isNotEmpty() }?.let { "voie $it" }).joinToString(" · "),
+                    style = txt(13.5f), modifier = Modifier.fillMaxWidth().clickable { selected = c },
+                )
+            }
+        }
+        if (error.isNotEmpty()) { ErrorText(error); GoldButton("Réessayer", filled = false, fill = false) { tick++ } }
+        if (data == null && error.isEmpty()) LoadingBox()
+        if (data != null && items.isEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 28.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Aucun flux ${if (direction == "arrival") "d'arrivée" else "de départ"} répertorié pour le moment.", style = txt(15f, color = rgb(0xA8A29E)), textAlign = TextAlign.Center) }
+        }
+        for (item in items) {
+            val isSaved = item.s("id") in saved
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1C1917)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.weight(1f).clickable { selected = item }.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(gold.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
+                        Icon(if (item.s("kind") == "flight") Lucide.Plane else Lucide.TrainFront, null, tint = gold, modifier = Modifier.size(22.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(clock(item.s("scheduled")), style = txt(15f, FontWeight.Bold))
+                            if (item.s("estimated").isNotEmpty() && item.s("estimated") != item.s("scheduled")) Text(" → ${clock(item.s("estimated"))}", style = txt(15f, FontWeight.Bold, rgb(0xF59E0B)))
+                            Spacer(Modifier.weight(1f))
+                            val st = item.s("status")
+                            Text(item.s("statusText"), style = txt(11.5f, FontWeight.SemiBold, when (st) { "cancelled" -> rgb(0xF87171); "delayed" -> rgb(0xF59E0B); else -> rgb(0x4ADE80) }))
+                        }
+                        Text("${item.s("number")} · ${item.s("city").ifEmpty { "Strasbourg" }}", style = txt(14.5f, FontWeight.SemiBold, Color.White), modifier = Modifier.padding(top = 2.dp))
+                        Text(listOfNotNull(item.s("carrier").ifEmpty { null }, item.s("platform").takeIf { it.isNotEmpty() }?.let { "Voie $it" }, item.s("terminal").takeIf { it.isNotEmpty() }?.let { "T$it" }).joinToString(" · "),
+                            style = txt(12.5f, color = rgb(0xA8A29E)))
+                    }
+                }
+                Box(Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape).background(if (isSaved) gold.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f)).clickable {
+                    saved = if (isSaved) saved - item.s("id") else (saved + item.s("id")).takeLast(300)
+                    Prefs.setString(savedKey, saved.joinToString(","))
+                }, contentAlignment = Alignment.Center) {
+                    Icon(Lucide.Bookmark, if (isSaved) "Retirer" else "Enregistrer", tint = if (isSaved) gold else rgb(0xA8A29E), modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+    selected?.let { sel ->
+        WebModal("${sel.s("number")} · ${sel.s("city")}", { selected = null }) {
+            for ((label, value) in listOf(
+                "Trajet" to (if (sel.s("direction") == "arrival") "${sel.s("city")} → Strasbourg" else "Strasbourg → ${sel.s("city")}"),
+                "Heure prévue" to clock(sel.s("scheduled")), "Heure estimée" to clock(sel.s("estimated")), "Statut" to sel.s("statusText"),
+                "Transporteur" to sel.s("carrier"), "Voie" to sel.s("platform"), "Porte" to sel.s("gate"), "Terminal" to sel.s("terminal"),
+                "Dernière mise à jour" to clock(sel.s("updatedAt")),
+            ).filter { it.second.isNotEmpty() }) {
+                Row {
+                    Text(label, style = txt(14f, color = Theme.muted), modifier = Modifier.weight(1f))
+                    Text(value, style = txt(14f, FontWeight.SemiBold))
+                }
             }
         }
     }

@@ -39,7 +39,9 @@ object Lucide {
     val ChevronUp: ImageVector by lazy { lucide("ChevronUp", "m18 15-6-6-6 6") }
     val ChevronsLeft: ImageVector by lazy { lucide("ChevronsLeft", "m11 17-5-5 5-5", "m18 17-5-5 5-5") }
     val Circle: ImageVector by lazy { lucide("Circle", "M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0") }
+    val CircleAlert: ImageVector by lazy { lucide("CircleAlert", "M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0", "M12,8L12,12", "M12,16L12.01,16") }
     val CircleCheck: ImageVector by lazy { lucide("CircleCheck", "M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0", "m9 12 2 2 4-4") }
+    val CircleCheckBig: ImageVector by lazy { lucide("CircleCheckBig", "M21.801 10A10 10 0 1 1 17 3.335", "m9 11 3 3L22 4") }
     val CircleHelp: ImageVector by lazy { lucide("CircleHelp", "M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0", "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", "M12 17h.01") }
     val CirclePause: ImageVector by lazy { lucide("CirclePause", "M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0", "M10,15L10,9", "M14,15L14,9") }
     val CirclePlay: ImageVector by lazy { lucide("CirclePlay", "M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z", "M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0") }
