@@ -131,18 +131,24 @@ class DriverModel {
         // Fin de course signalée par le guidage : l'accueil oublie la course tout de suite et se met à jour.
         NativeGuidance.onRideEnded = { ride = null; nextRide = null; AppScope.launch { refreshRide() } }
         NativeLocation.onFix = { loc -> sendLocation(loc) }
+        NativeLive.start()
         loop = AppScope.launch {
             var tick = 0
+            var profileAt = 0L
             while (isActive) {
                 refreshRide()
-                if (tick % 2 == 0) refreshProfile()
+                // Profil, solde et gains : toutes les 5 s sans canal temps réel, toutes les 30 s avec.
+                val now = System.currentTimeMillis()
+                if (now - profileAt >= (if (NativeLive.ready) 30_000L else 5_000L)) { profileAt = now; refreshProfile() }
                 if (tick % 4 == 0) {
                     AppLog.log("chauffeur en ligne=$online course=${ride?.s("id") ?: "aucune"} statut=${ride?.s("status") ?: "-"} offre=${offer?.s("rideId") ?: "aucune"}")
                 }
                 if (online || ride != null) refreshOffer()
                 if (online && ride == null && offer == null) refreshReservation() else if (reservation != null) clearReservation()
                 tick++
-                delay(2500)
+                // Le serveur réveille l'appli dès qu'une offre ou la course change ; sinon vérification
+                // à l'échéance de l'offre affichée, ou de secours (voir NativeLive.nextDelay).
+                NativeLive.waitFor(NativeLive.nextDelay("driver", ride?.s("status"), offer?.let { isoMillis(it.s("expiresAt")) }))
             }
         }
     }

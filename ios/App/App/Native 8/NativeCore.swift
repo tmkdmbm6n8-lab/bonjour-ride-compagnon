@@ -252,6 +252,8 @@ final class NativeAPI {
     }
 
     func signOut() {
+        // Le canal temps réel est propre à chaque compte : il est fermé à la déconnexion.
+        Task { @MainActor in NativeLive.shared.stop() }
         setTokens(nil)
     }
 

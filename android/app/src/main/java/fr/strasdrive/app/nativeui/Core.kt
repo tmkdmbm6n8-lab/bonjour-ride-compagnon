@@ -349,7 +349,8 @@ object NativeAPI {
         setTokens(Tokens(access, refresh, res.d("expiresAt"), res.s("accountId")))
     }
 
-    fun signOut() = setTokens(null)
+    // Le canal temps réel est propre à chaque compte : il est fermé à la déconnexion.
+    fun signOut() { NativeLive.stop(); setTokens(null) }
 
     private suspend fun refreshIfNeeded(force: Boolean): Boolean {
         val t = current() ?: return false

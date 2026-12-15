@@ -58,7 +58,7 @@ export default function DriverIncomingOffer() {
         const next = (data.reservations || []).find(item => !handled.current.has(item.id));
         return next ? { ...next, deadline: Date.now() + RESERVATION_RESPONSE_SECONDS * 1000 } : null;
       });
-    }, 4000);
+    }, 30000);
   }, [allowed, online, offer?.rideId, session?.user?.id]);
 
   useEffect(() => {

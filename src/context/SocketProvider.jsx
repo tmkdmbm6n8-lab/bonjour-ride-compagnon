@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { useSession } from "@/lib/archive-auth";
 import { apiFetch } from "@/lib/archive-fetch";
 import { watchRefresh } from "@/lib/live-refresh";
+import { supabase } from "@/integrations/supabase/client";
+import { nextPollDelay } from "@/lib/live-poll";
 const SocketContext = createContext({ socket: null, isConnected: false });
 export function SocketProvider({ children }) {
   const view = accountView(usePathname());
@@ -14,6 +16,8 @@ export function SocketProvider({ children }) {
     if (status !== "authenticated") return;
     const listeners = new Map();
     let previous = null,
+      liveReady = false,
+      nextAt = null,
       offerId = null,
       offerKey = null,
       offerMetadata = null,
@@ -44,6 +48,7 @@ export function SocketProvider({ children }) {
           if (!res.ok) { setConnected(false); return; }
           const j = await res.json();
           const key = j.offer ? `${j.offer.rideId}:${j.offer.phase || ""}` : null;
+          nextAt = j.offer?.expiresAt || null;
           if (j.offer) {
             const metadata = JSON.stringify(j.offer.airportReturn || null);
             if (key !== offerKey) {
@@ -74,7 +79,8 @@ export function SocketProvider({ children }) {
         if (stopped) return;
         if (!res.ok) { setConnected(false); return; }
         setConnected(true);
-        const { ride, nextRide } = await res.json();
+        const { ride, nextRide, nextAt: due } = await res.json();
+        if (view !== "driver") nextAt = due || null;
         if (view === "driver") fire("ride:next", { nextRide: nextRide || null });
         if (ride) {
           if (ride.status !== previous?.status) {
@@ -109,9 +115,32 @@ export function SocketProvider({ children }) {
         inFlight = false;
       }
     }
-    const stopRefresh = watchRefresh(tick, 2500);
+    // Push, don't poll: the server wakes this app on its private live channel; polling only
+    // fills gaps (window deadlines, the driver's moving position, a lost message).
+    const stopRefresh = watchRefresh(tick, () =>
+      nextPollDelay({ live: liveReady, view, status: previous?.status, nextAt, now: Date.now() }),
+    );
+    let channel = null;
+    (async () => {
+      try {
+        const res = await apiFetch("/api/users/me/live");
+        const topic = res.ok ? (await res.json()).realtime?.topic : null;
+        if (!topic || stopped) return;
+        channel = supabase
+          .channel(topic)
+          .on("broadcast", { event: "*" }, () => stopRefresh.wake())
+          .subscribe((state) => {
+            liveReady = state === "SUBSCRIBED";
+            if (liveReady) stopRefresh.wake();
+          });
+      } catch {
+        liveReady = false;
+      }
+    })();
     return () => {
       stopped = true;
+      liveReady = false;
+      if (channel) void supabase.removeChannel(channel);
       stopRefresh();
       setConnected(false);
       setSocket(null);

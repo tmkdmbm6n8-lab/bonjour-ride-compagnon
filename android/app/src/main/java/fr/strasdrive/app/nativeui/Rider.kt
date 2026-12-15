@@ -64,13 +64,16 @@ class RiderModel {
     var chatOpen = false
     private var seenDriverMessages = -1
     private var job: Job? = null
+    /** Prochaine étape du dispatch pendant la recherche : l'appli revient à cette heure-là. */
+    private var nextAt: Long? = null
 
     fun start() {
         job?.cancel()
+        NativeLive.start()
         job = AppScope.launch {
             while (isActive) {
                 refresh()
-                delay(3000)
+                NativeLive.waitFor(NativeLive.nextDelay("rider", ride?.s("status"), nextAt))
             }
         }
     }
@@ -80,6 +83,7 @@ class RiderModel {
     suspend fun refresh() {
         try {
             val res = NativeAPI.call("GET", "/rides/active?view=rider")
+            nextAt = isoMillis(res.s("nextAt"))
             val next = if (res.present("ride")) res.o("ride") else null
             if (next != null) {
                 val before = ride?.s("status") ?: ""

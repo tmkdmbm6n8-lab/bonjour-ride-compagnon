@@ -22,13 +22,17 @@ final class RiderModel: ObservableObject {
     var chatOpen = false
     private var seenDriverMessages = -1
     private var task: Task<Void, Never>?
+    /// Prochaine étape du dispatch pendant la recherche : l'appli revient à cette heure-là.
+    private var nextAt: Date?
 
     func start() {
         task?.cancel()
+        NativeLive.shared.start()
         task = Task {
             while !Task.isCancelled {
                 await refresh()
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                let live = NativeLive.shared
+                await live.waitFor(live.nextDelay(view: "rider", status: ride?.s("status"), nextAt: nextAt))
             }
         }
     }
@@ -38,6 +42,7 @@ final class RiderModel: ObservableObject {
     func refresh() async {
         do {
             let res = try await NativeAPI.shared.call("GET", "/rides/active?view=rider")
+            nextAt = isoDate(res.s("nextAt"))
             if let next = res["ride"] as? JSON {
                 let before = ride?.s("status") ?? ""
                 let after = next.s("status")

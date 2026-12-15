@@ -59,6 +59,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { geoSearch } from "./vtc-geocoding.server";
 import { isLoadTestEmail, sameWorld, loadTestBlocked, LOAD_TEST_CARD, LOAD_TEST_CARD_PAYMENT } from "./load-test";
 import { isLoadTestAccount, loadTestIds, osrmRouteBetween } from "./load-test.server";
+import { liveConnection, offeredDriverIds, publishLive } from "./live-push.server";
 import { passengerDisplayName } from "./passenger-name";
 export function cityFromAddress(addr) {
   if (!addr || typeof addr !== "string") return "Ville";
@@ -396,11 +397,47 @@ export async function estimates(db, a, b) {
   return { route, estimates: fares, source: "strasdrive", pricingMode: "tariff", tariffVersion: TARIFF_VERSION };
 }
 export async function handleVtc(input, context) {
-  if (!isLoadTestEmail(context.claims?.email)) return handleVtcRequest(input, context, false);
+  if (!isLoadTestEmail(context.claims?.email)) return announceAfter(input, context, () => handleVtcRequest(input, context, false));
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  if (!(await isLoadTestAccount(supabaseAdmin, context.userId))) return handleVtcRequest(input, context, false);
+  if (!(await isLoadTestAccount(supabaseAdmin, context.userId)))
+    return announceAfter(input, context, () => handleVtcRequest(input, context, false));
   // Every route computed while serving a load-test account uses OpenStreetMap, never Mapbox.
-  return routerScope.run(osrmRouteBetween, () => handleVtcRequest(input, context, true));
+  return announceAfter(input, context, () => routerScope.run(osrmRouteBetween, () => handleVtcRequest(input, context, true)));
+}
+// Ride changes that the other participant's app must see at once (push, don't poll).
+const LIVE_RIDE_ACTIONS = new Set(["accept", "arrive", "start", "complete", "cancel", "cancel_no_show", "messages", "attachment", "rate"]);
+async function announceAfter(input, context, run) {
+  const result = await run();
+  if ((input.method || "GET") === "GET") return result;
+  const match = String(input.path || "").match(/^\/api\/rides\/([0-9a-f-]{36})\/([\w-]+)$/i);
+  if (!match || !LIVE_RIDE_ACTIONS.has(match[2])) return result;
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: ride } = await supabaseAdmin
+      .from("rides")
+      .select("id,rider_id,driver_id,status,dispatch_windows")
+      .eq("id", match[1])
+      .maybeSingle();
+    if (ride) {
+      const event = match[2] === "messages" || match[2] === "attachment" ? "chat" : "ride";
+      const people = [ride.rider_id, ride.driver_id].filter((id) => id && id !== context.userId);
+      const sends = [publishLive(people, event, { rideId: ride.id, status: ride.status })];
+      if (match[2] === "accept" || match[2] === "cancel") {
+        const others = offeredDriverIds(ride).filter((id) => id !== ride.driver_id && id !== context.userId);
+        sends.push(publishLive(others, "offer-closed", { rideId: ride.id, status: ride.status }));
+      }
+      await Promise.all(sends);
+    }
+  } catch (error) {
+    console.error("Annonce temps réel", error?.message || error);
+  }
+  return result;
+}
+/** Whether a searching ride must be re-planned now: no step yet, a private offer, or its window ended. */
+function rideNeedsPlanning(ride, now = Date.now()) {
+  if (!ride.dispatch_phase || ride.dispatch_phase === "private") return true;
+  const deadline = Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || "");
+  return !Number.isFinite(deadline) || deadline <= now;
 }
 async function handleVtcRequest(input, context, loadTestRequest) {
   const { path, method = "GET", body = {} } = input;
@@ -462,6 +499,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     return {
       role,
       canDrive,
+      realtime: liveConnection(uid),
       suspended: access.suspended,
       hasDriverRide: current.some((r) => r.driver_id === uid),
       hasActiveRide: current.length > 0,
@@ -1578,8 +1616,13 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (!canDrive) throw new Error("Accès refusé");
     if (method !== "POST") throw new Error("Méthode non autorisée");
     if (!validLocation(body)) throw new Error("Position invalide");
-    const driver = required(await db.from("drivers").select("is_online,location").eq("user_id", uid).single());
-    const ongoing = required(await db.from("rides").select("id").eq("driver_id", uid).in("status", active));
+    // Sent every few seconds by every online phone: independent reads go out together.
+    const [driverResult, ongoingResult] = await Promise.all([
+      db.from("drivers").select("is_online,location").eq("user_id", uid).single(),
+      db.from("rides").select("id").eq("driver_id", uid).in("status", active),
+    ]);
+    const driver = required(driverResult);
+    const ongoing = required(ongoingResult);
     if (!driver.is_online && !ongoing.length) {
       if (!body.destinationArrival) return { ok: true, ignored: true };
       required(
@@ -1591,7 +1634,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       );
       return { ok: true };
     }
-    const { fakeGps } = await getSecuritySettings(admin);
+    const { fakeGps } = await briefly("securitySettings", 5000, () => getSecuritySettings(admin));
     if (fakeGps.enabled && fakeGps.serverKinematicCheck && !plausibleDriverLocation(driver.location, body)) {
       return { ok: false, ignored: true, error: "Position GPS anormale rejetée" };
     }
@@ -1883,8 +1926,14 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const list = required(await db.from("rides").select("*").eq("rider_id", uid).in("status", active).limit(1));
     const r = list[0];
     if (r?.status === "searching") {
-      const fresh = await assignOffer(admin, r);
-      return { ride: fresh.status === "no_drivers" ? null : await serialize(admin, fresh, uid), nextRide: null };
+      // Re-planned only when its window ended: the rider app calls back at nextAt instead of every few seconds.
+      const fresh = rideNeedsPlanning(r) ? await assignOffer(admin, r) : r;
+      if (fresh.status === "no_drivers") return { ride: null, nextRide: null };
+      return {
+        ride: await serialize(admin, fresh, uid),
+        nextRide: null,
+        nextAt: nextDispatchDeadline(fresh) || fresh.offer_expires_at || null,
+      };
     }
     return { ride: await serialize(admin, r, uid), nextRide: null };
   }
@@ -1910,11 +1959,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     // the rider's view advance it themselves. Re-planning every searching ride on every driver
     // poll made each poll cost about one second per waiting ride.
     const pollAt = Date.now();
-    const needsPlanning = (ride) => {
-      if (!ride.dispatch_phase || ride.dispatch_phase === "private") return true;
-      const deadline = Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || "");
-      return !Number.isFinite(deadline) || deadline <= pollAt;
-    };
+    const needsPlanning = (ride) => rideNeedsPlanning(ride, pollAt);
     // Planning decides who is offered a ride, so it always reads the drivers afresh; merely showing
     // an already planned offer may reuse the list another poll loaded less than a second ago.
     const allDrivers = rs.some(needsPlanning)
@@ -3328,7 +3373,10 @@ async function assignOffer(db, r, pool, skipDestination = false) {
   // Only the request whose phase-guarded update succeeded sends the pushes, so each step notifies once.
   if (won) {
     await markChainedOffers(db, r, won, drivers);
-    await pushRideOffer(db, won, newlyOfferedDriverIds(r, won, drivers));
+    const newly = newlyOfferedDriverIds(r, won, drivers);
+    const step = { rideId: won.id, status: won.status, phase: won.dispatch_phase, nextAt: nextDispatchDeadline(won) || won.offer_expires_at || null };
+    // Classic push for a phone in the background, and the live channel wakes open apps at once.
+    await Promise.all([pushRideOffer(db, won, newly), publishLive(newly, "offer", step), publishLive([won.rider_id], "ride", step)]);
     if (won.status === "no_drivers") await endRideOfferLiveActivities(db, won.id);
     return won;
   }

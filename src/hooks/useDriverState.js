@@ -115,7 +115,8 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
       } finally {
         if (active()) setLoadingProfile(false);
       }
-    }, 5000);
+      // Account changes arrive through the realtime account channel; this is only the fallback.
+    }, 30000);
   }, [enabled, userId]);
 
   const destinationTarget = profile?.destination?.target;

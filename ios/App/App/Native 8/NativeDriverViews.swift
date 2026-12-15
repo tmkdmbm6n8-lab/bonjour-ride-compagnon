@@ -56,18 +56,27 @@ final class DriverModel: ObservableObject {
         NativeLocation.shared.onFix = { [weak self] loc in
             Task { @MainActor in self?.sendLocation(loc) }
         }
+        NativeLive.shared.start()
         loop = Task {
             var tick = 0
+            var profileAt = Date.distantPast
             while !Task.isCancelled {
                 await refreshRide()
-                if tick % 2 == 0 { await refreshProfile() }
+                // Profil, solde et gains : toutes les 5 s sans canal temps réel, toutes les 30 s avec.
+                if Date().timeIntervalSince(profileAt) >= (NativeLive.shared.ready ? 30 : 5) {
+                    profileAt = Date()
+                    await refreshProfile()
+                }
                 if tick % 4 == 0 {
                     AppLog.log("chauffeur en ligne=\(online) course=\(ride?.s("id") ?? "aucune") statut=\(ride?.s("status") ?? "-") offre=\(offer?.s("rideId") ?? "aucune")")
                 }
                 if online || ride != nil { await refreshOffer() }
                 if online && ride == nil && offer == nil { await refreshReservation() } else if reservation != nil { clearReservation() }
                 tick += 1
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                // Le serveur réveille l'appli dès qu'une offre ou la course change ; sinon vérification
+                // à l'échéance de l'offre affichée, ou de secours (voir NativeLive.nextDelay).
+                let live = NativeLive.shared
+                await live.waitFor(live.nextDelay(view: "driver", status: ride?.s("status"), nextAt: offer.flatMap { isoDate($0.s("expiresAt")) }))
             }
         }
     }

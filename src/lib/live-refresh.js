@@ -9,7 +9,9 @@ export function publishRefresh(crossTab = false) {
   }
 }
 
-/** One request at a time; visibility/network recovery bypass the normal delay. */
+/** One request at a time; visibility/network recovery bypass the normal delay.
+ * `interval` may be a function returning the next delay in ms (0 = none); the returned stop
+ * function carries `wake()` to refresh at once (e.g. on a live-channel message). */
 export function watchRefresh(refresh, interval = 5000) {
   let stopped = false, pending = false, queued = false, timer, controller, deadline;
   const run = async (force = false) => {
@@ -25,7 +27,10 @@ export function watchRefresh(refresh, interval = 5000) {
       pending = false;
       if (!stopped) {
         if (queued) { queued = false; void run(); }
-        else if (interval) timer = setTimeout(run, interval);
+        else {
+          const delay = typeof interval === 'function' ? interval() : interval;
+          if (delay) timer = setTimeout(run, delay);
+        }
       }
     }
   };
@@ -37,7 +42,7 @@ export function watchRefresh(refresh, interval = 5000) {
   window.addEventListener('storage', storage);
   document.addEventListener('visibilitychange', wake);
   void run();
-  return () => {
+  const stop = () => {
     stopped = true;
     clearTimeout(deadline);
     controller?.abort();
@@ -48,4 +53,6 @@ export function watchRefresh(refresh, interval = 5000) {
     window.removeEventListener('storage', storage);
     document.removeEventListener('visibilitychange', wake);
   };
+  stop.wake = wake;
+  return stop;
 }
