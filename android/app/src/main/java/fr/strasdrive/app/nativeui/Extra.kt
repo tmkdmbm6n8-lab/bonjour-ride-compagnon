@@ -1,5 +1,10 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.delay
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
@@ -207,36 +212,97 @@ fun TransportBoardView() {
 
 // MARK: Chauffeur favori
 
+/** Onglet Favori du site : explication, bouton doré « Scanner », carte du chauffeur avec position en direct. */
 @Composable
 fun FavoriteView(showBack: Boolean = true) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    var card by remember { mutableStateOf(Json()) }
+    var driver by remember { mutableStateOf<Json?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    var confirming by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var removeError by remember { mutableStateOf("") }
     suspend fun load() {
-        try { card = NativeAPI.call("GET", "/riders/me/favorite") } catch (e: Exception) { error = e.userMessage() }
+        try {
+            val res = NativeAPI.call("GET", "/riders/me/favorite")
+            driver = if (res.present("driver")) res.o("driver") else null; error = ""
+        } catch (e: Exception) { error = e.userMessage(); driver = null }
         loading = false
     }
     LaunchedEffect(nav.entries.size) { load() }
-    Screen("Mon chauffeur favori", showBack) {
-        if (loading) LoadingBox()
-        ErrorText(error)
-        val driver = if (card.present("driver")) card.o("driver") else card.o("favorite").o("driver")
-        if (driver.s("name").isNotEmpty()) {
-            SdCard {
-                Text(driver.s("name"), style = txt(20f, FontWeight.Bold))
-                val v = driver.o("vehicle")
-                val car = listOf(v.s("color"), v.s("make"), v.s("model")).filter { it.isNotEmpty() }.joinToString(" ")
-                if (car.isNotEmpty()) Text(car, style = txt(15f, color = Theme.muted))
+    Screen("Chauffeur favori", showBack) {
+        Text(
+            "Votre chauffeur favori apparaît en tête de vos recherches avec son temps d’arrivée. Si vous le choisissez, la course lui est proposée en premier ; sinon le choix d’une gamme se fait comme d’habitude.",
+            style = txt(13.6f, color = rgb(0x94A3B8)),
+        )
+        Box(Modifier.heightIn(min = 52.dp)) { GoldButton("Scanner le QR code d’un chauffeur", icon = Lucide.ScanLine) { nav.push { ScanFavoriteView() } } }
+        when {
+            loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Spinner(Theme.muted, 16.dp); Text("Chargement…", style = txt(13.6f, color = Theme.muted)) }
+            error.isNotEmpty() -> SdCard { Text(error, style = txt(15f)); Gap(12); GoldButton("Réessayer", filled = false, fill = false) { scope.launch { load() } } }
+            driver == null -> SdCard {
+                Text("Aucun chauffeur favori", style = txt(22f, FontWeight.Bold, Color.White))
+                Text("Scannez le QR code d’un chauffeur ou ajoutez-le en favori après une course.", style = txt(15f, color = rgb(0x94A3B8)), modifier = Modifier.padding(top = 4.dp))
             }
-            GoldButton("Retirer ce favori", filled = false, danger = true) {
-                scope.launch { try { NativeAPI.call("DELETE", "/riders/me/favorite"); load() } catch (e: Exception) { error = e.userMessage() } }
+            else -> {
+                val d = driver!!
+                SdCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Avatar(d.s("name"), d.s("avatar"), 56)
+                        Column {
+                            Text(d.s("name").ifEmpty { "Chauffeur StrasDrive" }, style = txt(20f, FontWeight.Bold, Color.White))
+                            if (d.present("rating")) Text("★ ${String.format(java.util.Locale.FRANCE, "%.1f", d.d("rating"))}", style = txt(15f, color = rgb(0x94A3B8)))
+                        }
+                    }
+                    val v = d.o("vehicle")
+                    val car = listOf(v.s("color"), v.s("make"), v.s("model")).filter { it.isNotEmpty() }.joinToString(" ")
+                    if (car.isNotEmpty()) Text("Véhicule : $car", style = txt(13.6f), modifier = Modifier.padding(top = 16.dp))
+                    if (d.present("completedTogether")) { val n = d.i("completedTogether"); Text("$n course${if (n == 1) "" else "s"} ensemble", style = txt(13.6f, color = Theme.muted), modifier = Modifier.padding(top = 8.dp)) }
+                    FavoriteLiveMap(d.s("id"))
+                    ErrorText(removeError)
+                    if (confirming) {
+                        Text("Retirer ce chauffeur de vos favoris ? Il en sera informé.", style = txt(13.6f), modifier = Modifier.padding(top = 16.dp))
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GoldButton("Annuler", filled = false, fill = false, enabled = !busy) { confirming = false }
+                            GoldButton(if (busy) "Suppression…" else "Confirmer", fill = false, enabled = !busy) {
+                                busy = true; removeError = ""
+                                scope.launch {
+                                    try { NativeAPI.call("DELETE", "/riders/me/favorite"); driver = null; confirming = false }
+                                    catch (e: Exception) { removeError = e.userMessage().ifEmpty { "Impossible de retirer ce chauffeur. Réessayez." } }
+                                    busy = false
+                                }
+                            }
+                        }
+                    } else Box(Modifier.padding(top = 16.dp)) { GoldButton("Retirer des favoris", filled = false, fill = false) { confirming = true } }
+                }
             }
-        } else if (!loading) {
-            Text("Aucun chauffeur favori. Scannez le QR code d’un chauffeur pour l’ajouter.", style = txt(15f, color = Theme.muted))
         }
-        GoldButton("Scanner un QR code", filled = false) { nav.push { ScanFavoriteView() } }
+    }
+}
+
+/** Position du favori en direct (toutes les 5 s, effacée à l'expiration), comme FavoriteDriverLiveMap. */
+@Composable
+private fun FavoriteLiveMap(driverId: String) {
+    var pos by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    LaunchedEffect(driverId) {
+        var expiresAt = 0L
+        while (true) {
+            val started = System.currentTimeMillis()
+            try {
+                val res = NativeAPI.call("GET", "/riders/me/favorite/location")
+                val p = res.o("position")
+                val remaining = res.d("expiresInMs") - (System.currentTimeMillis() - started)
+                if (res.s("driverId") == driverId && res.s("status") == "online" && p.present("lat") && remaining > 0) {
+                    pos = p.d("lat") to p.d("lng"); expiresAt = System.currentTimeMillis() + remaining.toLong()
+                } else pos = null
+            } catch (_: Exception) { pos = null }
+            delay(5000)
+            if (expiresAt in 1..System.currentTimeMillis()) pos = null
+        }
+    }
+    val p = pos
+    Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(240.dp).clip(RoundedCornerShape(14.dp))) {
+        MapPane(if (p != null) listOf(MapPin("Chauffeur", p.first, p.second, kind = PinKind.CAR)) else emptyList(), Modifier.fillMaxSize(), follow = p != null)
     }
 }
 

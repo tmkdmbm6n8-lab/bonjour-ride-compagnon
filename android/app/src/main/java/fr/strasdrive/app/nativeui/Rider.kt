@@ -138,7 +138,7 @@ fun RiderRootView() {
         pages = listOf(
             { val n = remember { NavStack() }; NavHost(n) { RiderHomeView(model) } },
             { val n = remember { NavStack() }; NavHost(n) { FavoriteView(showBack = false) } },
-            { val n = remember { NavStack() }; NavHost(n) { ScheduledListView("transport") } },
+            { val n = remember { NavStack() }; NavHost(n) { TransportView() } },
             { val n = remember { NavStack() }; NavHost(n) { ScheduledListView("recurring") } },
             { val n = remember { NavStack() }; NavHost(n) { ProfileView(showBack = false) } },
         ),
