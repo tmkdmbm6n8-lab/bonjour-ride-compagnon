@@ -59,6 +59,10 @@ class RiderModel {
     var ride by mutableStateOf<Json?>(null)
     var completed by mutableStateOf<Json?>(null)
     var loaded by mutableStateOf(false)
+    var unread by mutableStateOf(0)
+    var lastMessage by mutableStateOf<Json?>(null)
+    var chatOpen = false
+    private var seenDriverMessages = -1
     private var job: Job? = null
 
     fun start() {
@@ -87,8 +91,18 @@ class RiderModel {
                         "in_progress" -> NativeSound.play("started")
                     }
                 }
+                // Messages du chauffeur : son, vibration, bandeau et compteur (comme le site).
+                val fromDriver = next.a("messages").filter { it.s("from") == "driver" }
+                if (seenDriverMessages < 0 || ride?.s("id") != next.s("id")) seenDriverMessages = fromDriver.size
+                else if (fromDriver.size > seenDriverMessages) {
+                    val added = fromDriver.size - seenDriverMessages
+                    seenDriverMessages = fromDriver.size
+                    NativeSound.play("message")
+                    if (!chatOpen) { unread += added; lastMessage = fromDriver.last(); Haptics.pattern(longArrayOf(0, 120, 60, 120)) }
+                }
                 ride = next
             } else ride?.let { old ->
+                seenDriverMessages = -1; unread = 0; lastMessage = null
                 ride = null
                 loadCompleted(old.s("id"))
             }
@@ -117,9 +131,9 @@ fun RiderRootView() {
     }
     WebTabHost(
         tabs = listOf(
-            WebTab("Voyager", Icons.Outlined.Navigation), WebTab("Favori", Icons.Outlined.FavoriteBorder),
-            WebTab("Réservation", Icons.Outlined.EventAvailable), WebTab("Récurrents", Icons.Filled.Repeat),
-            WebTab("Menu", Icons.Filled.Menu),
+            WebTab("Voyager", Lucide.Navigation), WebTab("Favori", Lucide.Heart),
+            WebTab("Réservation", Lucide.CalendarClock), WebTab("Récurrents", Lucide.Repeat2),
+            WebTab("Menu", Lucide.Menu),
         ),
         pages = listOf(
             { val n = remember { NavStack() }; NavHost(n) { RiderHomeView(model) } },
@@ -129,296 +143,6 @@ fun RiderRootView() {
             { val n = remember { NavStack() }; NavHost(n) { ProfileView(showBack = false) } },
         ),
     )
-}
-
-// MARK: Accueil passager
-
-@Composable
-fun RiderHomeView(model: RiderModel) {
-    val ride = model.ride
-    val done = model.completed
-    when {
-        ride != null -> ActiveRideView(model, ride)
-        done != null -> RateRideView(done) { model.completed = null }
-        else -> BookingView(model)
-    }
-}
-
-// MARK: Réservation
-
-@Composable
-fun BookingView(model: RiderModel) {
-    val scope = rememberCoroutineScope()
-    var pickup by remember { mutableStateOf<Place?>(null) }
-    var dropoff by remember { mutableStateOf<Place?>(null) }
-    var estimate by remember { mutableStateOf<Json?>(null) }
-    var vehicle by remember { mutableStateOf("economy") }
-    var payment by remember { mutableStateOf("wallet") }
-    var picking by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var booking by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    val vehicles = listOf("economy" to "Éco", "comfort" to "Confort", "pet" to "Animaux", "xl" to "XL")
-
-    fun refreshEstimate() {
-        val p = pickup; val d = dropoff
-        if (p == null || d == null) { estimate = null; return }
-        loading = true; error = ""
-        scope.launch {
-            try {
-                val res = NativeAPI.call("POST", "/rides/estimate", json("pickup" to p.payload, "dropoff" to d.payload))
-                estimate = res
-                if (!res.o("estimates").present(vehicle)) vehicles.firstOrNull { res.o("estimates").present(it.first) }?.let { vehicle = it.first }
-            } catch (e: Exception) { error = e.userMessage(); estimate = null }
-            loading = false
-        }
-    }
-
-    val here = NativeLocation.last
-    LaunchedEffect(here != null) {
-        if (pickup != null || here == null) return@LaunchedEffect
-        pickup = Place("Ma position", "Ma position", here.latitude, here.longitude)
-        try {
-            val res = NativeAPI.call("GET", "/geo/search?reverse=1&lat=${here.latitude}&lng=${here.longitude}")
-            res.a("results").firstOrNull()?.let { pickup = Place(it); refreshEstimate() }
-        } catch (_: Exception) { }
-    }
-
-    val pins = listOfNotNull(
-        pickup?.let { MapPin("Départ", it.lat, it.lng, PIN_GREEN) },
-        dropoff?.let { MapPin("Destination", it.lat, it.lng, PIN_YELLOW) },
-    )
-    val selectedTotal = estimate?.o("estimates")?.o(vehicle)?.d("total") ?: 0.0
-
-    Box(Modifier.fillMaxSize().background(Theme.bg)) {
-        MapPane(pins, Modifier.fillMaxSize())
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 470.dp).padding(8.dp)
-                .clip(RoundedCornerShape(22.dp)).background(Theme.bg.copy(alpha = 0.96f))
-                .verticalScroll(rememberScrollState()).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SdCard {
-                AddressButton("Départ", pickup, Theme.ok) { picking = "pickup" }
-                Spacer(Modifier.height(10.dp))
-                AddressButton("Destination", dropoff, Theme.gold) { picking = "dropoff" }
-            }
-            if (loading) LoadingBox()
-            estimate?.let { est ->
-                val route = est.o("route")
-                SdCard {
-                    InfoRow("Distance", kmLabel(route.d("distanceMeters")))
-                    Spacer(Modifier.height(8.dp))
-                    InfoRow("Durée estimée", minutesLabel(route.d("durationSeconds")))
-                }
-                for ((key, label) in vehicles.filter { est.o("estimates").present(it.first) }) {
-                    val fare = est.o("estimates").o(key)
-                    val on = vehicle == key
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Theme.gold else Theme.card)
-                            .clickable { vehicle = key }.padding(16.dp),
-                    ) {
-                        Text(label, style = txt(17f, FontWeight.SemiBold, if (on) Color.Black else Color.White))
-                        Spacer(Modifier.weight(1f))
-                        Text(euro(fare.d("total")), style = txt(17f, FontWeight.Bold, if (on) Color.Black else Color.White))
-                    }
-                }
-                Segmented(listOf("wallet" to "Portefeuille", "card" to "Carte", "cash" to "Espèces"), payment) { payment = it }
-            }
-            ErrorText(error)
-            if (estimate != null) {
-                GoldButton("Commander · ${euro(selectedTotal)}", loading = booking) {
-                    val p = pickup ?: return@GoldButton; val d = dropoff ?: return@GoldButton
-                    booking = true; error = ""
-                    scope.launch {
-                        try {
-                            val res = NativeAPI.call("POST", "/rides", json(
-                                "pickup" to p.payload, "dropoff" to d.payload, "vehicleType" to vehicle, "paymentMethod" to payment,
-                                "favorite" to false, "deviceKey" to InstallKey.value,
-                            ))
-                            if (res.present("ride")) model.ride = res.o("ride")
-                            model.refresh()
-                        } catch (e: Exception) {
-                            error = e.userMessage()
-                            if (error.lowercase().contains("carte")) Browser.open("https://strasdrive.fr/wallet")
-                        }
-                        booking = false
-                    }
-                }
-            }
-        }
-    }
-    picking?.let { kind ->
-        PlaceSearchSheet(if (kind == "pickup") "Point de départ" else "Destination", onDismiss = { picking = null }) { place ->
-            if (kind == "pickup") pickup = place else dropoff = place
-            refreshEstimate()
-        }
-    }
-}
-
-@Composable
-private fun AddressButton(title: String, place: Place?, tint: Color, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(title, style = txt(12f, color = Theme.muted))
-            Text(
-                place?.name?.takeIf { it.isNotEmpty() } ?: "Choisir une adresse",
-                style = txt(16f, FontWeight.Medium, if (place == null) Theme.muted else Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-// MARK: Course en cours (passager)
-
-@Composable
-fun ActiveRideView(model: RiderModel, ride: Json) {
-    val scope = rememberCoroutineScope()
-    var showChat by remember { mutableStateOf(false) }
-    var confirmCancel by remember { mutableStateOf(false) }
-    var policy by remember { mutableStateOf(Json()) }
-    var error by remember { mutableStateOf("") }
-    val status = ride.s("status")
-    val driver = ride.o("driver")
-
-    val pins = buildList {
-        val p = ride.o("pickup"); val d = ride.o("dropoff"); val loc = driver.o("location")
-        if (p.present("lat")) add(MapPin("Départ", p.d("lat"), p.d("lng"), PIN_GREEN))
-        if (d.present("lat")) add(MapPin("Arrivée", d.d("lat"), d.d("lng"), PIN_YELLOW))
-        if (loc.present("lat")) add(MapPin("Chauffeur", loc.d("lat"), loc.d("lng"), PIN_WHITE))
-    }
-    val title = when (status) {
-        "searching" -> "Recherche d’un chauffeur…"
-        "accepted" -> "Votre chauffeur arrive"
-        "arrived" -> "Votre chauffeur est arrivé"
-        "in_progress" -> "Course en cours"
-        "queued" -> "Chauffeur en fin de course"
-        else -> "Course"
-    }
-    val detail = when (status) {
-        "searching" -> "Nous contactons les chauffeurs proches de vous."
-        "accepted" -> if (driver.present("name")) "${driver.s("name")} se dirige vers votre point de départ." else ""
-        "arrived" -> "Rejoignez-le et donnez-lui votre code PIN."
-        "in_progress" -> "Bon trajet !"
-        "queued" -> "Votre chauffeur termine une course puis vient vous chercher."
-        else -> ""
-    }
-
-    Column(Modifier.fillMaxSize().background(Theme.bg)) {
-        MapPane(pins, Modifier.fillMaxWidth().height(260.dp))
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SdCard {
-                Text(title, style = txt(22f, FontWeight.Bold))
-                if (status == "searching") { Gap(8); Spinner() }
-                Gap(8)
-                Text(detail, style = txt(15f, color = Theme.muted))
-            }
-            if (ride.present("driver")) {
-                val v = driver.o("vehicle")
-                SdCard {
-                    Text(driver.s("name", "Chauffeur"), style = txt(18f, FontWeight.Bold))
-                    Text("★ ${String.format(Locale.FRANCE, "%.1f", driver.d("rating", 5.0))} · ${driver.i("totalTrips")} courses", style = txt(14f, color = Theme.muted))
-                    val car = listOf(v.s("make"), v.s("model"), v.s("color")).filter { it.isNotEmpty() }.joinToString(" ")
-                    if (car.isNotEmpty()) Text(car, style = txt(15f))
-                    if (v.s("plate").isNotEmpty()) Text(v.s("plate"), style = txt(17f, FontWeight.Bold, Theme.gold).copy(fontFamily = FontFamily.Monospace))
-                }
-            }
-            if (status in listOf("accepted", "arrived") && ride.s("pin").isNotEmpty()) {
-                SdCard {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Code PIN à donner au chauffeur", style = txt(13f, color = Theme.muted))
-                        Text(ride.s("pin"), style = txt(40f, FontWeight.Bold, Theme.gold).copy(fontFamily = FontFamily.Monospace))
-                    }
-                }
-            }
-            SdCard {
-                InfoRow("Départ", ride.o("pickup").s("address")); Gap(8)
-                InfoRow("Arrivée", ride.o("dropoff").s("address")); Gap(8)
-                InfoRow("Prix", euro(ride.o("fare").d("total")))
-            }
-            ErrorText(error)
-            if (status in listOf("accepted", "arrived", "in_progress")) {
-                GoldButton("Message au chauffeur", filled = false, icon = Icons.AutoMirrored.Filled.Message) { showChat = true }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GoldButton("Police 17", Modifier.weight(1f), filled = false, danger = true) { Browser.dial("17") }
-                    GoldButton("Urgences 112", Modifier.weight(1f), filled = false, danger = true) { Browser.dial("112") }
-                }
-            }
-            if (status != "in_progress") {
-                GoldButton("Annuler la course", filled = false, danger = true) {
-                    scope.launch {
-                        policy = try { NativeAPI.call("GET", "/rides/${ride.s("id")}/cancellation-policy") } catch (_: Exception) { Json() }
-                        confirmCancel = true
-                    }
-                }
-            }
-        }
-    }
-    if (showChat) ChatSheet(ride.s("id"), "rider") { showChat = false }
-    if (confirmCancel) {
-        val fee = policy.d("fee")
-        ConfirmDialog(
-            "Annuler la course",
-            if (policy.b("enabled") && fee > 0) "Des frais d’annulation de ${euro(fee)} s’appliquent." else "Voulez-vous vraiment annuler cette course ?",
-            confirm = "Annuler la course", cancel = "Retour",
-            onConfirm = {
-                error = ""
-                scope.launch {
-                    val body = json("reason" to "Annulation par le passager")
-                    if (policy.b("enabled")) body.put("expectedCancellationCents", Math.round(fee * 100))
-                    try {
-                        NativeAPI.call("POST", "/rides/${ride.s("id")}/cancel", body)
-                        model.ride = null
-                        model.refresh()
-                    } catch (e: Exception) { error = e.userMessage() }
-                }
-            },
-            onDismiss = { confirmCancel = false },
-        )
-    }
-}
-
-// MARK: Note de fin de course
-
-@Composable
-fun RateRideView(ride: Json, onDone: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var rating by remember { mutableStateOf(5) }
-    var comment by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    Screen("Course terminée", showBack = false) {
-        SdCard {
-            Text("Merci d’avoir voyagé avec StrasDrive", style = txt(20f, FontWeight.Bold)); Gap(10)
-            InfoRow("Total", euro(ride.o("fare").d("total"))); Gap(10)
-            InfoRow("Trajet", "${ride.o("pickup").s("address")} → ${ride.o("dropoff").s("address")}")
-        }
-        SdCard {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Notez votre chauffeur", style = txt(15f, color = Theme.muted))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (n in 1..5) {
-                        Icon(if (n <= rating) Icons.Filled.Star else Icons.Filled.StarBorder, "$n étoiles", tint = Theme.gold,
-                            modifier = Modifier.size(38.dp).clickable { rating = n })
-                    }
-                }
-                Field("Commentaire (facultatif)", comment, { comment = it })
-            }
-        }
-        ErrorText(error)
-        GoldButton("Envoyer ma note", loading = sending) {
-            sending = true; error = ""
-            scope.launch {
-                try { NativeAPI.call("POST", "/rides/${ride.s("id")}/rate", json("rating" to rating, "comment" to comment)); onDone() }
-                catch (e: Exception) { error = e.userMessage() }
-                sending = false
-            }
-        }
-        Text("Passer", style = txt(15f, color = Theme.muted), modifier = Modifier.fillMaxWidth().clickable { onDone() }.padding(8.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
 }
 
 // MARK: Historique des courses (passager et chauffeur)

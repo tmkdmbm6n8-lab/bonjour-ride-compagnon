@@ -61,7 +61,9 @@ import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.tan
 
-data class MapPin(val title: String, val lat: Double, val lng: Double, val tint: Int)
+enum class PinKind { PIN, PICKUP, DROPOFF, CAR }
+
+data class MapPin(val title: String, val lat: Double, val lng: Double, val tint: Int = 0, val kind: PinKind = PinKind.PIN)
 
 const val STRASBOURG_LAT = 48.5734
 const val STRASBOURG_LNG = 7.7521
@@ -94,13 +96,49 @@ object MapImages {
         }
     }
 
-    /** Pastille ronde avec silhouette (hors ligne / passager). */
+    /** Repère de position du site (.marker-dot-simple) : rond #17212D 28 px, bord #E9BE70 2,5 px, halo 6 px, silhouette dorée. */
     val person: Bitmap by lazy {
         bitmap(44) { c, _ ->
-            c.drawOval(RectF(3f, 3f, 41f, 41f), paint(0xFF0E1117.toInt()))
-            c.drawOval(RectF(3f, 3f, 41f, 41f), paint(GOLD_ARGB, 3f))
-            c.drawOval(RectF(17f, 12f, 27f, 22f), paint(GOLD_ARGB))
-            c.drawRoundRect(RectF(13f, 23f, 31f, 32f), 4.5f, 4.5f, paint(GOLD_ARGB))
+            c.drawOval(RectF(2f, 2f, 42f, 42f), paint(0x2EE9BE70))
+            c.drawOval(RectF(8f, 8f, 36f, 36f), paint(0xFF17212D.toInt()))
+            c.drawOval(RectF(9.25f, 9.25f, 34.75f, 34.75f), paint(0xFFE9BE70.toInt(), 2.5f))
+            // Silhouette 15 px (cercle r4 en 12,7 + buste), centrée.
+            val k = 15f / 24f; val ox = 22f - 12f * k; val oy = 22f - 12f * k
+            c.drawOval(RectF(ox + 8f * k, oy + 3f * k, ox + 16f * k, oy + 11f * k), paint(0xFFE9BE70.toInt()))
+            val body = Path().apply { moveTo(ox + 4f * k, oy + 21f * k); lineTo(ox + 4f * k, oy + 18f * k); cubicTo(ox + 4f * k, oy + 7.5f * k, ox + 20f * k, oy + 7.5f * k, ox + 20f * k, oy + 18f * k); lineTo(ox + 20f * k, oy + 21f * k); close() }
+            c.drawPath(body, paint(0xFFE9BE70.toInt()))
+        }
+    }
+
+    /** Départ (.marker-pin.pickup) : rond #17212D 16 px, bord #D4AF37 2 px, point doré. */
+    val ridePickup: Bitmap by lazy {
+        bitmap(20) { c, _ ->
+            c.drawOval(RectF(2f, 2f, 18f, 18f), paint(0xFF17212D.toInt()))
+            c.drawOval(RectF(3f, 3f, 17f, 17f), paint(0xFFD4AF37.toInt(), 2f))
+            c.drawOval(RectF(7.5f, 7.5f, 12.5f, 12.5f), paint(0xFFD4AF37.toInt()))
+        }
+    }
+
+    /** Arrivée (.marker-pin.dropoff) : carré doré 18 px arrondi 5, bord #17212D. */
+    val rideDropoff: Bitmap by lazy {
+        bitmap(22) { c, _ ->
+            c.drawRoundRect(RectF(2f, 2f, 20f, 20f), 5f, 5f, paint(0xFFD4AF37.toInt()))
+            c.drawRoundRect(RectF(3f, 3f, 19f, 19f), 4f, 4f, paint(0xFF17212D.toInt(), 2f))
+            c.drawRoundRect(RectF(8f, 8f, 14f, 14f), 1f, 1f, paint(0xFF17212D.toInt()))
+        }
+    }
+
+    /** Chauffeur (.marker-driver) : rond #17212D 34 px, bord #E9BE70 2 px, voiture #F4CF85. */
+    val car: Bitmap by lazy {
+        bitmap(38) { c, _ ->
+            c.drawOval(RectF(2f, 2f, 36f, 36f), paint(0xFF17212D.toInt()))
+            c.drawOval(RectF(3f, 3f, 35f, 35f), paint(0xFFE9BE70.toInt(), 2f))
+            val k = 17f / 24f; val ox = 19f - 12f * k; val oy = 19f - 12f * k
+            val st = paint(0xFFF4CF85.toInt(), 2f * k).apply { strokeCap = Paint.Cap.ROUND }
+            val body = Path().apply { moveTo(ox + 3f * k, oy + 16f * k); lineTo(ox + 3f * k, oy + 12f * k); lineTo(ox + 6f * k, oy + 6f * k); lineTo(ox + 18f * k, oy + 6f * k); lineTo(ox + 21f * k, oy + 12f * k); lineTo(ox + 21f * k, oy + 16f * k); close() }
+            c.drawPath(body, st)
+            c.drawOval(RectF(ox + 5f * k, oy + 15f * k, ox + 9f * k, oy + 19f * k), st)
+            c.drawOval(RectF(ox + 15f * k, oy + 15f * k, ox + 19f * k, oy + 19f * k), st)
         }
     }
 
@@ -149,7 +187,7 @@ fun newMapView(context: android.content.Context, lat: Double, lng: Double, zoom:
 }
 
 /** Cadre un ensemble de points (Mercator exact), avec une marge autour. */
-fun fitCamera(map: MapView, points: List<Point>, padPx: Double = 48.0, animated: Boolean = false, maxZoom: Double = 16.0) {
+fun fitCamera(map: MapView, points: List<Point>, padPx: Double = 48.0, animated: Boolean = false, maxZoom: Double = 16.0, bottomPx: Double = 0.0) {
     if (points.isEmpty()) return
     val w = map.width.toDouble(); val h = map.height.toDouble()
     if (w < 50 || h < 50) return
@@ -159,12 +197,12 @@ fun fitCamera(map: MapView, points: List<Point>, padPx: Double = 48.0, animated:
     fun latFromY(y: Double) = (2 * atan(exp(y)) - Math.PI / 2) * 180 / Math.PI
     val yMin = mercY(lats.min()); val yMax = mercY(lats.max())
     val center = Point.fromLngLat((lngs.min() + lngs.max()) / 2, latFromY((yMin + yMax) / 2))
-    val ww = maxOf(40.0, w / density - padPx * 2); val hh = maxOf(40.0, h / density - padPx * 2)
+    val ww = maxOf(40.0, w / density - padPx * 2); val hh = maxOf(40.0, h / density - padPx * 2 - bottomPx)
     // Au zoom z, le monde fait 512·2^z points de large (tuiles Mapbox).
     val spanX = maxOf((lngs.max() - lngs.min()) / 360, 0.000002)
     val spanY = maxOf((yMax - yMin) / (2 * Math.PI), 0.000002)
     val zoom = maxOf(3.0, minOf(maxZoom, minOf(log2(ww / (512 * spanX)), log2(hh / (512 * spanY)))))
-    val target = CameraOptions.Builder().center(center).zoom(zoom).bearing(0.0).pitch(0.0).padding(EdgeInsets(0.0, 0.0, 0.0, 0.0)).build()
+    val target = CameraOptions.Builder().center(center).zoom(zoom).bearing(0.0).pitch(0.0).padding(EdgeInsets(0.0, 0.0, bottomPx, 0.0)).build()
     if (animated) map.camera.easeTo(target, MapAnimationOptions.mapAnimationOptions { duration(450) })
     else map.mapboxMap.setCamera(target)
 }
@@ -184,15 +222,16 @@ private fun applyPuck(map: MapView, online: Boolean) {
 
 /** Carte Mapbox (même style sombre que le site : mapbox/dark-v11). */
 @Composable
-fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false) {
+fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0) {
     val context = LocalContext.current
     val here = NativeLocation.last
-    val state = remember { object { var manager: PointAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null } }
+    val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null } }
     AndroidView(
         modifier = modifier,
         factory = {
             val start = NativeLocation.last
             newMapView(context, start?.latitude ?: STRASBOURG_LAT, start?.longitude ?: STRASBOURG_LNG, 15.2).also { map ->
+                state.lines = map.annotations.createPolylineAnnotationManager()
                 state.manager = map.annotations.createPointAnnotationManager()
             }
         },
@@ -218,15 +257,28 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
                 }
                 return@AndroidView
             }
-            val key = pins.joinToString("|") { "${it.lat},${it.lng}" } + (if (here == null) "" else "h")
+            val key = pins.joinToString("|") { "${it.kind}${it.lat},${it.lng}" } + "|r${route.size}" + (if (here == null) "" else "h")
             if (key == state.pinKey) return@AndroidView
+            val refit = state.pinKey.substringBefore("|r") != key.substringBefore("|r") || route.isNotEmpty()
             state.pinKey = key
+            // Itinéraire doré du site (#d4af37).
+            state.lines?.deleteAll()
+            if (route.size >= 2) state.lines?.create(PolylineAnnotationOptions().withPoints(route).withLineColor("#d4af37").withLineWidth(4.0).withLineJoin(LineJoin.ROUND))
             manager.deleteAll()
-            manager.create(pins.map { PointAnnotationOptions().withPoint(Point.fromLngLat(it.lng, it.lat)).withIconImage(MapImages.pin(it.tint)) })
-            if (!follow) return@AndroidView
-            val coords = pins.map { Point.fromLngLat(it.lng, it.lat) }.toMutableList()
-            if (here != null) coords.add(Point.fromLngLat(here.longitude, here.latitude))
-            map.post { fitCamera(map, coords, 36.0) }
+            manager.create(pins.map {
+                val icon = when (it.kind) {
+                    PinKind.PICKUP -> MapImages.ridePickup
+                    PinKind.DROPOFF -> MapImages.rideDropoff
+                    PinKind.CAR -> MapImages.car
+                    PinKind.PIN -> MapImages.pin(it.tint)
+                }
+                PointAnnotationOptions().withPoint(Point.fromLngLat(it.lng, it.lat)).withIconImage(icon)
+            })
+            if (!follow || !refit) return@AndroidView
+            val coords = (pins.filter { it.kind != PinKind.CAR }.map { Point.fromLngLat(it.lng, it.lat) } + route).toMutableList()
+            if (coords.isEmpty()) return@AndroidView
+            if (here != null && route.isEmpty() && pins.none { it.kind == PinKind.DROPOFF }) coords.add(Point.fromLngLat(here.longitude, here.latitude))
+            map.post { fitCamera(map, coords, 36.0, bottomPx = bottomPad) }
         },
     )
 }

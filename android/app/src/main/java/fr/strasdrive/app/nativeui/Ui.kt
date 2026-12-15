@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
@@ -95,14 +96,22 @@ object Theme {
     val gold get() = if (driver) rgb(0xEAB308) else rgb(0xE9BD50)
     val goldSoft get() = if (driver) rgb(0xEAB308, 0.12f) else rgb(0xE2B74B, 0.10f)
     val bg get() = if (driver) rgb(0x0C0A09) else rgb(0x0B0D12)
-    val card get() = if (driver) rgb(0x1C1917) else rgb(0x10131B)
+    /** .card du site : #10131B (passager), rgba(18, 20, 28, 0.7) sur le fond chauffeur ≈ #0F1118. */
+    val card get() = if (driver) rgb(0x0F1118) else rgb(0x10131B)
+    /** --drv-surface (tuiles, pastilles chauffeur). */
+    val surface get() = if (driver) rgb(0x1C1917) else rgb(0x1C2532)
+    /** Bordure des cartes (.card) : rgba(212, 160, 46, 0.26) des deux côtés. */
+    val cardLine = Color(212 / 255f, 160 / 255f, 46 / 255f, 0.26f)
+    /** Doré des icônes de tuiles chauffeur. */
+    val tileGold = rgb(0xE5B869)
     val raised get() = if (driver) rgb(0x292524) else rgb(0x1A1D26)
     /** --drv-line du site : rgba(250, 250, 249, 0.07) ; côté passager #E2B74B à 22 %. */
     val line get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.07f) else rgb(0xE2B74B, 0.22f)
     val text get() = if (driver) rgb(0xFAFAF9) else rgb(0xF1F5F9)
     val muted get() = if (driver) Color(0.98f, 0.98f, 0.976f, 0.62f) else rgb(0xAEBACA)
-    val tabBar = rgb(0x0E0E0E)
-    val tabLine = rgb(0x1C1917)
+    /** Barre d'onglets du site : #0C0D12, liseré doré 22 % (passager) ou rgba(250, 250, 249, 0.07) (chauffeur). */
+    val tabBar = rgb(0x0C0D12)
+    val tabLine get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.07f) else rgb(0xE2B74B, 0.22f)
     /** Statuts du site : --success, --danger, --warning. */
     val danger = rgb(0xDC2626)
     val ok = rgb(0x059669)
@@ -115,7 +124,7 @@ object Theme {
     val faint get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f) else rgb(0xAEBACA, 0.7f)
     val accentLine get() = if (driver) rgb(0xEAB308, 0.32f) else rgb(0xE2B74B, 0.32f)
     /** --drv-radius 20px (cartes) et --drv-radius-sm 14px (champs, petits blocs) côté chauffeur. */
-    val radius get() = if (driver) 20.dp else 16.dp
+    val radius get() = 20.dp
     val radiusSm get() = if (driver) 14.dp else 12.dp
 }
 
@@ -138,16 +147,19 @@ fun GoldButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val fg = if (filled) (if (danger) Color.White else Color.Black) else (if (danger) Theme.danger else Theme.text)
-    val bgColor = if (filled) (if (danger) Theme.danger else Theme.gold) else (if (danger) Theme.danger.copy(alpha = 0.12f) else Theme.raised)
+    val bgColor = if (filled) (if (danger) Theme.danger else Theme.gold) else (if (danger) Theme.danger.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+    // .btn-primary : pilule dorée en dégradé ; .btn-secondary : rectangle arrondi 12 px, fond blanc 6 %, bord blanc 12 %.
+    val shape = if (filled) CircleShape else RoundedCornerShape(12.dp)
+    val brush = if (filled && !danger) androidx.compose.ui.graphics.Brush.linearGradient(listOf(rgb(0xEAB308), rgb(0xCA8A04))) else SolidColor(bgColor)
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .scale(if (pressed) 0.98f else 1f)
             .alpha(if (!enabled) 0.5f else if (pressed) 0.85f else 1f)
-            .clip(CircleShape)
-            .background(bgColor)
-            .then(if (!filled && !danger) Modifier.border(1.dp, Theme.line, CircleShape) else Modifier)
+            .clip(shape)
+            .background(brush)
+            .then(if (!filled) Modifier.border(1.dp, if (danger) Theme.danger.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.12f), shape) else Modifier)
             .clickable(interactionSource = source, indication = null, enabled = enabled && !loading) {
                 NativeSound.play("ui-click"); onClick()
             }
@@ -159,7 +171,7 @@ fun GoldButton(
             CircularProgressIndicator(Modifier.size(20.dp), color = fg, strokeWidth = 2.dp)
         } else {
             if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-            Text(title, style = txt(16f, FontWeight.SemiBold, fg), textAlign = TextAlign.Center)
+            Text(title, style = txt(if (filled) 16f else 15.2f, FontWeight.SemiBold, fg), textAlign = TextAlign.Center)
         }
     }
 }
@@ -171,8 +183,8 @@ fun SdCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() ->
             .fillMaxWidth()
             .clip(RoundedCornerShape(Theme.radius))
             .background(Theme.card)
-            .border(1.dp, Theme.line, RoundedCornerShape(Theme.radius))
-            .padding(18.dp),
+            .border(1.dp, Theme.cardLine, RoundedCornerShape(Theme.radius))
+            .padding(20.dp),
         content = content,
     )
 }
@@ -335,7 +347,7 @@ fun NavHost(stack: NavStack, root: @Composable () -> Unit) {
 
 /** Écran avec grand titre, bouton retour s'il est empilé, contenu défilant. */
 @Composable
-fun Screen(title: String, showBack: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize().background(Theme.bg)) {
         if (showBack && nav.entries.isNotEmpty()) {
@@ -346,10 +358,15 @@ fun Screen(title: String, showBack: Boolean = true, content: @Composable ColumnS
             }
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = if (Theme.driver) 18.dp else 16.dp).padding(top = if (Theme.driver) 28.dp else 24.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(title, style = txt(30f, FontWeight.Bold))
+            // Titre de page du site : 30 px chauffeur (-0,9), 25,6 px passager (-0,64), sous-titre 15,2 px #94A3B8.
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = if (subtitle != null) 8.dp else 0.dp)) {
+                Text(title, style = txt(if (Theme.driver) 30f else 25.6f, FontWeight.Bold, Color.White).copy(letterSpacing = if (Theme.driver) (-0.9).sp else (-0.64).sp))
+                if (subtitle != null) Text(subtitle, style = txt(15.2f, color = rgb(0x94A3B8)))
+            }
             content()
             Spacer(Modifier.height(24.dp))
         }
@@ -431,24 +448,42 @@ fun WebTabHost(tabs: List<WebTab>, pages: List<@Composable () -> Unit>, selected
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.tabLine))
+        val driver = Theme.driver
         Row(
-            Modifier.fillMaxWidth().background(Theme.tabBar).windowInsetsPadding(WindowInsets.navigationBars).height(64.dp),
+            Modifier.fillMaxWidth().background(Theme.tabBar).windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 8.dp, vertical = 6.dp).height(if (driver) 60.dp else 54.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { i, tab ->
                 val on = sel.intValue == i
-                val tint = if (on) Theme.gold else Color(0.62f, 0.62f, 0.62f)
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = null, indication = null) {
-                        if (!visited.contains(i)) visited.add(i)
-                        sel.intValue = i
-                    },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                // Mesures du site : passager = pastille dorée 10 % (rayon 12), icône 21, texte 9,75 ;
+                // chauffeur = icône 22 #EAB308, texte 11,2 blanc, inactifs à 42 %.
+                val iconTint = if (driver) (if (on) rgb(0xEAB308) else Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f))
+                    else (if (on) rgb(0xE9BD50) else rgb(0xA8B2C3))
+                val labelTint = if (driver) (if (on) rgb(0xFAFAF9) else Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f))
+                    else (if (on) rgb(0xF6D47C) else rgb(0xA8B2C3))
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+                        .background(if (on && !driver) rgb(0xE2B74B, 0.10f) else Color.Transparent)
+                        .clickable(interactionSource = null, indication = null) {
+                            if (!visited.contains(i)) visited.add(i)
+                            sel.intValue = i
+                        },
                 ) {
-                    Box(Modifier.width(22.dp).height(3.dp).clip(CircleShape).background(if (on) Theme.gold else Color.Transparent))
-                    Icon(tab.icon, null, tint = tint, modifier = Modifier.size(22.dp))
-                    Text(tab.title, style = txt(11f, FontWeight.Medium, tint), maxLines = 1)
+                    if (on) Box(Modifier.align(Alignment.TopCenter).offset(y = (-6).dp).width(22.dp).height(3.dp).clip(CircleShape).background(Theme.gold))
+                    Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(if (driver) 5.dp else 5.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(tab.icon, null, tint = iconTint, modifier = Modifier.size(if (driver) 22.dp else 21.dp))
+                        Text(
+                            tab.title, maxLines = 1,
+                            style = txt(if (driver) 11.2f else 9.75f, if (on && !driver) FontWeight.SemiBold else FontWeight.Medium, labelTint)
+                                .copy(letterSpacing = if (driver) 0.sp else (-0.195).sp),
+                        )
+                    }
                 }
             }
         }
@@ -477,3 +512,19 @@ fun Pill(text: String, color: Color, size: TextUnit = 11.5.sp) {
 fun RowScope.Grow() = Spacer(Modifier.weight(1f))
 
 val ScreenPadding = PaddingValues(16.dp)
+
+/** Icône lucide (traits de 2 px, bouts arrondis), dessinée comme sur le site. */
+fun lucide(name: String, vararg paths: String, stroke: Float = 2f): androidx.compose.ui.graphics.vector.ImageVector {
+    val b = androidx.compose.ui.graphics.vector.ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+    for (d in paths) {
+        b.addPath(
+            pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toNodes(),
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = stroke,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+    }
+    return b.build()
+}

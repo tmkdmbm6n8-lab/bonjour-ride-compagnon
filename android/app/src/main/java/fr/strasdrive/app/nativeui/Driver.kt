@@ -363,10 +363,10 @@ fun DriverRootView(model: DriverModel) {
     val tab = remember { mutableIntStateOf(0) }
     WebTabHost(
         tabs = listOf(
-            WebTab("Accueil", Icons.Outlined.Speed), WebTab("Réserv", Icons.Outlined.CalendarMonth),
-            WebTab("Clients", Icons.Outlined.QrCode2), WebTab("Trafic", Icons.Outlined.Route),
-            WebTab("Revenus", Icons.Outlined.AccountBalanceWallet), WebTab("Inbox", Icons.AutoMirrored.Outlined.Chat),
-            WebTab("Menu", Icons.Filled.Menu),
+            WebTab("Accueil", Lucide.Gauge), WebTab("Réserv", Lucide.CalendarDays),
+            WebTab("Clients", Lucide.QrCode), WebTab("Trafic", Lucide.Route),
+            WebTab("Revenus", Lucide.Wallet), WebTab("Inbox", Lucide.MessagesSquare),
+            WebTab("Menu", Lucide.Menu),
         ),
         pages = listOf(
             { val n = remember { NavStack() }; NavHost(n) { DriverHomeView(model) } },
