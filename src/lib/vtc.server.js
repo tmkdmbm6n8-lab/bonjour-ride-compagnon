@@ -433,6 +433,7 @@ async function announceAfter(input, context, run) {
   }
   return result;
 }
+const PLAN_PER_POLL = 3;
 /** Whether a searching ride must be re-planned now: no step yet, a private offer, or its window ended. */
 function rideNeedsPlanning(ride, now = Date.now()) {
   if (!ride.dispatch_phase || ride.dispatch_phase === "private") return true;
@@ -1980,7 +1981,24 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const cash = rs.some((ride) => ride.payment?.method === "cash")
       ? (await briefly("securitySettings", 5000, () => getSecuritySettings(admin))).financialSafety
       : null;
-    const fresh = await Promise.all(rs.map((r) => (needsPlanning(r) ? assignOffer(admin, r, pool) : r)));
+    // At most PLAN_PER_POLL due rides per poll, most overdue first: re-planning every searching ride
+    // on every poll let a burst of waiting rides saturate the database until nothing finished
+    // (load test, Dec 2026). The others keep their state for the next polls and the rider's app.
+    const dueAt = (ride) => Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || ride.created_at || "") || 0;
+    const due = rs.filter(needsPlanning).sort((a, b) => dueAt(a) - dueAt(b)).slice(0, PLAN_PER_POLL);
+    const planned = new Map(
+      (
+        await Promise.all(
+          due.map((ride) =>
+            assignOffer(admin, ride, pool).catch((error) => {
+              console.error("Planification d’une offre", error?.message || error);
+              return ride;
+            }),
+          ),
+        )
+      ).map((ride) => [ride.id, ride]),
+    );
+    const fresh = rs.map((ride) => planned.get(ride.id) || ride);
     const goldPool = fresh.some((ride) => ride.route?.goldReturn && ride.status === "searching")
       ? await goldDispatchPool(admin, pool)
       : pool;
