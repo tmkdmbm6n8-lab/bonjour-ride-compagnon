@@ -110,6 +110,13 @@ object Theme {
     /** Ligne active des réservations (bleu). */
     val reservation = rgb(0x60A5FA)
     val brandGold = rgb(0xF5B800)
+    /** --drv-line-strong / --drv-text-3 / --drv-accent-line du site. */
+    val lineStrong get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.12f) else rgb(0xE2B74B, 0.32f)
+    val faint get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f) else rgb(0xAEBACA, 0.7f)
+    val accentLine get() = if (driver) rgb(0xEAB308, 0.32f) else rgb(0xE2B74B, 0.32f)
+    /** --drv-radius 20px (cartes) et --drv-radius-sm 14px (champs, petits blocs) côté chauffeur. */
+    val radius get() = if (driver) 20.dp else 16.dp
+    val radiusSm get() = if (driver) 14.dp else 12.dp
 }
 
 fun txt(size: Float, weight: FontWeight = FontWeight.Normal, color: Color = Theme.text) =
@@ -162,9 +169,9 @@ fun SdCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() ->
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Theme.radius))
             .background(Theme.card)
-            .border(1.dp, Theme.line, RoundedCornerShape(16.dp))
+            .border(1.dp, Theme.line, RoundedCornerShape(Theme.radius))
             .padding(18.dp),
         content = content,
     )
@@ -201,9 +208,9 @@ fun Field(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = minHeight)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(Theme.radiusSm))
                 .background(Theme.raised)
-                .border(1.5.dp, if (focused) Theme.gold else Theme.line, RoundedCornerShape(12.dp))
+                .border(1.5.dp, if (focused) Theme.gold else Theme.line, RoundedCornerShape(Theme.radiusSm))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         )
     }
@@ -269,7 +276,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
 @Composable
 fun ChevronRow(title: String, subtitle: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.card).clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radiusSm)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(Theme.radiusSm)).clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
