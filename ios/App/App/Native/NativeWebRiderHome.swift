@@ -1,0 +1,922 @@
+import SwiftUI
+import UIKit
+import MapboxMaps
+
+// Accueil passager identique au site (/dashboard) — miroir de RiderHome.kt (Android) :
+// carte plein écran (chauffeurs proches, départ, arrivée, itinéraire doré), volet « Où allez-vous ? »,
+// recherche du chauffeur, course en cours, annulation avec motifs, fin de course avec note.
+
+// MARK: - Carte
+
+enum RidePinKind { case pickup, dropoff, car }
+
+struct RidePin {
+    let kind: RidePinKind
+    let coordinate: CLLocationCoordinate2D
+}
+
+struct WebRideMap: UIViewRepresentable {
+    var pins: [RidePin]
+    var route: [CLLocationCoordinate2D] = []
+    var bottomPad: CGFloat = 280
+    @ObservedObject var location = NativeLocation.shared
+
+    func makeUIView(context: Context) -> MapView {
+        let center = NativeLocation.shared.last?.coordinate ?? CLLocationCoordinate2D(latitude: 48.5734, longitude: 7.7521)
+        let options = MapInitOptions(cameraOptions: CameraOptions(center: center, zoom: 14.5), styleURI: .dark)
+        let map = MapView(frame: .zero, mapInitOptions: options)
+        map.ornaments.options.scaleBar.visibility = .hidden
+        map.ornaments.options.compass.visibility = .hidden
+        map.ornaments.options.logo.position = .topLeft
+        map.ornaments.options.attributionButton.position = .topRight
+        map.location.options.puckType = .puck2D(Puck2DConfiguration(topImage: Self.personImage(), scale: .constant(1.0)))
+        context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
+        context.coordinator.points = map.annotations.makePointAnnotationManager()
+        return map
+    }
+
+    func updateUIView(_ map: MapView, context: Context) {
+        let c = context.coordinator
+        let key = pins.map { "\($0.kind)\($0.coordinate.latitude),\($0.coordinate.longitude)" }.joined(separator: "|") + "|r\(route.count)"
+        if key == c.key { return }
+        let fixedKey = pins.filter { $0.kind != .car }.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" }.joined(separator: "|") + "|r\(route.count)"
+        let refit = fixedKey != c.fixedKey
+        c.key = key; c.fixedKey = fixedKey
+
+        // Itinéraire doré du site (#d4af37).
+        if route.count >= 2 {
+            var line = PolylineAnnotation(lineCoordinates: route)
+            line.lineColor = StyleColor(UIColor(red: 212 / 255, green: 175 / 255, blue: 55 / 255, alpha: 1))
+            line.lineWidth = 4
+            c.lines?.annotations = [line]
+        } else { c.lines?.annotations = [] }
+
+        c.points?.annotations = pins.map { pin in
+            var a = PointAnnotation(coordinate: pin.coordinate)
+            switch pin.kind {
+            case .pickup: a.image = .init(image: Self.pickupImage, name: "sd-pickup")
+            case .dropoff: a.image = .init(image: Self.dropoffImage, name: "sd-dropoff")
+            case .car: a.image = .init(image: Self.carImage, name: "sd-car")
+            }
+            return a
+        }
+
+        guard refit else { return }
+        var coords = pins.filter { $0.kind != .car }.map { $0.coordinate } + route
+        if coords.isEmpty { return }
+        if coords.count == 1, let here = location.last?.coordinate, !pins.contains(where: { $0.kind == .dropoff }) { coords.append(here) }
+        let lats = coords.map { $0.latitude }, lngs = coords.map { $0.longitude }
+        let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lngs.min()! + lngs.max()!) / 2)
+        let span = max(lngs.max()! - lngs.min()!, (lats.max()! - lats.min()!) * 1.6, 0.004)
+        let zoom = max(3.0, min(16.0, log2(360.0 / (span * 2.0))))
+        let target = CameraOptions(center: center, padding: UIEdgeInsets(top: 40, left: 36, bottom: bottomPad, right: 36), zoom: CGFloat(zoom), bearing: 0, pitch: 0)
+        _ = map.camera.ease(to: target, duration: 0.6, curve: .easeInOut, completion: nil)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var points: PointAnnotationManager?
+        var lines: PolylineAnnotationManager?
+        var key = ""
+        var fixedKey = ""
+    }
+
+    private static let navy = UIColor(red: 23 / 255, green: 33 / 255, blue: 45 / 255, alpha: 1)
+    private static let goldRing = UIColor(red: 233 / 255, green: 190 / 255, blue: 112 / 255, alpha: 1)
+    private static let gold = UIColor(red: 212 / 255, green: 175 / 255, blue: 55 / 255, alpha: 1)
+
+    /// Position du passager (.marker-dot-simple) : rond #17212D 28 px, bord #E9BE70, halo, silhouette dorée.
+    static func personImage() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 44, height: 44)).image { _ in
+            goldRing.withAlphaComponent(0.18).setFill(); UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 40, height: 40)).fill()
+            let ring = UIBezierPath(ovalIn: CGRect(x: 8, y: 8, width: 28, height: 28))
+            navy.setFill(); ring.fill(); goldRing.setStroke(); ring.lineWidth = 2.5; ring.stroke()
+            goldRing.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 18.5, y: 14, width: 7, height: 7)).fill()
+            UIBezierPath(roundedRect: CGRect(x: 15, y: 22.5, width: 14, height: 7), cornerRadius: 3.5).fill()
+        }
+    }
+
+    /// Départ (.marker-pin.pickup) : rond #17212D 16 px, bord #D4AF37, point doré.
+    static let pickupImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in
+        let o = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 16, height: 16))
+        navy.setFill(); o.fill(); gold.setStroke(); o.lineWidth = 2; o.stroke()
+        gold.setFill(); UIBezierPath(ovalIn: CGRect(x: 7.5, y: 7.5, width: 5, height: 5)).fill()
+    }
+
+    /// Arrivée (.marker-pin.dropoff) : carré doré arrondi, bord #17212D.
+    static let dropoffImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in
+        let r = UIBezierPath(roundedRect: CGRect(x: 2, y: 2, width: 18, height: 18), cornerRadius: 5)
+        gold.setFill(); r.fill(); navy.setStroke(); r.lineWidth = 2; r.stroke()
+        navy.setFill(); UIBezierPath(roundedRect: CGRect(x: 8, y: 8, width: 6, height: 6), cornerRadius: 1).fill()
+    }
+
+    /// Chauffeur (.marker-driver) : rond #17212D 34 px, bord #E9BE70, voiture #F4CF85.
+    static let carImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 38, height: 38)).image { _ in
+        let o = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 34, height: 34))
+        navy.setFill(); o.fill(); goldRing.setStroke(); o.lineWidth = 2; o.stroke()
+        let config = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+        if let car = UIImage(systemName: "car.fill", withConfiguration: config)?.withTintColor(UIColor(red: 244 / 255, green: 207 / 255, blue: 133 / 255, alpha: 1), renderingMode: .alwaysOriginal) {
+            car.draw(in: CGRect(x: 19 - car.size.width / 2, y: 19 - car.size.height / 2, width: car.size.width, height: car.size.height))
+        }
+    }
+}
+
+// MARK: - Données de catégories et d'annulation (textes du site)
+
+private let vehicles: [(String, String, String)] = [
+    ("economy", "StrasDrive Go", "Des courses au quotidien à prix avantageux"),
+    ("comfort", "StrasDrive Comfort", "Voitures récentes, plus d’espace pour les jambes"),
+    ("pet", "StrasDrive Pet", "Voyagez sereinement avec votre animal de compagnie"),
+    ("xl", "StrasDrive XL", "Jusqu’à 8 passagers"),
+]
+private let cancelReasons = ["Le chauffeur met trop de temps", "Réservation faite par erreur", "Mes plans ont changé", "J’ai trouvé un autre moyen de transport"]
+private let panelBg = Color(sd: 0x10131B)
+private let inputBg = Color(sd: 0x141722)
+private let goldIcon = Color(sd: 0xE9BD50)
+private let slate = Color(sd: 0x94A3B8)
+private let chipBg = Color(sd: 0x1C2532)
+
+private func paymentLabel(_ m: String) -> String { m == "cash" ? "espèces" : (m == "card" ? "carte" : "portefeuille") }
+private func clockIn(_ seconds: Double) -> String { webFormat(Date().addingTimeInterval(seconds), "HH:mm") }
+private func durationShort(_ seconds: Double) -> String {
+    let m = Int((seconds / 60).rounded())
+    return m < 60 ? "\(max(1, m)) min" : "\(m / 60) h \(String(format: "%02d", m % 60))"
+}
+private func routeQuality(_ r: JSON) -> String {
+    if r.b("approximate") { return "Itinéraire approximatif" }
+    return r.s("source") == "mapbox" || r.s("source") == "google" ? "Trafic en temps réel" : "Itinéraire calculé"
+}
+private func geometry(_ any: Any?) -> [CLLocationCoordinate2D] {
+    guard let arr = any as? [[Any]] else { return [] }
+    return arr.compactMap { p in
+        guard p.count >= 2, let lng = (p[0] as? NSNumber)?.doubleValue, let lat = (p[1] as? NSNumber)?.doubleValue else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lng)
+    }
+}
+private func waitingRate(_ type: String) -> Double { ["comfort": 0.60, "xl": 0.72, "pet": 0.72][type] ?? 0.50 }
+
+/// Volet du site (.rider-booking-card) : fond #10131B, rayon 20, bord doré 26 %, marge 20.
+private struct PanelHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct RiderPanel<Content: View>: View {
+    let content: Content
+    @State private var height: CGFloat = 120
+    init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    var body: some View {
+        // Hauteur du contenu, plafonnée à 560 pt (au-delà, le volet défile).
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(20)
+                .background(GeometryReader { g in Color.clear.preference(key: PanelHeightKey.self, value: g.size.height) })
+        }
+        .frame(height: min(height, 560))
+        .onPreferenceChange(PanelHeightKey.self) { height = $0 }
+        .background(panelBg)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
+    }
+}
+
+// MARK: - Accueil passager
+
+final class BookingDraft: ObservableObject {
+    @Published var pickup: Place?
+    @Published var dropoff: Place?
+    @Published var estimate: JSON?
+    @Published var estimating = false
+    @Published var vehicle = "economy"
+    @Published var payment = "card"
+    @Published var favoriteSelected = false
+}
+
+struct WebRiderHomeView: View {
+    @EnvironmentObject var model: RiderModel
+    @StateObject private var draft = BookingDraft()
+    @State private var nearby: [JSON] = []
+    @State private var availability: JSON = [:]
+    @State private var cancelOpen = false
+    @State private var chatOpen = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            WebRideMap(pins: pins, route: route).ignoresSafeArea()
+            Group {
+                if model.ride == nil && !model.loaded {
+                    RiderPanel { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
+                } else if let ride = model.ride {
+                    if ride.s("status") == "searching" { SearchingPanel(ride: ride) { cancelOpen = true } }
+                    else { ActivePanel(ride: ride, onCancel: { cancelOpen = true }, onChat: openChat) }
+                } else {
+                    BookingPanel(draft: draft, availability: availability)
+                }
+            }
+            .padding(.horizontal, 12).padding(.bottom, 22)
+            if let ride = model.ride, let msg = model.lastMessage, !chatOpen {
+                VStack { MessageAlert(ride: ride, message: msg, onOpen: openChat) { model.lastMessage = nil }; Spacer() }.padding(12)
+            }
+        }
+        .navigationBarHidden(true)
+        .task(id: "\(model.ride == nil)|\(draft.pickup?.id ?? "")") {
+            guard model.ride == nil, let p = draft.pickup else { nearby = []; availability = [:]; return }
+            while !Task.isCancelled {
+                if let res = try? await NativeAPI.shared.call("GET", "/drivers/nearby?lat=\(p.lat)&lng=\(p.lng)") {
+                    nearby = res.a("drivers"); availability = res.o("availability")
+                }
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+        }
+        .sheet(isPresented: $chatOpen, onDismiss: { model.chatOpen = false }) {
+            if let ride = model.ride { ChatView(rideId: ride.s("id"), me: "rider") }
+        }
+        .sheet(isPresented: $cancelOpen) {
+            if let ride = model.ride { CancelSheet(ride: ride).environmentObject(model) }
+        }
+        .sheet(item: Binding(get: { model.completed.map { IdentifiedJSON(json: $0) } }, set: { if $0 == nil { model.completed = nil } })) { wrap in
+            CompletedSheet(ride: wrap.json) { model.completed = nil }
+        }
+    }
+
+    private func openChat() { chatOpen = true; model.chatOpen = true; model.unread = 0; model.lastMessage = nil }
+
+    private var pins: [RidePin] {
+        var out: [RidePin] = []
+        if let ride = model.ride {
+            let p = ride.o("pickup"), d = ride.o("dropoff"), l = ride.o("driver").o("location")
+            if p.has("lat") { out.append(RidePin(kind: .pickup, coordinate: CLLocationCoordinate2D(latitude: p.d("lat"), longitude: p.d("lng")))) }
+            if d.has("lat") { out.append(RidePin(kind: .dropoff, coordinate: CLLocationCoordinate2D(latitude: d.d("lat"), longitude: d.d("lng")))) }
+            if l.has("lat") { out.append(RidePin(kind: .car, coordinate: CLLocationCoordinate2D(latitude: l.d("lat"), longitude: l.d("lng")))) }
+        } else {
+            if let p = draft.pickup { out.append(RidePin(kind: .pickup, coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng))) }
+            if let d = draft.dropoff { out.append(RidePin(kind: .dropoff, coordinate: CLLocationCoordinate2D(latitude: d.lat, longitude: d.lng))) }
+            for n in nearby where n.o("location").has("lat") {
+                out.append(RidePin(kind: .car, coordinate: CLLocationCoordinate2D(latitude: n.o("location").d("lat"), longitude: n.o("location").d("lng"))))
+            }
+        }
+        return out
+    }
+
+    private var route: [CLLocationCoordinate2D] {
+        if let ride = model.ride {
+            let live = geometry(ride.o("liveRoute")["geometry"])
+            if !live.isEmpty { return live }
+            return ride.s("status") == "in_progress" ? geometry(ride.o("route")["geometry"]) : []
+        }
+        return geometry(draft.estimate?.o("route")["geometry"])
+    }
+}
+
+// MARK: - Volet de commande
+
+private struct BookingPanel: View {
+    @EnvironmentObject var model: RiderModel
+    @ObservedObject var draft: BookingDraft
+    let availability: JSON
+    @State private var picking: String?
+    @State private var locating = false
+    @State private var booking = false
+    @State private var error = ""
+
+    var body: some View {
+        let est = draft.estimate
+        let favorite = est?.o("favorite") ?? [:]
+        let favoriteChosen = draft.favoriteSelected && favorite.s("status") == "available" && favorite.has("fare")
+        let fare: JSON? = favoriteChosen ? favorite.o("fare") : est?.o("estimates").o(draft.vehicle)
+        let noDriver = !favoriteChosen && availability.has(draft.vehicle) && availability.o(draft.vehicle).i("count") == 0
+        return RiderPanel {
+            HStack {
+                Text("Où allez-vous ?").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                Spacer()
+                if est != nil {
+                    Button { draft.dropoff = nil; draft.estimate = nil } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                            .frame(width: 44, height: 44).background(Circle().fill(Color.white.opacity(0.08)))
+                    }.buttonStyle(PlainButtonStyle())
+                }
+            }
+            .padding(.bottom, 14)
+            if let est = est, !draft.estimating {
+                summary
+                routeInfo(est.o("route")).padding(.top, 16)
+                if favorite.s("status") == "available" && favorite.has("fare") {
+                    favoriteRow(favorite, chosen: favoriteChosen).padding(.top, 8)
+                }
+                carousel(est, favoriteChosen: favoriteChosen).padding(.top, 8)
+                if let fare = fare {
+                    let type = favoriteChosen ? favorite.s("vehicleType") : draft.vehicle
+                    Text("Deux minutes d’attente gratuites après l’arrivée du chauffeur. Ensuite, \(type == "pet" ? "0,72 € à 0,98 € par minute selon la catégorie du véhicule" : "\(euro(waitingRate(type))) par minute").")
+                        .font(.system(size: 12)).foregroundColor(slate).padding(.top, 8)
+                    if fare.d("discount") > 0 {
+                        HStack {
+                            Text(fare.d("priceEndingDiscount") > 0 ? "Ajustement du prix" : "Remise de \(Int((fare.d("discountRate") * 100).rounded())) % appliquée").font(.system(size: 12, weight: .semibold))
+                            Spacer()
+                            Text("−\(euro(fare.d("discount")))").font(.system(size: 12))
+                        }.foregroundColor(.white).padding(.top, 12)
+                    }
+                }
+                HStack(spacing: 10) {
+                    paymentOption("creditcard", "Carte bancaire", "Apple Pay · Google Pay", key: "card", detail: Color(sd: 0x8BC9E6))
+                    paymentOption("banknote", "Espèces", "Règlement au chauffeur", key: "cash", detail: Color(sd: 0x9CDDB9))
+                }.padding(.top, 16)
+                if draft.payment == "cash" {
+                    Text("Règlement direct en espèces au chauffeur").font(.system(size: 12)).foregroundColor(slate).frame(maxWidth: .infinity).padding(.top, 4)
+                }
+                ErrorText(message: error)
+                bookButton(label: noDriver ? "Aucun chauffeur disponible" : (draft.payment == "card" ? "Payer et réserver" : "Commander et payer"),
+                           amount: noDriver ? nil : euro(fare?.d("total") ?? 0), enabled: !booking && !noDriver) { book(favoriteChosen: favoriteChosen, favorite: favorite) }
+                    .padding(.top, 16)
+                Button { if let u = URL(string: "https://strasdrive.fr/terms") { UIApplication.shared.open(u) } } label: {
+                    Text("Prix TTC garanti avant commande · Conditions d’annulation applicables").font(.system(size: 12)).foregroundColor(slate).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                }.buttonStyle(PlainButtonStyle()).padding(.top, 8)
+            } else {
+                HStack(spacing: 8) {
+                    addressInput("circle", draft.pickup?.address ?? "", "Lieu de prise en charge") { picking = "pickup" }
+                    Button { locate() } label: {
+                        Group {
+                            if locating { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: WebTheme.gold)) }
+                            else { Image(systemName: "scope").font(.system(size: 17)).foregroundColor(WebTheme.gold) }
+                        }
+                        .frame(width: 48, height: 48)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color(sd: 0xEAB308, alpha: 0.10)))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(sd: 0xEAB308, alpha: 0.35), lineWidth: 1))
+                    }.buttonStyle(PlainButtonStyle()).disabled(locating)
+                }
+                addressInput("mappin.and.ellipse", draft.dropoff?.address ?? "", "Quelle est votre destination ?") { picking = "dropoff" }.padding(.top, 12)
+                if draft.estimating {
+                    HStack(spacing: 8) { ProgressView(); Text("Calcul des tarifs…").font(.system(size: 13.6)).foregroundColor(slate) }.padding(.top, 16)
+                }
+                ErrorText(message: error)
+            }
+        }
+        .onAppear { if draft.pickup == nil { locate() } }
+        .sheet(item: Binding(get: { picking.map { PickTarget(id: $0) } }, set: { picking = $0?.id })) { target in
+            PlaceSearchView(title: target.id == "pickup" ? "Lieu de prise en charge" : "Quelle est votre destination ?") { place in
+                if target.id == "pickup" { draft.pickup = place } else { draft.dropoff = place }
+                draft.favoriteSelected = false
+                picking = nil
+                estimate()
+            }
+        }
+    }
+
+    private struct PickTarget: Identifiable { let id: String }
+
+    private var summary: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(draft.pickup?.address ?? "Départ").font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                Text("➜ \(draft.dropoff?.address ?? "Destination")").font(.system(size: 13.5)).foregroundColor(Color(sd: 0xCBD5E1)).lineLimit(1)
+            }
+            Spacer()
+            Button { draft.estimate = nil; draft.favoriteSelected = false; picking = "dropoff" } label: {
+                Text("Modifier").font(.system(size: 12.5, weight: .semibold)).foregroundColor(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Color(sd: 0x242D3A)))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(sd: 0x6B7380), lineWidth: 1))
+            }.buttonStyle(PlainButtonStyle())
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(chipBg))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(sd: 0x394250), lineWidth: 1))
+    }
+
+    private func routeInfo(_ r: JSON) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(kmLabel(r.d("distanceMeters"))) · \(r.b("approximate") ? "~" : "")\(durationShort(r.d("durationSeconds"))) de trajet · arrivée vers \(clockIn(r.d("durationSeconds")))")
+                .font(.system(size: 12)).foregroundColor(slate)
+            Text(routeQuality(r)).font(.system(size: 12)).foregroundColor(r.b("approximate") ? Color(sd: 0xD97706) : Color(sd: 0xCBD5E1))
+        }
+    }
+
+    private func addressInput(_ icon: String, _ value: String, _ placeholder: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 15)).foregroundColor(goldIcon)
+                Text(value.isEmpty ? placeholder : value).font(.system(size: 16)).foregroundColor(value.isEmpty ? slate : .white).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14).frame(height: 48)
+            .background(RoundedRectangle(cornerRadius: 12).fill(inputBg))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+        }.buttonStyle(PlainButtonStyle())
+    }
+
+    private func favoriteRow(_ favorite: JSON, chosen: Bool) -> some View {
+        Button { draft.favoriteSelected.toggle() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "heart").font(.system(size: 20)).foregroundColor(goldIcon)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Mon chauffeur favori").font(.system(size: 13.6, weight: .bold)).foregroundColor(.white)
+                    Text(favorite.o("driver").s("name", "Votre chauffeur")).font(.system(size: 12)).foregroundColor(slate)
+                }
+                Spacer()
+                Text(euro(favorite.o("fare").d("total"))).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 14).fill(chosen ? Color(sd: 0xE2B74B, alpha: 0.10) : Color.white.opacity(0.03)))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? goldIcon : Color.white.opacity(0.06), lineWidth: 1.5))
+        }.buttonStyle(PlainButtonStyle())
+    }
+
+    /// Carrousel des catégories (.rider-vehicle-carousel) : flèches 34 × 48, carte sélectionnée, compteur « 1 / 4 ».
+    private func carousel(_ est: JSON, favoriteChosen: Bool) -> some View {
+        let types = vehicles.filter { est.o("estimates").has($0.0) }
+        let index = max(0, types.firstIndex(where: { $0.0 == draft.vehicle }) ?? 0)
+        return VStack(spacing: 6) {
+            if !types.isEmpty {
+                let item = types[index]
+                let type = item.0
+                let fare = est.o("estimates").o(type)
+                HStack(spacing: 6) {
+                    arrow("chevron.left", enabled: index > 0) { draft.favoriteSelected = false; draft.vehicle = types[index - 1].0 }
+                    HStack(spacing: 9) {
+                        Image(systemName: type == "pet" ? "pawprint" : (type == "xl" ? "person.3" : "car")).font(.system(size: 22)).foregroundColor(WebTheme.goldDeep)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.1).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                            Text(item.2).font(.system(size: 12)).foregroundColor(slate).lineLimit(2)
+                            if availability.has(type) {
+                                let count = availability.o(type).i("count")
+                                let eta = availability.o(type).i("etaMinutes")
+                                Text(count > 0 ? "\(count) chauffeur\(count > 1 ? "s" : "") disponible\(count > 1 ? "s" : "")\(eta > 0 ? " · \(eta) min" : "")" : "Aucun chauffeur disponible")
+                                    .font(.system(size: 12, weight: .semibold)).foregroundColor(count > 0 ? Color(sd: 0x059669) : Color(sd: 0xCBD5E1))
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing) {
+                            Text(euro(fare.d("total"))).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white)
+                            if fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0 {
+                                Text(euro(fare.d("originalTotal"))).font(.system(size: 12)).strikethrough().foregroundColor(slate)
+                            }
+                        }
+                    }
+                    .padding(10).frame(minHeight: 64)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(favoriteChosen ? Color.white.opacity(0.03) : Color(sd: 0xE2B74B, alpha: 0.08)))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(favoriteChosen ? Color.white.opacity(0.06) : goldIcon, lineWidth: 1.5))
+                    arrow("chevron.right", enabled: index < types.count - 1) { draft.favoriteSelected = false; draft.vehicle = types[index + 1].0 }
+                }
+                Text("\(index + 1) / \(types.count)").font(.system(size: 12)).foregroundColor(slate)
+            }
+        }
+    }
+
+    private func arrow(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundColor(Color(sd: 0xE9BE70))
+                .frame(width: 34, height: 48)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0x30291B)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(sd: 0x6B5733), lineWidth: 1))
+        }.buttonStyle(PlainButtonStyle()).disabled(!enabled).opacity(enabled ? 1 : 0.35)
+    }
+
+    private func paymentOption(_ icon: String, _ title: String, _ detail: String, key: String, detail detailColor: Color) -> some View {
+        let on = draft.payment == key
+        return Button { draft.payment = key } label: {
+            VStack(spacing: 4) {
+                HStack(spacing: 5) {
+                    Image(systemName: icon).font(.system(size: 16)).foregroundColor(on ? goldIcon : .white)
+                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                }
+                Text(detail).font(.system(size: 11.5)).foregroundColor(on ? detailColor : slate).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0xE2B74B, alpha: 0.10) : chipBg))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? goldIcon : Color(sd: 0x3B4656), lineWidth: on ? 1.5 : 1))
+        }.buttonStyle(PlainButtonStyle())
+    }
+
+    private func bookButton(label: String, amount: String?, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { NativeSound.play("ui-click"); action() } label: {
+            HStack(spacing: 8) {
+                if booking { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .black)) }
+                else {
+                    if draft.payment == "card" { Image(systemName: "creditcard").font(.system(size: 16)) }
+                    Text(label).font(.system(size: 16, weight: .bold))
+                    if let amount = amount {
+                        Text(amount).font(.system(size: 16, weight: .heavy)).padding(.horizontal, 10).padding(.vertical, 2).background(Capsule().fill(Color.black.opacity(0.12)))
+                    }
+                }
+            }
+            .foregroundColor(.black).frame(maxWidth: .infinity, minHeight: 52)
+            .background(Capsule().fill(LinearGradient(colors: [Color(sd: 0xEAB308), Color(sd: 0xCA8A04)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .opacity(enabled || booking ? 1 : 0.5)
+        }.buttonStyle(PlainButtonStyle()).disabled(!enabled)
+    }
+
+    private func estimate() {
+        guard let p = draft.pickup, let d = draft.dropoff else { draft.estimate = nil; return }
+        draft.estimating = true; error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("POST", "/rides/estimate", body: ["pickup": ["lat": p.lat, "lng": p.lng], "dropoff": ["lat": d.lat, "lng": d.lng]])
+                if res.has("estimates") {
+                    draft.estimate = res
+                    if res.o("favorite").s("status") != "available" { draft.favoriteSelected = false }
+                    if !res.o("estimates").has(draft.vehicle), let first = vehicles.first(where: { res.o("estimates").has($0.0) }) { draft.vehicle = first.0 }
+                } else { draft.estimate = nil; error = res.s("error", "Impossible d’estimer le tarif — réessayez dans un instant") }
+            } catch { draft.estimate = nil; self.error = error.localizedDescription }
+            draft.estimating = false
+        }
+    }
+
+    private func locate() {
+        locating = true
+        NativeLocation.shared.start(background: false)
+        Task {
+            var waited = 0
+            while NativeLocation.shared.last == nil && waited < 10 { try? await Task.sleep(nanoseconds: 1_000_000_000); waited += 1 }
+            guard let here = NativeLocation.shared.last else { locating = false; error = "Impossible d’obtenir votre position — autorisez la localisation"; return }
+            var address = "Position actuelle"
+            if let res = try? await NativeAPI.shared.call("GET", "/geo/search?reverse=1&lat=\(here.coordinate.latitude)&lng=\(here.coordinate.longitude)"), let first = res.a("results").first {
+                address = first.s("address", address)
+            }
+            draft.pickup = Place(name: address, address: address, lat: here.coordinate.latitude, lng: here.coordinate.longitude)
+            locating = false
+            estimate()
+        }
+    }
+
+    private func book(favoriteChosen: Bool, favorite: JSON) {
+        guard let p = draft.pickup, let d = draft.dropoff else { return }
+        booking = true; error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("POST", "/rides", body: [
+                    "pickup": p.payload, "dropoff": d.payload, "vehicleType": favoriteChosen ? favorite.s("vehicleType") : draft.vehicle,
+                    "paymentMethod": draft.payment, "favorite": favoriteChosen, "deviceKey": InstallKey.value,
+                ])
+                if res.has("ride") { model.ride = res.o("ride") }
+                model.unread = 0; model.lastMessage = nil
+                await model.refresh()
+            } catch { self.error = error.localizedDescription }
+            booking = false
+        }
+    }
+}
+
+// MARK: - Recherche du chauffeur
+
+private struct SearchingPanel: View {
+    let ride: JSON
+    let onCancel: () -> Void
+    @State private var pulse = false
+    var body: some View {
+        RiderPanel {
+            VStack(spacing: 0) {
+                ZStack {
+                    // .pulse-ring : onde dorée qui s'élargit autour du rond noir.
+                    Circle().fill(goldIcon).frame(width: 64, height: 64).scaleEffect(pulse ? 1.6 : 1).opacity(pulse ? 0 : 0.5)
+                    Circle().fill(Color(sd: 0x0C0A09)).frame(width: 64, height: 64)
+                    Image(systemName: "car").font(.system(size: 24)).foregroundColor(.white)
+                }
+                .padding(.top, 12).padding(.bottom, 20)
+                .onAppear { withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true } }
+                Text("Recherche de votre chauffeur…").font(.system(size: 18.4, weight: .bold)).foregroundColor(.white)
+                let sent = ride.i("offersSent")
+                Text(sent > 0 ? "Nous contactons les chauffeurs à proximité (\(sent) contactés)" : "Nous contactons les chauffeurs proches de votre point de prise en charge")
+                    .font(.system(size: 13.6)).foregroundColor(slate).multilineTextAlignment(.center).padding(.top, 4)
+                WebButton(title: "Annuler la demande", action: onCancel).padding(.top, 24)
+            }.frame(maxWidth: .infinity)
+        }
+    }
+}
+
+// MARK: - Course en cours
+
+private struct ActivePanel: View {
+    @EnvironmentObject var model: RiderModel
+    let ride: JSON
+    let onCancel: () -> Void
+    let onChat: () -> Void
+    @State private var copied = false
+
+    var body: some View {
+        let status = ride.s("status")
+        let driver = ride.o("driver")
+        let live = ride.o("liveRoute")
+        let toDestination = status == "in_progress"
+        let hasLive = (status == "accepted" || status == "in_progress") && live.has("durationSeconds")
+        let minutes = max(1, Int((live.d("durationSeconds") / 60).rounded()))
+        let approx = live.b("approximate") ? "~" : ""
+        return RiderPanel {
+            HStack(spacing: 8) {
+                small("checkmark.shield", "Sécurité") { open("https://strasdrive.fr/contact?topic=safety&ride=\(ride.s("id"))") }
+                small("flag", "Signaler") { open("https://strasdrive.fr/contact?topic=ride_issue&ride=\(ride.s("id"))") }
+            }
+            if status != "in_progress" {
+                HStack {
+                    Text("Votre course").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    Spacer()
+                    Button(action: onCancel) {
+                        HStack(spacing: 6) { Image(systemName: "xmark"); Text("Annuler la course").font(.system(size: 13.6, weight: .semibold)) }
+                            .foregroundColor(Color(sd: 0xFECDD3)).padding(.horizontal, 12).frame(minHeight: 44)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0x371D29)))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(sd: 0xFB7185, alpha: 0.4), lineWidth: 1))
+                    }.buttonStyle(PlainButtonStyle())
+                }.padding(.top, 8).padding(.bottom, 14)
+            }
+            if status == "queued" {
+                let wait = ride.o("chaining").d("estimatedPickupWaitSeconds")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Votre chauffeur termine actuellement une course à proximité.").font(.system(size: 13.6, weight: .bold)).foregroundColor(.white)
+                    Text("Il se dirigera ensuite vers vous\(wait > 0 ? ", dans environ \(max(1, Int((wait / 60).rounded()))) minutes" : "").").font(.system(size: 13.6)).foregroundColor(slate)
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xE2B74B, alpha: 0.08))).padding(.bottom, 12)
+            } else {
+                let unread = model.unread
+                Button(action: onChat) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "message").font(.system(size: 16))
+                        Text(unread > 1 ? "\(unread) nouveaux messages" : (unread == 1 ? "Nouveau message" : "Message au conducteur"))
+                            .font(.system(size: 15.2, weight: unread > 0 ? .bold : .semibold))
+                    }
+                    .foregroundColor(unread > 0 ? Color(sd: 0x0C0A09) : .white).frame(maxWidth: .infinity, minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(unread > 0 ? WebTheme.gold : Color.white.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(unread > 0 ? Color.clear : Color.white.opacity(0.12), lineWidth: 1))
+                }.buttonStyle(PlainButtonStyle()).padding(.bottom, 12)
+            }
+            HStack {
+                WebDotBadge(text: badge(status, hasLive: hasLive, minutes: minutes, approx: approx), color: status == "in_progress" ? WebTheme.blue : goldIcon)
+                Spacer()
+                if hasLive { Text("\(kmLabel(live.d("distanceMeters"))) \(toDestination ? "restants" : "de distance")").font(.system(size: 12)).foregroundColor(slate) }
+            }
+            if hasLive {
+                HStack {
+                    Text(routeQuality(live)).font(.system(size: 12)).foregroundColor(live.b("approximate") ? Color(sd: 0xFCD34D) : Color(sd: 0xE2E8F0))
+                    Spacer()
+                    Text("\(toDestination ? "Arrivée à destination" : "Chauffeur là") vers \(clockIn(live.d("durationSeconds")))").font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                }.padding(.vertical, 8)
+                let total = max(1, ride.o("route").d("distanceMeters"))
+                let pct = min(96, max(4, toDestination ? 100 - live.d("distanceMeters") / total * 100 : 100 - min(100, live.d("distanceMeters") / 3000 * 100)))
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color(sd: 0x2A2E38))
+                        Capsule().fill(LinearGradient(colors: [Color(sd: 0x1C1917), Color(sd: 0xCA8A04)], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: geo.size.width * CGFloat(pct / 100))
+                            .animation(.easeInOut(duration: 0.9), value: pct)
+                    }
+                }.frame(height: 4).padding(.bottom, 14)
+            } else { Spacer().frame(height: 12) }
+            if ride.has("driver") {
+                HStack(spacing: 12) {
+                    WebAvatar(name: driver.s("name"), url: driver.s("avatar"))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(driver.s("name", "Chauffeur")).font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text("★ \(String(format: "%.1f", driver.d("rating", 5)))").font(.system(size: 12, weight: .semibold)).foregroundColor(WebTheme.gold)
+                            Text("\(driver.i("totalTrips")) courses").font(.system(size: 12)).foregroundColor(slate)
+                        }
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 4) {
+                        let v = driver.o("vehicle")
+                        Text([v.s("color"), v.s("make"), v.s("model")].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        if !v.s("plate").isEmpty {
+                            Text(v.s("plate")).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(.white)
+                                .padding(.horizontal, 10).padding(.vertical, 3).background(Capsule().fill(Color.white.opacity(0.08)))
+                        }
+                    }
+                }.padding(.bottom, 16)
+            }
+            if (status == "accepted" || status == "arrived") && !ride.s("pin").isEmpty {
+                Button {
+                    UIPasteboard.general.string = ride.s("pin"); copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+                } label: {
+                    HStack {
+                        Image(systemName: "checkmark.shield").foregroundColor(Color(sd: 0xA16207))
+                        Text(copied ? "Code copié" : "Votre code PIN").font(.system(size: 13.6, weight: .semibold)).foregroundColor(.white)
+                        Spacer()
+                        Text(ride.s("pin")).font(.system(size: 20.8, weight: .heavy)).tracking(5).foregroundColor(goldIcon)
+                        Image(systemName: "doc.on.doc").font(.system(size: 13)).foregroundColor(goldIcon)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xE2B74B, alpha: 0.10)))
+                }.buttonStyle(PlainButtonStyle()).padding(.bottom, 16)
+            }
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+            VStack(alignment: .leading, spacing: 8) {
+                address("circle", ride.o("pickup").s("address"))
+                address("mappin.and.ellipse", ride.o("dropoff").s("address"))
+                HStack {
+                    Text("Course").foregroundColor(slate)
+                    Spacer()
+                    Text("\(kmLabel(ride.o("route").d("distanceMeters"))) · \(ride.o("route").b("approximate") ? "~" : "")\(durationShort(ride.o("route").d("durationSeconds"))) de trajet").foregroundColor(.white)
+                }.font(.system(size: 13.6)).padding(.top, 8)
+                HStack {
+                    Text("Tarif (\(paymentLabel(ride.o("payment").s("method"))))").foregroundColor(slate)
+                    Spacer()
+                    Text(euro(ride.o("fare").d("total"))).fontWeight(.bold).foregroundColor(.white)
+                }.font(.system(size: 13.6))
+            }.padding(.top, 12)
+            if status == "arrived" {
+                Text("Une annulation maintenant entraîne des frais d’annulation tardive de 3,00 €").font(.system(size: 12)).foregroundColor(slate)
+                    .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 12)
+            }
+        }
+    }
+
+    private func badge(_ status: String, hasLive: Bool, minutes: Int, approx: String) -> String {
+        switch status {
+        case "queued": return "Chauffeur réservé · fin de la course précédente"
+        case "accepted": return hasLive ? "Chauffeur à \(approx)\(minutes) min" : "Chauffeur en route"
+        case "arrived": return "Votre chauffeur est là"
+        case "in_progress": return hasLive ? "\(approx)\(minutes) min jusqu’à destination" : "En route vers la destination"
+        default: return ""
+        }
+    }
+
+    private func open(_ url: String) { if let u = URL(string: url) { UIApplication.shared.open(u) } }
+
+    private func small(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) { Image(systemName: icon).font(.system(size: 13)); Text(label).font(.system(size: 13, weight: .semibold)) }
+                .foregroundColor(.white).padding(.horizontal, 12).frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+        }.buttonStyle(PlainButtonStyle())
+    }
+
+    private func address(_ icon: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon).font(.system(size: 12)).foregroundColor(WebTheme.goldDeep).padding(.top, 3)
+            Text(text).font(.system(size: 13.6)).foregroundColor(slate).lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Bandeau « nouveau message »
+
+private struct MessageAlert: View {
+    let ride: JSON
+    let message: JSON
+    let onOpen: () -> Void
+    let onClose: () -> Void
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                Image(systemName: "message.fill").font(.system(size: 16)).foregroundColor(.black).frame(width: 38, height: 38).background(Circle().fill(WebTheme.gold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ride.o("driver").s("name", "Votre chauffeur")).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                    Text(preview).font(.system(size: 13.6)).foregroundColor(slate).lineLimit(2)
+                }
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                        .frame(width: 32, height: 32).background(Circle().fill(Color.white.opacity(0.08)))
+                }.buttonStyle(PlainButtonStyle())
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(panelBg))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(WebTheme.cardLine, lineWidth: 1))
+        }
+        .buttonStyle(PlainButtonStyle())
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+    private var preview: String {
+        switch message.s("type") {
+        case "image": return "Photo"
+        case "audio": return "Message vocal"
+        case "location": return "Position partagée"
+        default: return message.s("text")
+        }
+    }
+}
+
+// MARK: - Annulation (motifs du site)
+
+private struct CancelSheet: View {
+    @EnvironmentObject var model: RiderModel
+    @Environment(\.presentationMode) private var presentation
+    let ride: JSON
+    @State private var policy: JSON?
+    @State private var cancelling = false
+    @State private var error = ""
+
+    var body: some View {
+        ZStack {
+            panelBg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Annuler cette course ?").font(.system(size: 20, weight: .bold)).foregroundColor(.white).padding(.bottom, 4)
+                    if let p = policy {
+                        if p.b("enabled") && p.d("fee") > 0 { Text("Des frais d’annulation de \(euro(p.d("fee"))) s’appliquent.").foregroundColor(.white) }
+                        else if ride.s("status") == "arrived" { Text("Des frais d’annulation tardive peuvent s’appliquer : 3,00 € selon les conditions de la course.").foregroundColor(.white) }
+                        else { Text("Aucuns frais pour cette annulation.").foregroundColor(slate) }
+                    } else { ProgressView() }
+                    ForEach(cancelReasons, id: \.self) { reason in
+                        Button { cancel(reason) } label: {
+                            Text(reason).font(.system(size: 13.6)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                                .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.03)))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.06), lineWidth: 1))
+                        }.buttonStyle(PlainButtonStyle()).disabled(cancelling || policy == nil)
+                    }
+                    ErrorText(message: error)
+                    WebButton(title: "Annuler sans motif", danger: true, busy: cancelling) { cancel("") }.padding(.top, 4)
+                    Button { presentation.wrappedValue.dismiss() } label: {
+                        Text("Conserver ma course").font(.system(size: 15.2, weight: .semibold)).foregroundColor(.white).frame(maxWidth: .infinity).padding(12)
+                    }.buttonStyle(PlainButtonStyle())
+                }.font(.system(size: 13.6)).padding(20)
+            }
+        }
+        .task { policy = (try? await NativeAPI.shared.call("GET", "/rides/\(ride.s("id"))/cancellation-policy")) ?? [:] }
+    }
+
+    private func cancel(_ reason: String) {
+        guard let p = policy else { return }
+        cancelling = true; error = ""
+        var body: JSON = ["reason": reason]
+        if p.b("enabled") { body["expectedCancellationCents"] = Int((p.d("fee") * 100).rounded()) }
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/cancel", body: body)
+                model.ride = nil
+                NativeSound.play("cancelled")
+                presentation.wrappedValue.dismiss()
+                await model.refresh()
+            } catch { self.error = error.localizedDescription }
+            cancelling = false
+        }
+    }
+}
+
+// MARK: - Fin de course : reçu + note
+
+private struct CompletedSheet: View {
+    let ride: JSON
+    let onDone: () -> Void
+    @State private var rating = 0
+    @State private var comment = ""
+    @State private var sending = false
+    @State private var error = ""
+
+    var body: some View {
+        let fare = ride.o("fare")
+        return ZStack {
+            panelBg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Course terminée").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    VStack(spacing: 4) {
+                        line("Prise en charge + distance + durée", fare.d("baseFare") + fare.d("distanceFare") + fare.d("timeFare"))
+                        if fare.d("minimumFareSupplement") > 0 { line("Application du prix minimum", fare.d("minimumFareSupplement")) }
+                        if fare.d("supplement") > 0 { line("Supplément", fare.d("supplement")) }
+                        line("Frais de réservation", fare.d("bookingFee"))
+                        if fare.o("pickupWaiting").d("amount") > 0 { line("Attente à la prise en charge", fare.o("pickupWaiting").d("amount")) }
+                        if fare.d("discount") > 0 { line(fare.d("priceEndingDiscount") > 0 ? "Ajustement du prix" : "Remise (\(Int((fare.d("discountRate") * 100).rounded())) %)", -fare.d("discount")) }
+                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 6)
+                        HStack {
+                            Text("Total (\(paymentLabel(ride.o("payment").s("method"))))").fontWeight(.bold)
+                            Spacer()
+                            Text(euro(fare.d("total"))).fontWeight(.bold)
+                        }.font(.system(size: 15)).foregroundColor(.white).padding(.top, 4)
+                    }
+                    .padding(20).background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(0.04)))
+                    VStack(spacing: 10) {
+                        let name = ride.o("driver").s("name")
+                        Text("Comment s’est passée votre course\(name.isEmpty ? "" : " avec \(name)") ?").font(.system(size: 13.6)).foregroundColor(slate).multilineTextAlignment(.center)
+                        HStack(spacing: 6) {
+                            ForEach(1...5, id: \.self) { n in
+                                Button { rating = n } label: {
+                                    Image(systemName: n <= rating ? "star.fill" : "star").font(.system(size: 30))
+                                        .foregroundColor(n <= rating ? WebTheme.gold : Color.white.opacity(0.25))
+                                        .scaleEffect(n <= rating ? 1.05 : 1).animation(.spring(response: 0.25), value: rating)
+                                }.buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                        if rating > 0 {
+                            TextField("Laisser un commentaire (facultatif)", text: $comment)
+                                .foregroundColor(.white).padding(14).frame(minHeight: 72, alignment: .top)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(inputBg))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                        }
+                    }.frame(maxWidth: .infinity)
+                    ErrorText(message: error)
+                    WebButton(title: rating > 0 ? "Envoyer la note" : "Terminé", primary: true, busy: sending) { send() }
+                }.padding(20)
+            }
+        }
+    }
+
+    private func line(_ label: String, _ amount: Double) -> some View {
+        HStack {
+            Text(label).foregroundColor(slate)
+            Spacer()
+            Text(amount < 0 ? "−\(euro(-amount))" : euro(amount)).foregroundColor(.white)
+        }.font(.system(size: 13.6))
+    }
+
+    private func send() {
+        if rating == 0 { onDone(); return }
+        sending = true; error = ""
+        Task {
+            do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/rate", body: ["rating": rating, "comment": String(comment.prefix(500))]); onDone() }
+            catch { self.error = error.localizedDescription }
+            sending = false
+        }
+    }
+}

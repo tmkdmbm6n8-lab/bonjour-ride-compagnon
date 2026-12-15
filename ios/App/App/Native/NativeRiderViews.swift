@@ -10,58 +10,7 @@ struct MapPin: Identifiable {
     let tint: UIColor
 }
 
-struct MapPane: UIViewRepresentable {
-    var pins: [MapPin]
-    var follow: Bool = true
-
-    func makeUIView(context: Context) -> MKMapView {
-        let map = MKMapView()
-        map.overrideUserInterfaceStyle = .dark
-        map.showsUserLocation = true
-        map.pointOfInterestFilter = .excludingAll
-        map.delegate = context.coordinator
-        return map
-    }
-
-    func updateUIView(_ map: MKMapView, context: Context) {
-        map.removeAnnotations(map.annotations.filter { !($0 is MKUserLocation) })
-        for pin in pins {
-            let a = TintedAnnotation(tint: pin.tint)
-            a.coordinate = pin.coordinate
-            a.title = pin.title
-            map.addAnnotation(a)
-        }
-        var coords = pins.map { $0.coordinate }
-        if let here = NativeLocation.shared.last?.coordinate { coords.append(here) }
-        guard follow, !coords.isEmpty else { return }
-        if coords.count == 1 {
-            map.setRegion(MKCoordinateRegion(center: coords[0], latitudinalMeters: 1800, longitudinalMeters: 1800), animated: true)
-        } else {
-            var rect = MKMapRect.null
-            for c in coords {
-                let p = MKMapPoint(c)
-                rect = rect.union(MKMapRect(x: p.x, y: p.y, width: 0.1, height: 0.1))
-            }
-            map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 80, left: 50, bottom: 80, right: 50), animated: true)
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    final class TintedAnnotation: MKPointAnnotation {
-        let tint: UIColor
-        init(tint: UIColor) { self.tint = tint; super.init() }
-    }
-
-    final class Coordinator: NSObject, MKMapViewDelegate {
-        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            guard let a = annotation as? TintedAnnotation else { return nil }
-            let view = MKMarkerAnnotationView(annotation: a, reuseIdentifier: "pin")
-            view.markerTintColor = a.tint
-            return view
-        }
-    }
-}
+// La carte (MapPane, Mapbox) est dans NativeDriverHome.swift ; une seconde déclaration MapKit ici empêchait la compilation.
 
 // MARK: - Modèle de course passager
 
@@ -70,6 +19,10 @@ final class RiderModel: ObservableObject {
     @Published var ride: JSON?
     @Published var completed: JSON?
     @Published var loaded = false
+    @Published var unread = 0
+    @Published var lastMessage: JSON?
+    var chatOpen = false
+    private var seenDriverMessages = -1
     private var task: Task<Void, Never>?
 
     func start() {
@@ -88,8 +41,21 @@ final class RiderModel: ObservableObject {
         do {
             let res = try await NativeAPI.shared.call("GET", "/rides/active?view=rider")
             if let next = res["ride"] as? JSON {
+                // Messages du chauffeur : son, vibration, bandeau et compteur (comme le site).
+                let fromDriver = next.a("messages").filter { $0.s("from") == "driver" }
+                if seenDriverMessages < 0 || ride?.s("id") != next.s("id") { seenDriverMessages = fromDriver.count }
+                else if fromDriver.count > seenDriverMessages {
+                    let added = fromDriver.count - seenDriverMessages
+                    seenDriverMessages = fromDriver.count
+                    NativeSound.play("message")
+                    if !chatOpen {
+                        unread += added; lastMessage = fromDriver.last
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                }
                 ride = next
             } else if let old = ride {
+                seenDriverMessages = -1; unread = 0; lastMessage = nil
                 ride = nil
                 await loadCompleted(old.s("id"))
             }
@@ -125,7 +91,7 @@ struct RiderRootView: View {
             ],
             rider: true,
             pages: [
-                AnyView(RiderHomeView().environmentObject(model)),
+                AnyView(WebRiderHomeView().environmentObject(model)),
                 AnyView(WebFavoriteView()),
                 AnyView(WebTransportView()),
                 AnyView(WebRecurringView()),
