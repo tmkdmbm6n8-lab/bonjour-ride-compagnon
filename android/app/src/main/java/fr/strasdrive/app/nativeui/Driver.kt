@@ -472,18 +472,25 @@ fun OfferView(model: DriverModel, offer: Json) {
             Text(title, style = txt(20f, FontWeight.Bold, goldTitle), maxLines = 1, modifier = Modifier.weight(1f))
             Icon(payIcon, if (payment == "cash") "Paiement en espèces" else if (payment == "card") "Paiement par carte" else "Paiement portefeuille",
                 tint = if (payment == "cash") green else Theme.text, modifier = Modifier.size(24.dp))
+            CountdownRing(remaining, duration)
             Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, goldBorder, CircleShape).clickable(enabled = !model.busy) { decline() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Refuser", tint = Theme.text)
             }
         }
+        // Même montant que le site : gain attendu (calcul de rentabilité) sinon gain net de l'offre.
+        val profit = offer.o("profitability")
+        val price = if (profit.present("expectedEarnings")) profit.d("expectedEarnings") else offer.d("earnings")
         Row(
-            Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1D1B19))
-                .border(1.dp, rgb(0x4A3D1C), RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 20.dp),
+            Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x1D1B19))
+                .border(1.dp, rgb(0x4A3D1C), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Net chauffeur", style = txt(15f, color = Theme.text.copy(alpha = 0.9f)))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Net chauffeur", style = txt(15f, color = Theme.text.copy(alpha = 0.9f)))
+                if (profit.present("perHour")) ProfitBadge(profit.d("perHour"))
+            }
             Spacer(Modifier.weight(1f))
-            Text(euro(offer.d("earnings")), style = txt(34f, FontWeight.Black, green), maxLines = 1)
+            PriceText(price)
         }
         Text("Prise en charge à ${maxOf(1, offer.i("etaMinutes"))} min · ${kmLabel(offer.d("distanceToPickupMeters"))}",
             style = txt(14f, color = soft), modifier = Modifier.padding(top = 16.dp, bottom = 12.dp))
@@ -950,5 +957,52 @@ fun InboxView() {
                 }
             }
         }
+    }
+}
+
+
+/** Tarif de l'offre : 32 sp gras blanc, centimes surélevés (comme sur le site). */
+@Composable
+fun PriceText(value: Double) {
+    val cents = Math.round(value * 100)
+    val euros = cents / 100
+    val rest = String.format(Locale.FRANCE, "%02d", kotlin.math.abs(cents % 100))
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(String.format(Locale.FRANCE, "%,d", euros).replace('\u202F', ' ').replace('\u00A0', ' '))
+            pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 18.sp, baselineShift = androidx.compose.ui.text.style.BaselineShift(0.55f)))
+            append(",$rest")
+            pop()
+            append(" €")
+        },
+        style = txt(32f, FontWeight.Bold, Color.White), maxLines = 1,
+    )
+}
+
+/** Badge de rentabilité (net €/h) : fond émeraude 15 %, texte #10B981, rayon 8 dp. */
+@Composable
+fun ProfitBadge(perHour: Double) {
+    Text(
+        "${euro(perHour)}/h net",
+        style = txt(12f, FontWeight.SemiBold, rgb(0x10B981)),
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(rgb(0x059669, 0.15f)).padding(horizontal = 4.dp, vertical = 2.dp),
+    )
+}
+
+/** Compte à rebours de l'offre : anneau doré (trait 4 dp) de 44 dp, secondes au centre. */
+@Composable
+fun CountdownRing(remaining: Int, total: Int) {
+    val fraction by animateFloatAsState(minOf(1f, remaining.toFloat() / maxOf(1, total)), tween(1000, easing = LinearEasing), label = "ring")
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(44.dp)) {
+            val stroke = 4.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(Color.White.copy(alpha = 0.1f), 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            drawArc(Theme.gold, -90f, 360f * fraction, false, topLeft, arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        Text("$remaining", style = txt(14f, FontWeight.Bold, Color.White))
     }
 }

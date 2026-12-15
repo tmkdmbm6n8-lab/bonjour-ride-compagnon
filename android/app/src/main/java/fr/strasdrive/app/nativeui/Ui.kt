@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,12 +97,18 @@ object Theme {
     val bg get() = if (driver) rgb(0x0C0A09) else rgb(0x0B0D12)
     val card get() = if (driver) rgb(0x1C1917) else rgb(0x10131B)
     val raised get() = if (driver) rgb(0x292524) else rgb(0x1A1D26)
-    val line get() = if (driver) Color(0.98f, 0.98f, 0.976f, 0.09f) else rgb(0xE2B74B, 0.22f)
+    /** --drv-line du site : rgba(250, 250, 249, 0.07) ; côté passager #E2B74B à 22 %. */
+    val line get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.07f) else rgb(0xE2B74B, 0.22f)
     val text get() = if (driver) rgb(0xFAFAF9) else rgb(0xF1F5F9)
     val muted get() = if (driver) Color(0.98f, 0.98f, 0.976f, 0.62f) else rgb(0xAEBACA)
-    val tabBar get() = if (driver) rgb(0x0E0E0E) else rgb(0x10131B)
-    val danger = Color(0.863f, 0.149f, 0.149f)
-    val ok = Color(0.020f, 0.588f, 0.412f)
+    val tabBar = rgb(0x0E0E0E)
+    val tabLine = rgb(0x1C1917)
+    /** Statuts du site : --success, --danger, --warning. */
+    val danger = rgb(0xDC2626)
+    val ok = rgb(0x059669)
+    val warning = rgb(0xD97706)
+    /** Ligne active des réservations (bleu). */
+    val reservation = rgb(0x60A5FA)
     val brandGold = rgb(0xF5B800)
 }
 
@@ -136,7 +144,7 @@ fun GoldButton(
             .clickable(interactionSource = source, indication = null, enabled = enabled && !loading) {
                 NativeSound.play("ui-click"); onClick()
             }
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -154,9 +162,9 @@ fun SdCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() ->
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(Theme.card)
-            .border(1.dp, Theme.line, RoundedCornerShape(20.dp))
+            .border(1.dp, Theme.line, RoundedCornerShape(16.dp))
             .padding(18.dp),
         content = content,
     )
@@ -170,16 +178,20 @@ fun Field(
     secure: Boolean = false,
     keyboard: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
-    minHeight: Dp = 48.dp,
+    minHeight: Dp = 52.dp,
 ) {
+    val focus = remember { MutableInteractionSource() }
+    val focused by focus.collectIsFocusedAsState()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = txt(13.5f, FontWeight.SemiBold, Theme.muted))
         BasicTextField(
             value = value,
             onValueChange = onChange,
             singleLine = singleLine,
-            textStyle = txt(15.2f),
+            // 16 sp minimum : pas de zoom automatique au focus (même règle que le site).
+            textStyle = txt(16f),
             cursorBrush = SolidColor(Theme.gold),
+            interactionSource = focus,
             visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(
                 keyboardType = if (secure) KeyboardType.Password else keyboard,
@@ -191,7 +203,7 @@ fun Field(
                 .heightIn(min = minHeight)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Theme.raised)
-                .border(1.5.dp, Theme.line, RoundedCornerShape(12.dp))
+                .border(1.5.dp, if (focused) Theme.gold else Theme.line, RoundedCornerShape(12.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         )
     }
@@ -411,24 +423,25 @@ fun WebTabHost(tabs: List<WebTab>, pages: List<@Composable () -> Unit>, selected
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.tabLine))
         Row(
-            Modifier.fillMaxWidth().background(Theme.tabBar).windowInsetsPadding(WindowInsets.navigationBars).padding(top = 2.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().background(Theme.tabBar).windowInsetsPadding(WindowInsets.navigationBars).height(64.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { i, tab ->
                 val on = sel.intValue == i
                 val tint = if (on) Theme.gold else Color(0.62f, 0.62f, 0.62f)
                 Column(
-                    Modifier.weight(1f).clickable(interactionSource = null, indication = null) {
+                    Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = null, indication = null) {
                         if (!visited.contains(i)) visited.add(i)
                         sel.intValue = i
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
                     Box(Modifier.width(22.dp).height(3.dp).clip(CircleShape).background(if (on) Theme.gold else Color.Transparent))
                     Icon(tab.icon, null, tint = tint, modifier = Modifier.size(22.dp))
-                    Text(tab.title, style = txt(11f, FontWeight.SemiBold, tint), maxLines = 1)
+                    Text(tab.title, style = txt(11f, FontWeight.Medium, tint), maxLines = 1)
                 }
             }
         }
