@@ -568,7 +568,7 @@ private struct SearchingPanel: View {
             VStack(spacing: 0) {
                 ZStack {
                     // .pulse-ring : onde dorée qui s'élargit autour du rond noir.
-                    Circle().fill(goldIcon).frame(width: 64, height: 64).scaleEffect(pulse ? 1.6 : 1).opacity(pulse ? 0 : 0.5)
+                    Circle().fill(goldIcon).frame(width: 64, height: 64).scaleEffect(CGFloat(pulse ? 1.6 : 1)).opacity(pulse ? 0 : 0.5)
                     Circle().fill(Color(sd: 0x0C0A09)).frame(width: 64, height: 64)
                     Image(systemName: "car").font(.system(size: 24)).foregroundColor(.white)
                 }
@@ -884,7 +884,7 @@ private struct CompletedSheet: View {
                                 Button { rating = n } label: {
                                     Image(systemName: n <= rating ? "star.fill" : "star").font(.system(size: 30))
                                         .foregroundColor(n <= rating ? WebTheme.gold : Color.white.opacity(0.25))
-                                        .scaleEffect(n <= rating ? 1.05 : 1).animation(.spring(response: 0.25), value: rating)
+                                        .scaleEffect(CGFloat(n <= rating ? 1.05 : 1)).animation(.spring(response: 0.25), value: rating)
                                 }.buttonStyle(PlainButtonStyle())
                             }
                         }

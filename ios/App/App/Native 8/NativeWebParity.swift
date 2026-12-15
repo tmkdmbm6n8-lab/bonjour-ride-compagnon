@@ -2008,7 +2008,7 @@ struct WebRiderMenuView: View {
                     ZStack(alignment: .bottomTrailing) {
                         WebAvatar(name: u.s("name"), url: u.s("avatar"), size: 58)
                         Group {
-                            if uploading { ProgressView().scaleEffect(0.6) } else { Image(systemName: "camera.fill").font(.system(size: 10)).foregroundColor(.white) }
+                            if uploading { ProgressView().scaleEffect(CGFloat(0.6)) } else { Image(systemName: "camera.fill").font(.system(size: 10)).foregroundColor(.white) }
                         }
                         .frame(width: 22, height: 22).background(Circle().fill(WebTheme.goldDeep)).overlay(Circle().stroke(Color.white, lineWidth: 2))
                     }
