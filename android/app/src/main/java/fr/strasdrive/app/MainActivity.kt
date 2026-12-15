@@ -25,6 +25,11 @@ import fr.strasdrive.app.nativeui.StrasDriveTrackingPlugin
 import fr.strasdrive.app.nativeui.VolumeCombo
 
 class MainActivity : BridgeActivity() {
+    companion object {
+        /** false = copie conforme du site (aucune interface redessinée par-dessus). */
+        const val USE_NATIVE_UI = false
+    }
+
     private val removeTapFlash = "(() => {" +
         "if (!document.head) return;" +
         "let style = document.getElementById('strasdrive-native-tap-style');" +
@@ -70,11 +75,15 @@ class MainActivity : BridgeActivity() {
             isAppearanceLightNavigationBars = false
         }
 
-        // Interface native posée au-dessus du conteneur web.
-        NativeHost.install(this)
+        // Rendu identique au site : l'app affiche directement le site publié (WebView Capacitor).
+        // Mettre USE_NATIVE_UI à true pour réactiver l'ancienne interface Compose redessinée.
+        if (USE_NATIVE_UI) NativeHost.install(this)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (NativeHost.showingWeb) {
+                if (!USE_NATIVE_UI) {
+                    val web = bridge.webView
+                    if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+                } else if (NativeHost.showingWeb) {
                     val web = bridge.webView
                     if (web.canGoBack()) web.goBack() else NativeHost.backToNative()
                 } else {
