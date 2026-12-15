@@ -344,33 +344,39 @@ fun DriverIdleView(model: DriverModel) {
         MapPane(emptyList(), Modifier.fillMaxSize(), follow = true, online = model.online)
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
             // Carte du haut : logo, état, boutons Pet / Espèces / Destination, gains du jour.
+            // .drv-cockpit-hud du site : rayon 24, fond rgba(14,16,22,.78), bord blanc 8 %, ombre.
             Column(
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(28.dp)).background(rgb(0x11141B, 0.96f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(28.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.padding(12.dp).shadow(24.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(rgb(0x0E1016, 0.92f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StrasDriveLogo(Modifier.size(34.dp))
+                    StrasDriveLogo(Modifier.size(24.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("StrasDrive", style = txt(17f, FontWeight.Bold, Color.White))
-                            if (goldActive) Text("Gold", style = txt(12f, FontWeight.SemiBold, Theme.gold),
-                                modifier = Modifier.border(1.dp, Theme.gold.copy(alpha = 0.7f), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                            Text("StrasDrive", style = txt(14f, FontWeight.Bold, Color.White))
+                            if (goldActive) Text("Gold", style = txt(9.3f, FontWeight.SemiBold, rgb(0xE5B869)),
+                                modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(rgb(0xE5B869, 0.12f)).border(1.dp, rgb(0xE5B869, 0.55f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Box(Modifier.size(7.dp).then(if (model.online) Modifier.shadow(6.dp, CircleShape, ambientColor = Theme.gold, spotColor = Theme.gold) else Modifier)
-                                .clip(CircleShape).background(if (model.online) Theme.gold else Color(0.45f, 0.45f, 0.45f)))
-                            Text(if (model.online) "EN LIGNE" else "HORS LIGNE", style = txt(12f, FontWeight.SemiBold, if (model.online) Theme.gold else Color(0.6f, 0.6f, 0.6f)).copy(letterSpacing = 0.8.sp))
+                            Box(Modifier.size(6.dp).then(if (model.online) Modifier.shadow(6.dp, CircleShape, ambientColor = Theme.gold, spotColor = Theme.gold) else Modifier)
+                                .clip(CircleShape).background(if (model.online) rgb(0xFACC15) else rgb(0x6B7280)))
+                            Text(if (model.online) "EN LIGNE" else "HORS LIGNE", style = txt(10f, FontWeight.SemiBold, if (model.online) rgb(0xFACC15) else rgb(0x9CA3AF)).copy(letterSpacing = 0.8.sp))
                         }
                     }
-                    IslandButton(Icons.Outlined.Pets, "StrasDrive Pet", petActive, model.toggling == "pet") { model.togglePet() }
-                    IslandButton(Icons.Outlined.Payments, "Courses en espèces", cashActive, model.toggling == "cash") { model.toggleCash() }
-                    IslandButton(Icons.Outlined.PushPin, "Mode destination", destinationActive, false) { modal = "destination" }
+                    IslandButton(Lucide.PawPrint, "StrasDrive Pet", petActive, model.toggling == "pet") { model.togglePet() }
+                    IslandButton(Lucide.Banknote, "Espèces", cashActive, model.toggling == "cash") { model.toggleCash() }
+                    IslandButton(Lucide.Pin, "Mode destination", destinationActive, false) { modal = "destination" }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                // Gains : appui pour basculer entre « Aujourd'hui » et « Dernière course » (fondu comme le site).
                 Column(Modifier.fillMaxWidth().tap { showLast = !showLast }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (showLast) "Dernière course" else "Aujourd'hui", style = txt(15f, color = Color(0.7f, 0.7f, 0.7f)))
-                    Text(euro(if (showLast) model.lastRideEarnings else model.todayEarnings), style = txt(20f, FontWeight.Bold, Color.White))
+                    androidx.compose.animation.Crossfade(showLast, label = "earn") { last ->
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (last) "Dernière course" else "Aujourd'hui", style = txt(12f, FontWeight.Medium, rgb(0x9CA3AF)))
+                            Text(euro(if (last) model.lastRideEarnings else model.todayEarnings), style = txt(15f, FontWeight.Bold, Color.White))
+                        }
+                    }
                 }
             }
             DebtBanner(model)
@@ -379,18 +385,17 @@ fun DriverIdleView(model: DriverModel) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = if (model.online) 12.dp else 14.dp), verticalAlignment = Alignment.Bottom) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    RoundButton(Icons.Filled.Lightbulb, "Vos idées", Color.White, Color.White.copy(alpha = 0.9f), glow = true) { modal = "idea" }
-                    RoundButton(Icons.Outlined.ReportProblem, "Signaler un problème", Theme.gold, Theme.gold.copy(alpha = 0.7f)) { modal = "report" }
-                    Box(Modifier.size(44.dp).clip(CircleShape).clickable { modal = "sos" }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(SMALL).clip(CircleShape).background(Color(0.16f, 0.05f, 0.08f, 0.9f)).border(1.6.dp, Color(0.8f, 0.2f, 0.3f, 0.7f), CircleShape), contentAlignment = Alignment.Center) {
-                            Text("SOS", style = txt(11f, FontWeight.Black, Color(1f, 0.5f, 0.6f)))
-                        }
-                    }
+                    RoundButton(Lucide.Lightbulb, "Vos idées", rgb(0xFDE68A), Color.White.copy(alpha = 0.08f)) { modal = "idea" }
+                    RoundButton(Lucide.TriangleAlert, "Signaler un problème", rgb(0xFACC15), rgb(0xFACC15, 0.4f)) { modal = "report" }
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(rgb(0x0E1016, 0.88f)).border(1.dp, rgb(0xFB7185, 0.4f), CircleShape).clickable { modal = "sos" },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("SOS", style = txt(12f, FontWeight.ExtraBold, rgb(0xFDA4AF))) }
                 }
                 Spacer(Modifier.weight(1f))
                 if (!model.online) GoButton(model)
                 Spacer(Modifier.weight(1f))
-                RoundButton(Icons.Outlined.HelpOutline, "Aide", Color(0.85f, 0.85f, 0.85f), Color.White.copy(alpha = 0.18f)) { modal = "faq" }
+                RoundButton(Lucide.CircleHelp, "Aide", Color.White, Color.White.copy(alpha = 0.08f)) { modal = "faq" }
             }
             AnimatedVisibility(model.online, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 OnlineStrip(model, statusOpen) { statusOpen = !statusOpen }
@@ -435,25 +440,25 @@ private fun DebtBanner(model: DriverModel) {
     }
 }
 
+/** .drv-island-btn : 34 px ; actif = fond or 20 %, bord #F3F4F6 et halo. */
 @Composable
 private fun IslandButton(icon: ImageVector, label: String, active: Boolean, busy: Boolean, onClick: () -> Unit) {
+    val glow by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0f, tween(250), label = "glow")
     Box(
-        Modifier.size(SMALL).alpha(if (busy) 0.6f else 1f).then(if (active) Modifier.shadow(7.dp, CircleShape, ambientColor = Color.White, spotColor = Color.White) else Modifier)
-            .clip(CircleShape).background(Color.White.copy(alpha = if (active) 0.16f else 0.08f))
-            .border(1.6.dp, if (active) Color.White else Color.White.copy(alpha = 0.1f), CircleShape).clickable(enabled = !busy, onClick = onClick),
+        Modifier.size(34.dp).alpha(if (busy) 0.6f else 1f).shadow((8 * glow).dp, CircleShape, ambientColor = rgb(0xFACC15), spotColor = rgb(0xFACC15))
+            .clip(CircleShape).background(if (active) rgb(0xD4A017, 0.2f) else Color.White.copy(alpha = 0.06f))
+            .border(1.5.dp, if (active) rgb(0xF3F4F6) else Color.White.copy(alpha = 0.1f), CircleShape).clickable(enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (active) Color.White else Color(0.7f, 0.7f, 0.7f), modifier = Modifier.size(18.dp)) }
+    ) { Icon(icon, label, tint = if (active) Color.White else rgb(0x9CA3AF), modifier = Modifier.size(18.dp)) }
 }
 
+/** Boutons latéraux du site : 44 px, fond rgba(14,16,22,.88). */
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, tint: Color, ring: Color, glow: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(SMALL).then(if (glow) Modifier.shadow(8.dp, CircleShape, ambientColor = Color.White, spotColor = Color.White) else Modifier)
-                .clip(CircleShape).background(Color(0.05f, 0.06f, 0.09f, 0.92f)).border(1.6.dp, ring, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, tint = tint, modifier = Modifier.size(17.dp)) }
-    }
+private fun RoundButton(icon: ImageVector, label: String, tint: Color, ring: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(rgb(0x0E1016, 0.88f)).border(1.dp, ring, CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = tint, modifier = Modifier.size(19.dp)) }
 }
 
 @Composable
@@ -465,11 +470,16 @@ private fun GoButton(model: DriverModel) {
             for (o in listOf(0f, 0.5f)) {
                 val p = (phase + o) % 1f
                 val opacity = if (p < 0.2f) 0.6f * (p / 0.2f) else 0.6f * (1 - (p - 0.2f) / 0.8f)
-                Box(Modifier.size(92.dp, 54.dp).scale(1f + 0.45f * p).alpha(opacity).border(2.dp, Theme.gold, CircleShape))
+                Box(Modifier.size(93.dp, 55.dp).scale(1f + 0.45f * p).alpha(opacity).border(2.dp, Theme.gold, CircleShape))
             }
         }
-        Box(Modifier.size(92.dp, 54.dp).clip(CircleShape).background(Color(0.1f, 0.08f, 0.02f, 0.95f)).border(1.6.dp, Theme.gold.copy(alpha = 0.85f), CircleShape), contentAlignment = Alignment.Center) {
-            if (model.busy) Spinner(Theme.gold, 22.dp) else Text("GO", style = txt(22f, FontWeight.Bold, Theme.gold).copy(letterSpacing = 1.sp))
+        // .drv-go-btn.is-offline : 93 × 55, dégradé #1F1B11 → #12100A, bord or 40 %, anneau #FACC15 2 px.
+        Box(
+            Modifier.size(93.dp, 55.dp).border(2.dp, rgb(0xFACC15), CircleShape).padding(2.dp).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(rgb(0x1F1B11), rgb(0x12100A)))).border(1.dp, rgb(0xFACC15, 0.4f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (model.busy) Spinner(rgb(0xFACC15), 20.dp) else Text("GO", style = txt(16f, FontWeight.ExtraBold, rgb(0xFACC15)).copy(letterSpacing = 1.sp))
         }
     }
 }

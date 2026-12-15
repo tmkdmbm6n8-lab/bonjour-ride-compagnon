@@ -72,6 +72,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -435,20 +438,24 @@ fun SOSView(onClose: () -> Unit) {
     }
 }
 
-// MARK: Offre
+// MARK: Offre (DriverIncomingOffer du site)
 
-/** Notification de course : même habillage que le site, les adresses remplacées par une carte. */
+private val incomingSoft = rgb(0xA8B2C3)
+
+/** Nouvelle course : carte .driver-incoming-card du site, plein écran sur fond #090C12. */
 @Composable
 fun OfferView(model: DriverModel, offer: Json) {
     val scope = rememberCoroutineScope()
+    val id = offer.s("rideId")
     val left = maxOf(0, offer.i("expiresInSeconds"))
-    var remaining by remember(offer.s("rideId")) { mutableIntStateOf(left) }
-    val duration = remember(offer.s("rideId")) { maxOf(1, if (left > 0) left else 45) }
-    LaunchedEffect(offer.s("rideId")) { while (remaining > 0) { delay(1000); remaining-- } }
-
-    val goldTitle = rgb(0xF5C518); val goldBorder = rgb(0x3A3020)
-    val green = rgb(0x2EE07B); val greenDark = rgb(0x16A34A)
-    val red = rgb(0xFF3B5C); val redBorder = rgb(0xE11D48); val soft = rgb(0xA9ADB8)
+    var remaining by remember(id) { mutableIntStateOf(left) }
+    val duration = remember(id) { maxOf(1, if (left > 0) left else 45) }
+    val isDestination = offer.s("phase") == "destination"
+    LaunchedEffect(id) {
+        while (remaining > 0) { delay(1000); remaining-- }
+        if (!isDestination && !model.busy) model.rideAction(id, "decline")
+    }
+    if (isDestination && remaining == 0) return
     val title = when {
         offer.b("isChained") -> "Prochaine course"
         offer.present("airportReturn") -> "Course Gold"
@@ -457,154 +464,119 @@ fun OfferView(model: DriverModel, offer: Json) {
             else -> "Nouvelle course"
         }
     }
-    val payment = offer.s("paymentMethod", "wallet")
-    val payIcon = when (payment) { "cash" -> Icons.Filled.Payments; "card" -> Icons.Filled.CreditCard; else -> Icons.Filled.AccountBalanceWallet }
-    fun decline() { scope.launch { model.rideAction(offer.s("rideId"), "decline") } }
-    val progress by animateFloatAsState(minOf(1f, remaining.toFloat() / duration), tween(1000, easing = LinearEasing), label = "offer")
-
-    Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 16.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(30.dp)).background(Brush.verticalGradient(listOf(rgb(0x11141D), rgb(0x0B0D13))))
-            .border(1.dp, goldBorder, RoundedCornerShape(30.dp)).padding(horizontal = 20.dp, vertical = 20.dp),
+    val profit = offer.o("profitability")
+    val price: Double? = if (profit.present("expectedEarnings")) profit.d("expectedEarnings") else if (offer.present("earnings")) offer.d("earnings") else null
+    val scheduled = parseIso(offer.s("scheduledAt"))
+    val next = offer.o("nextRide")
+    IncomingCard(
+        reservation = false, destination = isDestination, title = title, payment = offer.s("paymentMethod", "wallet"),
+        busy = model.busy, remaining = remaining, duration = duration, error = model.error,
+        onDismiss = { scope.launch { model.rideAction(id, "decline") } },
+        onAccept = { scope.launch { model.rideAction(id, "accept") } },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Filled.EventAvailable, null, tint = goldTitle, modifier = Modifier.size(22.dp))
-            Text(title, style = txt(20f, FontWeight.Bold, goldTitle), maxLines = 1, modifier = Modifier.weight(1f))
-            Icon(payIcon, if (payment == "cash") "Paiement en espèces" else if (payment == "card") "Paiement par carte" else "Paiement portefeuille",
-                tint = if (payment == "cash") green else Theme.text, modifier = Modifier.size(24.dp))
-            CountdownRing(remaining, duration)
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, goldBorder, CircleShape).clickable(enabled = !model.busy) { decline() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Close, "Refuser", tint = Theme.text)
-            }
-        }
-        // Même montant que le site : gain attendu (calcul de rentabilité) sinon gain net de l'offre.
-        val profit = offer.o("profitability")
-        val price = if (profit.present("expectedEarnings")) profit.d("expectedEarnings") else offer.d("earnings")
-        Row(
-            Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x1D1B19))
-                .border(1.dp, rgb(0x4A3D1C), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Net chauffeur", style = txt(15f, color = Theme.text.copy(alpha = 0.9f)))
-                if (profit.present("perHour")) ProfitBadge(profit.d("perHour"))
-            }
-            Spacer(Modifier.weight(1f))
-            PriceText(price)
-        }
-        Text("Prise en charge à ${maxOf(1, offer.i("etaMinutes"))} min · ${kmLabel(offer.d("distanceToPickupMeters"))}",
-            style = txt(14f, color = soft), modifier = Modifier.padding(top = 16.dp, bottom = 12.dp))
-        OfferMiniMap(offer, Modifier.weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)))
-        Text("${kmLabel(offer.d("distanceMeters"))} · ${minutesLabel(offer.d("durationSeconds"))}", style = txt(14f, color = soft), modifier = Modifier.padding(top = 12.dp, bottom = 16.dp))
-        ErrorText(model.error)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x1C0D14)).border(2.dp, redBorder, RoundedCornerShape(18.dp))
-                    .clickable(enabled = !model.busy) { decline() },
-                contentAlignment = Alignment.Center,
-            ) { Text("Refuser", style = txt(19f, FontWeight.Black, red)) }
-            Box(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x12301F)).border(2.dp, green, RoundedCornerShape(18.dp))
-                    .clickable(enabled = !model.busy && remaining > 0) { scope.launch { model.rideAction(offer.s("rideId"), "accept") } },
-            ) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Brush.horizontalGradient(listOf(greenDark, green))))
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (model.busy) Spinner(Color.White, 22.dp) else Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.White), maxLines = 1)
-                }
-            }
-        }
+        PriceBox("Net chauffeur", price, if (isDestination) rgb(0xC9A227) else rgb(0x39FF88))
+        if (scheduled != null) Text(formatDate(scheduled, "EEEE d MMMM HH:mm"), style = txt(20f, FontWeight.Bold, Color.White), modifier = Modifier.padding(bottom = 20.dp))
+        Text("Prise en charge à ${if (offer.present("etaMinutes")) offer.i("etaMinutes").toString() else "—"} min · ${kmLabel(offer.d("distanceToPickupMeters"))}",
+            style = txt(13f, color = incomingSoft), modifier = Modifier.padding(bottom = 20.dp))
+        if (offer.present("nextRide")) Text(
+            "Dépose actuelle : ${minutesLabel(next.d("remainingSeconds"))} · Approche après dépose : ${minutesLabel(next.d("approachAfterDropoffSeconds"))}",
+            style = txt(13f, color = incomingSoft), modifier = Modifier.padding(bottom = 20.dp),
+        )
+        IncomingAddress(false, offer.o("pickup").s("address"))
+        IncomingAddress(true, offer.o("dropoff").s("address"))
+        Text("${kmLabel(offer.d("distanceMeters"))} · ${minutesLabel(offer.d("durationSeconds"))}", style = txt(13f, color = incomingSoft))
     }
 }
 
-/** Réservation à l'avance : même fenêtre bleue que sur le site (« COURSE PLANIFIÉE »). */
+/** Réservation à l'avance : même carte, habillage bleu « COURSE PLANIFIÉE ». */
 @Composable
 fun ReservationOfferView(model: DriverModel, reservation: Json) {
     val scope = rememberCoroutineScope()
-    val blue = rgb(0x60A5FA); val blueSoft = rgb(0x93C5FD); val blueBorder = rgb(0x4388E8); val blueBox = rgb(0x14243D)
-    val red = rgb(0xFF3B5C); val redBorder = rgb(0xE11D48); val soft = rgb(0xA9ADB8)
     val deadline = reservation.d("deadline")
     fun left() = if (deadline > 0) ceil(deadline - System.currentTimeMillis() / 1000.0).toInt().coerceIn(0, 45) else 45
     var remaining by remember { mutableIntStateOf(left()) }
-    var mapData by remember { mutableStateOf<Json?>(null) }
-    var mapFailed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             remaining = left()
             if (remaining == 0 && !model.busy) { model.dismissReservation(expired = true); break }
-            delay(1000)
+            delay(250)
         }
-    }
-    LaunchedEffect(reservation.s("id")) {
-        val data = ReservationRoute.load(reservation.s("id"), reservation.s("pickup_address"), reservation.s("dropoff_address"))
-        if (data != null) mapData = data else mapFailed = true
     }
     val date = parseIso(reservation.s("scheduled_at"))
-    val payment = reservation.s("payment_method", "wallet")
-    val transport = reservation.s("transport_type")
-    val transportLabel = when (transport) { "flight", "plane", "avion" -> "Vol"; "train" -> "Train"; else -> transport.replaceFirstChar { it.uppercase() } }
-    val progress by animateFloatAsState(minOf(1f, remaining / 45f), tween(1000, easing = LinearEasing), label = "resa")
-
-    Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 16.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(30.dp)).background(Brush.verticalGradient(listOf(rgb(0x111B2B), rgb(0x0C1018))))
-            .border(1.dp, blueBorder, RoundedCornerShape(30.dp)).padding(18.dp),
+    IncomingCard(
+        reservation = true, destination = false, title = "COURSE PLANIFIÉE", payment = reservation.s("payment_method", "wallet"),
+        busy = model.busy, remaining = remaining, duration = 45, error = model.error,
+        onDismiss = { model.dismissReservation() },
+        onAccept = { scope.launch { model.acceptReservation() } },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Filled.EventAvailable, null, tint = blue, modifier = Modifier.size(22.dp))
-            Text("COURSE PLANIFIÉE", style = txt(18f, FontWeight.Bold, blue), modifier = Modifier.weight(1f), maxLines = 1)
-            Icon(if (payment == "cash") Icons.Filled.Payments else Icons.Filled.CreditCard, null, tint = if (payment == "cash") rgb(0x2EE07B) else Theme.text, modifier = Modifier.size(24.dp))
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, blueBorder.copy(alpha = 0.5f), CircleShape).clickable(enabled = !model.busy) { model.dismissReservation() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Close, "Fermer la demande", tint = Theme.text)
-            }
-        }
-        Row(
-            Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(blueBox).border(1.dp, blue.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x14243D))
+                .border(1.dp, rgb(0x60A5FA, 0.25f), RoundedCornerShape(16.dp)).padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("PRISE EN CHARGE PRÉVUE", style = txt(10f, FontWeight.Bold, blueSoft).copy(letterSpacing = 0.8.sp))
-                Text(date?.let { formatDate(it, "EEE d MMM") } ?: "Date indisponible", style = txt(15f, FontWeight.Bold, Color.White), maxLines = 1)
-                if (date != null) Text(formatDate(date, "HH:mm"), style = txt(26f, FontWeight.Black, blue))
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Tarif estimé", style = txt(12f, color = Theme.text.copy(alpha = 0.85f)))
-                Text(if (reservation.present("estimated_price")) euro(reservation.d("estimated_price")) else "—", style = txt(26f, FontWeight.Black, blue), maxLines = 1)
-            }
+            Text("PRISE EN CHARGE PRÉVUE", style = txt(11f, FontWeight.Bold, rgb(0x93C5FD)).copy(letterSpacing = 1.sp))
+            Text(date?.let { formatDate(it, "EEEE d MMMM") } ?: "Date indisponible", style = txt(19f, FontWeight.Bold, Color.White), modifier = Modifier.padding(top = 8.dp))
+            if (date != null) Text(formatDate(date, "HH:mm"), style = txt(34f, FontWeight.ExtraBold, rgb(0x60A5FA)))
         }
-        if (transport.isNotEmpty() || reservation.s("transport_number").isNotEmpty()) {
-            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(if (transport in listOf("flight", "plane", "avion")) Icons.Filled.Flight else Icons.Filled.Train, null, tint = blueSoft, modifier = Modifier.size(16.dp))
-                Text("$transportLabel ${reservation.s("transport_number")}", style = txt(14f, FontWeight.SemiBold, blueSoft))
+        PriceBox("Tarif estimé", if (reservation.present("estimated_price")) reservation.d("estimated_price") else null, rgb(0x39FF88))
+        IncomingAddress(false, reservation.s("pickup_address"))
+        IncomingAddress(true, reservation.s("dropoff_address"))
+    }
+}
+
+@Composable
+private fun IncomingCard(
+    reservation: Boolean, destination: Boolean, title: String, payment: String, busy: Boolean, remaining: Int, duration: Int, error: String,
+    onDismiss: () -> Unit, onAccept: () -> Unit, content: @Composable ColumnScope.() -> Unit,
+) {
+    val progress by animateFloatAsState(minOf(1f, remaining.toFloat() / duration), tween(250, easing = LinearEasing), label = "offer")
+    Box(
+        Modifier.fillMaxSize().background(rgb(0x090C12)).blockTouches().windowInsetsPadding(WindowInsets.statusBars)
+            .verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 440.dp).fillMaxWidth().shadow(30.dp, RoundedCornerShape(24.dp), spotColor = rgb(0xD4A017))
+                .clip(RoundedCornerShape(24.dp))
+                .background(Brush.verticalGradient(if (reservation) listOf(rgb(0x111B2B), rgb(0x0C1018)) else listOf(rgb(0x13151F), rgb(0x0A0B10))))
+                .border(1.dp, if (reservation) rgb(0x4388E8) else rgb(0xD4A017, 0.25f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+        ) {
+            Row(Modifier.padding(bottom = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val head = if (reservation) rgb(0x60A5FA) else rgb(0xFACC15)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Lucide.CalendarClock, null, tint = head, modifier = Modifier.size(20.dp))
+                    Text(title, style = txt(15f, FontWeight.Bold, head), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(
+                    if (payment == "cash") Lucide.Banknote else Lucide.CreditCard,
+                    if (payment == "cash") "Paiement en espèces" else if (payment == "card") "Paiement par carte" else "Paiement portefeuille",
+                    tint = if (payment == "cash") rgb(0x39FF88) else rgb(0x31BAFF), modifier = Modifier.size(25.dp),
+                )
+                Box(Modifier.alpha(if (busy) 0.5f else 1f)) { CloseCircle({ if (!busy) onDismiss() }, 44.dp) }
             }
-        }
-        val data = mapData
-        when {
-            data != null -> {
-                OfferMiniMap(data, Modifier.padding(top = 12.dp).weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)))
-                if (data.d("distanceMeters") > 0) Text("${kmLabel(data.d("distanceMeters"))} · ${minutesLabel(data.d("durationSeconds"))}", style = txt(14f, color = soft), modifier = Modifier.padding(top = 8.dp))
-            }
-            mapFailed -> {
-                AddressLine(Icons.Outlined.LocationOn, rgb(0x2EE07B), "Départ", reservation.s("pickup_address"), Modifier.padding(top = 18.dp))
-                AddressLine(Icons.Outlined.Flag, red, "Arrivée", reservation.s("dropoff_address"), Modifier.padding(top = 14.dp))
-                Spacer(Modifier.weight(1f))
-            }
-            else -> Box(Modifier.padding(top = 12.dp).weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1B1C20)), contentAlignment = Alignment.Center) { Spinner(blue) }
-        }
-        Box(Modifier.padding(top = 8.dp)) { ErrorText(model.error) }
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x1C0D14)).border(2.dp, redBorder, RoundedCornerShape(18.dp))
-                    .clickable(enabled = !model.busy) { model.dismissReservation() },
-                contentAlignment = Alignment.Center,
-            ) { Text("Refuser", style = txt(19f, FontWeight.Black, red)) }
-            Box(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(blueBox).border(2.dp, blue, RoundedCornerShape(18.dp))
-                    .clickable(enabled = !model.busy && remaining > 0) { scope.launch { model.acceptReservation() } },
-            ) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Brush.horizontalGradient(listOf(rgb(0x1D4ED8), rgb(0x3B82F6)))))
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (model.busy) Spinner(Color.White, 22.dp) else Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.White), maxLines = 1)
+            content()
+            ErrorText(error)
+            Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier.weight(1f).height(52.dp).alpha(if (busy) 0.5f else 1f).shadow(12.dp, RoundedCornerShape(12.dp), spotColor = rgb(0xFF264F))
+                        .clip(RoundedCornerShape(12.dp)).background(rgb(0xFF264F, 0.08f)).border(1.dp, rgb(0xFF335C), RoundedCornerShape(12.dp))
+                        .clickable(enabled = !busy, onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Refuser", style = txt(15f, FontWeight.Bold, rgb(0xFF4567))) }
+                val (line, fill, grad) = when {
+                    reservation -> Triple(rgb(0x60A5FA), rgb(0x14243D), listOf(rgb(0x1D4ED8), rgb(0x3B82F6)))
+                    destination -> Triple(rgb(0xC9A227), rgb(0x302710), listOf(rgb(0xA78018), rgb(0xC9A227)))
+                    else -> Triple(rgb(0x21D46A), rgb(0x10251B), listOf(rgb(0x10A34C), rgb(0x32E67C)))
+                }
+                Box(
+                    Modifier.weight(1.4f).height(52.dp).alpha(if (busy || remaining == 0) 0.5f else 1f).clip(RoundedCornerShape(12.dp)).background(fill)
+                        .border(1.dp, line, RoundedCornerShape(12.dp)).clickable(enabled = !busy && remaining > 0, onClick = onAccept),
+                ) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Brush.horizontalGradient(grad)))
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(if (busy) "Validation…" else "${if (reservation) "Réserver" else "Accepter"} · $remaining s", style = txt(15f, FontWeight.Bold, Color.White), maxLines = 1)
+                    }
                 }
             }
         }
@@ -612,12 +584,24 @@ fun ReservationOfferView(model: DriverModel, reservation: Json) {
 }
 
 @Composable
-private fun AddressLine(icon: ImageVector, tint: Color, title: String, value: String, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = txt(13f, color = rgb(0xA9ADB8)))
-            Text(value.ifEmpty { "—" }, style = txt(16f))
+private fun PriceBox(label: String, price: Double?, color: Color) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 20.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0xD4A017, 0.08f))
+            .border(1.dp, rgb(0xD4A017, 0.25f), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = txt(13f, color = incomingSoft), modifier = Modifier.weight(1f))
+        Text(price?.let { euro(it) } ?: "Non disponible", style = txt(26f, FontWeight.ExtraBold, color))
+    }
+}
+
+@Composable
+private fun IncomingAddress(destination: Boolean, value: String) {
+    Row(Modifier.padding(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(if (destination) Lucide.Flag else Lucide.MapPin, null, tint = if (destination) rgb(0xFF657C) else rgb(0x39FF88), modifier = Modifier.padding(top = 2.dp).size(17.dp))
+        Column {
+            Text(if (destination) "Arrivée" else "Départ", style = txt(12f, color = incomingSoft))
+            Text(value.ifEmpty { "—" }, style = txt(16f, color = Color.White), modifier = Modifier.padding(top = 5.dp))
         }
     }
 }
