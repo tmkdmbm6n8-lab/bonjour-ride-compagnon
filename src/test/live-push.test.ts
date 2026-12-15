@@ -22,7 +22,9 @@ describe('canal temps réel', () => {
     const fetcher = vi.fn().mockResolvedValue({ ok: true });
     const res = await publishLive(['a', 'a', 'b', null], 'offer', { rideId: 'r', pickup: 'secret' }, fetcher);
     expect(res.sent).toBe(2);
-    const [url, init] = fetcher.mock.calls[0];
+    const call = fetcher.mock.calls[0];
+    if (!call) throw new Error('Aucun appel de publication enregistré');
+    const [url, init] = call;
     expect(url).toBe('https://p.supabase.co/realtime/v1/api/broadcast');
     expect(init.headers.Authorization).toBeUndefined();
     const body = JSON.parse(init.body);
