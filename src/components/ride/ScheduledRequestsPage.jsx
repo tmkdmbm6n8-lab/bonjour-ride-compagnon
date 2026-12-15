@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import RiderLayout from "@/components/RiderLayout";
+import { apiFetch } from "@/lib/archive-fetch";
 
 const DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const API = "/api/riders/me/scheduled-requests";
@@ -16,7 +17,7 @@ export default function ScheduledRequestsPage({ kind }) {
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   async function load() {
     try {
-      const response = await fetch(API);
+      const response = await apiFetch(API);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Impossible de charger les demandes");
       setItems((data.requests || []).filter((r) => r.kind === kind));
@@ -25,14 +26,14 @@ export default function ScheduledRequestsPage({ kind }) {
   useEffect(() => { load(); }, [kind]);
   useEffect(() => {
     if (!transport) return;
-    fetch("/api/riders/me/transport-board").then(r => r.json()).then(d => setBoard(d.items || [])).catch(() => setBoard([]));
+    apiFetch("/api/riders/me/transport-board").then(r => r.json()).then(d => setBoard(d.items || [])).catch(() => setBoard([]));
   }, [kind]);
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
       if (transport && !selectedId) throw new Error("Sélectionnez un vol ou un train.");
       const payload = { ...form, kind, weekday: Number(form.weekday), scheduledAt: transport ? new Date(form.scheduledAt).toISOString() : undefined };
-      const response = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const response = await apiFetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Enregistrement impossible");
       setMessage("Demande enregistrée. Elle n'est pas encore une course confirmée.");
@@ -43,7 +44,7 @@ export default function ScheduledRequestsPage({ kind }) {
   async function cancel(id) {
     setBusy(true); setError("");
     try {
-      const response = await fetch(API, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+      const response = await apiFetch(API, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
       if (!response.ok) throw new Error("Annulation impossible");
       await load();
     } catch (e) { setError(e.message); }
