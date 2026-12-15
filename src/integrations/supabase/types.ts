@@ -1158,6 +1158,25 @@ export type Database = {
         }
         Relationships: []
       }
+      load_test_accounts: {
+        Row: {
+          created_at: string
+          kind: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          kind: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          kind?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       payouts: {
         Row: {
           amount: number
@@ -1807,6 +1826,7 @@ export type Database = {
           id: string
           is_test: boolean
           live_route: Json | null
+          load_test: boolean
           messages: NonNullable<Json>
           offer_driver_id: string | null
           offer_expires_at: string | null
@@ -1843,6 +1863,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           live_route?: Json | null
+          load_test?: boolean
           messages?: NonNullable<Json>
           offer_driver_id?: string | null
           offer_expires_at?: string | null
@@ -1878,6 +1899,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           live_route?: Json | null
+          load_test?: boolean
           messages?: NonNullable<Json>
           offer_driver_id?: string | null
           offer_expires_at?: string | null

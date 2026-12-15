@@ -149,3 +149,8 @@
 - [x] Ajouter les écrans chauffeur/passager, les notifications et le réglage admin désactivé par défaut.
 - [x] Exécuter les tests ciblés, SQL isolés et la non-régression, puis livrer le rapport du Travail n°6 (94 tests ciblés et 17 contrôles SQL réussis ; huit échecs hors périmètre documentés).
 - [ ] Vérifier les notifications et le parcours complet sur appareils réels — validation utilisateur nécessaire après publication ; fonctionnalité désactivée par défaut.
+
+## Test de charge — 15 décembre 2026
+- [x] Isoler les 600 comptes test (dispatch séparé, carte simulée, OpenStreetMap), 75 favoris, 20 prioritaires ; parcours complet vérifié avec deux couples client/chauffeur test.
+- [ ] Publier pour que l’isolation soit active sur le site et les applis — avant tout test simultané.
+- [ ] Effacer les 600 comptes et leurs données (`bun scripts/cleanup-load-test.mjs --confirm`) — attend la demande explicite de l’utilisateur après ses tests.

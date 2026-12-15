@@ -55,7 +55,10 @@ import {
   hideDriverSupportThread,
 } from "./vtc-support.server";
 import { buildWaybill, sanitizeOperator } from "./vtc-waybill";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { geoSearch } from "./vtc-geocoding.server";
+import { isLoadTestEmail, sameWorld, loadTestBlocked, LOAD_TEST_CARD, LOAD_TEST_CARD_PAYMENT } from "./load-test";
+import { isLoadTestAccount, loadTestIds, osrmRouteBetween } from "./load-test.server";
 import { passengerDisplayName } from "./passenger-name";
 export function cityFromAddress(addr) {
   if (!addr || typeof addr !== "string") return "Ville";
@@ -337,8 +340,11 @@ async function mapboxRoute(a, b, options) {
     return null;
   }
 }
+const routerScope = new AsyncLocalStorage();
 async function routeBetween(a, b, options) {
   if (!validPoint(a) || !validPoint(b)) throw new Error("Adresses invalides");
+  const scoped = routerScope.getStore();
+  if (scoped) return scoped(a, b, options);
   // Mapbox driving-traffic only; an outage yields an explicitly approximate estimate without a road line.
   return (await mapboxRoute(a, b, options)) || approximateRoute(haversineDistance(a.lat, a.lng, b.lat, b.lng));
 }
@@ -350,7 +356,8 @@ async function liveRoute(admin, r) {
   const d = required(await admin.from("drivers").select("location").eq("user_id", r.driver_id).single());
   if (!validPoint(d.location) || !validPoint(target)) return null;
   // One Mapbox itinerary supplies geometry, distance and traffic-aware duration together.
-  const route = await routeBetween(d.location, target, { steps: true });
+  // Load-test rides never spend the Mapbox quota.
+  const route = await (r.load_test ? osrmRouteBetween : routeBetween)(d.location, target, { steps: true });
   const at = new Date().toISOString();
   const value = {
     ...route,
@@ -389,6 +396,13 @@ export async function estimates(db, a, b) {
   return { route, estimates: fares, source: "strasdrive", pricingMode: "tariff", tariffVersion: TARIFF_VERSION };
 }
 export async function handleVtc(input, context) {
+  if (!isLoadTestEmail(context.claims?.email)) return handleVtcRequest(input, context, false);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  if (!(await isLoadTestAccount(supabaseAdmin, context.userId))) return handleVtcRequest(input, context, false);
+  // Every route computed while serving a load-test account uses OpenStreetMap, never Mapbox.
+  return routerScope.run(osrmRouteBetween, () => handleVtcRequest(input, context, true));
+}
+async function handleVtcRequest(input, context, loadTestRequest) {
   const { path, method = "GET", body = {} } = input;
   const url = new URL(path, "http://app");
   const p = url.pathname;
@@ -410,6 +424,13 @@ export async function handleVtc(input, context) {
   if (p.startsWith("/api/drivers/me") && !canDrive) throw new Error("Accès chauffeur requis");
   // RLS has verified the role; privileged operations below use only the verified caller identity.
   const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
+  // Load-test accounts (verified e-mail domain, then the service-role list) stay in their own world.
+  const sandbox = loadTestRequest === true;
+  if (sandbox) {
+    const blocked = loadTestBlocked(p, method);
+    if (blocked) throw new Error(blocked);
+  }
+  const ownPool = async () => sameWorld(sandbox, await dispatchPool(admin));
   // Unpaid balances block every new booking, checked here on the server for web and native alike.
   const guardUnpaid = async () => {
     const debts = await import("./rider-debts.server");
@@ -465,6 +486,7 @@ export async function handleVtc(input, context) {
 
   // Gestion des cartes du passager : identité issue de la session, jamais du corps de requête.
   if (p === "/api/rider/cards" && method === "GET") {
+    if (sandbox) return { cards: [LOAD_TEST_CARD] };
     const { listRiderCards } = await import("./vtc-card-hold.server.js");
     return { cards: await listRiderCards(admin, uid) };
   }
@@ -834,7 +856,7 @@ export async function handleVtc(input, context) {
     const rating = await accountRating(admin, uid, mode);
     return { user: { ...profileShape(fresh, context.claims.email), rating, role, canDrive } };
   }
-  if (p === "/api/geo/search") return geoSearch(q);
+  if (p === "/api/geo/search") return sandbox ? geoSearch(q, fetch, "osm") : geoSearch(q);
   if (p === "/api/maps/speed-cameras" && method === "GET") {
     requireCameraReader(role);
     return speedCameras(q.get("bbox"));
@@ -843,7 +865,7 @@ export async function handleVtc(input, context) {
     const quote = await compensatedQuote(admin, uid, await estimates(admin, body.pickup, body.dropoff));
     const { favoriteForQuote } = await import("./private-clients.server");
     const favorite = await favoriteForQuote(admin, uid, validPoint(body.pickup), quote, {
-      loadPool: async () => (await dispatchPool(admin)).filter((driver) => !driver.chainCandidate),
+      loadPool: async () => (await ownPool()).filter((driver) => !driver.chainCandidate),
       routeBetween,
     }).catch(() => null);
     // Only an admin-designated priority driver, using the authenticated
@@ -931,6 +953,7 @@ export async function handleVtc(input, context) {
   }
   if (p === "/api/drivers/me/advance-reservations" && method === "GET") {
     if (!canDrive) throw new Error("Accès chauffeur requis");
+    if (sandbox) return { reservations: [] };
     const rows = required(
       await admin
         .from("rider_scheduled_requests")
@@ -1626,7 +1649,7 @@ export async function handleVtc(input, context) {
     return { ok: true };
   }
   if (p === "/api/drivers/nearby") {
-    const ds = await dispatchPool(admin);
+    const ds = await ownPool();
     const lat = parseFloat(q.get("lat")),
       lng = parseFloat(q.get("lng"));
     const at = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
@@ -1687,7 +1710,7 @@ export async function handleVtc(input, context) {
   // "Book my favorite driver": the server picks the driver and his class; the ride is first offered to him alone.
   const resolveFavorite = async () => {
     const { favoriteBooking } = await import("./private-clients.server");
-    return favoriteBooking(admin, uid, await dispatchPool(admin));
+    return favoriteBooking(admin, uid, await ownPool());
   };
   const createRide = async ({ vehicleType, pickup, dropoff, route, fare, payment, favoriteDriverId = null }) => {
     await preparePassengerBooking(admin, uid, canDrive);
@@ -1719,6 +1742,8 @@ export async function handleVtc(input, context) {
           rider_rating: riderRating,
           favorite_driver_id: favoriteDriverId,
           dispatch_windows: { version: 2, offers: {} },
+          // Load-test bookings are test rides (no money, stats or archive) with their own dispatch.
+          ...(sandbox ? { is_test: true, load_test: true } : {}),
         })
         .select("*")
         .single(),
@@ -1776,7 +1801,10 @@ export async function handleVtc(input, context) {
     const { route } = quoted;
     let paymentMeta = { method: paymentMethod };
     let holdIntentId = null;
-    if (paymentMethod === "card") {
+    if (paymentMethod === "card" && sandbox) {
+      // Simulated card: the bank is never contacted and nothing is held or captured.
+      paymentMeta = { ...LOAD_TEST_CARD_PAYMENT };
+    } else if (paymentMethod === "card") {
       const cards = required(
         await admin
           .from("rider_payment_methods")
@@ -1866,11 +1894,13 @@ export async function handleVtc(input, context) {
     const accessDriver = required(await admin.from("drivers").select("is_approved,cash_debt_exempt").eq("user_id", uid).single());
     if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
     if (await hasPassengerRide(admin, uid)) return { offer: null };
-    const pool = await dispatchPool(admin);
+    const pool = await ownPool();
     let me = pool.find((d) => d.user_id === uid);
     const test = await pendingTestOffer(admin, uid);
+    // A load-test driver only ever sees load-test rides; real drivers never see them.
+    const searching = admin.from("rides").select("*").eq("status", "searching");
     const rs = required(
-      await admin.from("rides").select("*").eq("status", "searching").eq("is_test", false).limit(100),
+      await (sandbox ? searching.eq("load_test", true) : searching.eq("is_test", false)).limit(100),
     );
     if (
       me &&
@@ -2074,7 +2104,7 @@ export async function handleVtc(input, context) {
         );
       if (!canDrive || r.rider_id === uid || (await hasPassengerRide(admin, uid)))
         throw new Error("Vous ne pouvez pas accepter cette course");
-      if (r.is_test) {
+      if (r.is_test && !r.load_test) {
         if (
           !canDrive ||
           r.status !== "searching" ||
@@ -2084,7 +2114,7 @@ export async function handleVtc(input, context) {
         )
           throw new Error("Cette demande n’est plus disponible");
       } else {
-        const available = await dispatchPool(admin);
+        const available = sameWorld(r.load_test, await dispatchPool(admin));
         const pool = r.route?.goldReturn ? await goldDispatchPool(admin, available) : available;
         const candidate = pool.find((d) => d.user_id === uid) || null;
         const me =
@@ -3046,6 +3076,7 @@ async function pendingTestOffer(db, uid) {
       .select("*")
       .eq("status", "searching")
       .eq("is_test", true)
+      .eq("load_test", false)
       .eq("offer_driver_id", uid)
       .gt("offer_expires_at", new Date().toISOString())
       .order("created_at", { ascending: false })
@@ -3055,7 +3086,12 @@ async function pendingTestOffer(db, uid) {
   return { ride, driver: required(await db.from("drivers").select("*").eq("user_id", uid).single()) };
 }
 async function dispatchPool(db) {
-  const ds = required(await db.from("drivers").select("*").eq("is_online", true).eq("is_approved", true));
+  const [online, testIds] = await Promise.all([
+    db.from("drivers").select("*").eq("is_online", true).eq("is_approved", true),
+    loadTestIds(db),
+  ]);
+  // Tagged here once, so every dispatch decision can keep load-test and real drivers apart.
+  const ds = required(online).map((driver) => (testIds.has(driver.user_id) ? { ...driver, load_test: true } : driver));
   const rows = required(
     await db.from("rides").select("id,driver_id,rider_id,status,dropoff,live_route,is_test").in("status", active),
   );
@@ -3188,7 +3224,7 @@ export async function advanceIndividualDispatch(db, rideId, expectedAt) {
 
 async function assignOffer(db, r, pool, skipDestination = false) {
   if (r.status !== "searching") return r;
-  if (r.is_test) {
+  if (r.is_test && !r.load_test) {
     if (r.offer_expires_at && new Date(r.offer_expires_at).getTime() > Date.now()) return r;
     const closed = required(
       await db
@@ -3204,7 +3240,9 @@ async function assignOffer(db, r, pool, skipDestination = false) {
       });
     return closed || r;
   }
-  let drivers = pool || (await dispatchPool(db));
+  // Load-test rides go only to load-test drivers, and real rides never reach them.
+  let drivers = sameWorld(r.load_test, pool || (await dispatchPool(db)));
+  if (r.load_test) drivers = drivers.filter((driver) => !driver.chainCandidate);
   const blockResult = await db
     .from("user_blocks")
     .select("blocker_id,blocked_id")
@@ -3229,7 +3267,7 @@ async function assignOffer(db, r, pool, skipDestination = false) {
     }
   }
   // Enrich only the candidates near drop-off; a failed/approximate route removes them, never free drivers.
-  drivers = await prepareChainedDrivers(db, r, drivers, mapboxRoute);
+  if (!r.load_test) drivers = await prepareChainedDrivers(db, r, drivers, mapboxRoute);
   let route = r.route;
   if (!r.dispatch_phase && !route?.goldReturn) {
     const candidates = availableFor(r, drivers);
@@ -3246,7 +3284,7 @@ async function assignOffer(db, r, pool, skipDestination = false) {
     drivers = drivers.map((driver) => (driver === target ? checked : driver));
   }
   const matches =
-    !skipDestination && !r.dispatch_phase && !r.destination_activation_id && !r.favorite_driver_id && !route?.goldReturn
+    !skipDestination && !r.is_test && !r.dispatch_phase && !r.destination_activation_id && !r.favorite_driver_id && !route?.goldReturn
       ? await destinationMatchesFor({ ...r, route }, drivers)
       : new Map();
   const patch = planDispatch({ ...r, route }, drivers, Date.now(), matches);

@@ -1,5 +1,6 @@
 import {LEGAL_VERSION} from './legal';
 import {vtcRequest,contactRequest,publicVtcRequest} from './vtc.functions';
+import {isLoadTestEmail} from './load-test';
 import {supabase} from '@/integrations/supabase/client';
 import {publishRefresh} from './live-refresh';
 import {rememberRead,recallRead,queueSetting,flushSettings,clearOfflineData} from './offline-cache';
@@ -26,6 +27,7 @@ function sessionExpired(){
 function installKey(){
  try{let k=localStorage.getItem('sd-install-key');if(!/^[0-9a-f]{64}$/.test(k||'')){const b=crypto.getRandomValues(new Uint8Array(32));k=Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('sd-install-key',k);}return k;}catch{return undefined;}
 }
+async function loadTestSession(){try{const {data:{session}}=await supabase.auth.getSession();return isLoadTestEmail(session?.user?.email);}catch{return false;}}
 export async function apiFetch(path,options={}) {
  if(!String(path).startsWith('/api/'))return fetch(path,options);
  wireOffline();
@@ -40,7 +42,8 @@ export async function apiFetch(path,options={}) {
    const {data:result,error}=await supabase.auth.signUp({email:body.email,password:body.password,options:{emailRedirectTo:window.location.origin+'/login',data:{name:body.name,username:body.username,role:body.role,consent:{termsVersion:LEGAL_VERSION,privacyVersion:LEGAL_VERSION,acceptedAt:new Date().toISOString()}}}});if(error)throw error;data={ok:true,needsConfirmation:!result.session};
   }else if(path==='/api/contact')data=await contactRequest({data:body});
   // Address search is a public map service: never tied to the session, so an expired token cannot break it.
-  else if(String(path).startsWith('/api/geo/search') || path==='/api/public/app-version')data=await publicVtcRequest({data:{path,body},signal:options.signal});
+  // Load-test accounts search through their signed-in session, where the server uses OpenStreetMap only.
+  else if(path==='/api/public/app-version' || (String(path).startsWith('/api/geo/search') && !(await loadTestSession())))data=await publicVtcRequest({data:{path,body},signal:options.signal});
   // Scanning a driver's QR code works before signing up; the server only accepts a valid, unexpired code.
   else if(path==='/api/private-clients/scan')data=await publicVtcRequest({data:{path,body},signal:options.signal});
   else{

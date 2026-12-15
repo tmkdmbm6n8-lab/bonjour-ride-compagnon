@@ -323,6 +323,13 @@
       "when": 1797262204857,
       "tag": "0045_driver_cash_debt_exempt",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797369951625,
+      "tag": "0046_load_test_isolation",
+      "breakpoints": true
     }
   ]
 }
