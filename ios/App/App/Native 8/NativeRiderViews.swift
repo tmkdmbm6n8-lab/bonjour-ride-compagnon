@@ -17,6 +17,10 @@ final class RiderModel: ObservableObject {
     @Published var ride: JSON?
     @Published var completed: JSON?
     @Published var loaded = false
+    @Published var unread = 0
+    @Published var lastMessage: JSON?
+    var chatOpen = false
+    private var seenDriverMessages = -1
     private var task: Task<Void, Never>?
 
     func start() {
@@ -45,8 +49,18 @@ final class RiderModel: ObservableObject {
                     default: break
                     }
                 }
+                // Messages du chauffeur : son, vibration, bandeau et compteur (comme le site).
+                let fromDriver = next.a("messages").filter { $0.s("from") == "driver" }
+                if seenDriverMessages < 0 || ride?.s("id") != next.s("id") { seenDriverMessages = fromDriver.count }
+                else if fromDriver.count > seenDriverMessages {
+                    let added = fromDriver.count - seenDriverMessages
+                    seenDriverMessages = fromDriver.count
+                    NativeSound.play("message")
+                    if !chatOpen { unread += added; lastMessage = fromDriver.last }
+                }
                 ride = next
             } else if let old = ride {
+                seenDriverMessages = -1; unread = 0; lastMessage = nil
                 ride = nil
                 await loadCompleted(old.s("id"))
             }
@@ -71,19 +85,26 @@ final class RiderModel: ObservableObject {
 struct RiderRootView: View {
     @EnvironmentObject var session: Session
     @StateObject private var model = RiderModel()
+    @State private var tab = 0
 
+    // Mêmes onglets que le site (Voyager, Favori, Réservation, Récurrents, Menu).
     var body: some View {
-        WebTabHost(tabs: [
-            WebTab(title: "Voyager", icon: "location.north"), WebTab(title: "Favori", icon: "heart"),
-            WebTab(title: "Réservation", icon: "calendar.badge.clock"), WebTab(title: "Récurrents", icon: "repeat"),
-            WebTab(title: "Menu", icon: "line.3.horizontal"),
-        ], pages: [
-            AnyView(NavigationView { RiderHomeView().environmentObject(model) }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { FavoriteView() }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { ScheduledListView(kind: "transport") }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { ScheduledListView(kind: "recurring") }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { ProfileView() }.navigationViewStyle(StackNavigationViewStyle())),
-        ])
+        SDTabHost(
+            tabs: [
+                SDTab(title: "Voyager", icon: "location.north"), SDTab(title: "Favori", icon: "heart"),
+                SDTab(title: "Réservation", icon: "calendar.badge.clock"), SDTab(title: "Récurrents", icon: "repeat"),
+                SDTab(title: "Menu", icon: "line.3.horizontal"),
+            ],
+            rider: true,
+            pages: [
+                AnyView(WebRiderHomeView().environmentObject(model)),
+                AnyView(WebFavoriteView()),
+                AnyView(WebTransportView()),
+                AnyView(WebRecurringView()),
+                AnyView(WebRiderMenuView()),
+            ],
+            selected: $tab
+        )
         .accentColor(Theme.gold)
         .onAppear {
             model.start()

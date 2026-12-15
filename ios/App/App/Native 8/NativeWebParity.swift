@@ -3,7 +3,7 @@ import MapKit
 import CoreImage.CIFilterBuiltins
 
 // Onglets identiques au site (même ordre, mêmes couleurs, mêmes textes) — miroir du port Android
-// (android/.../nativeui : WebTabHost, DriverMenuView, EarningsView, InboxView, ReservationsView,
+// (android/.../nativeui : SDTabHost, DriverMenuView, EarningsView, InboxView, ReservationsView,
 // PrivateClientsView, DiscoverView, FavoriteView, TransportView, RecurringView, RiderMenuView).
 
 // MARK: - Aides
@@ -225,14 +225,14 @@ struct WebScreen<Content: View>: View {
 
 // MARK: - Barre d'onglets du site
 
-struct WebTab {
+struct SDTab {
     let title: String
     let icon: String
 }
 
 /// Barre du bas du site : passager (pilule dorée 10 % sous l'onglet actif) ou chauffeur (trait doré 22 × 3).
-struct WebTabBar: View {
-    let tabs: [WebTab]
+struct SDTabBar: View {
+    let tabs: [SDTab]
     @Binding var selected: Int
     let rider: Bool
     var body: some View {
@@ -261,9 +261,9 @@ struct WebTabBar: View {
     }
 }
 
-/// Garde chaque onglet en vie (état et défilement conservés), comme le WebTabHost Android.
-struct WebTabHost: View {
-    let tabs: [WebTab]
+/// Garde chaque onglet en vie (état et défilement conservés), comme le SDTabHost Android.
+struct SDTabHost: View {
+    let tabs: [SDTab]
     let rider: Bool
     let pages: [AnyView]
     @Binding var selected: Int
@@ -277,7 +277,7 @@ struct WebTabHost: View {
                         .allowsHitTesting(i == selected)
                 }
             }
-            WebTabBar(tabs: tabs, selected: $selected, rider: rider)
+            SDTabBar(tabs: tabs, selected: $selected, rider: rider)
         }
     }
 }
@@ -291,6 +291,9 @@ struct WebDriverMenuView: View {
     @State private var confirmSignOut = false
     @State private var safetyOpen = false
     @State private var push: String?
+    @State private var taps = 0
+    @State private var lastTap = Date.distantPast
+    @State private var logsOpen = false
 
     var body: some View {
         WebScreen {
@@ -325,7 +328,15 @@ struct WebDriverMenuView: View {
             }.buttonStyle(PlainButtonStyle())
 
             WebButton(title: "Passer en mode Passager", icon: "arrow.left.arrow.right") { session.setDriverMode(false) }
+            // 5 appuis rapides : journal de l'app (comme avant).
             Text("ESPACE DE CONDUITE").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 10)
+                .onTapGesture {
+                    let now = Date()
+                    taps = now.timeIntervalSince(lastTap) < 1.2 ? taps + 1 : 1
+                    lastTap = now
+                    if taps >= 5 { taps = 0; logsOpen = true }
+                }
+                .sheet(isPresented: $logsOpen) { AppLogView() }
             WebButton(title: "Ma flotte et mon véhicule", full: false) { if let u = URL(string: "https://strasdrive.fr/contact?topic=fleet") { UIApplication.shared.open(u) } }
             HStack(spacing: 12) {
                 tile("crown", "StrasDrive Gold", "Gérer mon abonnement") { push = "gold" }
@@ -1885,6 +1896,9 @@ struct WebRiderMenuView: View {
     @State private var push: String?
     @State private var pickPhoto = false
     @State private var uploading = false
+    @State private var taps = 0
+    @State private var lastTap = Date.distantPast
+    @State private var logsOpen = false
 
     var body: some View {
         WebScreen(rider: true) {
@@ -1896,7 +1910,15 @@ struct WebRiderMenuView: View {
             NavigationLink(destination: DebtsView(), tag: "debts", selection: $push) { EmptyView() }
 
             VStack(alignment: .leading, spacing: 4) {
+                // 5 appuis rapides sur « Menu » : journal de l'app.
                 WebTitle(text: "Menu", rider: true)
+                    .onTapGesture {
+                        let now = Date()
+                        taps = now.timeIntervalSince(lastTap) < 1.2 ? taps + 1 : 1
+                        lastTap = now
+                        if taps >= 5 { taps = 0; logsOpen = true }
+                    }
+                    .sheet(isPresented: $logsOpen) { AppLogView() }
                 Text("Les informations de votre compte").font(.system(size: 15.2)).foregroundColor(WebTheme.slate)
             }
             if session.canDrive { WebButton(title: "Passer en mode Chauffeur", icon: "arrow.left.arrow.right") { session.setDriverMode(true) } }

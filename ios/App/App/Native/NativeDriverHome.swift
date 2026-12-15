@@ -465,19 +465,19 @@ struct DriverIdleView: View {
                 Spacer()
                 HStack(alignment: .bottom) {
                     VStack(spacing: 14) {
-                        round("lightbulb", tint: Color(sd: 0xFDE68A), ring: Color.white.opacity(0.08)) { modal = "idea" }
-                        round("exclamationmark.triangle", tint: Color(sd: 0xFACC15), ring: Color(sd: 0xFACC15, alpha: 0.4)) { modal = "report" }
-                        // SOS du site : rond 44 px, fond rgba(14,16,22,.88), bord rose 40 %, texte 12/800 #FDA4AF.
+                        bulbButton
+                        round("exclamationmark.triangle", tint: Theme.gold, ring: Theme.gold.opacity(0.7)) { modal = "report" }
                         Button { modal = "sos" } label: {
-                            Text("SOS").font(.system(size: 12, weight: .heavy)).foregroundColor(Color(sd: 0xFDA4AF))
-                                .frame(width: 44, height: 44).background(Color(sd: 0x0E1016, alpha: 0.88)).clipShape(Circle())
-                                .overlay(Circle().stroke(Color(sd: 0xFB7185, alpha: 0.4), lineWidth: 1))
+                            Text("SOS").font(.system(size: 11, weight: .heavy)).foregroundColor(Color(red: 1, green: 0.5, blue: 0.6))
+                                .frame(width: Self.small, height: Self.small).background(Color(red: 0.16, green: 0.05, blue: 0.08).opacity(0.9)).clipShape(Circle())
+                                .overlay(Circle().stroke(Color(red: 0.8, green: 0.2, blue: 0.3).opacity(0.7), lineWidth: 1.6))
+                                .frame(width: 44, height: 44).contentShape(Circle())
                         }
                     }
                     Spacer()
                     if !model.online { goButton }
                     Spacer()
-                    round("questionmark.circle", tint: .white, ring: Color.white.opacity(0.08)) { modal = "faq" }
+                    round("questionmark.circle", tint: Color(white: 0.85), ring: Color.white.opacity(0.18)) { modal = "faq" }
                 }
                 .padding(.horizontal, 14).padding(.bottom, model.online ? 12 : 14)
                 if model.online { onlineStrip.transition(.move(edge: .bottom)) }
@@ -514,11 +514,10 @@ struct DriverIdleView: View {
 
     private func round(_ icon: String, tint: Color, ring: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            // Boutons latéraux du site : 44 px, fond rgba(14,16,22,.88), ombre.
-            Image(systemName: icon).font(.system(size: 17)).foregroundColor(tint)
-                .frame(width: 44, height: 44).background(Color(sd: 0x0E1016, alpha: 0.88)).clipShape(Circle())
-                .overlay(Circle().stroke(ring, lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.45), radius: 8, y: 4)
+            Image(systemName: icon).font(.system(size: 16)).foregroundColor(tint)
+                .frame(width: Self.small, height: Self.small).background(Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.92)).clipShape(Circle())
+                .overlay(Circle().stroke(ring, lineWidth: 1.6))
+                .frame(width: 44, height: 44).contentShape(Circle())
         }
     }
 
@@ -534,15 +533,13 @@ struct DriverIdleView: View {
 
     private func islandButton(_ icon: String, active: Bool, busy: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            // .drv-island-btn : 34 px ; actif = fond or 20 %, bord #F3F4F6 et halo doré.
-            Image(systemName: icon).font(.system(size: 15, weight: .regular))
-                .foregroundColor(active ? .white : Color(sd: 0x9CA3AF))
-                .frame(width: 34, height: 34)
-                .background(active ? Color(sd: 0xD4A017, alpha: 0.2) : Color.white.opacity(0.06))
+            Image(systemName: icon).font(.system(size: 16, weight: .regular))
+                .foregroundColor(active ? .white : Color(white: 0.7))
+                .frame(width: Self.small, height: Self.small)
+                .background(active ? Color.white.opacity(0.16) : Color.white.opacity(0.08))
                 .clipShape(Circle())
-                .overlay(Circle().stroke(active ? Color(sd: 0xF3F4F6) : Color.white.opacity(0.1), lineWidth: 1.5))
-                .shadow(color: active ? Color(sd: 0xFACC15, alpha: 0.6) : .clear, radius: 7)
-                .animation(.easeInOut(duration: 0.25), value: active)
+                .overlay(Circle().stroke(active ? Color.white : Color.white.opacity(0.1), lineWidth: 1.6))
+                .shadow(color: active ? Color.white.opacity(0.65) : .clear, radius: 7)
                 .opacity(busy ? 0.6 : 1)
         }.disabled(busy)
     }
@@ -550,23 +547,21 @@ struct DriverIdleView: View {
     private var topCard: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                StrasDriveLogo().frame(width: 24, height: 24)
+                StrasDriveLogo().frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text("StrasDrive").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                        Text("StrasDrive").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
                         if goldActive {
-                            Text("Gold").font(.system(size: 9.3, weight: .semibold)).foregroundColor(Color(sd: 0xE5B869))
-                                .padding(.horizontal, 5).padding(.vertical, 1)
-                                .background(RoundedRectangle(cornerRadius: 5).fill(Color(sd: 0xE5B869, alpha: 0.12)))
-                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(sd: 0xE5B869, alpha: 0.55), lineWidth: 1))
+                            Text("Gold").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.gold)
+                                .padding(.horizontal, 6).padding(.vertical, 1).overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.gold.opacity(0.7), lineWidth: 1))
                         }
                     }
                     HStack(spacing: 5) {
-                        Circle().fill(model.online ? Color(sd: 0xFACC15) : Color(sd: 0x6B7280)).frame(width: 6, height: 6)
+                        Circle().fill(model.online ? Theme.gold : Color(white: 0.45)).frame(width: 7, height: 7)
                             .shadow(color: model.online ? Theme.gold.opacity(0.95) : .clear, radius: 3)
                             .shadow(color: model.online ? Theme.gold.opacity(0.6) : .clear, radius: 7)
-                        Text(model.online ? "EN LIGNE" : "HORS LIGNE").font(.system(size: 10, weight: .semibold)).tracking(0.8)
-                            .foregroundColor(model.online ? Color(sd: 0xFACC15) : Color(sd: 0x9CA3AF))
+                        Text(model.online ? "EN LIGNE" : "HORS LIGNE").font(.system(size: 12, weight: .semibold)).tracking(0.8)
+                            .foregroundColor(model.online ? Theme.gold : Color(white: 0.6))
                     }
                 }
                 Spacer()
@@ -577,21 +572,16 @@ struct DriverIdleView: View {
             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
             Button { withAnimation { showLast.toggle() } } label: {
                 VStack(spacing: 1) {
-                    Text(showLast ? "Dernière course" : "Aujourd'hui").font(.system(size: 12, weight: .medium)).foregroundColor(Color(sd: 0x9CA3AF))
-                    Text(euro(showLast ? model.lastRideEarnings : model.todayEarnings)).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                }
-                .frame(maxWidth: .infinity)
-                .id(showLast)
-                .transition(.opacity)
+                    Text(showLast ? "Dernière course" : "Aujourd'hui").font(.system(size: 15)).foregroundColor(Color(white: 0.7))
+                    Text(euro(showLast ? model.lastRideEarnings : model.todayEarnings)).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                }.frame(maxWidth: .infinity)
             }
         }
-        // .drv-cockpit-hud du site : rayon 24, fond rgba(14,16,22,.78), bord blanc 8 %, ombre.
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color(sd: 0x0E1016, alpha: 0.92))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08), lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.5), radius: 18, y: 8)
-        .padding(.horizontal, 12).padding(.top, 12)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(Color(red: 17 / 255, green: 20 / 255, blue: 27 / 255).opacity(0.96))
+        .clipShape(RoundedRectangle(cornerRadius: 28))
+        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .padding(.horizontal, 12).padding(.top, 8)
     }
 
     private func ringFrame(_ t: Double, offset: Double) -> (CGFloat, Double) {
@@ -610,17 +600,15 @@ struct DriverIdleView: View {
                         ZStack {
                             ForEach(0..<2, id: \.self) { i in
                                 let f = ringFrame(t, offset: i == 0 ? 0 : 4)
-                                Capsule().stroke(Color(sd: 0xFACC15), lineWidth: 2).frame(width: 93, height: 55)
+                                Capsule().stroke(Theme.gold, lineWidth: 2).frame(width: 92, height: 54)
                                     .scaleEffect(f.0).opacity(f.1)
                             }
                         }
                     }
                 }
-                // .drv-go-btn : 93 × 55, dégradé #1F1B11 → #12100A, bord or 40 %, anneau #FACC15 2 px.
-                Capsule().stroke(Color(sd: 0xFACC15), lineWidth: 2).frame(width: 93, height: 55)
-                Capsule().fill(LinearGradient(colors: [Color(sd: 0x1F1B11), Color(sd: 0x12100A)], startPoint: .top, endPoint: .bottom)).frame(width: 87, height: 49)
-                Capsule().stroke(Color(sd: 0xFACC15, alpha: 0.4), lineWidth: 1).frame(width: 87, height: 49)
-                if model.busy { ProgressView() } else { Text("GO").font(.system(size: 16, weight: .heavy)).tracking(1).foregroundColor(Color(sd: 0xFACC15)) }
+                Capsule().fill(Color(red: 0.1, green: 0.08, blue: 0.02).opacity(0.95)).frame(width: 92, height: 54)
+                Capsule().stroke(Theme.gold.opacity(0.85), lineWidth: 1.6).frame(width: 92, height: 54)
+                if model.busy { ProgressView() } else { Text("GO").font(.system(size: 22, weight: .bold)).tracking(1).foregroundColor(Theme.gold) }
             }
             .frame(width: 130, height: 90).offset(y: -8)
         }.disabled(model.busy)

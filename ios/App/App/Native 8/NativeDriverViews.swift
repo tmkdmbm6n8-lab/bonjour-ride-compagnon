@@ -284,22 +284,29 @@ final class DriverModel: ObservableObject {
 struct DriverRootView: View {
     @EnvironmentObject var session: Session
     @StateObject private var model = DriverModel()
+    @State private var tab = 0
 
     var body: some View {
-        WebTabHost(tabs: [
-            WebTab(title: "Accueil", icon: "gauge"), WebTab(title: "Réserv", icon: "calendar"),
-            WebTab(title: "Clients", icon: "qrcode"), WebTab(title: "Trafic", icon: "point.topleft.down.curvedto.point.bottomright.up"),
-            WebTab(title: "Revenus", icon: "wallet.pass"), WebTab(title: "Inbox", icon: "bubble.left.and.bubble.right"),
-            WebTab(title: "Menu", icon: "line.3.horizontal"),
-        ], pages: [
-            AnyView(NavigationView { DriverHomeView().environmentObject(model) }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { ReservationsView() }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { PrivateClientsView() }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { DiscoverView() }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { EarningsView() }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { InboxView() }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { DriverMenuView() }.navigationViewStyle(StackNavigationViewStyle())),
-        ])
+        // Mêmes onglets que le site (Accueil, Réserv, Clients, Trafic, Revenus, Inbox, Menu).
+        SDTabHost(
+            tabs: [
+                SDTab(title: "Accueil", icon: "gauge"), SDTab(title: "Réserv", icon: "calendar"),
+                SDTab(title: "Clients", icon: "qrcode"), SDTab(title: "Trafic", icon: "point.topleft.down.curvedto.point.bottomright.up"),
+                SDTab(title: "Revenus", icon: "wallet.pass"), SDTab(title: "Inbox", icon: "bubble.left.and.bubble.right"),
+                SDTab(title: "Menu", icon: "line.3.horizontal"),
+            ],
+            rider: false,
+            pages: [
+                AnyView(DriverHomeView().environmentObject(model)),
+                AnyView(WebDriverReservationsView()),
+                AnyView(WebPrivateClientsView()),
+                AnyView(WebTrafficView()),
+                AnyView(WebEarningsView()),
+                AnyView(WebInboxView()),
+                AnyView(WebDriverMenuView(onInbox: { tab = 5 })),
+            ],
+            selected: $tab
+        )
         .accentColor(Theme.gold)
         .onAppear { model.start() }
         // Pas d'arrêt quand l'écran disparaît : pendant le guidage (écran natif masqué), la position doit
