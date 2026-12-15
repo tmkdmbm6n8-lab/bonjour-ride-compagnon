@@ -113,22 +113,26 @@ final class RiderModel: ObservableObject {
 struct RiderRootView: View {
     @EnvironmentObject var session: Session
     @StateObject private var model = RiderModel()
+    @State private var tab = 0
 
+    // Mêmes onglets que le site (Voyager, Favori, Réservation, Récurrents, Menu).
     var body: some View {
-        TabView {
-            NavigationView { RiderHomeView().environmentObject(model) }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Réserver", systemImage: "car.fill") }
-            NavigationView { RidesListView(view: "rider") }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Courses", systemImage: "clock.fill") }
-            NavigationView { WalletView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Portefeuille", systemImage: "creditcard.fill") }
-            NavigationView { ProfileView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Profil", systemImage: "person.fill") }
-        }
+        WebTabHost(
+            tabs: [
+                WebTab(title: "Voyager", icon: "location.north"), WebTab(title: "Favori", icon: "heart"),
+                WebTab(title: "Réservation", icon: "calendar.badge.clock"), WebTab(title: "Récurrents", icon: "repeat"),
+                WebTab(title: "Menu", icon: "line.3.horizontal"),
+            ],
+            rider: true,
+            pages: [
+                AnyView(RiderHomeView().environmentObject(model)),
+                AnyView(WebFavoriteView()),
+                AnyView(WebTransportView()),
+                AnyView(WebRecurringView()),
+                AnyView(WebRiderMenuView()),
+            ],
+            selected: $tab
+        )
         .accentColor(Theme.gold)
         .onAppear {
             model.start()

@@ -135,22 +135,29 @@ final class DriverModel: ObservableObject {
 struct DriverRootView: View {
     @EnvironmentObject var session: Session
     @StateObject private var model = DriverModel()
+    @State private var tab = 0
 
+    // Mêmes onglets que le site (Accueil, Réserv, Clients, Trafic, Revenus, Inbox, Menu).
     var body: some View {
-        TabView {
-            NavigationView { DriverHomeView().environmentObject(model) }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("En ligne", systemImage: "steeringwheel") }
-            NavigationView { ReservationsView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Réservations", systemImage: "calendar") }
-            NavigationView { EarningsView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Revenus", systemImage: "eurosign.circle.fill") }
-            NavigationView { DriverMenuView() }
-                .navigationViewStyle(StackNavigationViewStyle())
-                .tabItem { Label("Menu", systemImage: "line.3.horizontal") }
-        }
+        WebTabHost(
+            tabs: [
+                WebTab(title: "Accueil", icon: "gauge"), WebTab(title: "Réserv", icon: "calendar"),
+                WebTab(title: "Clients", icon: "qrcode"), WebTab(title: "Trafic", icon: "point.topleft.down.curvedto.point.bottomright.up"),
+                WebTab(title: "Revenus", icon: "wallet.pass"), WebTab(title: "Inbox", icon: "bubble.left.and.bubble.right"),
+                WebTab(title: "Menu", icon: "line.3.horizontal"),
+            ],
+            rider: false,
+            pages: [
+                AnyView(DriverHomeView().environmentObject(model)),
+                AnyView(WebDriverReservationsView()),
+                AnyView(WebPrivateClientsView()),
+                AnyView(WebTrafficView()),
+                AnyView(WebEarningsView()),
+                AnyView(WebInboxView()),
+                AnyView(WebDriverMenuView(onInbox: { tab = 5 })),
+            ],
+            selected: $tab
+        )
         .accentColor(Theme.gold)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
