@@ -26,8 +26,8 @@ import fr.strasdrive.app.nativeui.VolumeCombo
 
 class MainActivity : BridgeActivity() {
     companion object {
-        /** false = copie conforme du site (aucune interface redessinée par-dessus). */
-        const val USE_NATIVE_UI = false
+        /** true = interface Android native (Jetpack Compose) alignée sur le site ; false = site affiché tel quel. */
+        const val USE_NATIVE_UI = true
     }
 
     private val removeTapFlash = "(() => {" +
@@ -75,8 +75,7 @@ class MainActivity : BridgeActivity() {
             isAppearanceLightNavigationBars = false
         }
 
-        // Rendu identique au site : l'app affiche directement le site publié (WebView Capacitor).
-        // Mettre USE_NATIVE_UI à true pour réactiver l'ancienne interface Compose redessinée.
+        // Interface native Compose par-dessus la WebView Capacitor (pages admin/Stripe restent web).
         if (USE_NATIVE_UI) NativeHost.install(this)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
