@@ -142,6 +142,7 @@ fun GoldButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     icon: ImageVector? = null,
+    fill: Boolean = true,
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -153,7 +154,7 @@ fun GoldButton(
     val brush = if (filled && !danger) androidx.compose.ui.graphics.Brush.linearGradient(listOf(rgb(0xEAB308), rgb(0xCA8A04))) else SolidColor(bgColor)
     Row(
         modifier
-            .fillMaxWidth()
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .heightIn(min = 48.dp)
             .scale(if (pressed) 0.98f else 1f)
             .alpha(if (!enabled) 0.5f else if (pressed) 0.85f else 1f)
