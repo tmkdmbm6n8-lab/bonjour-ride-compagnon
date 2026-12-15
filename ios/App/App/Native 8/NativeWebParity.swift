@@ -3,7 +3,7 @@ import MapKit
 import CoreImage.CIFilterBuiltins
 
 // Onglets identiques au site (même ordre, mêmes couleurs, mêmes textes) — miroir du port Android
-// (android/.../nativeui : WebTabHost, DriverMenuView, EarningsView, InboxView, ReservationsView,
+// (android/.../nativeui : SiteTabHost, DriverMenuView, EarningsView, InboxView, ReservationsView,
 // PrivateClientsView, DiscoverView, FavoriteView, TransportView, RecurringView, RiderMenuView).
 
 // MARK: - Aides
@@ -225,14 +225,14 @@ struct WebScreen<Content: View>: View {
 
 // MARK: - Barre d'onglets du site
 
-struct WebTab {
+struct SiteTab {
     let title: String
     let icon: String
 }
 
 /// Barre du bas du site : passager (pilule dorée 10 % sous l'onglet actif) ou chauffeur (trait doré 22 × 3).
-struct WebTabBar: View {
-    let tabs: [WebTab]
+struct SiteTabBar: View {
+    let tabs: [SiteTab]
     @Binding var selected: Int
     let rider: Bool
     var body: some View {
@@ -261,9 +261,9 @@ struct WebTabBar: View {
     }
 }
 
-/// Garde chaque onglet en vie (état et défilement conservés), comme le WebTabHost Android.
-struct WebTabHost: View {
-    let tabs: [WebTab]
+/// Garde chaque onglet en vie (état et défilement conservés), comme le SiteTabHost Android.
+struct SiteTabHost: View {
+    let tabs: [SiteTab]
     let rider: Bool
     let pages: [AnyView]
     @Binding var selected: Int
@@ -277,7 +277,7 @@ struct WebTabHost: View {
                         .allowsHitTesting(i == selected)
                 }
             }
-            WebTabBar(tabs: tabs, selected: $selected, rider: rider)
+            SiteTabBar(tabs: tabs, selected: $selected, rider: rider)
         }
     }
 }

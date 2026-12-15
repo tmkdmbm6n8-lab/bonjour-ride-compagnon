@@ -71,19 +71,26 @@ final class RiderModel: ObservableObject {
 struct RiderRootView: View {
     @EnvironmentObject var session: Session
     @StateObject private var model = RiderModel()
+    @State private var tab = 0
 
     var body: some View {
-        WebTabHost(tabs: [
-            WebTab(title: "Voyager", icon: "location.north"), WebTab(title: "Favori", icon: "heart"),
-            WebTab(title: "Réservation", icon: "calendar.badge.clock"), WebTab(title: "Récurrents", icon: "repeat"),
-            WebTab(title: "Menu", icon: "line.3.horizontal"),
-        ], pages: [
-            AnyView(NavigationView { RiderHomeView().environmentObject(model) }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { FavoriteView() }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { ScheduledListView(kind: "transport") }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { ScheduledListView(kind: "recurring") }.navigationViewStyle(StackNavigationViewStyle())),
-            AnyView(NavigationView { ProfileView() }.navigationViewStyle(StackNavigationViewStyle())),
-        ])
+        // Onglets et écrans identiques au site (NativeWebParity.swift) ; chaque page est déjà dans sa NavigationView.
+        SiteTabHost(
+            tabs: [
+                SiteTab(title: "Voyager", icon: "location.north"), SiteTab(title: "Favori", icon: "heart"),
+                SiteTab(title: "Réservation", icon: "calendar.badge.clock"), SiteTab(title: "Récurrents", icon: "repeat"),
+                SiteTab(title: "Menu", icon: "line.3.horizontal"),
+            ],
+            rider: true,
+            pages: [
+                AnyView(RiderHomeView().environmentObject(model)),
+                AnyView(WebFavoriteView()),
+                AnyView(WebTransportView()),
+                AnyView(WebRecurringView()),
+                AnyView(WebRiderMenuView()),
+            ],
+            selected: $tab
+        )
         .accentColor(Theme.gold)
         .onAppear {
             model.start()
