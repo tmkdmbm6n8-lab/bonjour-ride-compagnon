@@ -1064,35 +1064,6 @@ private fun ListRow(icon: ImageVector, title: String, subtitle: String, onClick:
     }
 }
 
-@Composable
-fun InboxView() {
-    var items by remember { mutableStateOf(listOf<Json>()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        try {
-            val res = NativeAPI.call("GET", "/drivers/me/inbox")
-            items = res.a("messages").ifEmpty { res.a("items") }
-        } catch (e: Exception) { error = e.userMessage() }
-        loading = false
-    }
-    Screen("Assistance", showBack = false) {
-        ErrorText(error)
-        if (loading) LoadingBox()
-        if (!loading && items.isEmpty()) Text("Aucun message.", style = txt(15f, color = Theme.muted))
-        for (m in items) {
-            SdCard {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(m.s("subject", m.s("title", "Message")), style = txt(16f, FontWeight.Bold))
-                    Text(m.s("message", m.s("body", m.s("text"))), style = txt(14f, color = Theme.muted))
-                    if (m.present("created_at")) Text(shortDate(m.s("created_at")), style = txt(12f, color = Theme.muted))
-                }
-            }
-        }
-    }
-}
-
-
 /** Tarif de l'offre : 32 sp gras blanc, centimes surélevés (comme sur le site). */
 @Composable
 fun PriceText(value: Double) {
