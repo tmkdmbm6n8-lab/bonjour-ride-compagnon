@@ -1893,19 +1893,35 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const { driverAccess } = await import("./driver-warnings.server");
     // A load-test driver only ever sees load-test rides; real drivers never see them.
     const searching = admin.from("rides").select("*").eq("status", "searching");
-    // These reads are independent: sent together, a poll waits for one round trip instead of six.
-    const [accessResult, passengerRide, pool, test, searchingResult] = await Promise.all([
+    // These reads are independent: sent together, a poll waits for one round trip instead of four.
+    const [accessResult, passengerRide, test, searchingResult] = await Promise.all([
       admin.from("drivers").select("is_approved,cash_debt_exempt").eq("user_id", uid).single(),
       hasPassengerRide(admin, uid),
-      ownPool(),
       pendingTestOffer(admin, uid),
       (sandbox ? searching.eq("load_test", true) : searching.eq("is_test", false)).limit(100),
     ]);
     const accessDriver = required(accessResult);
     if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
     if (passengerRide) return { offer: null };
-    let me = pool.find((d) => d.user_id === uid);
     const rs = required(searchingResult);
+    // Nothing is waiting: the poll ends here, without loading the drivers at all.
+    if (!rs.length && !test) return { offer: null };
+    // A ride whose current window is still open needs no re-planning: refusals, acceptance and
+    // the rider's view advance it themselves. Re-planning every searching ride on every driver
+    // poll made each poll cost about one second per waiting ride.
+    const pollAt = Date.now();
+    const needsPlanning = (ride) => {
+      if (!ride.dispatch_phase || ride.dispatch_phase === "private") return true;
+      const deadline = Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || "");
+      return !Number.isFinite(deadline) || deadline <= pollAt;
+    };
+    // Planning decides who is offered a ride, so it always reads the drivers afresh; merely showing
+    // an already planned offer may reuse the list another poll loaded less than a second ago.
+    const allDrivers = rs.some(needsPlanning)
+      ? await dispatchPool(admin)
+      : await briefly("dispatchPool", 1000, () => dispatchPool(admin));
+    const pool = sameWorld(sandbox, allDrivers);
+    let me = pool.find((d) => d.user_id === uid);
     if (
       me &&
       rs.some(
@@ -1917,17 +1933,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       me = await withDriverGold(admin, me);
     }
     const cash = rs.some((ride) => ride.payment?.method === "cash")
-      ? (await getSecuritySettings(admin)).financialSafety
+      ? (await briefly("securitySettings", 5000, () => getSecuritySettings(admin))).financialSafety
       : null;
-    // A ride whose current window is still open needs no re-planning: refusals, acceptance and
-    // the rider's view advance it themselves. Re-planning every searching ride on every driver
-    // poll made each poll cost about one second per waiting ride.
-    const pollAt = Date.now();
-    const needsPlanning = (ride) => {
-      if (!ride.dispatch_phase || ride.dispatch_phase === "private") return true;
-      const deadline = Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || "");
-      return !Number.isFinite(deadline) || deadline <= pollAt;
-    };
     const fresh = await Promise.all(rs.map((r) => (needsPlanning(r) ? assignOffer(admin, r, pool) : r)));
     const goldPool = fresh.some((ride) => ride.route?.goldReturn && ride.status === "searching")
       ? await goldDispatchPool(admin, pool)
@@ -3077,6 +3084,16 @@ async function handleVtcRequest(input, context, loadTestRequest) {
 const TEST_PIN = "0000";
 const TEST_PICKUP = { lat: 48.5833, lng: 7.7458, address: "Place Kléber, 67000 Strasbourg (test)" };
 const TEST_DROPOFF = { lat: 48.585, lng: 7.7342, address: "Gare de Strasbourg, 67000 Strasbourg (test)" };
+// Values shared between offer polls of one server instance for a moment. Only finished values are
+// kept, never a pending read: a Worker request may not wait on another request's network call.
+const pollCache = new Map();
+async function briefly(key, ms, load) {
+  const hit = pollCache.get(key);
+  if (hit && Date.now() - hit.at < ms) return hit.value;
+  const value = await load();
+  pollCache.set(key, { at: Date.now(), value });
+  return value;
+}
 async function pendingTestOffer(db, uid) {
   const busy = required(
     await db.from("rides").select("id").eq("driver_id", uid).in("status", ["accepted", "arrived", "in_progress"]),
