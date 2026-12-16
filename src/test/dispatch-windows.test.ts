@@ -143,8 +143,8 @@ describe('dispatch un chauffeur à la fois (comme Uber)', () => {
     const held = step(base(), busy);
     expect(held.status).toBe('searching');
     expect(held.offer_driver_id).toBeNull();
-    expect(nextDispatchDeadline(held)).toBe(new Date(NOW + 3000).toISOString());
-    const freed = step(held, [a, { ...b, offerHeldOn: 'y' }], NOW + 3000);
+    expect(nextDispatchDeadline(held)).toBe(new Date(NOW + 10000).toISOString());
+    const freed = step(held, [a, { ...b, offerHeldOn: 'y' }], NOW + 10000);
     expect(freed.offer_driver_id).toBe(a.user_id);
     expect(freed.dispatch_windows.holdingSince).toBeUndefined();
     expect(step(held, busy, NOW + 61000).status).toBe('no_drivers');

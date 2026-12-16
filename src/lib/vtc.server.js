@@ -434,7 +434,7 @@ async function announceAfter(input, context, run) {
   }
   return result;
 }
-const PLAN_PER_POLL = 3;
+const PLAN_PER_POLL = 2;
 const DISPATCH_DRIVER_COLUMNS =
   "id,user_id,is_online,is_approved,is_priority,location,vehicle,vehicle_class,accepts_classes,trip_prefs,cash_debt_exempt,documents_override,updated_at";
 // Planning may reuse the available-driver list for this long (Uber keeps it in memory); acceptance
@@ -1982,8 +1982,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       admin.from("drivers").select("*").eq("user_id", uid).single(),
       searchingRides().contains("dispatch_windows", { offers: { [uid]: {} } }).limit(20),
       searchingRides().eq("offer_driver_id", uid).limit(20),
-      // Light columns only, to find the few rides whose step is due.
-      world(admin.from("rides").select("id,status,dispatch_phase,offer_expires_at,dispatch_windows,created_at").eq("status", "searching")).limit(300),
+      // Only the few rides whose step is due (no step yet, or its window ended), filtered by the database.
+      world(admin.from("rides").select("id,status,dispatch_phase,offer_expires_at,dispatch_windows,created_at").eq("status", "searching"))
+        .or(`dispatch_phase.is.null,offer_expires_at.is.null,offer_expires_at.lte.${new Date().toISOString()},dispatch_phase.eq.private`)
+        .order("offer_expires_at", { ascending: true, nullsFirst: true })
+        .limit(PLAN_PER_POLL * 3),
     ]);
     const accessDriver = required(accessResult);
     if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };

@@ -11,7 +11,7 @@ export const PRIORITY_OFFER_SECONDS = 20;
 export const MAX_PRIORITY_TURNS = 3;
 // When every remaining driver is busy with another ride's turn, the ride waits for one to be freed,
 // re-checking every HOLD_RECHECK_SECONDS, for at most MAX_HOLD_SECONDS in all.
-export const HOLD_RECHECK_SECONDS = 3;
+export const HOLD_RECHECK_SECONDS = 10;
 export const MAX_HOLD_SECONDS = 60;
 const iso = (ms) => new Date(ms).toISOString();
 
