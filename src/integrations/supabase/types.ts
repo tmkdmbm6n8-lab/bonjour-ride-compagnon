@@ -2812,6 +2812,7 @@ export type Database = {
         }
         Returns: Json
       }
+      request_context: { Args: { p_user: string }; Returns: Json }
       request_withdrawal: {
         Args: { _debit: number; _driver: string; _fee: number }
         Returns: Json
@@ -2841,6 +2842,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      ride_driver_card: { Args: { p_driver: string }; Returns: Json }
       rider_debt_due_cents: {
         Args: {
           d: Omit<
