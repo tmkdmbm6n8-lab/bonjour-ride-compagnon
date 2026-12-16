@@ -37,7 +37,7 @@ describe('live account enforcement across screens',()=>{
  it('refreshes a suspension outside the dashboard and signs out locally',async()=>{
   render(<SessionProvider><Probe/></SessionProvider>);await flush();
   value={...value,suspended:true,revision:'suspended'};
-  await flush(30000);await vi.dynamicImportSettled();await flush();
+  await flush(60000);await vi.dynamicImportSettled();await flush();
   expect(mock.signOut).toHaveBeenCalledWith({scope:'local'});
   expect(mock.unregister).toHaveBeenCalled();
  });
@@ -46,7 +46,7 @@ describe('live account enforcement across screens',()=>{
   render(<SessionProvider><Probe/></SessionProvider>);await flush(10000);
   expect(mock.signOut).not.toHaveBeenCalled();
   value={...value,hasDriverRide:false,hasActiveRide:false};
-  await flush(30000);await vi.dynamicImportSettled();await flush();
+  await flush(60000);await vi.dynamicImportSettled();await flush();
   expect(mock.signOut).toHaveBeenCalledWith({scope:'local'});
  });
  it('does not revoke passenger access because the driver activity is suspended',async()=>{

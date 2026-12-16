@@ -5,8 +5,8 @@ describe('cadence avec canal temps réel', () => {
   it('sans canal : cadence historique 2,5 s', () => {
     expect(nextPollDelay({ live: false, view: 'driver', status: null, nextAt: null, now })).toBe(2500);
   });
-  it('au repos : secours toutes les 30 s', () => {
-    expect(nextPollDelay({ live: true, view: 'driver', status: null, nextAt: null, now })).toBe(30000);
+  it('au repos : secours toutes les 60 s', () => {
+    expect(nextPollDelay({ live: true, view: 'driver', status: null, nextAt: null, now })).toBe(60000);
   });
   it('fin de fenêtre connue : rappel juste après l’échéance', () => {
     expect(nextPollDelay({ live: true, view: 'rider', status: 'searching', nextAt: new Date(now + 10000).toISOString(), now })).toBe(10300);
@@ -16,13 +16,13 @@ describe('cadence avec canal temps réel', () => {
     expect(nextPollDelay({ live: true, view: 'rider', status: 'accepted', nextAt: null, now })).toBe(20000);
     expect(nextPollDelay({ live: true, view: 'driver', status: 'in_progress', nextAt: null, now })).toBe(30000);
   });
-  it('positions GPS : 4 s en course, sinon 15 s ou 150 m', () => {
-    const last = { lat: 48.58, lng: 7.75 }, near = { lat: 48.5805, lng: 7.75 }, far = { lat: 48.582, lng: 7.75 };
+  it('positions GPS : 5 s en course, sinon 30 s ou 300 m', () => {
+    const last = { lat: 48.58, lng: 7.75 }, near = { lat: 48.5805, lng: 7.75 }, far = { lat: 48.583, lng: 7.75 };
     expect(shouldSendFix({ now, lastAt: 0, last: null, point: near, riding: false })).toBe(true);
-    expect(shouldSendFix({ now, lastAt: now - 3000, last, point: near, riding: true })).toBe(false);
-    expect(shouldSendFix({ now, lastAt: now - 4000, last, point: near, riding: true })).toBe(true);
+    expect(shouldSendFix({ now, lastAt: now - 4000, last, point: near, riding: true })).toBe(false);
+    expect(shouldSendFix({ now, lastAt: now - 5000, last, point: near, riding: true })).toBe(true);
     expect(shouldSendFix({ now, lastAt: now - 10000, last, point: near, riding: false })).toBe(false);
     expect(shouldSendFix({ now, lastAt: now - 10000, last, point: far, riding: false })).toBe(true);
-    expect(shouldSendFix({ now, lastAt: now - 15000, last, point: near, riding: false })).toBe(true);
+    expect(shouldSendFix({ now, lastAt: now - 30000, last, point: near, riding: false })).toBe(true);
   });
 });

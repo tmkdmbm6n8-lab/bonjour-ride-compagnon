@@ -81,7 +81,7 @@ export function SessionProvider({children}) {
    }else if(/^\/admin(?:\/|$)/.test(window.location.pathname) && value.role!=='admin'){
     window.location.replace('/dashboard');
    }
-  },30000);
+  },60000);
   // Realtime accelerates updates when enabled; polling (every 30 s, load-tested Dec 2026) remains the authoritative fallback.
   const channel=supabase.channel(`account-live:${data.user.id}`);
   for(const [table,column] of [['profiles','id'],['drivers','user_id'],['user_roles','user_id']]){

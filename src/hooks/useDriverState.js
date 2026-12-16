@@ -117,7 +117,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
         if (active()) setLoadingProfile(false);
       }
       // Account changes arrive through the realtime account channel; this is only the fallback.
-    }, 30000);
+    }, 60000);
   }, [enabled, userId]);
 
   const destinationTarget = profile?.destination?.target;
@@ -201,7 +201,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     const heartbeat =
       online && (nativeTracking || typeof navigator.geolocation?.getCurrentPosition === "function")
         ? setInterval(() => {
-            if (Date.now() - lastPingRef.current < 15000) return;
+            if (Date.now() - lastPingRef.current < 30000) return;
             // Suivi natif : l'immobilité n'envoie aucun point, on renvoie le dernier connu.
             if (nativeTracking && stopNative) {
               if (lastNativeFix) sendFix(lastNativeFix);

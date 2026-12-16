@@ -17,7 +17,17 @@ export async function loadTestIds(db) {
   return new Set((data || []).map((row) => row.user_id));
 }
 
+const membership = new Map();
 export async function isLoadTestAccount(db, userId) {
+  // The list changes only when the test is set up: remembered 5 min per server instance.
+  const known = membership.get(userId);
+  if (known && known.at > Date.now() - 300000) return known.value;
+  const value = await readLoadTestAccount(db, userId);
+  if (membership.size > 2000) membership.clear();
+  membership.set(userId, { value, at: Date.now() });
+  return value;
+}
+async function readLoadTestAccount(db, userId) {
   const { data, error } = await db.from("load_test_accounts").select("user_id").eq("user_id", userId).maybeSingle();
   if (error) {
     if (MISSING_TABLE.includes(error.code)) return false;

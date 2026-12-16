@@ -63,8 +63,8 @@ final class DriverModel: ObservableObject {
             var profileAt = Date.distantPast
             while !Task.isCancelled {
                 await refreshRide()
-                // Profil, solde et gains : toutes les 5 s sans canal temps réel, toutes les 30 s avec.
-                if Date().timeIntervalSince(profileAt) >= (NativeLive.shared.ready ? 30 : 5) {
+                // Profil, solde et gains : toutes les 5 s sans canal temps réel, toutes les 2 min avec.
+                if Date().timeIntervalSince(profileAt) >= (NativeLive.shared.ready ? 120 : 5) {
                     profileAt = Date()
                     await refreshProfile()
                 }
@@ -231,10 +231,10 @@ final class DriverModel: ObservableObject {
 
     private func sendLocation(_ loc: CLLocation) {
         guard online || ride != nil else { return }
-        // Toutes les 4 s en course ; sinon toutes les 15 s ou après 150 m (comme Uber, voir src/lib/live-poll.js).
+        // Toutes les 5 s en course ; sinon toutes les 30 s ou après 300 m (comme Uber, voir src/lib/live-poll.js).
         let elapsed = Date().timeIntervalSince(lastSent)
         let moved = lastPoint.map { loc.distance(from: $0) } ?? .greatestFiniteMagnitude
-        let due = ride != nil ? elapsed >= 4 : (elapsed >= 15 || moved >= 150)
+        let due = ride != nil ? elapsed >= 5 : (elapsed >= 30 || moved >= 300)
         if !due { return }
         lastSent = Date()
         lastPoint = loc

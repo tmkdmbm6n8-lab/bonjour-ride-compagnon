@@ -138,9 +138,9 @@ class DriverModel {
             var profileAt = 0L
             while (isActive) {
                 refreshRide()
-                // Profil, solde et gains : toutes les 5 s sans canal temps réel, toutes les 30 s avec.
+                // Profil, solde et gains : toutes les 5 s sans canal temps réel, toutes les 2 min avec.
                 val now = System.currentTimeMillis()
-                if (now - profileAt >= (if (NativeLive.ready) 30_000L else 5_000L)) { profileAt = now; refreshProfile() }
+                if (now - profileAt >= (if (NativeLive.ready) 120_000L else 5_000L)) { profileAt = now; refreshProfile() }
                 if (tick % 4 == 0) {
                     AppLog.log("chauffeur en ligne=$online course=${ride?.s("id") ?: "aucune"} statut=${ride?.s("status") ?: "-"} offre=${offer?.s("rideId") ?: "aucune"}")
                 }
@@ -308,10 +308,10 @@ class DriverModel {
     private fun sendLocation(loc: Location) {
         if (!online && ride == null) return
         val now = System.currentTimeMillis()
-        // Toutes les 4 s en course ; sinon toutes les 15 s ou après 150 m (comme Uber, voir src/lib/live-poll.js).
+        // Toutes les 5 s en course ; sinon toutes les 30 s ou après 300 m (comme Uber, voir src/lib/live-poll.js).
         val last = lastPoint
         val moved = if (last == null) Float.MAX_VALUE else last.distanceTo(loc)
-        val due = if (ride != null) now - lastSent >= 4_000 else now - lastSent >= 15_000 || moved >= 150f
+        val due = if (ride != null) now - lastSent >= 5_000 else now - lastSent >= 30_000 || moved >= 300f
         if (!due) return
         lastSent = now
         lastPoint = Location(loc)

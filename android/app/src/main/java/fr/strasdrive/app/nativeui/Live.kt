@@ -116,7 +116,7 @@ object NativeLive {
     /** Délai avant la prochaine vérification (mêmes règles que le site, src/lib/live-poll.js). */
     fun nextDelay(view: String, status: String?, nextAtMillis: Long?): Long {
         if (!ready) return 2_500L
-        var delay = 30_000L
+        var delay = 60_000L
         // En course, la position de la voiture et chaque changement arrivent par le canal : secours seulement.
         if (status in listOf("accepted", "arrived", "in_progress")) delay = if (view == "driver") 30_000L else 20_000L
         if (nextAtMillis != null && nextAtMillis > 0) delay = minOf(delay, maxOf(500L, nextAtMillis - System.currentTimeMillis() + 300))

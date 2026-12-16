@@ -441,8 +441,8 @@ const DISPATCH_DRIVER_COLUMNS =
 // still re-checks everything in SQL, so a driver who became busy meanwhile only loses a turn.
 const PLANNING_POOL_MS = 2000;
 // A free driver's fix is stored again only after this long or this distance.
-const IDLE_LOCATION_REFRESH_MS = 20000;
-const IDLE_LOCATION_MOVE_METERS = 100;
+const IDLE_LOCATION_REFRESH_MS = 25000;
+const IDLE_LOCATION_MOVE_METERS = 250;
 /** Whether a searching ride must be re-planned now: no step yet, a private offer, or its window ended. */
 function rideNeedsPlanning(ride, now = Date.now()) {
   if (!ride.dispatch_phase || ride.dispatch_phase === "private") return true;
@@ -3176,6 +3176,8 @@ async function briefly(key, ms, load) {
   const hit = pollCache.get(key);
   if (hit && Date.now() - hit.at < ms) return hit.value;
   const value = await load();
+  // Per-account keys (roles) keep the cache small: drop everything past a few thousand entries.
+  if (pollCache.size > 5000) pollCache.clear();
   pollCache.set(key, { at: Date.now(), value });
   return value;
 }

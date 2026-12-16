@@ -53,7 +53,7 @@ final class NativeLive {
     /// Délai avant la prochaine vérification (mêmes règles que le site, src/lib/live-poll.js).
     func nextDelay(view: String, status: String?, nextAt: Date?) -> Double {
         guard ready else { return 2.5 }
-        var delay: Double = 30
+        var delay: Double = 60
         // En course, la position de la voiture et chaque changement arrivent par le canal : secours seulement.
         if let status, ["accepted", "arrived", "in_progress"].contains(status) { delay = view == "driver" ? 30 : 20 }
         if let nextAt { delay = min(delay, max(0.5, nextAt.timeIntervalSinceNow + 0.3)) }
