@@ -8,7 +8,15 @@ const MISSING_TABLE = ["PGRST205", "42P01"];
 const point = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
 
 /** Every load-test user id (a few hundred rows at most). A failed read throws: never guess a world. */
+// The list changes only when a load test is set up: shared 60 s per server copy.
+let idsCache = null;
 export async function loadTestIds(db) {
+  if (idsCache && Date.now() - idsCache.at < 60000) return idsCache.value;
+  const value = await readLoadTestIds(db);
+  idsCache = { at: Date.now(), value };
+  return value;
+}
+async function readLoadTestIds(db) {
   const { data, error } = await db.from("load_test_accounts").select("user_id").limit(1000);
   if (error) {
     if (MISSING_TABLE.includes(error.code)) return new Set();

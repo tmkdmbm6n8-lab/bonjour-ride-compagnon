@@ -22,9 +22,14 @@ function fresh(row, now, maxAgeSeconds) {
   return Number.isFinite(at) && at <= now && now - at <= maxAgeSeconds * 1000;
 }
 
+// Read by every dispatch decision: shared 15 s per server copy; a save here clears it at once.
+let chainedCache = null;
 export async function getChainedRideSettings(db) {
+  if (chainedCache && Date.now() - chainedCache.at < 15000) return chainedCache.value;
   const row = required(await db.from("chained_ride_settings").select("*").eq("id", 1).maybeSingle());
-  return row ? sanitizeChainedRideSettings(row) : { ...DEFAULT_CHAINED_RIDE_SETTINGS };
+  const value = row ? sanitizeChainedRideSettings(row) : { ...DEFAULT_CHAINED_RIDE_SETTINGS };
+  chainedCache = { at: Date.now(), value };
+  return value;
 }
 
 /** Drivers still transporting somebody stay separate from free drivers and queued drivers. */
@@ -233,6 +238,7 @@ export async function chainedRideAdmin(db, method, body) {
   if (method !== "PUT") throw new Error("Méthode non autorisée");
   const settings = sanitizeChainedRideSettings(body);
   required(await db.from("chained_ride_settings").update(chainedRideSettingsRow(settings)).eq("id", 1));
+  chainedCache = null;
   const released = settings.enabled ? [] : await releaseAllQueuedRides(db, "feature_disabled");
   return { settings, released };
 }

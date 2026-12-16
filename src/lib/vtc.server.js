@@ -386,8 +386,9 @@ async function notifyChainedPromotion(admin, ride) {
 // === src/lib/vtc.server.js (autour de la ligne 229) ===
 export async function estimates(db, a, b) {
   const route = await routeBetween(a, b);
-  const rows = required(
-    await db.from("pricing_rules").select("vehicle_type,rule").in("vehicle_type", Object.keys(DEFAULT_PRICING)),
+  // Tariffs change only from the admin: shared 15 s per server copy (every estimate and GPS fix read them).
+  const rows = await briefly("pricingRows", 15000, async () =>
+    required(await db.from("pricing_rules").select("vehicle_type,rule").in("vehicle_type", Object.keys(DEFAULT_PRICING))),
   );
   const rules = pricingRules(rows);
   const fares = Object.fromEntries(
@@ -1726,7 +1727,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     ) {
       return { ok: true, unchanged: true };
     }
-    const { fakeGps } = await briefly("securitySettings", 5000, () => getSecuritySettings(admin));
+    const { fakeGps } = await briefly("securitySettings", 15000, () => getSecuritySettings(admin));
     if (fakeGps.enabled && fakeGps.serverKinematicCheck && !plausibleDriverLocation(driver.location, body)) {
       return { ok: false, ignored: true, error: "Position GPS anormale rejetée" };
     }
@@ -2126,7 +2127,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       if (mode.data) me = { ...me, destination_mode: { active: true, activationId: mode.data.activation_id, target: mode.data.target } };
     }
     const cash = mine.some((ride) => ride.payment?.method === "cash")
-      ? (await briefly("securitySettings", 5000, () => getSecuritySettings(admin))).financialSafety
+      ? (await briefly("securitySettings", 15000, () => getSecuritySettings(admin))).financialSafety
       : null;
     let r = mine
       .filter((ride) => !cash || cashRideAllowed(ride, profile.balance, cash, accessDriver.cash_debt_exempt === true))
@@ -2328,7 +2329,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       const fare = await fareForDriver(admin, r, uid);
       if (!r.is_test && r.payment?.method === "cash") {
         const [{ financialSafety }, balanceRow, exemptRow] = await Promise.all([
-          getSecuritySettings(admin),
+          briefly("securitySettings", 15000, () => getSecuritySettings(admin)),
           admin.from("profiles").select("balance").eq("id", uid).single(),
           admin.from("drivers").select("cash_debt_exempt").eq("user_id", uid).single(),
         ]);
@@ -2683,7 +2684,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           ? (await admin.from("drivers").select("location").eq("user_id", r.driver_id).single()).data?.location
           : null;
         const progress = evaluateDriverProgress(r, driverLoc);
-        const { driverInertia } = !r.is_test && r.driver_id ? await getSecuritySettings(admin) : { driverInertia: {} };
+        const { driverInertia } = !r.is_test && r.driver_id ? await briefly("securitySettings", 15000, () => getSecuritySettings(admin)) : { driverInertia: {} };
         const stationary =
           driverInertia.enabled && driverInertia.waiveAfterThreeMinutes && stationaryBeforePickup(r, driverLoc);
 
@@ -3630,7 +3631,7 @@ async function assignOffer(db, r, pool, skipDestination = false) {
   const excluded = new Set(blocked.map((b) => (b.blocker_id === r.rider_id ? b.blocked_id : b.blocker_id)));
   drivers = drivers.filter((d) => !excluded.has(d.user_id) && compensationDriverAllowed(r, d.user_id));
   if (r.payment?.method === "cash" && drivers.length) {
-    const { financialSafety } = await getSecuritySettings(db);
+    const { financialSafety } = await briefly("securitySettings", 15000, () => getSecuritySettings(db));
     if (financialSafety.enabled && financialSafety.cashDebtLimit) {
       const balances = required(
         await db

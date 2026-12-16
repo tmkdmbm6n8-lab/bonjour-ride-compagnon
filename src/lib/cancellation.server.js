@@ -13,8 +13,16 @@ const required = (result) => {
   if (result.error) throw new Error(result.error.message);
   return result.data;
 };
+// Read on every ride-status poll: shared 15 s per server copy; an admin save clears it here at once.
+let settingsCache = null;
+export function forgetCancellationSettings() {
+  settingsCache = null;
+}
 export async function cancellationSettings(db) {
-  return required(await db.from("cancellation_settings").select("*").eq("id", 1).single());
+  if (settingsCache && Date.now() - settingsCache.at < 15000) return settingsCache.value;
+  const value = required(await db.from("cancellation_settings").select("*").eq("id", 1).single());
+  settingsCache = { at: Date.now(), value };
+  return value;
 }
 export async function cancellationPolicy(db, ride, actor) {
   const settings = await cancellationSettings(db);
@@ -375,6 +383,7 @@ export async function fraudAdmin(db, uid, method, body, query) {
         .update({ [body.key]: body.value, updated_at: new Date().toISOString() })
         .eq("id", 1),
     );
+    settingsCache = null;
   } else if (method === "POST") {
     if (body.action === "reactivate") {
       const { driverCompliance } = await import("./vtc-documents");
