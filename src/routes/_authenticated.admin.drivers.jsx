@@ -244,7 +244,7 @@ function DriversAdmin() {
   }
 
   return (
-    <AdminPage eyebrow="FLOTTE DE CHAUFFEURS" icon={Car} title="Les chauffeurs." subtitle="Documents obligatoires, approbation et priorité. Un prioritaire à moins de 5 km reçoit la course avant les autres."
+    <AdminPage accent="#f59e0b" eyebrow="FLOTTE DE CHAUFFEURS" icon={Car} title="Les chauffeurs." subtitle="Documents obligatoires, approbation et priorité. Un prioritaire à moins de 5 km reçoit la course avant les autres."
       actions={<div className="segmented">
           <button className={!pendingOnly ? 'active' : ''} onClick={() => setPendingOnly(false)}>Tous</button>
           <button className={pendingOnly ? 'active' : ''} onClick={() => setPendingOnly(true)}>En attente</button>

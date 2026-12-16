@@ -93,7 +93,7 @@ function AdminSecurity() {
 
   return (
     <AdminLayout>
-      <AdminPage narrow eyebrow="SÉCURITÉ" icon={ShieldCheck} title="Sécurité et prévention des fraudes."
+      <AdminPage accent="#22c55e" narrow eyebrow="SÉCURITÉ" icon={ShieldCheck} title="Sécurité et prévention des fraudes."
         subtitle="Activez ou désactivez chaque module et ses options selon vos besoins."
         kpis={settings ? [
           { label: "Modules actifs", value: `${Object.keys(SECURITY_CONTROLS).filter((k) => settings[k]?.enabled !== false).length} / ${Object.keys(SECURITY_CONTROLS).length}`, icon: ShieldCheck, tone: "green", hint: "Sections de protection allumées" },

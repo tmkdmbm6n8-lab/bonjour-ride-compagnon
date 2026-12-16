@@ -61,7 +61,7 @@ function AdminChainedRides() {
   const number = (key) => (event) => setForm((current) => ({ ...current, [key]: Number(event.target.value) }));
   const stats = data?.stats || {};
   return <AdminLayout>
-    <AdminPage narrow eyebrow="ACTIVITÉ" icon={Repeat2} title="Courses enchaînées."
+    <AdminPage accent="#818cf8" narrow eyebrow="ACTIVITÉ" icon={Repeat2} title="Courses enchaînées."
       subtitle="Une nouvelle course proposée avant la fin de la course en cours. Désactivé par défaut, essais limités aux chauffeurs autorisés."
       actions={form && <span className={`badge ${form.enabled ? "badge-success" : "badge-neutral"}`} style={{ fontSize: 13, padding: "6px 14px" }}>{form.enabled ? "Activée" : "Désactivée"}</span>}
       kpis={[

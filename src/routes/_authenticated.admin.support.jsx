@@ -95,7 +95,7 @@ function AdminSupportPage() {
   }
 
   return (
-    <AdminPage narrow eyebrow="ASSISTANCE" icon={archiveView ? Archive : Inbox} title={archiveView ? 'Les archives.' : 'La boîte de réception.'}
+    <AdminPage accent="#2dd4bf" narrow eyebrow="ASSISTANCE" icon={archiveView ? Archive : Inbox} title={archiveView ? 'Les archives.' : 'La boîte de réception.'}
       subtitle={archiveView ? 'Conversations d’assistance archivées' : 'Messages du formulaire de contact et conversations avec les chauffeurs'}
       actions={!archiveView && <div className="segmented">
           <button className={status === 'open' ? 'active' : ''} onClick={() => setStatus('open')}> Ouverts </button>

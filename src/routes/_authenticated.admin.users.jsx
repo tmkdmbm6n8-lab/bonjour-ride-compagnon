@@ -90,7 +90,7 @@ function AdminUsersPage() {
   useEffect(() => setPage(1), [q, role]);
 
   return (
-    <AdminPage eyebrow="COMPTES" icon={Users} title="Tous les comptes." subtitle="Passagers, chauffeurs et administrateurs de StrasDrive"
+    <AdminPage accent="#a78bfa" eyebrow="COMPTES" icon={Users} title="Tous les comptes." subtitle="Passagers, chauffeurs et administrateurs de StrasDrive"
       kpis={[
         { label: 'Comptes', value: num(counts?.all), icon: Users, tone: 'cyan', hint: counts ? `+${num(counts.week)} cette semaine` : undefined, onClick: () => setRole('') },
         { label: 'Passagers', value: num(counts?.rider), icon: UserRound, tone: 'blue', hint: 'Comptes client', onClick: () => setRole('rider') },

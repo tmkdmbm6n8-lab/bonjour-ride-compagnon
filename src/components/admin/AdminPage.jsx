@@ -1,13 +1,21 @@
+import { useLayoutEffect, useRef } from "react";
 import "@/styles/admin-kit.css";
 
 /**
  * Page d’administration au style de « Charge du site » : sur-titre coloré, grand titre, indicateurs en tête,
  * puis le contenu dans des cartes bleu nuit. Utilisé aussi par l’espace flotte.
- * @param {{eyebrow:string, icon:any, title:any, subtitle?:any, actions?:any, kpis?:Array<{label:string,value:any,icon:any,tone?:string,hint?:string,onClick?:Function}>, children:any, narrow?:boolean}} props
+ * Chaque onglet a sa couleur (`accent`) : lueur de l’en-tête, sur-titre, contour des cartes et lien actif du menu.
+ * @param {{accent?:string, eyebrow:string, icon:any, title:any, subtitle?:any, actions?:any, kpis?:Array<{label:string,value:any,icon:any,tone?:string,hint?:string,onClick?:Function}>, children:any, narrow?:boolean}} props
  */
-export default function AdminPage({ eyebrow, icon: Icon, title, subtitle, actions, kpis, children, narrow }) {
+export default function AdminPage({ accent = "#eab308", eyebrow, icon: Icon, title, subtitle, actions, kpis, children, narrow }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const shell = ref.current?.closest(".adm-shell");
+    shell?.style.setProperty("--page-accent", accent);
+    return () => shell?.style.removeProperty("--page-accent");
+  }, [accent]);
   return (
-    <div className={`site-monitor-page adm-page${narrow ? " adm-page-narrow" : ""}`}>
+    <div ref={ref} style={{ "--page-accent": accent }} className={`site-monitor-page adm-page${narrow ? " adm-page-narrow" : ""}`}>
       <header className="site-monitor-header adm-page-head">
         <div>
           <p className="site-monitor-eyebrow">{Icon && <Icon size={15} />} {eyebrow}</p>

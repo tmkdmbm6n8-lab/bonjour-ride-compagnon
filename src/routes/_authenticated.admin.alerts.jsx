@@ -67,7 +67,7 @@ function AdminAlertsPage() {
   const list = (alerts || []).filter((a) => a.kind === filter);
 
   return (
-    <AdminPage eyebrow="ROUTE" icon={MapPinned} title="Radars et contrôles."
+    <AdminPage accent="#60a5fa" eyebrow="ROUTE" icon={MapPinned} title="Radars et contrôles."
       subtitle="Signalés par les chauffeurs. Un radar reste fixe jusqu’à sa suppression ; un contrôle de police disparaît seul 2 h après son dernier signalement."
       kpis={[
         { label: "Radars", value: num(alerts?.filter((a) => a.kind === "radar").length), icon: MapPinned, tone: "gold", hint: "Fixes jusqu’à suppression", onClick: () => setFilter("radar") },

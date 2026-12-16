@@ -82,7 +82,7 @@ function AdminPricingPage() {
   }
   if (error) return <p role="alert">{error}</p>;
   if (!rules) return <Loading />;
-  return <AdminPage eyebrow="ARGENT" icon={Euro} title="La tarification." subtitle={<>Barème distance et durée · <strong style={{ color: '#f5f9ff' }}>{sameAs(rules, 1) ? 'Tarifs d’origine' : sameAs(rules, 0.9) ? 'Baisse de 10 % active' : 'Tarifs personnalisés'}</strong> · seuls les nouveaux devis changent</>}
+  return <AdminPage accent="#34d399" eyebrow="ARGENT" icon={Euro} title="La tarification." subtitle={<>Barème distance et durée · <strong style={{ color: '#f5f9ff' }}>{sameAs(rules, 1) ? 'Tarifs d’origine' : sameAs(rules, 0.9) ? 'Baisse de 10 % active' : 'Tarifs personnalisés'}</strong> · seuls les nouveaux devis changent</>}
     actions={<>
       <button type="button" className="btn btn-secondary" disabled={saving !== null || sameAs(rules, 0.9)} onClick={() => applyPreset(0.9)}>Baisser tous les tarifs de 10 %</button>
       <button type="button" className="btn btn-primary" disabled={saving !== null || sameAs(rules, 1)} onClick={() => applyPreset(1)}>{saving === 'preset' ? 'Enregistrement…' : 'Revenir aux tarifs d’origine'}</button>

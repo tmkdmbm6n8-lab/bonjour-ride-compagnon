@@ -82,7 +82,7 @@ function EvidencePage() {
   }
 
   return (
-    <AdminPage narrow eyebrow="SÉCURITÉ" icon={MessagesSquare} title="Échanges signalés."
+    <AdminPage accent="#e879f9" narrow eyebrow="SÉCURITÉ" icon={MessagesSquare} title="Échanges signalés."
       subtitle="Motifs, contacts passager et chauffeur, avertissements, retrait de signalement et suspension."
       kpis={[
         { label: "Dossiers ouverts", value: num(archives.filter((a) => Date.parse(a.expiresAt) > Date.now()).length), icon: AlertTriangle, tone: "red", hint: "Échanges conservés pour examen" },

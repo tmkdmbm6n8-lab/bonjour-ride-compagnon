@@ -117,7 +117,7 @@ export default function FleetManager({fleet,act,busy,submit}) {
     ],
   }[page]||undefined;
   return <AdminShell groups={groupsNav} shortcuts={["fleet:Accueil","fleet:Chauffeurs","fleet:Véhicules","fleet:Revenus"]} brand={fleet.name} home="/contact?topic=fleet" allowInApp signOutTo="/login">
-    <AdminPage eyebrow={eyebrow} icon={(byName[page]||pages[0])[1]} title={page} subtitle={subtitle} kpis={kpis}>
+    <AdminPage accent={{"Accueil":"#eab308","Carte en direct":"#22d3ee","Chauffeurs":"#f59e0b","Véhicules":"#38bdf8","Revenus":"#34d399","Performances":"#818cf8","Messagerie":"#2dd4bf","Documents":"#fb7185","Compte société":"#a78bfa"}[page]} eyebrow={eyebrow} icon={(byName[page]||pages[0])[1]} title={page} subtitle={subtitle} kpis={kpis}>
     <div className="fleet-desk flex-col gap-4">
     {error&&<p role="alert" className="input-error-msg">{error}</p>}
     {page==="Accueil"&&<>

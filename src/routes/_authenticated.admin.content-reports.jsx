@@ -31,7 +31,7 @@ function ContentReports() {
   }
   const open = reports.filter((r) => r.status !== 'reviewed');
   const TYPE = { audio: ['Message vocal', Mic], image: ['Image', ImageIcon] };
-  return <AdminPage narrow eyebrow="SÉCURITÉ" icon={ShieldAlert} title="Modération des contenus."
+  return <AdminPage accent="#f43f5e" narrow eyebrow="SÉCURITÉ" icon={ShieldAlert} title="Modération des contenus."
     subtitle="Textes, images et vocaux signalés. Examinez les preuves archivées et le contexte avant de clôturer."
     actions={<button className="btn btn-secondary btn-sm" type="button" onClick={reload}><RefreshCw size={14} /> Actualiser</button>}
     kpis={[

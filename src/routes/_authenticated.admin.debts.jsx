@@ -49,7 +49,7 @@ function DebtsPage() {
   const t = data?.totals;
   return (
     <AdminLayout>
-      <AdminPage eyebrow="ARGENT" icon={Wallet} title="Les impayés." subtitle="Toute intervention exige un motif et reste inscrite dans l’historique de la dette."
+      <AdminPage accent="#fb7185" eyebrow="ARGENT" icon={Wallet} title="Les impayés." subtitle="Toute intervention exige un motif et reste inscrite dans l’historique de la dette."
         kpis={[
           { label: "Créances restantes", value: t ? euros(t.dueCents) : "—", icon: Wallet, tone: "red", hint: t ? `${num(t.riders)} passager${t.riders > 1 ? "s" : ""} endetté${t.riders > 1 ? "s" : ""}` : undefined, onClick: () => setFilters({ ...filters, status: "open" }) },
           { label: "Avancé par StrasDrive", value: t ? euros(t.advancedCents) : "—", icon: HandCoins, tone: "amber", hint: t ? `Frais de régularisation : ${euros(t.feeCents)}` : undefined },

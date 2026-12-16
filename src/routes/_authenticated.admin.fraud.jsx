@@ -89,7 +89,7 @@ function FraudPage() {
   }
   return (
     <AdminLayout>
-      <AdminPage eyebrow="SÉCURITÉ" icon={ShieldAlert} title="Suspicion de fraude."
+      <AdminPage accent="#f97316" eyebrow="SÉCURITÉ" icon={ShieldAlert} title="Suspicion de fraude."
         subtitle="Ces indicateurs signalent une suspicion, pas une fraude prouvée. Toute suspension nécessite une décision humaine motivée."
         actions={<Button variant="outline" size="icon" aria-label="Actualiser les dossiers" onClick={load}><RefreshCw /></Button>}
         kpis={[

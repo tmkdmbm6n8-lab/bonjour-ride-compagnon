@@ -55,3 +55,58 @@
   .adm-toolbar { padding: 10px; }
 }
 .adm-content > .adm-page { margin-left: 0; }
+
+/* ── Couleur propre à chaque onglet ─────────────────────────────── */
+.adm-page {
+  --pa: var(--page-accent, #eab308);
+  position: relative;
+  isolation: isolate;
+}
+.adm-page::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 340px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(70% 100% at 0% 0%, color-mix(in srgb, var(--pa) 22%, transparent), transparent 70%);
+}
+.adm-page .site-monitor-eyebrow { color: var(--pa); }
+.adm-page .adm-page-head h1 {
+  background: linear-gradient(90deg, #fff 0%, #fff 55%, color-mix(in srgb, var(--pa) 70%, #fff));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.adm-page .adm-page-head > div:first-child::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 3px;
+  margin-top: 14px;
+  border-radius: 3px;
+  background: var(--pa);
+}
+.adm-page .card,
+.adm-page .table-wrap,
+.adm-page .adm-toolbar,
+.adm-page table.adm-cards tbody tr {
+  border-color: color-mix(in srgb, var(--pa) 20%, transparent) !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pa) 7%, #142030), #0f1722f5) !important;
+}
+.adm-page .table th { color: color-mix(in srgb, var(--pa) 55%, #9fb0c6); }
+.adm-page .table tbody tr:hover { background: color-mix(in srgb, var(--pa) 6%, transparent); }
+.adm-page .monitor-kpi { border-color: color-mix(in srgb, var(--pa) 16%, transparent); }
+.adm-page .segmented button.active,
+.adm-page .adm-chips .btn-primary {
+  background: color-mix(in srgb, var(--pa) 20%, transparent) !important;
+  color: var(--pa) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pa) 45%, transparent) !important;
+}
+.adm-page .input:focus,
+.adm-page select:focus,
+.adm-page textarea:focus {
+  border-color: var(--pa);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pa) 18%, transparent);
+}
+.adm-page h2 { color: color-mix(in srgb, var(--pa) 25%, #f1f6ff); }

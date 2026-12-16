@@ -15,7 +15,7 @@ function FeedbackList({ kind }) {
   const list = data?.messages || [];
   const week = list.filter((m) => Date.now() - new Date(m.created_at).getTime() < 7 * 864e5).length;
   const report = kind === "report";
-  return <AdminPage narrow eyebrow="CHAUFFEURS" icon={report ? Flag : Lightbulb} title={report ? "Les signalements des chauffeurs." : "Les idées des chauffeurs."}
+  return <AdminPage accent={report ? "#fb923c" : "#facc15"} narrow eyebrow="CHAUFFEURS" icon={report ? Flag : Lightbulb} title={report ? "Les signalements des chauffeurs." : "Les idées des chauffeurs."}
     subtitle={report ? "Problèmes remontés depuis l’application chauffeur" : "Suggestions envoyées depuis l’application chauffeur"}
     actions={<button type="button" className="btn btn-secondary btn-sm" onClick={reload}><RefreshCw size={14} /> Actualiser</button>}
     kpis={[

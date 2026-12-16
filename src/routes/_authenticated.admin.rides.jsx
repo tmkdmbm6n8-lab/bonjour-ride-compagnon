@@ -47,7 +47,7 @@ function AdminRidesPage() {
   }, [status, page, day]);
 
   return (
-    <AdminPage eyebrow="ACTIVITÉ" icon={RouteIcon} title="Les courses, une par une." subtitle={`Toutes les courses de la plateforme · ${pagination ? num(pagination.total) + ' résultat' + (pagination.total > 1 ? 's' : '') : 'chargement…'}`}
+    <AdminPage accent="#38bdf8" eyebrow="ACTIVITÉ" icon={RouteIcon} title="Les courses, une par une." subtitle={`Toutes les courses de la plateforme · ${pagination ? num(pagination.total) + ' résultat' + (pagination.total > 1 ? 's' : '') : 'chargement…'}`}
       kpis={[
         { label: day ? 'Courses du jour choisi' : 'Courses aujourd’hui', value: num(summary?.total), icon: CalendarDays, tone: 'cyan', hint: summary ? `${num(summary.active)} en cours en ce moment` : undefined, onClick: () => { setStatus(''); setPage(1); } },
         { label: 'Terminées', value: num(summary?.completed), icon: CheckCircle2, tone: 'green', hint: summary?.total ? `${Math.round(summary.completed / summary.total * 100)} % des demandes` : 'Aucune demande', onClick: () => { setStatus('completed'); setPage(1); } },
