@@ -402,26 +402,43 @@ export async function estimates(db, a, b) {
 // Load-test diagnostics: every outgoing call (database, auth, routing) made while serving a load-test
 // account is timed, and a short summary rides back in the answer as `_db` (never for real accounts).
 const dbTrace = new AsyncLocalStorage();
+// Load awareness: every database call (REST) is timed to keep a running average per server copy.
+// Above BUSY_DB_MS the server sheds optional work (see `serverBusy`) instead of collapsing.
+const BUSY_DB_MS = 600;
+const dbLoad = { avg: 0, at: 0 };
+function noteDbCall(ms) {
+  // Exponential average over roughly the last 50 calls; it forgets after 30 s of silence.
+  dbLoad.avg = Date.now() - dbLoad.at > 30000 ? ms : dbLoad.avg * 0.98 + ms * 0.02;
+  dbLoad.at = Date.now();
+}
+export function serverBusy() {
+  return Date.now() - dbLoad.at < 30000 && dbLoad.avg > BUSY_DB_MS;
+}
+function traceCall(trace, url, input, init, started) {
+  const match = url.match(/\/(?:rest|auth|functions|storage)\/v1\/([^?]*)/);
+  const label = match ? match[1].slice(0, 40) : url.replace(/^https?:\/\//, "").split(/[/?]/)[0];
+  trace.push([label, String(init?.method || input?.method || "GET")[0], Date.now() - started]);
+}
 if (!globalThis.__vtcFetchTraced && typeof globalThis.fetch === "function") {
   globalThis.__vtcFetchTraced = true;
   const base = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const trace = dbTrace.getStore();
-    if (!trace) return base(input, init);
+    const url = String(input?.url || input || "");
+    const isDb = url.includes("/rest/v1/");
+    if (!trace && !isDb) return base(input, init);
     const started = Date.now();
     try {
       return await base(input, init);
     } finally {
-      const url = String(input?.url || input || "");
-      const match = url.match(/\/(?:rest|auth|functions|storage)\/v1\/([^?]*)(?:\?(.*))?/);
-      const label = match ? match[1].slice(0, 40) : url.replace(/^https?:\/\//, "").split(/[/?]/)[0];
-      trace.push([label, String(init?.method || input?.method || "GET")[0], Date.now() - started]);
+      if (isDb) noteDbCall(Date.now() - started);
+      if (trace) traceCall(trace, url, input, init, started);
     }
   };
 }
 function traceSummary(trace, started) {
   const sorted = [...trace].sort((a, b) => b[2] - a[2]);
-  return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), top: sorted.slice(0, 6) };
+  return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), avg: Math.round(dbLoad.avg), busy: serverBusy(), top: sorted.slice(0, 6) };
 }
 export async function handleVtc(input, context) {
   if (!isLoadTestEmail(context.claims?.email)) return announceAfter(input, context, () => handleVtcRequest(input, context, false));
@@ -1698,12 +1715,16 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (method !== "POST") throw new Error("Méthode non autorisée");
     if (!validLocation(body)) throw new Error("Position invalide");
     // Sent every few seconds by every online phone: independent reads go out together.
-    const [driverResult, ongoingResult] = await Promise.all([
-      admin.from("drivers").select("is_online,location,stats").eq("user_id", uid).single(),
-      admin.from("rides").select("id,rider_id,status").eq("driver_id", uid).in("status", active),
-    ]);
-    const driver = required(driverResult);
-    const ongoing = required(ongoingResult);
+    const context = await rpcOr(admin, "driver_ping_context", { p_driver: uid }, async () => {
+      const [driverResult, ongoingResult] = await Promise.all([
+        admin.from("drivers").select("is_online,location,stats").eq("user_id", uid).single(),
+        admin.from("rides").select("id,rider_id,status").eq("driver_id", uid).in("status", active),
+      ]);
+      return { driver: required(driverResult), ongoing: required(ongoingResult) };
+    });
+    const driver = context.driver;
+    if (!driver) throw new Error("Chauffeur introuvable");
+    const ongoing = context.ongoing || [];
     if (!driver.is_online && !ongoing.length) {
       if (!body.destinationArrival) return { ok: true, ignored: true };
       required(
@@ -1718,12 +1739,14 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     // A free driver who barely moved is already where dispatch thinks he is: nothing to write
     // (positions are the heaviest traffic, Uber keeps them out of the main database).
     const lastFix = Date.parse(driver.location?.observedAt || "");
+    // Under load a free driver's fix is stored three times less often (dispatch still knows where he is).
+    const shed = serverBusy() ? 3 : 1;
     if (
       !ongoing.length &&
       !body.destinationArrival &&
       validLocation(driver.location) &&
-      Date.now() - lastFix < IDLE_LOCATION_REFRESH_MS &&
-      haversineDistance(driver.location.lat, driver.location.lng, body.lat, body.lng) * 1000 < IDLE_LOCATION_MOVE_METERS
+      Date.now() - lastFix < IDLE_LOCATION_REFRESH_MS * shed &&
+      haversineDistance(driver.location.lat, driver.location.lng, body.lat, body.lng) * 1000 < IDLE_LOCATION_MOVE_METERS * shed
     ) {
       return { ok: true, unchanged: true };
     }
@@ -1788,7 +1811,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     await Promise.all([
       // The rider's map follows the car through the live channel instead of asking every 5 s.
       riding ? publishLive([riding.rider_id], "loc", { rideId: riding.id, lat: location.lat, lng: location.lng, heading: location.heading }) : null,
-      ongoing.length ? null : refreshDriverDestinationOffers(admin, uid),
+      // Optional under load: Destination offers are also refreshed by the cron and the next fixes.
+      ongoing.length || serverBusy() ? null : refreshDriverDestinationOffers(admin, uid),
     ]);
     return { ok: true };
   }
@@ -2059,12 +2083,19 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const hinted = /^[0-9a-f-]{36}$/i.test(q.get("ride") || "") ? q.get("ride") : null;
     // One read of the driver row (access and offer card), the test-offer check skipped for load-test
     // drivers, and the due rides shared 1 s by all polls of this server: fewer round trips per poll.
-    const [meResult, passengerRide, test, turnResult, directResult, waitingResult] = await Promise.all([
-      admin.from("drivers").select("*").eq("user_id", uid).single(),
-      hasPassengerRide(admin, uid),
+    const offerContext = () =>
+      rpcOr(admin, "driver_offer_context", { p_driver: uid, p_load_test: sandbox, p_ride: hinted }, async () => {
+        const [meRow, passenger, turn, direct] = await Promise.all([
+          admin.from("drivers").select("*").eq("user_id", uid).single(),
+          hasPassengerRide(admin, uid),
+          hinted ? searchingRides().eq("id", hinted).limit(1) : searchingRides().contains("dispatch_windows", { offers: { [uid]: {} } }).limit(20),
+          hinted ? { data: [] } : searchingRides().eq("offer_driver_id", uid).limit(20),
+        ]);
+        return { driver: required(meRow), passenger_ride: passenger, turn_rides: [...required(turn), ...required(direct)] };
+      });
+    const [context, test, waitingResult] = await Promise.all([
+      offerContext(),
       sandbox ? null : pendingTestOffer(admin, uid),
-      hinted ? searchingRides().eq("id", hinted).limit(1) : searchingRides().contains("dispatch_windows", { offers: { [uid]: {} } }).limit(20),
-      hinted ? { data: [] } : searchingRides().eq("offer_driver_id", uid).limit(20),
       // Only the few rides whose step is due (no step yet, or its window ended), filtered by the database.
       briefly(`dueRides:${sandbox ? "load" : "real"}`, 1000, async () =>
         cachedOk(
@@ -2075,11 +2106,13 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         ),
       ).catch((error) => ({ error })),
     ]);
+    const meResult = { data: context.driver, error: context.driver ? null : { message: "Chauffeur introuvable" } };
+    const passengerRide = context.passenger_ride === true;
     const accessDriver = required(meResult);
     if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
     if (passengerRide) return { offer: null };
     const byId = new Map(
-      [...required(turnResult), ...required(directResult)]
+      (context.turn_rides || [])
         .filter((ride) => !hinted || individualOffer(ride, uid) || ride.offer_driver_id === uid)
         .map((ride) => [ride.id, ride]),
     );
@@ -2093,7 +2126,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const dueIds = waiting
       // Waves are advanced by the order, a refusal and the rider app at nextAt; a driver poll only rescues
       // a ride left more than RESCUE_LATE_MS past its step (rider app closed), one per poll.
-      .filter((ride) => rideNeedsPlanning(ride, pollAt - RESCUE_LATE_MS) && !(pollAt - (planningNow.get(ride.id) || 0) < 1500))
+      .filter((ride) => rideNeedsPlanning(ride, pollAt - RESCUE_LATE_MS * (serverBusy() ? 3 : 1)) && !(pollAt - (planningNow.get(ride.id) || 0) < 1500))
       .sort((a, b) => dueAt(a) - dueAt(b))
       .slice(0, 1)
       .map((ride) => ride.id);
@@ -3357,6 +3390,19 @@ async function pendingTestOffer(db, uid) {
   );
   if (busy.length) return null;
   return { ride, driver: required(await db.from("drivers").select("*").eq("user_id", uid).single()) };
+}
+// Grouped reads: a SQL function created by Lovable (docs/lovable/dispatch-base.md) answers in one call;
+// while it does not exist (or fails), `fallback` does the separate reads. A missing function is
+// retried once a minute per server copy.
+const rpcMissingUntil = new Map();
+async function rpcOr(db, name, args, fallback, valid = (data) => data?.driver) {
+  if (Date.now() > (rpcMissingUntil.get(name) || 0)) {
+    const { data, error } = (await db.rpc?.(name, args)) || {};
+    if (!error && data && typeof data === "object" && valid(data)) return data;
+    rpcMissingUntil.set(name, Date.now() + 60000);
+    if (error && error.code !== "PGRST202" && error.code !== "42883") console.error(name, error.message);
+  }
+  return fallback();
 }
 // One database call for the whole driver pool once Lovable has created dispatch_pool_snapshot()
 // (docs/lovable/dispatch-base.md); until then, or if it fails, the separate reads below are used.

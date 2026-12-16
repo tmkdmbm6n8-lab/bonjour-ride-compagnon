@@ -61,7 +61,21 @@ S'ils n'existent pas déjà :
 
 Supprime les courses `load_test = true` dont le statut est final (`completed`, `cancelled`, `no_drivers`, `expired` et autres statuts terminés), avec leurs lignes liées, dans le bon ordre ou par cascade. Ne touche à **aucune** course où `load_test` n'est pas true.
 
+5. Deux fonctions de lecture groupée
+
+Mêmes règles que `dispatch_pool_snapshot` : `returns jsonb`, `stable`, `security definer`, `search_path = public`, exécution réservée au service role.
+
+a) `public.driver_ping_context(p_driver uuid)` renvoie :
+- `driver` : `is_online, location, stats` de `drivers` où `user_id = p_driver` ;
+- `ongoing` : les courses où `driver_id = p_driver` et `status` est `searching`, `accepted`, `arrived`, `in_progress` ou `queued`, avec seulement `id, rider_id, status`.
+
+b) `public.driver_offer_context(p_driver uuid, p_load_test boolean, p_ride uuid default null)` renvoie :
+- `driver` : la ligne complète de `drivers` où `user_id = p_driver` ;
+- `passenger_ride` : true s'il existe une course où `rider_id = p_driver` dans l'un des 5 statuts ci-dessus ;
+- `turn_rides` : les courses complètes `status = 'searching'`, avec `load_test = true` si `p_load_test` est true, sinon `is_test = false`. Si `p_ride` est donné, seulement `id = p_ride` ; sinon celles où `dispatch_windows->'offers' ? p_driver::text` ou `offer_driver_id = p_driver`. 20 au maximum.
+
+Ajoute aussi l'index GIN `rides using gin ((dispatch_windows->'offers')) where status = 'searching'`.
+
 Quand c'est fait, donne-moi :
-- le nom exact de la fonction ;
 - le résultat de `select jsonb_array_length(dispatch_pool_snapshot()->'drivers')` ;
-- le temps d'exécution de la fonction.
+- le temps d'exécution de chacune des trois fonctions.
