@@ -81,6 +81,11 @@ object Host {
         get() = ref?.get()
         set(value) { ref = value?.let { WeakReference(it) } }
 
+    /** Démarrage sans écran (notification reçue ou bouton touché alors que l'appli était fermée). */
+    fun ensure(context: Context) {
+        if (!::app.isInitialized) init(context)
+    }
+
     fun init(context: Context) {
         app = context.applicationContext
         SecureBox.init(app)
@@ -768,8 +773,15 @@ object NativePush {
         lastToken?.let { send(it) }
     }
 
+    /** Jeton renouvelé par Firebase (appelé par OfferMessagingService). */
+    fun tokenChanged(token: String) {
+        lastToken = token
+        if (NativeAPI.hasSession) send(token)
+    }
+
+    // offerActions : ce téléphone affiche lui-même les offres, avec le bouton « Accepter ».
     private fun send(token: String) {
-        AppScope.launch { try { NativeAPI.call("POST", "/notifications/push-token", json("token" to token, "platform" to "android")) } catch (_: Exception) { } }
+        AppScope.launch { try { NativeAPI.call("POST", "/notifications/push-token", json("token" to token, "platform" to "android", "offerActions" to true)) } catch (_: Exception) { } }
     }
 
     /** Rappel 30 minutes avant chaque réservation acceptée. */

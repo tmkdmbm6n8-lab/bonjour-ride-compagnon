@@ -158,7 +158,7 @@ describe('rentabilité affichée au chauffeur prioritaire (gain net par heure, a
 import { availableFor, isThrottled } from '@/lib/vtc-dispatch';
 describe('fair share (+30 %)', () => {
   const ride = { status: 'searching', vehicle_type: 'economy', declined: [] } as any;
-  const drv = (id: string, earned: number, prio = false) => ({ user_id: id, vehicle_class: 'economy', accepts_classes: [], is_priority: prio, earned_today: earned });
+  const drv = (id: string, earned: number, prio = false, hours = 4, declines = 0) => ({ user_id: id, vehicle_class: 'economy', accepts_classes: [], is_priority: prio, earned_today: earned, online_seconds_today: hours * 3600, declines_today: declines });
   it('throttles a driver earning more than 30 % above the others', () => {
     const pool = [drv('rich', 100), drv('a', 40), drv('b', 50)];
     expect(isThrottled(pool[0], pool)).toBe(true);
@@ -271,5 +271,25 @@ describe('Mode Destination', () => {
     const classic = apply(wrongWay, planDispatch(wrongWay, [first], NOW));
     expect(classic.dispatch_phase).toBe('nearest');
     expect(canSeeOffer(classic, first, NOW, [first])).toBe(true);
+  });
+});
+
+describe('partage équitable par heure en ligne', () => {
+  const drv = (id: string, earned: number, hours: number, declines = 0) => ({ user_id: id, vehicle_class: 'economy', accepts_classes: [], is_priority: false, earned_today: earned, online_seconds_today: hours * 3600, declines_today: declines });
+  it('ne freine pas celui qui a travaillé plus longtemps au même rythme', () => {
+    const karim = drv('karim', 160, 8), lucas = drv('lucas', 40, 2);
+    expect(isThrottled(karim, [karim, lucas])).toBe(false);
+  });
+  it('freine celui qui gagne nettement plus par heure', () => {
+    const a = drv('a', 140, 4), b = drv('b', 80, 4), c = drv('c', 80, 4);
+    expect(isThrottled(a, [a, b, c])).toBe(true);
+  });
+  it('ne juge pas un chauffeur connecté depuis moins d’une heure', () => {
+    const sami = drv('sami', 30, 1 / 3), b = drv('b', 80, 4);
+    expect(isThrottled(sami, [sami, b])).toBe(false);
+  });
+  it('ignore dans la moyenne celui qui refuse beaucoup', () => {
+    const a = drv('a', 100, 4), b = drv('b', 90, 4), marc = drv('marc', 20, 4, 12);
+    expect(isThrottled(a, [a, b, marc])).toBe(false);
   });
 });

@@ -96,3 +96,18 @@ describe('notifications Destination', () => {
     expect(classic.android.notification).toMatchObject({ default_sound: true });
   });
 });
+
+describe('offre affichée par l’appli (bouton Accepter)', () => {
+  it('retire la notification système et met tout dans data', async () => {
+    const { buildOfferMessage, appDisplayedOffer } = await import('@/lib/vtc-push');
+    const ride = { id: 'r1', fare: { total: 12.4, driverEarnings: 11 }, pickup: { address: 'Place Kléber, 67000 Strasbourg' }, offer_expires_at: new Date(Date.now() + 20000).toISOString() };
+    const m = appDisplayedOffer(buildOfferMessage(ride));
+    expect(m.notification).toBeUndefined();
+    expect(m.android.notification).toBeUndefined();
+    expect(m.data).toMatchObject({ type: 'ride_offer', rideId: 'r1', display: 'app', destination: '0' });
+    expect(m.data.title).toMatch(/11,00/);
+    expect(Object.values(m.data).every((v) => typeof v === 'string')).toBe(true);
+    expect(m.apns.payload.aps.category).toBe('RIDE_OFFER');
+  });
+});
+

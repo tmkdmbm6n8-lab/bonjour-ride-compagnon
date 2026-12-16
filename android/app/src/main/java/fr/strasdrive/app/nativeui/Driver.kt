@@ -106,6 +106,8 @@ class DriverModel {
     var ride by mutableStateOf<Json?>(null)
     var nextRide by mutableStateOf<Json?>(null)
     var busy by mutableStateOf(false)
+    /** Passage en ligne refusé : l'appli peut être coupée en arrière-plan (économie de batterie). */
+    var needsBackground by mutableStateOf(false)
     var error by mutableStateOf("")
     var loaded by mutableStateOf(false)
     var todayEarnings by mutableStateOf(0.0)
@@ -329,6 +331,12 @@ class DriverModel {
             try {
                 val body = json("online" to on)
                 if (on) {
+                    // Égalité entre chauffeurs : en ligne seulement si la position part aussi appli en arrière-plan.
+                    val pm = Host.app.getSystemService(android.os.PowerManager::class.java)
+                    if (pm != null && !pm.isIgnoringBatteryOptimizations(Host.app.packageName)) {
+                        needsBackground = true
+                        throw NativeError("Désactivez l’économie de batterie pour StrasDrive pour passer en ligne.")
+                    }
                     NativeLocation.start(background = true)
                     val loc = NativeLocation.last ?: throw NativeError("Position GPS indisponible. Autorisez la localisation puis réessayez.")
                     body.put("location", json(

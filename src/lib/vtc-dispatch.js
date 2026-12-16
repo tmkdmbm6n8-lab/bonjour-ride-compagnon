@@ -28,19 +28,41 @@ export function distanceToPickupKm(ride, driver) {
   return haversineDistance(driver.location.lat, driver.location.lng, ride.pickup.lat, ride.pickup.lng);
 }
 
-// Fair share: a non-priority driver who already earned more than 30 % above the average of the
-// other available non-priority drivers today stops receiving rides while others can take them.
+// Fair share, per hour online: a non-priority driver who earns more than 30 % above the average
+// hourly rate of the other available non-priority drivers today skips rides while others can take them.
+// Hourly, so a driver who has worked 8 h is not held back for having earned more than one who just started.
+// A driver is judged only after 1 h online today (one lucky airport ride says nothing), and drivers who
+// refuse many offers do not count in the average (their low rate would hold back everyone else).
 // Small amounts are never throttled. Priority drivers are never throttled.
 export const FAIR_SHARE_RATIO = 1.3;
 export const FAIR_SHARE_MIN_EUR = 20;
+export const FAIR_SHARE_MIN_HOURS = 1;
+export const FAIR_SHARE_MAX_DECLINES_PER_HOUR = 2;
+
+/** Euros per hour online today, or null while the driver has been online less than an hour. */
+export function hourlyRate(driver) {
+  const hours = (Number(driver?.online_seconds_today) || 0) / 3600;
+  if (hours < FAIR_SHARE_MIN_HOURS) return null;
+  return (Number(driver.earned_today) || 0) / hours;
+}
+
+/** Many refusals per hour online: this driver's low rate is his own choice. */
+export function refusesOften(driver) {
+  const hours = Math.max(FAIR_SHARE_MIN_HOURS, (Number(driver?.online_seconds_today) || 0) / 3600);
+  return (Number(driver?.declines_today) || 0) / hours > FAIR_SHARE_MAX_DECLINES_PER_HOUR;
+}
 
 export function isThrottled(driver, pool) {
   if (!driver || driver.is_priority) return false;
-  const mine = Number(driver.earned_today) || 0;
-  if (mine < FAIR_SHARE_MIN_EUR) return false;
-  const others = pool.filter((d) => !d.is_priority && d.user_id !== driver.user_id);
-  if (!others.length) return false;
-  const avg = others.reduce((s, d) => s + (Number(d.earned_today) || 0), 0) / others.length;
+  if ((Number(driver.earned_today) || 0) < FAIR_SHARE_MIN_EUR) return false;
+  const mine = hourlyRate(driver);
+  if (mine == null) return false;
+  const rates = pool
+    .filter((d) => !d.is_priority && d.user_id !== driver.user_id && !refusesOften(d))
+    .map(hourlyRate)
+    .filter((rate) => rate != null);
+  if (!rates.length) return false;
+  const avg = rates.reduce((s, r) => s + r, 0) / rates.length;
   return mine > avg * FAIR_SHARE_RATIO;
 }
 

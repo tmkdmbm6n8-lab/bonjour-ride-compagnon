@@ -78,6 +78,21 @@ private fun DriverSpace() {
     }
     Box(Modifier.fillMaxSize()) {
         DriverRootView(model)
+        if (model.needsBackground) ConfirmDialog(
+            "Économie de batterie à désactiver",
+            "Pour recevoir les courses comme les autres chauffeurs, même appli en arrière-plan, choisissez StrasDrive puis « Ne pas optimiser » (ou « Sans restriction »), et repassez en ligne.",
+            "Ouvrir les réglages",
+            cancel = "Plus tard",
+            destructive = false,
+            onConfirm = {
+                model.needsBackground = false
+                val intent = android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { Host.app.startActivity(intent) } catch (_: Exception) {
+                    Host.app.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + Host.app.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            },
+            onDismiss = { model.needsBackground = false },
+        )
         val g = NativeGuidance.model
         if (NativeGuidance.active && g != null) androidx.compose.runtime.key(g.id) { GuidanceScreen(g) }
     }

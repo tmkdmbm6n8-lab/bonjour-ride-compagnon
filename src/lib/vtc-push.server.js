@@ -3,7 +3,7 @@ import { fareForDriver } from "./driver-ride-fare.server";
 import { favoriteDriverId } from "./private-clients.server";
 import { individualDeadline, individualOffer, individualSecondsLeft } from "./dispatch-windows";
 // Sends ride-offer notifications to drivers' phones through Firebase Cloud Messaging (connector gateway).
-import { buildOfferMessage, isStaleTokenError, isApnsHexToken, APPLE_BUNDLE_ID } from "./vtc-push";
+import { buildOfferMessage, appDisplayedOffer, isStaleTokenError, isApnsHexToken, APPLE_BUNDLE_ID } from "./vtc-push";
 import {
   buildLiveActivityEnd,
   buildLiveActivityStart,
@@ -303,7 +303,7 @@ export async function pushRideOffer(admin, ride, userIds) {
     // Récupérer les jetons, la position des chauffeurs et le profil passager
     const [{ data: rows, error }, { data: drivers }, riderProfile, riderHistory, chainedOffers] = await Promise.all([
       admin.from("push_tokens").select("token,user_id").in("user_id", ids),
-      admin.from("drivers").select("user_id,location").in("user_id", ids),
+      admin.from("drivers").select("user_id,location,actionTokens:stats->offerActionTokens").in("user_id", ids),
       ride.rider_id ? admin.from("profiles").select("name").eq("id", ride.rider_id).maybeSingle() : Promise.resolve({ data: null }),
       ride.rider_id ? admin.from("rides").select("rating").eq("rider_id", ride.rider_id).eq("status", "completed").eq("is_test", false).order("completed_at", { ascending: false }).limit(200) : Promise.resolve({ data: [] }),
       admin.from("chained_ride_offers").select("driver_id,remaining_seconds,approach_seconds,eta_seconds,offered_at,released_at")
@@ -376,7 +376,9 @@ export async function pushRideOffer(admin, ride, userIds) {
         } : null,
       };
 
-      const message = buildOfferMessage(driverRide);
+      const offer = buildOfferMessage(driverRide);
+      // Phones whose app shows the offer itself get it with the « Accepter » button.
+      const message = Array.isArray(d?.actionTokens) && d.actionTokens.includes(row.token) ? appDisplayedOffer(offer) : offer;
       return { ...await sendOne(row.token, message, headers), token: row.token };
       }));
       results.push(...batch);

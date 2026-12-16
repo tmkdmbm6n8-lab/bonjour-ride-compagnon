@@ -133,6 +133,26 @@ export function buildOfferMessage(ride, now = Date.now()) {
   };
 }
 
+/**
+ * Same offer for a phone whose app shows the notification itself, with an « Accepter » button:
+ * no system notification (Android would display it alone, without the button), everything in data.
+ */
+export function appDisplayedOffer(message) {
+  const { notification, android, ...rest } = message;
+  return {
+    ...rest,
+    data: {
+      ...message.data,
+      display: "app",
+      title: String(notification?.title || ""),
+      body: String(notification?.body || ""),
+      ttl: String(parseInt(android?.ttl, 10) || 20),
+      destination: android?.notification?.channel_id === DESTINATION_OFFER_CHANNEL_ID ? "1" : "0",
+    },
+    android: { priority: "high", ttl: android?.ttl, collapse_key: android?.collapse_key },
+  };
+}
+
 /** A device token the provider reports as dead must be deleted, never retried. */
 export function isStaleTokenError(status, bodyText = "") {
   if (/not a valid FCM registration token/i.test(bodyText)) return false;

@@ -576,6 +576,22 @@ final class NativeLocation: NSObject, ObservableObject, CLLocationManagerDelegat
         manager.startUpdatingLocation()
     }
 
+    /// Localisation autorisée « Toujours » : indispensable pour être en ligne (position envoyée même appli en arrière-plan).
+    var alwaysAllowed: Bool { manager.authorizationStatus == .authorizedAlways }
+
+    /// Demande « Toujours » si besoin et attend la réponse de l'utilisateur (jusqu'à 20 s).
+    func ensureAlways() async -> Bool {
+        if alwaysAllowed { return true }
+        await MainActor.run { start(background: true) }
+        for _ in 0..<40 {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let status = manager.authorizationStatus
+            if status == .authorizedAlways { return true }
+            if status == .denied || status == .restricted { return false }
+        }
+        return alwaysAllowed
+    }
+
     func stop() {
         manager.stopUpdatingLocation()
         if manager.allowsBackgroundLocationUpdates { manager.allowsBackgroundLocationUpdates = false }

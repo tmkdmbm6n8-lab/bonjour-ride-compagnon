@@ -1517,6 +1517,19 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       return { ok: true };
     }
     const platform = ["android", "ios", "web"].includes(body.platform) ? body.platform : "android";
+    // Phones whose app displays ride offers itself (with the « Accepter » button) are listed on the driver.
+    if (canDrive) {
+      const row = (await admin.from("drivers").select("stats").eq("user_id", uid).maybeSingle()).data;
+      if (row) {
+        const listed = Array.isArray(row.stats?.offerActionTokens) ? row.stats.offerActionTokens : [];
+        const next = body.offerActions === true && platform === "android"
+          ? [token, ...listed.filter((t) => t !== token)].slice(0, 5)
+          : listed.filter((t) => t !== token);
+        if (next.length !== listed.length || next[0] !== listed[0]) {
+          await admin.from("drivers").update({ stats: { ...row.stats, offerActionTokens: next } }).eq("user_id", uid);
+        }
+      }
+    }
     required(
       await admin
         .from("push_tokens")
@@ -3315,7 +3328,7 @@ async function dispatchPool(db) {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
   const since = new Date(Date.parse(`${day}T00:00:00Z`) - 2 * 3600e3).toISOString();
   const ids = candidates.map((d) => d.user_id);
-  const [done, modesResult] = await Promise.all([
+  const [done, modesResult, onlineRows, declineRows] = await Promise.all([
     // Today's earnings change slowly: read once a minute for every driver, only the amount.
     briefly(`earnedToday:${day}`, 60000, async () =>
       required(
@@ -3332,6 +3345,14 @@ async function dispatchPool(db) {
       .select("user_id,activation_id,target")
       .in("user_id", ids)
       .not("activation_id", "is", null),
+    // Online time today (fair share is judged per hour online), once a minute for every online driver.
+    briefly(`onlineDays:${day}`, 60000, async () =>
+      required(await db.from("drivers").select("user_id,days:stats->onlineTime->days").eq("is_online", true)),
+    ),
+    // Offers refused or left to expire today, once a minute.
+    briefly(`declinesToday:${day}`, 60000, async () =>
+      required(await db.from("rides").select("declined").gte("created_at", since).neq("declined", "{}")),
+    ),
   ]);
   const modes =
     modesResult.error?.code === "PGRST205" || modesResult.error?.code === "42P01" ? [] : required(modesResult);
@@ -3342,11 +3363,16 @@ async function dispatchPool(db) {
       continue;
     earned[x.driver_id] = (earned[x.driver_id] || 0) + (Number(x.earn) || 0);
   }
+  const onlineToday = new Map((onlineRows || []).map((row) => [row.user_id, Number(row.days?.[day]) || 0]));
+  const declines = {};
+  for (const row of declineRows || []) for (const id of row.declined || []) declines[id] = (declines[id] || 0) + 1;
   return candidates.map((d) => {
     const mode = modesByDriver.get(d.user_id);
     return {
       ...d,
       earned_today: Math.round((earned[d.user_id] || 0) * 100) / 100,
+      online_seconds_today: onlineToday.get(d.user_id) || 0,
+      declines_today: declines[d.user_id] || 0,
       destination_mode: mode ? { active: true, activationId: mode.activation_id, target: mode.target } : null,
     };
   });

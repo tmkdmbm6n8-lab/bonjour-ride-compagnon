@@ -26,6 +26,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             StrasDriveOfferManager.shared.start()
         }
         #endif
+        // Bouton « Accepter » des notifications d'offre : actif même quand l'appli est lancée par ce bouton.
+        OfferActionHandler.install()
         return true
     }
 

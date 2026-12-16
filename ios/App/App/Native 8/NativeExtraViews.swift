@@ -658,6 +658,7 @@ enum NativePush {
     static var lastToken: String?
 
     static func start() {
+        OfferActionHandler.install()
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
             guard granted else { return }
             DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
@@ -697,6 +698,71 @@ enum NativePush {
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: fire, repeats: false)
                 center.add(UNNotificationRequest(identifier: "resa-\(r.s("id"))", content: content, trigger: trigger))
             }
+        }
+    }
+}
+
+// MARK: - Bouton « Accepter » sur la notification d'offre (catégorie RIDE_OFFER envoyée par le serveur)
+
+final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = OfferActionHandler()
+    static let acceptAction = "ACCEPT_OFFER"
+    /// Délégué précédent (Capacitor) : tout ce qui n'est pas le bouton « Accepter » lui est transmis.
+    private weak var next: UNUserNotificationCenterDelegate?
+
+    /// Enregistre le bouton et s'intercale devant le délégué existant. Rappelée à chaque démarrage : sans effet si déjà en place.
+    static func install() {
+        let center = UNUserNotificationCenter.current()
+        // Sans ouvrir l'appli ni déverrouiller : l'acceptation part depuis l'écran verrouillé.
+        let accept = UNNotificationAction(identifier: acceptAction, title: "Accepter", options: [])
+        center.getNotificationCategories { existing in
+            let others = existing.filter { $0.identifier != "RIDE_OFFER" }
+            center.setNotificationCategories(others.union([UNNotificationCategory(identifier: "RIDE_OFFER", actions: [accept], intentIdentifiers: [], options: [])]))
+        }
+        let swap = {
+            if center.delegate === shared { return }
+            shared.next = center.delegate
+            center.delegate = shared
+        }
+        // Avant la fin du lancement (bouton touché appli fermée), le délégué doit être posé tout de suite.
+        if Thread.isMainThread { swap() } else { DispatchQueue.main.async(execute: swap) }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if let next, next.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))) {
+            next.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler)
+        } else {
+            completionHandler([.banner, .sound])
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        guard response.actionIdentifier == Self.acceptAction else {
+            if let next, next.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))) {
+                next.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler)
+            } else { completionHandler() }
+            return
+        }
+        let rideId = response.notification.request.content.userInfo["rideId"] as? String ?? ""
+        guard !rideId.isEmpty else { completionHandler(); return }
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
+        Task {
+            let title: String, body: String
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/rides/\(rideId)/accept", body: [:])
+                title = "Course acceptée"; body = "Ouvrez StrasDrive pour partir vers le client."
+            } catch {
+                title = "Course non acceptée"; body = error.localizedDescription
+            }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            center.add(UNNotificationRequest(identifier: "offer-result-\(rideId)", content: content, trigger: nil))
+            completionHandler()
+            UIApplication.shared.endBackgroundTask(task)
         }
     }
 }

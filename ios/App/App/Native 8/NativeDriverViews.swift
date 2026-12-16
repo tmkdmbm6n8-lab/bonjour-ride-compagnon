@@ -20,6 +20,8 @@ final class DriverModel: ObservableObject {
     @Published var nextRide: JSON?
     @Published var busy = false
     @Published var error = ""
+    /// Passage en ligne refusé : la localisation n'est pas sur « Toujours ».
+    @Published var needsAlwaysLocation = false
     @Published var loaded = false
     @Published var todayEarnings: Double = 0
     @Published var lastRideEarnings: Double = 0
@@ -252,6 +254,11 @@ final class DriverModel: ObservableObject {
             do {
                 var body: JSON = ["online": on]
                 if on {
+                    // Égalité entre chauffeurs : en ligne seulement si la position part aussi appli en arrière-plan.
+                    guard await NativeLocation.shared.ensureAlways() else {
+                        needsAlwaysLocation = true
+                        throw NativeError(message: "Autorisez la localisation « Toujours » pour passer en ligne.")
+                    }
                     NativeLocation.shared.start(background: true)
                     guard let loc = NativeLocation.shared.last else {
                         throw NativeError(message: "Position GPS indisponible. Autorisez la localisation puis réessayez.")
@@ -324,6 +331,14 @@ struct DriverRootView: View {
         )
         .accentColor(Theme.gold)
         .onAppear { model.start() }
+        .alert("Localisation « Toujours » requise", isPresented: $model.needsAlwaysLocation) {
+            Button("Ouvrir les réglages") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("Plus tard", role: .cancel) {}
+        } message: {
+            Text("Pour recevoir les courses comme les autres chauffeurs, même appli en arrière-plan, choisissez Réglages › StrasDrive › Position › Toujours, puis repassez en ligne.")
+        }
         // Pas d'arrêt quand l'écran disparaît : pendant le guidage (écran natif masqué), la position doit
         // continuer d'être envoyée et les nouvelles courses vérifiées ; sinon plus rien n'arrive après une course.
     }
