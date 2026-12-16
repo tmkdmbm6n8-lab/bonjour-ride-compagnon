@@ -270,7 +270,7 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: nativeHeaders() });
   try {
     const path = nativeBusinessPath(request.url);
-    const pathname = path.split("?", 1)[0];
+    const pathname = path.split("?", 1)[0] ?? path;
     if (pathname === "/api/auth/login" || pathname === "/api/auth/refresh") {
       return await nativeAuth(request, pathname);
     }

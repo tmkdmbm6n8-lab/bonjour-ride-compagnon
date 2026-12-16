@@ -10,6 +10,7 @@ afterEach(cleanup);
 it('affiche la déconnexion dans la navigation admin et ferme la session', () => {
   render(<AdminLayout><div>Admin</div></AdminLayout>);
   const button = screen.getAllByRole('button', { name: 'Se déconnecter' })[0];
+  if (!button) throw new Error('Bouton de déconnexion introuvable');
   expect(button.closest('.adm-sidebar')).toBeTruthy();
   fireEvent.click(button);
   expect(state.signOut).toHaveBeenCalledWith({ callbackUrl: '/' });
