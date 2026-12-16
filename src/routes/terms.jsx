@@ -147,7 +147,10 @@ function TermsPage() {
         <li>
           Le chauffeur choisit librement ses horaires : il se connecte et se déconnecte quand il le souhaite. Avant
           d’accepter une course, il voit le lieu de prise en charge, la destination, la distance, la durée et sa
-          rémunération. Il peut refuser une course sans pénalité (article L7342-8 du Code du travail).
+          rémunération. Il peut refuser une course sans pénalité (article L7342-8 du Code du travail). Pour être en
+          ligne, il autorise l’application à envoyer sa position même en arrière-plan (localisation « Toujours » ou
+          absence de restriction de batterie), afin que chaque chauffeur en ligne soit traité de la même façon ; aucune
+          position n’est envoyée hors ligne.
         </li>
         <li>
           Commission de la plateforme : {DEFAULT_PRICING.economy.platformCommission} % du prix de la course. Le reste
@@ -273,8 +276,11 @@ function TermsPage() {
         L’attribution tient compte de la disponibilité du chauffeur, de la gamme demandée, des conditions de prise en
         charge et des préférences de course compatibles. Le mécanisme donne d’abord accès aux chauffeurs marqués
         prioritaires par l’administration, puis au chauffeur éligible le plus proche, puis aux autres chauffeurs
-        disponibles. Un mécanisme de répartition peut limiter les offres d’un chauffeur non prioritaire dont les revenus
-        dépassent ceux des autres chauffeurs disponibles. La première acceptation validée par le serveur attribue la
+        disponibles. Un mécanisme de partage équitable compare le gain par heure en ligne de la journée : un chauffeur non
+        prioritaire qui gagne plus de 30 % de plus par heure que la moyenne des autres chauffeurs disponibles laisse
+        passer la course lorsqu’un autre chauffeur peut la prendre. Il ne s’applique qu’après une heure en ligne et
+        20 € de gains dans la journée ; les chauffeurs qui refusent beaucoup de propositions ne sont pas comptés dans
+        la moyenne, sans pénalité pour eux. Une course peut être acceptée directement depuis la notification. La première acceptation validée par le serveur attribue la
         course. Certaines courses se terminant près d’une gare ou d’un aéroport au moment d’une arrivée peuvent être
         réservées aux chauffeurs Gold. Une arrivée ne garantit aucune réservation de retour. La priorité administrative
         ne constitue pas une garantie de course ou de revenu. Les commissions applicables sont indiquées dans les
@@ -285,7 +291,8 @@ function TermsPage() {
         au maximum avec un délai de 12 heures. Les commentaires sont anonymisés : les chauffeurs ordinaires accèdent au
         détail à partir de 50 notes et voient les commentaires positifs de 4 ou 5 étoiles, les prioritaires voient tous
         les commentaires sans ce seuil, sans coordonnées des auteurs ; aucune note n’est présentée comme un contrôle
-        indépendant. Une réclamation sur une attribution ou une note peut être adressée à l’assistance.
+        indépendant. Une réclamation sur une attribution ou une note peut être adressée à l’assistance : un membre de
+        l’équipe l’examine et explique la décision.
       </p>
       <h2>Réclamations et documents de course</h2>
       <p>
