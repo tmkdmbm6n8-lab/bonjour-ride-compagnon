@@ -132,9 +132,10 @@ export function planDispatch(ride, drivers, now = Date.now(), destinationMatches
     return { status: "no_drivers", dispatch_phase: null, offer_driver_id: null, offer_expires_at: null };
   }
   if (ride.dispatch_windows?.version === 2) {
-    const close = pool.filter((d) => isDriverInCloseZone(ride, d))
-      .sort((a, b) => distanceToPickupKm(ride, a) - distanceToPickupKm(ride, b));
-    return planIndividualWindows(ride, pool, close.map((d) => d.user_id), now);
+    // One driver at a time, nearest first (see dispatch-windows.js).
+    const ordered = pool.filter((d) => Number.isFinite(distanceToPickupKm(ride, d)))
+      .sort((a, b) => distanceToPickupKm(ride, a) - distanceToPickupKm(ride, b) || a.user_id.localeCompare(b.user_id));
+    return planIndividualWindows(ride, pool, ordered.map((d) => d.user_id), now);
   }
   if (phase === "priority" && running && pool.some((d) => d.is_priority)) return null;
   if (phase === "nearest" && running && pool.some((d) => d.user_id === ride.offer_driver_id)) return null;

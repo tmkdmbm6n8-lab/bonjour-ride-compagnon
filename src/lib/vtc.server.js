@@ -1793,8 +1793,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         .single(),
     );
     const assigned = await assignOffer(admin, r);
-    if (assigned.dispatch_windows?.version === 2 && assigned.dispatch_phase === "nearest") {
-      const dueAt = assigned.dispatch_windows.broadcastDueAt;
+    if (assigned.dispatch_windows?.version === 2 && assigned.status === "searching") {
+      const dueAt = nextDispatchDeadline(assigned);
       if (dueAt && Number.isFinite(Date.parse(dueAt))) {
         setTimeout(
           () => {
