@@ -4,6 +4,8 @@ import AdminLayout from '@/components/AdminLayout';
 import { apiFetch } from '@/lib/archive-fetch';
 import { Loading, VEHICLE_LABELS, money } from '@/components/ui/bits';
 import { useToast } from '@/components/ui/Toast';
+import { Euro, Car, Crown, PawPrint, Users } from 'lucide-react';
+import AdminPage, { eur } from '@/components/admin/AdminPage';
 import { DEFAULT_PRICING, TARIFF_FIELDS, TARIFF_VERSION, tariffRuleProblem } from '@/lib/vtc-pricing';
 
 const FIELDS = [
@@ -13,6 +15,10 @@ const FIELDS = [
 ];
 /** Barème d’origine (le code) ou baisse de 10 % de chaque montant, supplément compris. */
 const cents = n => Math.round(n * 100) / 100;
+/** Prix indicatif d’une course type de 8 km et 15 minutes (avant l’ajustement éventuel de 0,02 €). */
+const sample = r => cents(Math.max(r.minimumFare, r.baseFare + 8 * r.perKmRate + 15 * r.perMinRate) + r.supplement);
+const ICONS = { economy: Car, comfort: Crown, pet: PawPrint, xl: Users };
+const TONES = { economy: 'cyan', comfort: 'gold', pet: 'green', xl: 'violet' };
 const presetRules = factor => Object.entries(DEFAULT_PRICING).map(([vehicleType, rule]) => ({
   ...rule, vehicleType, ...Object.fromEntries(TARIFF_FIELDS.map(key => [key, cents(rule[key] * factor)])),
 }));
@@ -76,22 +82,18 @@ function AdminPricingPage() {
   }
   if (error) return <p role="alert">{error}</p>;
   if (!rules) return <Loading />;
-  return <div className="flex-col gap-6">
-    <header><h1>Tarification StrasDrive</h1><p className="muted mt-2">Le prix est calculé à partir de la distance et de la durée du trajet.</p></header>
-    <section className="card card-pad flex-col gap-3">
-      <h2>Tarifs en vigueur : {sameAs(rules, 1) ? 'tarifs d’origine' : sameAs(rules, 0.9) ? 'baisse de 10 %' : 'personnalisés'}</h2>
-      <p className="small muted">Un bouton applique ou annule la baisse de 10 % sur toutes les catégories d’un coup. Seuls les nouveaux devis changent.</p>
-      <div className="flex gap-3" style={{flexWrap:'wrap'}}>
-        <button type="button" className="btn btn-secondary" disabled={saving !== null || sameAs(rules, 0.9)} onClick={() => applyPreset(0.9)}>Baisser tous les tarifs de 10 %</button>
-        <button type="button" className="btn btn-primary" disabled={saving !== null || sameAs(rules, 1)} onClick={() => applyPreset(1)}>{saving === 'preset' ? 'Enregistrement…' : 'Revenir aux tarifs d’origine'}</button>
-      </div>
-    </section>
+  return <AdminPage eyebrow="ARGENT" icon={Euro} title="La tarification." subtitle={<>Barème distance et durée · <strong style={{ color: '#f5f9ff' }}>{sameAs(rules, 1) ? 'Tarifs d’origine' : sameAs(rules, 0.9) ? 'Baisse de 10 % active' : 'Tarifs personnalisés'}</strong> · seuls les nouveaux devis changent</>}
+    actions={<>
+      <button type="button" className="btn btn-secondary" disabled={saving !== null || sameAs(rules, 0.9)} onClick={() => applyPreset(0.9)}>Baisser tous les tarifs de 10 %</button>
+      <button type="button" className="btn btn-primary" disabled={saving !== null || sameAs(rules, 1)} onClick={() => applyPreset(1)}>{saving === 'preset' ? 'Enregistrement…' : 'Revenir aux tarifs d’origine'}</button>
+    </>}
+    kpis={rules.map(r => ({ label: VEHICLE_LABELS[r.vehicleType], value: Number.isFinite(sample(r)) ? eur(sample(r)) : '—', icon: ICONS[r.vehicleType] || Car, tone: TONES[r.vehicleType] || 'cyan', hint: `Course type 8 km · 15 min · minimum ${eur(r.minimumFare)}` }))}>
     <section className="card card-pad">
       <h2>Règle de calcul</h2>
       <p className="mt-3">Maximum entre le minimum et « base + kilomètres × prix/km + minutes × prix/minute », puis ajout du supplément.</p>
       <p className="small muted mt-2">Le supplément Pet s’ajoute après le minimum, avant l’ajustement éventuel de 0,02 €. Les secondes et les mètres sont conservés jusqu’à l’arrondi final au centime. Un tarif entier reçoit une réduction de 0,02 € si les minimums chauffeurs le permettent : 12,00 € devient 11,98 €. Les tarifs comportant déjà des centimes restent inchangés.</p>
     </section>
-    <div className="grid gap-4" style={{gridTemplateColumns:'repeat(auto-fit,minmax(250px,1fr))'}}>
+    <div className="gap-4" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(250px,1fr))'}}>
       {rules.map(rule => <section key={rule.vehicleType} className="card card-pad">
         <h2>{VEHICLE_LABELS[rule.vehicleType]}</h2>
         <form onSubmit={event => { event.preventDefault(); save(rule); }}>
@@ -110,7 +112,7 @@ function AdminPricingPage() {
         <option value="auto">Automatique</option><option value="mapbox">Mapbox</option><option value="osm">OpenStreetMap</option>
       </select></label>
     </section>
-  </div>;
+  </AdminPage>;
 }
 export const Route = createFileRoute('/_authenticated/admin/pricing')({
   head: () => ({ meta: [{"title": "Tarification · StrasDrive"}, {"name": "description", "content": "Barème distance et durée des courses StrasDrive."}, {"property": "og:title", "content": "Tarification · StrasDrive"}, {"property": "og:description", "content": "Barème distance et durée des courses StrasDrive."}, {"property": "og:type", "content": "website"}, {"name": "twitter:card", "content": "summary"}] }),

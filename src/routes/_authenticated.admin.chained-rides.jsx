@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Repeat2 } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { apiFetch } from "@/lib/archive-fetch";
+import AdminPage, { num } from "@/components/admin/AdminPage";
+import { Send, CheckCircle2, Flag, Undo2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/admin/chained-rides")({
   head: () => ({
@@ -19,9 +21,9 @@ export const Route = createFileRoute("/_authenticated/admin/chained-rides")({
   component: AdminChainedRides,
 });
 
-const card = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: 16, marginBottom: 16, color: "var(--drv-text, #fafaf9)" };
+const card = { padding: 20, color: "#edf4ff" };
 const label = { display: "grid", gridTemplateColumns: "minmax(0,1fr) 130px", gap: 12, alignItems: "center", padding: "9px 0", fontSize: 14 };
-const input = { background: "var(--background)", color: "var(--drv-text, #fafaf9)", border: "1px solid var(--border)", borderRadius: 10, padding: "9px 10px", width: "100%", fontSize: 16 };
+const input = { width: "100%", fontSize: 16 };
 
 function AdminChainedRides() {
   const [data, setData] = useState(null);
@@ -59,38 +61,41 @@ function AdminChainedRides() {
   const number = (key) => (event) => setForm((current) => ({ ...current, [key]: Number(event.target.value) }));
   const stats = data?.stats || {};
   return <AdminLayout>
-    <div style={{ maxWidth: 860, margin: "0 auto", padding: "16px 12px 60px" }}>
-      <header style={{ marginBottom: 20 }}>
-        <span style={{ color: "var(--gold-600)", fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>StrasDrive · Administration</span>
-        <h1 style={{ display: "flex", alignItems: "center", gap: 10, margin: "5px 0", color: "var(--drv-text, #fafaf9)" }}><Repeat2 /> Courses enchaînées</h1>
-        <p style={{ color: "var(--drv-muted, #a8b2c3)", margin: 0 }}>Désactivé par défaut. Les premiers essais restent limités aux chauffeurs expressément autorisés.</p>
-      </header>
-      {error && <div role="alert" style={{ ...card, borderColor: "var(--destructive)" }}>{error}</div>}
+    <AdminPage narrow eyebrow="ACTIVITÉ" icon={Repeat2} title="Courses enchaînées."
+      subtitle="Une nouvelle course proposée avant la fin de la course en cours. Désactivé par défaut, essais limités aux chauffeurs autorisés."
+      actions={form && <span className={`badge ${form.enabled ? "badge-success" : "badge-neutral"}`} style={{ fontSize: 13, padding: "6px 14px" }}>{form.enabled ? "Activée" : "Désactivée"}</span>}
+      kpis={[
+        { label: "Proposées", value: num(stats.offered || 0), icon: Send, tone: "cyan", hint: "Offres envoyées aux chauffeurs" },
+        { label: "Acceptées", value: num(stats.accepted || 0), icon: CheckCircle2, tone: "violet", hint: "Par les chauffeurs" },
+        { label: "Réalisées", value: num(stats.completed || 0), icon: Flag, tone: "green", hint: "Courses terminées" },
+        { label: "Annulées ou réattribuées", value: num(stats.released || 0), icon: Undo2, tone: "amber", hint: "Libérées après acceptation" },
+      ]}>
+      {error && <div role="alert" className="card" style={{ ...card, borderColor: "var(--destructive)" }}>{error}</div>}
       {message && <p role="status" style={{ color: "var(--drv-success, #86efac)" }}>{message}</p>}
       {!form && !error && <p>Chargement…</p>}
       {form && <>
-        <section style={card}>
+        <section className="card" style={card}>
           <button type="button" role="switch" aria-checked={form.enabled} disabled={busy} className="btn btn-primary btn-full"
             onClick={() => save({ ...form, enabled: !form.enabled })}>
             {form.enabled ? "Désactiver immédiatement" : "Activer la fonctionnalité"}
           </button>
-          <p style={{ color: form.enabled ? "var(--drv-success, #86efac)" : "var(--drv-muted, #a8b2c3)", fontWeight: 700 }}>{form.enabled ? "ACTIVÉE" : "DÉSACTIVÉE"}</p>
+          <p style={{ color: form.enabled ? "#86efac" : "#94a8c1", fontWeight: 700, margin: "12px 0" }}>{form.enabled ? "ACTIVÉE" : "DÉSACTIVÉE"}</p>
           <label style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <input type="checkbox" checked={form.testOnly} onChange={(event) => setForm({ ...form, testOnly: event.target.checked })} />
             Limiter aux chauffeurs de test autorisés
           </label>
         </section>
-        <section style={card}>
+        <section className="card" style={card}>
           <h2>Seuils et gestion des retards</h2>
-          <label style={label}>Temps maximal avant dépose (secondes)<input style={input} type="number" min="30" max="600" value={form.maxRemainingSeconds} onChange={number("maxRemainingSeconds")} /></label>
-          <label style={label}>Approche maximale après dépose (secondes)<input style={input} type="number" min="60" max="900" value={form.maxApproachSeconds} onChange={number("maxApproachSeconds")} /></label>
-          <label style={label}>Fraîcheur maximale des itinéraires (secondes)<input style={input} type="number" min="15" max="45" value={form.routeMaxAgeSeconds} onChange={number("routeMaxAgeSeconds")} /></label>
-          <label style={label}>Retard avant réattribution (secondes)<input style={input} type="number" min="300" max="3600" value={form.delayReleaseSeconds} onChange={number("delayReleaseSeconds")} /></label>
-          <label style={label}>Temporisation anti-oscillation (secondes)<input style={input} type="number" min="30" max="900" value={form.delayGraceSeconds} onChange={number("delayGraceSeconds")} /></label>
+          <label style={label}>Temps maximal avant dépose (secondes)<input className="input" style={input} type="number" min="30" max="600" value={form.maxRemainingSeconds} onChange={number("maxRemainingSeconds")} /></label>
+          <label style={label}>Approche maximale après dépose (secondes)<input className="input" style={input} type="number" min="60" max="900" value={form.maxApproachSeconds} onChange={number("maxApproachSeconds")} /></label>
+          <label style={label}>Fraîcheur maximale des itinéraires (secondes)<input className="input" style={input} type="number" min="15" max="45" value={form.routeMaxAgeSeconds} onChange={number("routeMaxAgeSeconds")} /></label>
+          <label style={label}>Retard avant réattribution (secondes)<input className="input" style={input} type="number" min="300" max="3600" value={form.delayReleaseSeconds} onChange={number("delayReleaseSeconds")} /></label>
+          <label style={label}>Temporisation anti-oscillation (secondes)<input className="input" style={input} type="number" min="30" max="900" value={form.delayGraceSeconds} onChange={number("delayGraceSeconds")} /></label>
           <p style={{ color: "var(--drv-muted, #a8b2c3)", fontSize: 12 }}>Les deux derniers seuils sont enregistrés, mais aucune pénalité ni réattribution automatique pour retard n’est appliquée avant validation métier.</p>
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => save()}>Enregistrer les réglages</button>
         </section>
-        <section style={card}>
+        <section className="card" style={card}>
           <h2>Chauffeurs de test autorisés</h2>
           {!data.drivers.length && <p>Aucun chauffeur enregistré.</p>}
           <div style={{ display: "grid", gap: 8, maxHeight: 320, overflow: "auto" }}>
@@ -106,17 +111,13 @@ function AdminChainedRides() {
           </div>
           <button type="button" className="btn btn-primary mt-3" disabled={busy} onClick={() => save()}>Enregistrer les autorisations</button>
         </section>
-        <section style={{ ...card, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 12 }}>
-          {[["Proposées", stats.offered], ["Acceptées", stats.accepted], ["Réalisées", stats.completed], ["Annulées / réattribuées", stats.released]].map(([name, value]) =>
-            <div key={name}><span style={{ color: "var(--drv-muted, #a8b2c3)", fontSize: 12 }}>{name}</span><strong style={{ display: "block", fontSize: 24 }}>{value || 0}</strong></div>)}
-        </section>
-        <section style={card}>
+        <section className="card" style={card}>
           <h2>Motifs techniques</h2>
           {!Object.keys(stats.failures || {}).length && <p style={{ color: "var(--drv-muted, #a8b2c3)" }}>Aucun motif enregistré.</p>}
           {Object.entries(stats.failures || {}).map(([reason, count]) => <div key={reason} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>{reason}</span><strong>{count}</strong></div>)}
           <p style={{ color: "var(--drv-muted, #a8b2c3)", fontSize: 12 }}>Aucune adresse, conversation ou donnée de paiement n’est enregistrée dans ce journal.</p>
         </section>
       </>}
-    </div>
+    </AdminPage>
   </AdminLayout>;
 }

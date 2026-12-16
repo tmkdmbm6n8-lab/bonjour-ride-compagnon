@@ -5,7 +5,8 @@ import {apiFetch as fetch} from '@/lib/archive-fetch';
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Inbox, CheckCircle2, RotateCcw, Mail } from 'lucide-react';
+import { Inbox, CheckCircle2, RotateCcw, Mail, Archive, Car, Clock3 } from 'lucide-react';
+import AdminPage, { num } from '@/components/admin/AdminPage';
 import { Avatar, Loading, Empty } from '@/components/ui/bits';
 import { useToast } from '@/components/ui/Toast';
 import { formatRelativeTime } from '@/lib/utils/geo';
@@ -94,17 +95,17 @@ function AdminSupportPage() {
   }
 
   return (
-    <div className="content-pad" style={{ maxWidth: 860 }}>
-      <div className="flex items-center justify-between mb-6 wrap gap-3">
-        <div>
-          <h1 className="page-title">{archiveView ? 'Archives' : 'Boîte de réception de l’assistance'}</h1>
-          <p className="page-sub">{archiveView ? 'Conversations d’assistance archivées' : 'Messages du formulaire de contact'}</p>
-        </div>
-        {!archiveView && <div className="segmented">
+    <AdminPage narrow eyebrow="ASSISTANCE" icon={archiveView ? Archive : Inbox} title={archiveView ? 'Les archives.' : 'La boîte de réception.'}
+      subtitle={archiveView ? 'Conversations d’assistance archivées' : 'Messages du formulaire de contact et conversations avec les chauffeurs'}
+      actions={!archiveView && <div className="segmented">
           <button className={status === 'open' ? 'active' : ''} onClick={() => setStatus('open')}> Ouverts </button>
           <button className={status === 'resolved' ? 'active' : ''} onClick={() => setStatus('resolved')}> Résolus </button>
         </div>}
-      </div>
+      kpis={messages && !archiveView ? [
+        { label: status === 'open' ? 'Ouverts' : 'Résolus', value: num(messages.length), icon: Inbox, tone: status === 'open' ? 'amber' : 'green', hint: status === 'open' ? 'En attente d’une réponse ou d’une clôture' : 'Conversations closes' },
+        { label: 'Conversations chauffeur', value: num(messages.filter((m) => m.userId?.role === 'driver').length), icon: Car, tone: 'gold', hint: 'Depuis l’application chauffeur' },
+        { label: 'Depuis 24 h', value: num(messages.filter((m) => Date.now() - new Date(m.createdAt).getTime() < 864e5).length), icon: Clock3, tone: 'cyan', hint: 'Nouveaux messages' },
+      ] : undefined}>
       {archiveView && <div className="flex gap-2 wrap mb-4"><Link className="btn btn-secondary" href="/admin/rides">Dossiers de courses</Link><Link className="btn btn-secondary" href="/admin/chat-evidence">Échanges signalés</Link></div>}
 
       {messages === null && <Loading label="Chargement des messages…" />}
@@ -167,7 +168,7 @@ function AdminSupportPage() {
           </div>
         ))}
       </div>
-    </div>
+    </AdminPage>
   );
 }
 

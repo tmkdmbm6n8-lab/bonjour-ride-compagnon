@@ -274,3 +274,4 @@ button.adm-link,button.adm-tab{border:0;background:none;width:100%;text-align:le
 .adm-brand span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .adm-brand{flex-wrap:wrap;row-gap:4px}.adm-brand>:first-child{flex:none}.adm-brand span{flex-basis:100%;padding-left:2px}
 .adm-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.adm-tab span{font-size:11px;line-height:1.2}.adm-link span{font-size:14px}

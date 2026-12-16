@@ -3120,6 +3120,15 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     return {
       users: matching.slice((pageNumber - 1) * limit, pageNumber * limit),
       pagination: { page: pageNumber, pages: Math.max(1, Math.ceil(matching.length / limit)), total: matching.length },
+      counts: ps.reduce(
+        (c, row) => {
+          c.all++;
+          c[roleOf(row.id)]++;
+          if (Date.now() - new Date(row.created_at).getTime() < 7 * 864e5) c.week++;
+          return c;
+        },
+        { all: 0, rider: 0, driver: 0, admin: 0, week: 0 },
+      ),
     };
   }
   if (p === "/api/admin/driver-feedback") {

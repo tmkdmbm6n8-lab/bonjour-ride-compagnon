@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import AdminLayout from "@/components/AdminLayout";
+import AdminPage, { num } from "@/components/admin/AdminPage";
 import AdminRideRecord from "@/components/admin/AdminRideRecord";
 import { apiFetch } from "@/lib/archive-fetch";
 import { SECURITY_CONTROLS } from "@/lib/security-config";
@@ -92,23 +93,12 @@ function AdminSecurity() {
 
   return (
     <AdminLayout>
-      <div style={{ maxWidth: 840, margin: "0 auto", padding: "16px 12px 60px" }}>
-        
-        {/* Entête */}
-        <header style={{ marginBottom: 24 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#d8b668", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-              StrasDrive · Administration
-            </span>
-          </div>
-          <h1 style={{ fontSize: "clamp(22px, 5vw, 28px)", fontWeight: 700, color: "#f8fafc", margin: "0 0 6px" }}>
-            Sécurité &amp; Prévention des fraudes
-          </h1>
-          <p style={{ color: "#94a3b8", fontSize: 14, margin: 0 }}>
-            Activez ou désactivez chaque module et sous-option à volonté selon les besoins de vos tests.
-          </p>
-        </header>
-
+      <AdminPage narrow eyebrow="SÉCURITÉ" icon={ShieldCheck} title="Sécurité et prévention des fraudes."
+        subtitle="Activez ou désactivez chaque module et ses options selon vos besoins."
+        kpis={settings ? [
+          { label: "Modules actifs", value: `${Object.keys(SECURITY_CONTROLS).filter((k) => settings[k]?.enabled !== false).length} / ${Object.keys(SECURITY_CONTROLS).length}`, icon: ShieldCheck, tone: "green", hint: "Sections de protection allumées" },
+          { label: "Options actives", value: num(Object.entries(SECURITY_CONTROLS).reduce((n, [k, v]) => n + Object.keys(v.options || {}).filter((o) => settings[k]?.[o] !== false).length, 0)), icon: ShieldCheck, tone: "cyan", hint: "Réglages détaillés allumés" },
+        ] : undefined}>
         {error && (
           <div style={{ background: "#450a0a", border: "1px solid #dc2626", borderRadius: 12, padding: "12px 16px", color: "#fca5a5", fontSize: 14, marginBottom: 20 }}>
             {error}
@@ -345,7 +335,7 @@ function AdminSecurity() {
             </div>
           )}
         </section>
-      </div>
+      </AdminPage>
     </AdminLayout>
   );
 }

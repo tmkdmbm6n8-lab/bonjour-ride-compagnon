@@ -4,7 +4,8 @@ import {apiFetch as fetch} from '@/lib/archive-fetch';
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Users, Search, Trash2 } from 'lucide-react';
+import { Users, Search, Trash2, Car, UserRound, ShieldCheck, Sparkles } from 'lucide-react';
+import AdminPage, { num } from '@/components/admin/AdminPage';
 import Modal from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/archive-auth';
@@ -68,6 +69,7 @@ function AdminUsersPage() {
   const [role, setRole] = useState('');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
+  const [counts, setCounts] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -78,7 +80,7 @@ function AdminUsersPage() {
         if (role) params.set('role', role);
         const res = await fetch(`/api/admin/users?${params}`);
         const data = await res.json();
-        if (!ignore && res.ok) { setUsers(data.users); setPagination(data.pagination || null); }
+        if (!ignore && res.ok) { setUsers(data.users); setPagination(data.pagination || null); if (data.counts) setCounts(data.counts); }
       } catch {
         if (!ignore) setUsers([]);
       }
@@ -88,11 +90,14 @@ function AdminUsersPage() {
   useEffect(() => setPage(1), [q, role]);
 
   return (
-    <div className="content-pad">
-      <h1 className="page-title">Utilisateurs</h1>
-      <p className="page-sub mb-6">Tous les utilisateurs de la plateforme</p>
-
-      <div className="flex gap-3 mb-4 wrap">
+    <AdminPage eyebrow="COMPTES" icon={Users} title="Tous les comptes." subtitle="Passagers, chauffeurs et administrateurs de StrasDrive"
+      kpis={[
+        { label: 'Comptes', value: num(counts?.all), icon: Users, tone: 'cyan', hint: counts ? `+${num(counts.week)} cette semaine` : undefined, onClick: () => setRole('') },
+        { label: 'Passagers', value: num(counts?.rider), icon: UserRound, tone: 'blue', hint: 'Comptes client', onClick: () => setRole('rider') },
+        { label: 'Chauffeurs', value: num(counts?.driver), icon: Car, tone: 'gold', hint: 'Comptes chauffeur', onClick: () => setRole('driver') },
+        { label: 'Administrateurs', value: num(counts?.admin), icon: ShieldCheck, tone: 'violet', hint: 'Accès complet', onClick: () => setRole('admin') },
+      ]}>
+      <div className="adm-toolbar">
         <div className="input-wrap flex-1" style={{ maxWidth: 340 }}>
           <Search size={16} />
           <input className="input" placeholder="Rechercher par nom ou nom d’utilisateur…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -163,7 +168,7 @@ function AdminUsersPage() {
           onDeleted={(id) => { setToDelete(null); setUsers((list) => (list || []).filter((x) => x._id !== id)); }}
         />
       )}
-    </div>
+    </AdminPage>
   );
 }
 

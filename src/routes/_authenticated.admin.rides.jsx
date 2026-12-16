@@ -5,7 +5,8 @@ import {apiFetch as fetch} from '@/lib/archive-fetch';
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Route as RouteIcon } from 'lucide-react';
+import { Route as RouteIcon, CheckCircle2, XCircle, Euro, Activity, CalendarDays } from 'lucide-react';
+import AdminPage, { num, eur } from '@/components/admin/AdminPage';
 import { RideStatusBadge, Loading, Empty, VEHICLE_LABELS, money } from '@/components/ui/bits';
 import { formatDate } from '@/lib/utils/geo';
 
@@ -20,6 +21,7 @@ function AdminRidesPage() {
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
+  const [summary, setSummary] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -35,6 +37,7 @@ function AdminRidesPage() {
         if (!ignore) {
           setRides(data.rides);
           setPagination(data.pagination);
+          if (data.summary) setSummary(data.summary);
         }
       } catch (error) {
         if (!ignore) { setRides([]); setError(error.message); }
@@ -44,13 +47,20 @@ function AdminRidesPage() {
   }, [status, page, day]);
 
   return (
-    <div className="content-pad">
-      <h1 className="page-title">Courses</h1>
-      <p className="page-sub mb-6">Toutes les courses de la plateforme</p>
-
-      <div className="admin-rides-date-filter"><label htmlFor="admin-rides-day">Jour de réservation · heure de Paris</label><input id="admin-rides-day" className="input" type="date" value={day} onChange={event=>{setDay(event.target.value);setPage(1);}}/>{day&&<button className="btn btn-secondary" onClick={()=>{setDay('');setPage(1);}}>Toutes les dates</button>}</div>
+    <AdminPage eyebrow="ACTIVITÉ" icon={RouteIcon} title="Les courses, une par une." subtitle={`Toutes les courses de la plateforme · ${pagination ? num(pagination.total) + ' résultat' + (pagination.total > 1 ? 's' : '') : 'chargement…'}`}
+      kpis={[
+        { label: day ? 'Courses du jour choisi' : 'Courses aujourd’hui', value: num(summary?.total), icon: CalendarDays, tone: 'cyan', hint: summary ? `${num(summary.active)} en cours en ce moment` : undefined, onClick: () => { setStatus(''); setPage(1); } },
+        { label: 'Terminées', value: num(summary?.completed), icon: CheckCircle2, tone: 'green', hint: summary?.total ? `${Math.round(summary.completed / summary.total * 100)} % des demandes` : 'Aucune demande', onClick: () => { setStatus('completed'); setPage(1); } },
+        { label: 'Annulées ou sans chauffeur', value: num(summary ? summary.cancelled + summary.noDriver : null), icon: XCircle, tone: 'red', hint: summary ? `${num(summary.noDriver)} sans chauffeur` : undefined, onClick: () => { setStatus('no_drivers'); setPage(1); } },
+        { label: 'Montant des courses', value: summary ? eur(summary.revenue) : '—', icon: Euro, tone: 'gold', hint: 'Courses terminées, TTC' },
+      ]}>
+      <div className="adm-toolbar">
+        <label htmlFor="admin-rides-day" className="small muted">Jour · heure de Paris</label>
+        <input id="admin-rides-day" className="input" style={{ width: 'auto' }} type="date" value={day} onChange={event=>{setDay(event.target.value);setPage(1);}}/>
+        {day&&<button className="btn btn-secondary btn-sm" onClick={()=>{setDay('');setPage(1);}}>Toutes les dates</button>}
+      </div>
       {error&&<p role="alert">{error}</p>}
-      <div className="flex gap-2 wrap mb-4 adm-chips">
+      <div className="flex gap-2 wrap adm-chips">
         {STATUSES.map((s) => ( <button
             key={s || 'all'}
             className={`btn btn-sm ${status === s ? 'btn-primary' : 'btn-secondary'}`}
@@ -107,7 +117,7 @@ function AdminRidesPage() {
           <button className="btn btn-secondary btn-sm" disabled={page >= pagination.pages} onClick={() => setPage((p) => p + 1)}>Suivant</button>
         </div>
       )}
-    </div>
+    </AdminPage>
   );
 }
 

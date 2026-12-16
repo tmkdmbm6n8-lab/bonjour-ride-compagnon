@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2, MapPinned, Siren } from "lucide-react";
+import AdminPage, { num } from "@/components/admin/AdminPage";
 import { PoliceCapIcon, FrenchRadarIcon } from "@/components/icons/road-alert-icons";
 import AdminLayout from "@/components/AdminLayout";
 import { apiFetch as fetch } from "@/lib/archive-fetch";
@@ -66,18 +67,13 @@ function AdminAlertsPage() {
   const list = (alerts || []).filter((a) => a.kind === filter);
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Signalements</h1>
-          <p className="page-subtitle">
-            Radars et contrôles signalés par les chauffeurs. Un radar reste fixe jusqu'à ce que vous le supprimiez ; un
-            contrôle de police disparaît seul 2 h après son dernier signalement.
-          </p>
-        </div>
-      </div>
-
-      <div className="flex gap-2" style={{ marginBottom: 16 }}>
+    <AdminPage eyebrow="ROUTE" icon={MapPinned} title="Radars et contrôles."
+      subtitle="Signalés par les chauffeurs. Un radar reste fixe jusqu’à sa suppression ; un contrôle de police disparaît seul 2 h après son dernier signalement."
+      kpis={[
+        { label: "Radars", value: num(alerts?.filter((a) => a.kind === "radar").length), icon: MapPinned, tone: "gold", hint: "Fixes jusqu’à suppression", onClick: () => setFilter("radar") },
+        { label: "Contrôles actifs", value: num(alerts?.filter((a) => a.kind === "police" && a.active).length), icon: Siren, tone: "blue", hint: "Signalés il y a moins de 2 h", onClick: () => setFilter("police") },
+      ]}>
+      <div className="flex gap-2 wrap">
         <button className={`btn btn-sm ${filter === "radar" ? "btn-primary" : "btn-secondary"}`} onClick={() => setFilter("radar")}>
           <FrenchRadarIcon size={16} /> Radars
         </button>
@@ -145,7 +141,7 @@ function AdminAlertsPage() {
           </table>
         </div>
       )}
-    </div>
+    </AdminPage>
   );
 }
 

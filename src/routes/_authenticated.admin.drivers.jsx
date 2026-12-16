@@ -5,7 +5,8 @@ import {apiFetch as fetch} from '@/lib/archive-fetch';
 
 import { useCallback, useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from '@/lib/archive-navigation';
-import { Car, CheckCircle2, Ban, Star, FileText, ExternalLink, X } from 'lucide-react';
+import { Car, CheckCircle2, Ban, Star, FileText, ExternalLink, X, Radio, Hourglass } from 'lucide-react';
+import AdminPage, { num } from '@/components/admin/AdminPage';
 import Modal from '@/components/ui/Modal';
 import { DRIVER_DOCUMENTS, documentState } from '@/lib/vtc-documents';
 import { STATE_BADGES, frDate } from '@/components/driver/DocumentsCard';
@@ -243,17 +244,17 @@ function DriversAdmin() {
   }
 
   return (
-    <div className="content-pad">
-      <div className="flex items-center justify-between mb-6 wrap gap-3">
-        <div>
-          <h1 className="page-title">Chauffeurs</h1>
-          <p className="page-sub">Vérifiez les documents obligatoires et approuvez les chauffeurs. Les chauffeurs prioritaires à moins de 5 km reçoivent une course avant les autres, un par un.</p>
-        </div>
-        <div className="segmented">
+    <AdminPage eyebrow="FLOTTE DE CHAUFFEURS" icon={Car} title="Les chauffeurs." subtitle="Documents obligatoires, approbation et priorité. Un prioritaire à moins de 5 km reçoit la course avant les autres."
+      actions={<div className="segmented">
           <button className={!pendingOnly ? 'active' : ''} onClick={() => setPendingOnly(false)}>Tous</button>
           <button className={pendingOnly ? 'active' : ''} onClick={() => setPendingOnly(true)}>En attente</button>
-        </div>
-      </div>
+        </div>}
+      kpis={pendingOnly ? undefined : [
+        { label: 'Chauffeurs', value: num(drivers?.length), icon: Car, tone: 'cyan', hint: drivers ? `${num(drivers.filter(d => d.isApproved).length)} approuvés` : undefined },
+        { label: 'En ligne', value: num(drivers?.filter(d => d.isOnline).length), icon: Radio, tone: 'green', hint: 'Disponibles en ce moment' },
+        { label: 'En attente d’approbation', value: num(drivers?.filter(d => !d.isApproved).length), icon: Hourglass, tone: 'amber', hint: 'Voir la liste', onClick: () => setPendingOnly(true) },
+        { label: 'Prioritaires', value: num(drivers?.filter(d => d.isPriority).length), icon: Star, tone: 'gold', hint: 'Servis en premier à moins de 5 km' },
+      ]}>
 
       <DriverApplicationsAdmin />
       {drivers === null && <Loading label="Chargement des chauffeurs…" />}
@@ -399,7 +400,7 @@ function DriversAdmin() {
           </div>
         </Modal>
       )}
-    </div>
+    </AdminPage>
   );
 }
 

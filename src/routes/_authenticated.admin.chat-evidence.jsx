@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { Phone, Mail, AlertTriangle, ShieldCheck, UserX, UserCheck, Send, CheckCircle2 } from "lucide-react";
+import { Phone, Mail, AlertTriangle, ShieldCheck, UserX, UserCheck, Send, CheckCircle2, MessagesSquare, Clock3 } from "lucide-react";
+import AdminPage, { num } from "@/components/admin/AdminPage";
 import AdminLayout from "@/components/AdminLayout";
 import { apiFetch } from "@/lib/archive-fetch";
 import ChatMedia from "@/components/ride/ChatMedia";
@@ -81,11 +82,12 @@ function EvidencePage() {
   }
 
   return (
-    <div className="content-pad" style={{ maxWidth: 960 }}>
-      <h1 className="page-title">Gestion des signalements & échanges</h1>
-      <p className="page-sub">
-        Motifs, contacts passager/chauffeur, avertissements, retrait de signalement et suspension.
-      </p>
+    <AdminPage narrow eyebrow="SÉCURITÉ" icon={MessagesSquare} title="Échanges signalés."
+      subtitle="Motifs, contacts passager et chauffeur, avertissements, retrait de signalement et suspension."
+      kpis={[
+        { label: "Dossiers ouverts", value: num(archives.filter((a) => Date.parse(a.expiresAt) > Date.now()).length), icon: AlertTriangle, tone: "red", hint: "Échanges conservés pour examen" },
+        { label: "Expirent sous 48 h", value: num(archives.filter((a) => { const left = Date.parse(a.expiresAt) - Date.now(); return left > 0 && left < 48 * 36e5; }).length), icon: Clock3, tone: "amber", hint: "Conservation limitée à 14 jours" },
+      ]}>
 
       {error && (
         <p role="alert" className="mt-3" style={{ color: "var(--danger)" }}>
@@ -412,7 +414,7 @@ function EvidencePage() {
           </div>
         </section>
       )}
-    </div>
+    </AdminPage>
   );
 }
 

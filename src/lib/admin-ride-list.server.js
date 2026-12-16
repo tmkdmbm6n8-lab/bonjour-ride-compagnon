@@ -19,5 +19,26 @@ export async function adminRideList(admin, actor, q, serializeRide) {
     return { ...(await serializeRide(ride)), archived: Boolean(row.archived), source: 'ride' };
   }));
   const total = Number(index.total) || 0;
-  return { rides: out.filter(Boolean), pagination: { page, pages: Math.ceil(total / limit), total } };
+  return { rides: out.filter(Boolean), pagination: { page, pages: Math.ceil(total / limit), total }, summary: await daySummary(admin, q.get('day')) };
+}
+
+const parisToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+// Indicateurs du jour choisi (aujourd’hui par défaut) pour l’en-tête de la page Courses : tous statuts confondus.
+async function daySummary(admin, day) {
+  const chosen = day || parisToday();
+  const range = adminRideDateRange(chosen);
+  const out = { day: chosen, total: 0, completed: 0, cancelled: 0, noDriver: 0, active: 0, revenue: 0 };
+  for (let from = 0; from < 20000; from += 1000) {
+    const rows = checked(await admin.from('rides').select('status,fare').gte('created_at', range.from).lt('created_at', range.to).range(from, from + 999)) || [];
+    for (const r of rows) {
+      out.total++;
+      if (r.status === 'completed') { out.completed++; out.revenue += Number(r.fare?.total) || 0; }
+      else if (r.status === 'cancelled') out.cancelled++;
+      else if (r.status === 'no_drivers') out.noDriver++;
+      else if (['accepted', 'arrived', 'in_progress'].includes(r.status)) out.active++;
+    }
+    if (rows.length < 1000) break;
+  }
+  out.revenue = Math.round(out.revenue * 100) / 100;
+  return out;
 }

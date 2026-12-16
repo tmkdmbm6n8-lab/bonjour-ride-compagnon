@@ -4,6 +4,8 @@ import MapView from "@/components/maps/MapView";
 import { supabase } from "@/integrations/supabase/client";
 import { signOut } from "@/lib/archive-auth";
 import AdminShell from "@/components/admin/AdminShell";
+import AdminPage from "@/components/admin/AdminPage";
+import { Radio, Moon, KeyRound, CarFront, Mailbox, UserX, Receipt, Percent, HandCoins, FileWarning, FileCheck2, Clock3 } from "lucide-react";
 
 const pages = [["Accueil", LayoutDashboard],["Chauffeurs", Users],["Véhicules", Car],["Carte en direct", MapPin],["Performances", ChartColumn],["Revenus", Wallet],["Messagerie", Mail],["Documents", FileText],["Compte société", Settings]];
 const docTypes = ["Assurance professionnelle","Registre VTC","Justificatif d’entreprise"];
@@ -82,13 +84,43 @@ export default function FleetManager({fleet,act,busy,submit}) {
     {title:"Société",items:[item(byName["Messagerie"]),item(byName["Documents"]),item(byName["Compte société"],"Compte")]},
   ];
   const subtitle={"Accueil":"L’activité de votre flotte en temps réel","Chauffeurs":"Invitez, suivez et gérez vos chauffeurs","Véhicules":"Votre parc et les attributions","Carte en direct":"Position de vos chauffeurs en ligne","Performances":"Courses et heures en ligne par chauffeur ou véhicule","Revenus":"Montants TTC, TVA 10 % et revenus des chauffeurs","Messagerie":"Messages de StrasDrive","Documents":"Pièces obligatoires de la société et leurs échéances","Compte société":"Informations et accès de votre compte"}[page];
+  const docStates=docTypes.map(k=>docState(info?.files.find(f=>f.kind===k)));
+  const eyebrow={"Accueil":"PILOTAGE","Carte en direct":"PILOTAGE","Chauffeurs":"ÉQUIPE","Véhicules":"ÉQUIPE","Revenus":"ARGENT","Performances":"ARGENT"}[page]||"SOCIÉTÉ";
+  const kpis={
+    "Accueil":[
+      {label:"Revenus chauffeurs aujourd’hui",value:money(fleet.today.net),icon:Wallet,tone:"gold",hint:`${fleet.today.count} course${fleet.today.count>1?"s":""} terminée${fleet.today.count>1?"s":""}`,onClick:()=>go("Revenus")},
+      {label:"En ligne",value:online.length,icon:Radio,tone:"green",hint:"Chauffeurs disponibles",onClick:()=>go("Chauffeurs","En ligne")},
+      {label:"Hors ligne",value:drivers.filter(d=>d.accepted&&!d.online).length,icon:Moon,tone:"violet",hint:"Chauffeurs de la flotte",onClick:()=>go("Chauffeurs","Hors ligne")},
+      {label:"Véhicules libres",value:vehicles.filter(v=>!v.taken).length,icon:KeyRound,tone:"cyan",hint:`Sur ${vehicles.length} véhicule${vehicles.length>1?"s":""}`,onClick:()=>go("Véhicules","Disponibles")},
+    ],
+    "Chauffeurs":[
+      {label:"Chauffeurs",value:drivers.filter(d=>d.accepted).length,icon:Users,tone:"cyan",hint:"Membres de la flotte",onClick:()=>setFilter("Tous")},
+      {label:"En ligne",value:online.length,icon:Radio,tone:"green",hint:"Disponibles en ce moment",onClick:()=>setFilter("En ligne")},
+      {label:"Invitations",value:drivers.filter(d=>!d.accepted).length,icon:Mailbox,tone:"amber",hint:"En attente de réponse",onClick:()=>setFilter("Invitations")},
+      {label:"Sans véhicule",value:drivers.filter(d=>d.accepted&&!assigned(d.id)).length,icon:UserX,tone:"red",hint:"À équiper",onClick:()=>setFilter("Sans véhicule")},
+    ],
+    "Véhicules":[
+      {label:"Véhicules",value:vehicles.length,icon:CarFront,tone:"cyan",hint:"Dans votre parc",onClick:()=>setFilter("Tous")},
+      {label:"Disponibles",value:vehicles.filter(v=>!v.taken).length,icon:KeyRound,tone:"green",hint:"Libres pour un chauffeur",onClick:()=>setFilter("Disponibles")},
+      {label:"Attribués",value:vehicles.filter(v=>v.taken).length,icon:Car,tone:"gold",hint:"En service",onClick:()=>setFilter("Attribués")},
+    ],
+    "Revenus":rows&&[
+      {label:"Montant TTC",value:money(gross),icon:Receipt,tone:"cyan",hint:`${report.reduce((n,r)=>n+Number(r.trips),0)} courses terminées`},
+      {label:"dont TVA 10 %",value:money(gross/11),icon:Percent,tone:"violet",hint:`HT : ${money(gross-gross/11)}`},
+      {label:"Commission et frais",value:money(gross-net),icon:HandCoins,tone:"red",hint:"StrasDrive et paiement"},
+      {label:"Revenus chauffeurs",value:money(net),icon:Wallet,tone:"gold",hint:"Après commission"},
+    ],
+    "Documents":info&&[
+      {label:"À jour",value:docStates.filter(x=>!["À déposer","Refusé","Expiré","Expire bientôt"].includes(x)).length,icon:FileCheck2,tone:"green",hint:`Sur ${docTypes.length} pièces obligatoires`},
+      {label:"À déposer ou refusés",value:docStates.filter(x=>["À déposer","Refusé","Expiré"].includes(x)).length,icon:FileWarning,tone:"red",hint:"Bloquent l’activité"},
+      {label:"Expirent bientôt",value:docStates.filter(x=>x==="Expire bientôt").length,icon:Clock3,tone:"amber",hint:"Dans les 30 jours"},
+    ],
+  }[page]||undefined;
   return <AdminShell groups={groupsNav} shortcuts={["fleet:Accueil","fleet:Chauffeurs","fleet:Véhicules","fleet:Revenus"]} brand={fleet.name} home="/contact?topic=fleet" allowInApp signOutTo="/login">
+    <AdminPage eyebrow={eyebrow} icon={(byName[page]||pages[0])[1]} title={page} subtitle={subtitle} kpis={kpis}>
     <div className="fleet-desk flex-col gap-4">
-    <header className="fleet-head"><h1>{page}</h1><p>{subtitle}</p></header>
     {error&&<p role="alert" className="input-error-msg">{error}</p>}
     {page==="Accueil"&&<>
-      <section className="fleet-hero"><small>Revenus chauffeurs aujourd’hui</small><strong>{money(fleet.today.net)}</strong><button onClick={()=>go("Revenus")}>{fleet.today.count} courses terminées →</button></section>
-      <div className="fleet-metrics">{[[online.length,"En ligne","Chauffeurs","En ligne"],[drivers.filter(d=>d.accepted&&!d.online).length,"Hors ligne","Chauffeurs","Hors ligne"],[vehicles.filter(v=>!v.taken).length,"Véhicules disponibles","Véhicules","Disponibles"]].map(([n,label,target,f])=><button key={label} onClick={()=>go(target,f)}><b>{n}</b>{label}</button>)}</div>
       <section className="card card-pad"><h2>À suivre</h2><button className="fleet-row" onClick={()=>go("Documents")}>Documents à compléter ou renouveler<strong>{info?alerts:"…"}</strong></button><button className="fleet-row" onClick={()=>go("Chauffeurs","Invitations")}>Invitations en attente<strong>{drivers.filter(d=>!d.accepted).length}</strong></button></section>
     </>}
     {page==="Chauffeurs"&&<><details className="card card-pad"><summary>Inviter un chauffeur</summary><form className="flex-col gap-2 mt-3" onSubmit={submit("invite")}><input className="input" aria-label="E-mail chauffeur" type="email" name="email" required/><button disabled={busy} className="btn btn-primary">Envoyer l’invitation</button></form></details>
@@ -106,7 +138,7 @@ export default function FleetManager({fleet,act,busy,submit}) {
       {toolbar("Rechercher",page==="Performances"?["Tous","Chauffeurs","Véhicules"]:["Tous"])}
       {[...groups.entries()].filter(([,g])=>match(g.label)).map(([id,g])=><div className="card card-pad fleet-row" key={id}><span>{g.label}<br/><small>{g.trips} courses{page==='Performances'&&' · '+g.hours.toLocaleString('fr-FR',{maximumFractionDigits:1})+' h en ligne'}</small></span><strong>{money(g.net)}</strong></div>)}{rows&&!groups.size&&<p>Aucune course terminée sur cette période.</p>}</>}
     {page==="Compte société"&&<section className="card card-pad flex-col gap-3"><h2>{fleet.name}</h2><p className="small muted">{drivers.filter(d=>d.accepted).length} chauffeur(s) · {vehicles.length} véhicule(s)</p><a className="btn btn-secondary" href="/contact">Contacter l’assistance</a><button className="btn btn-secondary" onClick={()=>signOut({callbackUrl:"/login"})}>Se déconnecter</button></section>}
-  </div></AdminShell>;
+  </div></AdminPage></AdminShell>;
 }
 export function FleetReviews(){
   const [items,setItems]=useState(null),[error,setError]=useState("");

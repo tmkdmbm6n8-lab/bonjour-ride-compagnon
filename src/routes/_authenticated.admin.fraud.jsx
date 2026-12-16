@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { ShieldAlert, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { ShieldAlert, ChevronLeft, ChevronRight, RefreshCw, ToggleRight, UserSearch, Gavel } from "lucide-react";
+import AdminPage, { num } from "@/components/admin/AdminPage";
 import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/archive-fetch";
@@ -88,19 +89,14 @@ function FraudPage() {
   }
   return (
     <AdminLayout>
-      <main className="mx-auto max-w-5xl px-4 py-6 text-foreground">
-        <header className="mb-6 flex items-center justify-between gap-3">
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
-            <ShieldAlert /> Suspicion de fraude
-          </h1>
-          <Button variant="outline" size="icon" aria-label="Actualiser les dossiers" onClick={load}>
-            <RefreshCw />
-          </Button>
-        </header>
-        <p className="mb-5 text-sm text-muted-foreground">
-          Ces indicateurs signalent une suspicion, pas une fraude prouvée. Toute suspension
-          nécessite une décision humaine motivée.
-        </p>
+      <AdminPage eyebrow="SÉCURITÉ" icon={ShieldAlert} title="Suspicion de fraude."
+        subtitle="Ces indicateurs signalent une suspicion, pas une fraude prouvée. Toute suspension nécessite une décision humaine motivée."
+        actions={<Button variant="outline" size="icon" aria-label="Actualiser les dossiers" onClick={load}><RefreshCw /></Button>}
+        kpis={[
+          { label: "Dossiers affichés", value: num(data?.cases?.length), icon: UserSearch, tone: "red", hint: "Chauffeurs à examiner sur cette page" },
+          { label: "Dispositifs actifs", value: data ? `${Object.keys(switches).filter((k) => data.settings[k]).length} / ${Object.keys(switches).length}` : "—", icon: ToggleRight, tone: "cyan", hint: "Contrôles automatiques allumés" },
+          { label: "Décisions prises", value: num(data?.cases?.reduce((n, r) => n + (r.decisions?.length || 0), 0)), icon: Gavel, tone: "violet", hint: "Sur les dossiers affichés" },
+        ]}>
         {error && (
           <p role="alert" className="mb-4 text-destructive">
             {error}
@@ -109,7 +105,7 @@ function FraudPage() {
         {!data && !error && <p role="status">Chargement…</p>}
         {data && (
           <>
-            <section className="mb-6 border-y border-border py-4">
+            <section className="card card-pad">
               <h2 className="mb-3 font-semibold">Activation des dispositifs</h2>
               {Object.entries(switches).map(([key, label]) => (
                 <label key={key} className="flex items-center justify-between gap-4 py-2 text-sm">
@@ -152,7 +148,7 @@ function FraudPage() {
             {data.cases.map((row) => (
               <article
                 key={row.driver_id}
-                className="mb-4 rounded-md border border-border bg-card p-4"
+                className="card card-pad"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -333,7 +329,7 @@ function FraudPage() {
             </div>
           </>
         )}
-      </main>
+      </AdminPage>
     </AdminLayout>
   );
 }

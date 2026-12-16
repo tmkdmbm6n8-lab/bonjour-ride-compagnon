@@ -1,0 +1,57 @@
+/* Habillage commun des pages d’administration, sur le modèle de « Charge du site ». */
+.adm-content > .adm-page { max-width: 1320px; }
+.adm-page-narrow { max-width: 1000px !important; margin-left: 0 !important; }
+.adm-page .site-monitor-header { flex-wrap: wrap; align-items: flex-end; }
+.adm-page-actions { flex-wrap: wrap; }
+.adm-page-kpis { margin: 24px 0 18px; }
+.monitor-kpi.tone-gold { --monitor-tone: #eab308; }
+.monitor-kpi.tone-red { --monitor-tone: #f87171; }
+.monitor-kpi.tone-blue { --monitor-tone: #60a5fa; }
+.adm-kpi-button { text-align: left; color: inherit; cursor: pointer; font: inherit; transition: border-color 0.15s, transform 0.15s; }
+.adm-kpi-button:hover { border-color: color-mix(in srgb, var(--monitor-tone) 45%, transparent); transform: translateY(-1px); }
+.adm-page-body { display: flex; flex-direction: column; gap: 16px; }
+.adm-page-body > * { margin-top: 0; }
+
+/* Le contenu des pages prend le même bleu nuit que les cartes de supervision. */
+.adm-page .card,
+.adm-page .table-wrap,
+.adm-page .monitor-card {
+  background: linear-gradient(135deg, #152132ee, #101824f5);
+  border: 1px solid #a9c6ef16;
+  border-radius: 19px;
+}
+.adm-page .table th { background: #ffffff05; color: #90a3bd; border-color: #a9c6ef14; }
+.adm-page .table td { border-color: #a9c6ef10; }
+.adm-page .table tbody tr:hover { background: #22d3ee08; }
+.adm-page .input,
+.adm-page select,
+.adm-page textarea { background: #0e1621; border-color: #a9c6ef22; }
+.adm-page .btn-secondary { background: #182131; border-color: #ffffff1c; color: #d7e3f2; }
+.adm-page .segmented { background: #101824; border-color: #a9c6ef1c; }
+.adm-page .muted, .adm-page .text-muted-foreground { color: #94a8c1; }
+.adm-page h2 { color: #edf4ff; }
+
+/* Barre d’outils d’une page : recherche, filtres, dates. */
+.adm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #a9c6ef16;
+  border-radius: 16px;
+  background: #101824cc;
+}
+.adm-toolbar > * { margin: 0 !important; }
+.adm-section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.adm-section-title h2 { font-size: 15px; font-weight: 600; }
+.adm-section-title span { color: #90a3bd; font-size: 12px; }
+
+@media (max-width: 767px) {
+  .adm-page { padding: 20px 14px !important; }
+  .adm-page .table-wrap:has(table.adm-cards) { background: none; border: 0; }
+  .adm-page table.adm-cards tbody tr { background: linear-gradient(135deg, #152132ee, #101824f5); border-color: #a9c6ef16; }
+  .adm-page-kpis { margin: 18px 0 14px; }
+  .adm-toolbar { padding: 10px; }
+}
+.adm-content > .adm-page { margin-left: 0; }

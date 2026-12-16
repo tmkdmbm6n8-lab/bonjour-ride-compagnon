@@ -4,6 +4,8 @@ import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/archive-fetch";
 import { money } from "@/components/ui/bits";
+import { Wallet, Users, HandCoins, Undo2, Smartphone, AlertTriangle } from "lucide-react";
+import AdminPage, { num } from "@/components/admin/AdminPage";
 
 export const Route = createFileRoute("/_authenticated/admin/debts")({
   head: () => ({
@@ -47,21 +49,16 @@ function DebtsPage() {
   const t = data?.totals;
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl p-4">
-        <h1 className="mb-2 text-2xl font-bold">Impayés</h1>
-        <p className="mb-4 text-sm text-muted-foreground">Toute intervention exige un motif et reste inscrite dans l’historique de la dette.</p>
-        {error && <p role="alert" className="mb-4 text-destructive">{error}</p>}
+      <AdminPage eyebrow="ARGENT" icon={Wallet} title="Les impayés." subtitle="Toute intervention exige un motif et reste inscrite dans l’historique de la dette."
+        kpis={[
+          { label: "Créances restantes", value: t ? euros(t.dueCents) : "—", icon: Wallet, tone: "red", hint: t ? `${num(t.riders)} passager${t.riders > 1 ? "s" : ""} endetté${t.riders > 1 ? "s" : ""}` : undefined, onClick: () => setFilters({ ...filters, status: "open" }) },
+          { label: "Avancé par StrasDrive", value: t ? euros(t.advancedCents) : "—", icon: HandCoins, tone: "amber", hint: t ? `Frais de régularisation : ${euros(t.feeCents)}` : undefined },
+          { label: "Montants récupérés", value: t ? euros(t.repaidCents) : "—", icon: Undo2, tone: "green", hint: "Remboursés par les passagers" },
+          { label: "Contestations", value: num(t?.disputed), icon: AlertTriangle, tone: "violet", hint: t ? `${num(t.activeDevices)} appareil(s) restreint(s) · ${num(t.disputedDevices)} contesté(s)` : undefined, onClick: () => setFilters({ ...filters, status: "disputed" }) },
+        ]}>
+        {error && <p role="alert" className="text-destructive">{error}</p>}
         {!data && !error && <p role="status">Chargement…</p>}
-        {t && (
-          <dl className="mb-6 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-            {[["Passagers endettés", t.riders], ["Créances restantes", euros(t.dueCents)], ["Avancé par StrasDrive", euros(t.advancedCents)],
-              ["Frais de régularisation", euros(t.feeCents)], ["Montants récupérés", euros(t.repaidCents)], ["Contestations", t.disputed],
-              ["Appareils restreints", t.activeDevices], ["Appareils contestés", t.disputedDevices]].map(([k, v]) => (
-              <div key={k} className="card p-3"><dt className="text-muted-foreground">{k}</dt><dd className="mono-nums text-lg font-semibold">{v}</dd></div>
-            ))}
-          </dl>
-        )}
-        <div className="mb-4 grid gap-2 sm:grid-cols-4">
+        <div className="adm-toolbar" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))" }}>
           <input className="input" placeholder="Passager ou course (identifiant)" value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
           <select className="input" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} aria-label="Statut">
             <option value="">Tous les statuts</option>
@@ -70,9 +67,9 @@ function DebtsPage() {
           <input className="input" type="date" aria-label="Du" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />
           <input className="input" type="date" aria-label="Au" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />
         </div>
-        {data?.debts.length === 0 && <p>Aucun impayé.</p>}
+        {data?.debts.length === 0 && <div className="card card-pad"><p className="muted">Aucun impayé pour ces filtres.</p></div>}
         {data?.debts.map((d) => (
-          <article key={d.id} className="card mb-3 p-4 text-sm">
+          <article key={d.id} className="card card-pad text-sm">
             <div className="flex flex-wrap justify-between gap-2">
               <strong>{statusLabels[d.status]} · reste {euros(d.due_cents)}</strong>
               <span className="text-muted-foreground">{new Date(d.created_at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}</span>
@@ -87,7 +84,7 @@ function DebtsPage() {
             </div>
           </article>
         ))}
-      </div>
+      </AdminPage>
     </AdminLayout>
   );
 }
