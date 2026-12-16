@@ -3294,7 +3294,11 @@ async function dispatchPool(db) {
     // Drivers holding a live turn (any driver of a wave): one ride at a time per driver.
     db
       .from("rides")
-      .select("id,offer_driver_id,offer_expires_at,dispatch_phase,dispatch_windows,fare,route,pickup")
+      // Only the two numbers the swap needs, not the whole fare and route (the route carries the map line):
+      // read on every offer poll, the full columns slowed the database at 300 drivers (load test, Dec 2026).
+      .select(
+        "id,offer_driver_id,offer_expires_at,dispatch_phase,dispatch_windows,pickup,earn:fare->driverEarnings,dur:route->durationSeconds",
+      )
       .eq("status", "searching")
       .in("dispatch_phase", ["priority", "nearest", "private", "destination"]),
   ]);
@@ -3302,7 +3306,9 @@ async function dispatchPool(db) {
   // A priority driver alone on a ride's turn (his 10 s): that ride, so a better paid one can replace it.
   const heldSolo = new Map();
   const heldNow = Date.now();
-  for (const ride of heldResult.data || []) {
+  for (const row of heldResult.data || []) {
+    const { earn, dur, ...rest } = row;
+    const ride = { ...rest, fare: { driverEarnings: earn }, route: { durationSeconds: dur } };
     for (const id of liveOfferIds(ride, heldNow)) {
       held.set(id, ride.id);
       const offer = ride.dispatch_windows?.offers?.[id];
