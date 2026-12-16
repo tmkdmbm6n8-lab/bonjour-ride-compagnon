@@ -398,13 +398,43 @@ export async function estimates(db, a, b) {
   );
   return { route, estimates: fares, source: "strasdrive", pricingMode: "tariff", tariffVersion: TARIFF_VERSION };
 }
+// Load-test diagnostics: every outgoing call (database, auth, routing) made while serving a load-test
+// account is timed, and a short summary rides back in the answer as `_db` (never for real accounts).
+const dbTrace = new AsyncLocalStorage();
+if (!globalThis.__vtcFetchTraced && typeof globalThis.fetch === "function") {
+  globalThis.__vtcFetchTraced = true;
+  const base = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const trace = dbTrace.getStore();
+    if (!trace) return base(input, init);
+    const started = Date.now();
+    try {
+      return await base(input, init);
+    } finally {
+      const url = String(input?.url || input || "");
+      const match = url.match(/\/(?:rest|auth|functions|storage)\/v1\/([^?]*)(?:\?(.*))?/);
+      const label = match ? match[1].slice(0, 40) : url.replace(/^https?:\/\//, "").split(/[/?]/)[0];
+      trace.push([label, String(init?.method || input?.method || "GET")[0], Date.now() - started]);
+    }
+  };
+}
+function traceSummary(trace, started) {
+  const sorted = [...trace].sort((a, b) => b[2] - a[2]);
+  return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), top: sorted.slice(0, 6) };
+}
 export async function handleVtc(input, context) {
   if (!isLoadTestEmail(context.claims?.email)) return announceAfter(input, context, () => handleVtcRequest(input, context, false));
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (!(await isLoadTestAccount(supabaseAdmin, context.userId)))
     return announceAfter(input, context, () => handleVtcRequest(input, context, false));
   // Every route computed while serving a load-test account uses OpenStreetMap, never Mapbox.
-  return announceAfter(input, context, () => routerScope.run(osrmRouteBetween, () => handleVtcRequest(input, context, true)));
+  const trace = [];
+  const started = Date.now();
+  const result = await dbTrace.run(trace, () =>
+    announceAfter(input, context, () => routerScope.run(osrmRouteBetween, () => handleVtcRequest(input, context, true))),
+  );
+  if (result && typeof result === "object" && !Array.isArray(result)) return { ...result, _db: traceSummary(trace, started) };
+  return result;
 }
 // Ride changes that the other participant's app must see at once (push, don't poll).
 const LIVE_RIDE_ACTIONS = new Set(["accept", "arrive", "start", "complete", "cancel", "cancel_no_show", "messages", "attachment", "rate"]);
