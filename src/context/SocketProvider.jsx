@@ -21,6 +21,8 @@ export function SocketProvider({ children }) {
       offerId = null,
       offerKey = null,
       offerMetadata = null,
+      // Ride named by the last "offer" wake-up: the next read asks only for that ride (one row).
+      hintedRide = null,
       stopped = false,
       inFlight = false;
     const fire = (event, data) => {
@@ -43,7 +45,9 @@ export function SocketProvider({ children }) {
       inFlight = true;
       try {
         if (view === "driver" && (session.user.role === "driver" || session.user.canDrive)) {
-          const res = await apiFetch("/api/drivers/offers", { signal });
+          const hint = hintedRide;
+          hintedRide = null;
+          const res = await apiFetch(hint ? `/api/drivers/offers?ride=${hint}` : "/api/drivers/offers", { signal });
           if (stopped) return;
           if (!res.ok) { setConnected(false); return; }
           const j = await res.json();
@@ -136,6 +140,7 @@ export function SocketProvider({ children }) {
                 fire("driver:location", { location: { lat: p.lat, lng: p.lng, heading: p.heading ?? null } });
               return;
             }
+            if (message?.event === "offer" && typeof p.rideId === "string") hintedRide = p.rideId;
             stopRefresh.wake();
           })
           .subscribe((state) => {

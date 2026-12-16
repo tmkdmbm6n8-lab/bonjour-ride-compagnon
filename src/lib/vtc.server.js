@@ -436,11 +436,13 @@ async function announceAfter(input, context, run) {
   return result;
 }
 const PLAN_PER_POLL = 2;
+// A driver poll advances a ride's dispatch only when the rider app missed its step by this long.
+const RESCUE_LATE_MS = 5000;
 const DISPATCH_DRIVER_COLUMNS =
   "id,user_id,is_online,is_approved,is_priority,location,vehicle,vehicle_class,accepts_classes,trip_prefs,cash_debt_exempt,documents_override,updated_at";
 // Planning may reuse the available-driver list for this long (Uber keeps it in memory); acceptance
 // still re-checks everything in SQL, so a driver who became busy meanwhile only loses a turn.
-const PLANNING_POOL_MS = 2000;
+const PLANNING_POOL_MS = 5000;
 // A free driver's fix is stored again only after this long or this distance.
 const IDLE_LOCATION_REFRESH_MS = 25000;
 const IDLE_LOCATION_MOVE_METERS = 250;
@@ -2013,14 +2015,25 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     // A load-test driver only ever sees load-test rides; real drivers never see them.
     const world = (q) => (sandbox ? q.eq("load_test", true) : q.eq("is_test", false));
     const searchingRides = () => world(admin.from("rides").select("*").eq("status", "searching"));
+    // Presence check first, shared 1 s by every poll of this server copy: with no ride searching in this
+    // world (real or load test, test offers included), no driver can hold an offer, so the answer costs
+    // no other database read (load test, Dec 2026: idle polls were most of the traffic).
+    const anySearching = await briefly(`anySearching:${sandbox ? "load" : "real"}`, 1000, async () => {
+      let presence = admin.from("rides").select("id").eq("status", "searching").limit(1);
+      presence = sandbox ? presence.eq("load_test", true) : presence.or("load_test.is.null,load_test.eq.false");
+      return required(await presence).length > 0;
+    });
+    if (!anySearching) return { offer: null };
+    // The wake-up carries the ride id: a driver woken for one ride reads only that row.
+    const hinted = /^[0-9a-f-]{36}$/i.test(q.get("ride") || "") ? q.get("ride") : null;
     // One read of the driver row (access and offer card), the test-offer check skipped for load-test
     // drivers, and the due rides shared 1 s by all polls of this server: fewer round trips per poll.
     const [meResult, passengerRide, test, turnResult, directResult, waitingResult] = await Promise.all([
       admin.from("drivers").select("*").eq("user_id", uid).single(),
       hasPassengerRide(admin, uid),
       sandbox ? null : pendingTestOffer(admin, uid),
-      searchingRides().contains("dispatch_windows", { offers: { [uid]: {} } }).limit(20),
-      searchingRides().eq("offer_driver_id", uid).limit(20),
+      hinted ? searchingRides().eq("id", hinted).limit(1) : searchingRides().contains("dispatch_windows", { offers: { [uid]: {} } }).limit(20),
+      hinted ? { data: [] } : searchingRides().eq("offer_driver_id", uid).limit(20),
       // Only the few rides whose step is due (no step yet, or its window ended), filtered by the database.
       briefly(`dueRides:${sandbox ? "load" : "real"}`, 1000, async () =>
         cachedOk(
@@ -2034,7 +2047,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const accessDriver = required(meResult);
     if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
     if (passengerRide) return { offer: null };
-    const byId = new Map([...required(turnResult), ...required(directResult)].map((ride) => [ride.id, ride]));
+    const byId = new Map(
+      [...required(turnResult), ...required(directResult)]
+        .filter((ride) => !hinted || individualOffer(ride, uid) || ride.offer_driver_id === uid)
+        .map((ride) => [ride.id, ride]),
+    );
     const waiting = required(waitingResult);
     if (!byId.size && !waiting.length && !test) return { offer: null };
     // At most PLAN_PER_POLL due rides per poll, most overdue first; the others are advanced by the
@@ -2043,9 +2060,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const dueAt = (ride) => Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || ride.created_at || "") || 0;
     // The due list is shared 1 s: a ride just planned by another poll of this server is left to it.
     const dueIds = waiting
-      .filter((ride) => rideNeedsPlanning(ride, pollAt) && !(pollAt - (planningNow.get(ride.id) || 0) < 1500))
+      // Waves are advanced by the order, a refusal and the rider app at nextAt; a driver poll only rescues
+      // a ride left more than RESCUE_LATE_MS past its step (rider app closed), one per poll.
+      .filter((ride) => rideNeedsPlanning(ride, pollAt - RESCUE_LATE_MS) && !(pollAt - (planningNow.get(ride.id) || 0) < 1500))
       .sort((a, b) => dueAt(a) - dueAt(b))
-      .slice(0, PLAN_PER_POLL)
+      .slice(0, 1)
       .map((ride) => ride.id);
     if (planningNow.size > 2000) planningNow.clear();
     for (const id of dueIds) planningNow.set(id, pollAt);

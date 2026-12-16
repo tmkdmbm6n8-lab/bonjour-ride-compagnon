@@ -22,3 +22,8 @@
 - Request budget: the published server answers about 80 requests/s through the Lovable Cloud database gateway whatever the database size (measured Dec 2026, 4X-Large), so the apps' background traffic is budgeted: native driver profile/wallet/earnings every 2 min and web account checks every 60 s when the live channel is up.
 
 - Priority drivers (secret by owner's choice: never named on public pages) are never throttled by fair share, always chain rides once chained rides are enabled (even when limited to test drivers), and a very profitable offer (`profitability` level `very_profitable`) reaches them with its own push title, sound (`best_offer.wav`), Android channel `best_offers` and green colour.
+
+## Offer polls (Dec 2026 load test)
+- `/api/drivers/offers` first checks, once per second per server copy, whether any ride is searching; none → `{offer:null}` with no other read.
+- Waves are advanced by the order, a refusal and the rider app calling back at `nextAt`. A driver poll only rescues one ride more than `RESCUE_LATE_MS` (5 s) past its step. No timers in the Worker (Lovable hosting has no Durable Objects).
+- The live "offer" wake-up carries `rideId`; apps pass `?ride=<id>` so the read is one row. Without it, the old lookup still works.
