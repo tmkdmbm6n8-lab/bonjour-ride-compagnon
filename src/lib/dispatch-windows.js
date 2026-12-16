@@ -4,7 +4,10 @@
 // driver at once woke hundreds of phones per ride and saturated the server (load test, Dec 2026).
 export const SEQUENTIAL_OFFER_SECONDS = 15;
 export const MAX_SEQUENTIAL_OFFERS = 10;
-export const PRIORITY_OFFER_SECONDS = 45;
+// Priority drivers keep their head start, one at a time too: the nearest priority driver first, at most
+// MAX_PRIORITY_TURNS of them (offering every ride to all of them at once woke ~20 phones per ride).
+export const PRIORITY_OFFER_SECONDS = 15;
+export const MAX_PRIORITY_TURNS = 3;
 const iso = (ms) => new Date(ms).toISOString();
 
 export function individualOffer(ride, driverId) {
@@ -45,11 +48,13 @@ export function planIndividualWindows(ride, pool, orderedIds, now) {
   // Rides planned before the sequential dispatch finish their broadcast as they were.
   if (phase === 'broadcast') return Date.parse(ride.offer_expires_at) <= now ? finish() : null;
   if (phase === 'priority' && pool.some((d) => offers[d.user_id]?.group === 'priority' && live(d.user_id))) return null;
-  if (!phase || phase === 'destination' || phase === 'private') {
-    const priority = pool.filter((d) => d.is_priority && !offers[d.user_id]);
-    if (priority.length) {
-      for (const d of priority) offers[d.user_id] = { group: 'priority', issuedAt: iso(now), expiresAt: iso(now + PRIORITY_OFFER_SECONDS * 1000) };
-      return { dispatch_phase: 'priority', offer_driver_id: null,
+  if (!phase || phase === 'destination' || phase === 'private' || phase === 'priority') {
+    const turns = Object.values(offers).filter((offer) => offer.group === 'priority').length;
+    const nextPriority = turns < MAX_PRIORITY_TURNS
+      ? orderedIds.find((id) => !offers[id] && pool.some((d) => d.user_id === id && d.is_priority)) : null;
+    if (nextPriority) {
+      offers[nextPriority] = { group: 'priority', issuedAt: iso(now), expiresAt: iso(now + PRIORITY_OFFER_SECONDS * 1000) };
+      return { dispatch_phase: 'priority', offer_driver_id: nextPriority,
         offer_expires_at: iso(now + PRIORITY_OFFER_SECONDS * 1000), dispatch_windows: { ...state, offers } };
     }
   }

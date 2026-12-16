@@ -3387,7 +3387,12 @@ async function assignOffer(db, r, pool, skipDestination = false) {
     const newly = newlyOfferedDriverIds(r, won, drivers);
     const step = { rideId: won.id, status: won.status, phase: won.dispatch_phase, nextAt: nextDispatchDeadline(won) || won.offer_expires_at || null };
     // Classic push for a phone in the background, and the live channel wakes open apps at once.
-    await Promise.all([pushRideOffer(db, won, newly), publishLive(newly, "offer", step), publishLive([won.rider_id], "ride", step)]);
+    // The rider is woken only when the ride's status changes (accepted, no driver...), not at each turn.
+    await Promise.all([
+      pushRideOffer(db, won, newly),
+      publishLive(newly, "offer", step),
+      won.status !== r.status ? publishLive([won.rider_id], "ride", step) : null,
+    ]);
     if (won.status === "no_drivers") await endRideOfferLiveActivities(db, won.id);
     return won;
   }
