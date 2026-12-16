@@ -25,6 +25,8 @@ object NativeLive {
     @Volatile var ready = false
         private set
     private val wake = Channel<String>(Channel.CONFLATED)
+    /** Appelé (fil principal) quand la voiture de la course en cours bouge. */
+    var onCarMoved: ((Double, Double, Double?) -> Unit)? = null
     private var socket: WebSocket? = null
     private var job: Job? = null
     private var heartbeat: Job? = null
@@ -77,7 +79,17 @@ object NativeLive {
                         AppLog.log("canal temps réel ${if (ready) "ouvert" else "refusé"}")
                         if (ready) wake.trySend("joined") else webSocket.close(1000, null)
                     }
-                    "broadcast" -> wake.trySend(m.optJSONObject("payload")?.optString("event") ?: "broadcast")
+                    "broadcast" -> {
+                        val inner = m.optJSONObject("payload")
+                        val event = inner?.optString("event") ?: "broadcast"
+                        val p = inner?.optJSONObject("payload")
+                        // Position de la voiture : la carte du client bouge sans redemander la course au serveur.
+                        if (event == "loc" && p != null && p.has("lat") && p.has("lng")) {
+                            val lat = p.optDouble("lat"); val lng = p.optDouble("lng")
+                            val heading = if (p.has("heading") && !p.isNull("heading")) p.optDouble("heading") else null
+                            Main.post { onCarMoved?.invoke(lat, lng, heading) }
+                        } else wake.trySend(event)
+                    }
                     "phx_error", "phx_close" -> webSocket.close(1000, null)
                 }
             }
@@ -105,7 +117,8 @@ object NativeLive {
     fun nextDelay(view: String, status: String?, nextAtMillis: Long?): Long {
         if (!ready) return 2_500L
         var delay = 30_000L
-        if (status in listOf("accepted", "arrived", "in_progress")) delay = if (view == "driver") 10_000L else 5_000L
+        // En course, la position de la voiture et chaque changement arrivent par le canal : secours seulement.
+        if (status in listOf("accepted", "arrived", "in_progress")) delay = if (view == "driver") 30_000L else 20_000L
         if (nextAtMillis != null && nextAtMillis > 0) delay = minOf(delay, maxOf(500L, nextAtMillis - System.currentTimeMillis() + 300))
         return delay
     }

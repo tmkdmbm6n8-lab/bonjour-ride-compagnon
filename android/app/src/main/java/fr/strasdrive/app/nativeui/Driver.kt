@@ -116,6 +116,7 @@ class DriverModel {
 
     private var loop: Job? = null
     private var lastSent = 0L
+    private var lastPoint: Location? = null
     private var lastOfferId = ""
     private var stopRing: (() -> Unit)? = null
     private var lastOfferWasMine = false
@@ -307,8 +308,13 @@ class DriverModel {
     private fun sendLocation(loc: Location) {
         if (!online && ride == null) return
         val now = System.currentTimeMillis()
-        if (now - lastSent < 3500) return
+        // Toutes les 4 s en course ; sinon toutes les 15 s ou après 150 m (comme Uber, voir src/lib/live-poll.js).
+        val last = lastPoint
+        val moved = if (last == null) Float.MAX_VALUE else last.distanceTo(loc)
+        val due = if (ride != null) now - lastSent >= 4_000 else now - lastSent >= 15_000 || moved >= 150f
+        if (!due) return
         lastSent = now
+        lastPoint = Location(loc)
         val body = json("lat" to loc.latitude, "lng" to loc.longitude)
         if (loc.hasBearing()) body.put("heading", loc.bearing.toDouble())
         if (loc.hasSpeed()) body.put("speed", loc.speed.toDouble())

@@ -26,6 +26,7 @@ import { restoreGoldCommission } from "./driver-gold-fare";
 import { fareForDriver } from "./driver-ride-fare.server";
 import { accountRating } from "./account-ratings.server";
 import { recordOnlineTime } from "./driver-online-time.server";
+import { advanceOnlineTime } from "./driver-online-time";
 import { driverReportMessage } from "./driver-reports";
 import { visibleChatMessages, CHAT_ACTIVE_STATUSES } from "./ride-chat";
 import { isPairBlocked, setUserBlock, listUserBlocks } from "./user-blocks.server";
@@ -434,6 +435,9 @@ async function announceAfter(input, context, run) {
   return result;
 }
 const PLAN_PER_POLL = 3;
+// A free driver's fix is stored again only after this long or this distance.
+const IDLE_LOCATION_REFRESH_MS = 20000;
+const IDLE_LOCATION_MOVE_METERS = 100;
 /** Whether a searching ride must be re-planned now: no step yet, a private offer, or its window ended. */
 function rideNeedsPlanning(ride, now = Date.now()) {
   if (!ride.dispatch_phase || ride.dispatch_phase === "private") return true;
@@ -1619,8 +1623,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (!validLocation(body)) throw new Error("Position invalide");
     // Sent every few seconds by every online phone: independent reads go out together.
     const [driverResult, ongoingResult] = await Promise.all([
-      db.from("drivers").select("is_online,location").eq("user_id", uid).single(),
-      db.from("rides").select("id").eq("driver_id", uid).in("status", active),
+      db.from("drivers").select("is_online,location,stats").eq("user_id", uid).single(),
+      db.from("rides").select("id,rider_id,status").eq("driver_id", uid).in("status", active),
     ]);
     const driver = required(driverResult);
     const ongoing = required(ongoingResult);
@@ -1634,6 +1638,18 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         }),
       );
       return { ok: true };
+    }
+    // A free driver who barely moved is already where dispatch thinks he is: nothing to write
+    // (positions are the heaviest traffic, Uber keeps them out of the main database).
+    const lastFix = Date.parse(driver.location?.observedAt || "");
+    if (
+      !ongoing.length &&
+      !body.destinationArrival &&
+      validLocation(driver.location) &&
+      Date.now() - lastFix < IDLE_LOCATION_REFRESH_MS &&
+      haversineDistance(driver.location.lat, driver.location.lng, body.lat, body.lng) * 1000 < IDLE_LOCATION_MOVE_METERS
+    ) {
+      return { ok: true, unchanged: true };
     }
     const { fakeGps } = await briefly("securitySettings", 5000, () => getSecuritySettings(admin));
     if (fakeGps.enabled && fakeGps.serverKinematicCheck && !plausibleDriverLocation(driver.location, body)) {
@@ -1674,22 +1690,28 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         );
       }
     }
-    await recordOnlineTime(admin, uid);
-    required(
-      await db
-        .from("drivers")
-        .update({
-          location: {
-            lat: body.lat,
-            lng: body.lng,
-            heading: Number.isFinite(body.heading) ? ((body.heading % 360) + 360) % 360 : null,
-            observedAt: new Date().toISOString(),
-          },
-          updated_at: new Date().toISOString(),
-        })
-        .eq("user_id", uid),
+    const location = {
+      lat: body.lat,
+      lng: body.lng,
+      heading: Number.isFinite(body.heading) ? ((body.heading % 360) + 360) % 360 : null,
+      observedAt: new Date().toISOString(),
+    };
+    // Position and online time in one write (they were two reads and two writes per fix).
+    const lastSeen = Date.parse(driver.stats?.onlineTime?.lastSeen || "");
+    const countTime = driver.is_online && !(Date.now() - lastSeen < 10000);
+    const patch = { location, updated_at: location.observedAt };
+    if (countTime) patch.stats = { ...driver.stats, onlineTime: advanceOnlineTime(driver.stats?.onlineTime, true, true) };
+    const written = required(
+      await db.from("drivers").update(patch).eq("user_id", uid).eq("is_online", driver.is_online).select("user_id"),
     );
-    await refreshDriverDestinationOffers(admin, uid);
+    // Status changed meanwhile: keep the position, the status change already settled online time.
+    if (!written.length) required(await db.from("drivers").update({ location, updated_at: location.observedAt }).eq("user_id", uid));
+    const riding = ongoing.find((ride) => ["accepted", "arrived", "in_progress"].includes(ride.status));
+    await Promise.all([
+      // The rider's map follows the car through the live channel instead of asking every 5 s.
+      riding ? publishLive([riding.rider_id], "loc", { rideId: riding.id, lat: location.lat, lng: location.lng, heading: location.heading }) : null,
+      ongoing.length ? null : refreshDriverDestinationOffers(admin, uid),
+    ]);
     return { ok: true };
   }
   if (p === "/api/drivers/nearby") {

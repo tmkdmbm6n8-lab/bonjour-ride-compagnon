@@ -10,6 +10,8 @@ final class NativeLive {
 
     /// Vrai quand le canal est rejoint : l'appli peut ralentir ses vérifications.
     private(set) var ready = false
+    /// Appelé quand la voiture de la course en cours bouge (latitude, longitude, cap).
+    var onCarMoved: ((Double, Double, Double?) -> Void)?
     /// Augmente à chaque message reçu : `waitFor` s'arrête dès qu'il change.
     private var generation = 0
     private var loop: Task<Void, Never>?
@@ -52,7 +54,8 @@ final class NativeLive {
     func nextDelay(view: String, status: String?, nextAt: Date?) -> Double {
         guard ready else { return 2.5 }
         var delay: Double = 30
-        if let status, ["accepted", "arrived", "in_progress"].contains(status) { delay = view == "driver" ? 10 : 5 }
+        // En course, la position de la voiture et chaque changement arrivent par le canal : secours seulement.
+        if let status, ["accepted", "arrived", "in_progress"].contains(status) { delay = view == "driver" ? 30 : 20 }
         if let nextAt { delay = min(delay, max(0.5, nextAt.timeIntervalSinceNow + 0.3)) }
         return delay
     }
@@ -90,7 +93,13 @@ final class NativeLive {
                 AppLog.log("canal temps réel \(ready ? "ouvert" : "refusé")")
                 if ready { opened = true; generation += 1 } else { ws.cancel(with: .normalClosure, reason: nil) }
             case "broadcast":
-                generation += 1
+                let inner = m.o("payload"), p = inner.o("payload")
+                // Position de la voiture : la carte du client bouge sans redemander la course au serveur.
+                if inner.s("event") == "loc", let lat = p["lat"] as? Double, let lng = p["lng"] as? Double {
+                    onCarMoved?(lat, lng, p["heading"] as? Double)
+                } else {
+                    generation += 1
+                }
             case "phx_error", "phx_close":
                 ws.cancel(with: .normalClosure, reason: nil)
             default:

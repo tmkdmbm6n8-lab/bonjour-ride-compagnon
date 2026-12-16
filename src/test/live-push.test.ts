@@ -13,8 +13,8 @@ describe('canal temps réel', () => {
     expect(liveTopic('', 'secret')).toBeNull();
   });
   it('ne transporte que des identifiants et des états, jamais d’adresse ni de prix', () => {
-    expect(livePayload({ rideId: 'r', status: 'accepted', pickup: { address: 'x' }, total: 12, name: 'Léa', nextAt: null }))
-      .toEqual({ rideId: 'r', status: 'accepted', nextAt: null });
+    expect(livePayload({ rideId: 'r', status: 'accepted', pickup: { address: 'x' }, total: 12, name: 'Léa', nextAt: null, lat: 48.5, lng: 7.7 }))
+      .toEqual({ rideId: 'r', status: 'accepted', nextAt: null, lat: 48.5, lng: 7.7 });
   });
   it('publie un message par destinataire unique, sans jamais lever d’erreur', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://p.supabase.co');

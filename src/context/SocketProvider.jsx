@@ -128,7 +128,16 @@ export function SocketProvider({ children }) {
         if (!topic || stopped) return;
         channel = supabase
           .channel(topic)
-          .on("broadcast", { event: "*" }, () => stopRefresh.wake())
+          .on("broadcast", { event: "*" }, (message) => {
+            // The car's position comes with the message: move it on the map without asking the server.
+            const p = message?.payload || {};
+            if (message?.event === "loc") {
+              if (Number.isFinite(p.lat) && Number.isFinite(p.lng))
+                fire("driver:location", { location: { lat: p.lat, lng: p.lng, heading: p.heading ?? null } });
+              return;
+            }
+            stopRefresh.wake();
+          })
           .subscribe((state) => {
             liveReady = state === "SUBSCRIBED";
             if (liveReady) stopRefresh.wake();

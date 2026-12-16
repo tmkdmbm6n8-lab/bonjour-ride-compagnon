@@ -8,6 +8,7 @@ import { setNativeOnlineIndicator } from "@/lib/live-activity-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSocket } from "@/context/SocketProvider";
 import { watchRefresh } from "@/lib/live-refresh";
+import { shouldSendFix } from "@/lib/live-poll";
 import { haversineDistance } from "@/lib/utils/geo";
 import { DESTINATION_ARRIVAL_METERS } from "@/lib/vtc-dispatch";
 import {
@@ -19,7 +20,6 @@ import {
   OPTIMISTIC_STATUS,
 } from "@/lib/offline-queue";
 
-const PING_INTERVAL_MS = 3500;
 
 /**
  * Owns the driver's live state: profile, online status, GPS streaming,
@@ -43,6 +43,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
 
   const watchIdRef = useRef(null);
   const lastPingRef = useRef(0);
+  const lastPointRef = useRef(null);
   const rideRef = useRef(null);
   const socketRef = useRef(null);
   const onEventRef = useRef(onEvent);
@@ -170,8 +171,10 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
       };
       setPosition(point);
       const now = Date.now();
-      if (now - lastPingRef.current >= PING_INTERVAL_MS && socketRef.current) {
+      // Every 4 s during a ride, else every 15 s or after 150 m (see live-poll.js).
+      if (socketRef.current && shouldSendFix({ now, lastAt: lastPingRef.current, last: lastPointRef.current, point, riding: Boolean(rideRef.current) })) {
         lastPingRef.current = now;
+        lastPointRef.current = point;
         socketRef.current.emit("driver:location", { ...point, rideId: rideRef.current?.id });
       }
     };
@@ -198,7 +201,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     const heartbeat =
       online && (nativeTracking || typeof navigator.geolocation?.getCurrentPosition === "function")
         ? setInterval(() => {
-            if (Date.now() - lastPingRef.current < 12000) return;
+            if (Date.now() - lastPingRef.current < 15000) return;
             // Suivi natif : l'immobilité n'envoie aucun point, on renvoie le dernier connu.
             if (nativeTracking && stopNative) {
               if (lastNativeFix) sendFix(lastNativeFix);

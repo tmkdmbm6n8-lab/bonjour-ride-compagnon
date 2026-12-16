@@ -1,6 +1,7 @@
 // Server → app wake-up channel (Supabase Realtime broadcast), the "push, don't poll" model.
 // Each user listens on one topic derived from a server secret, so topics cannot be guessed from a
-// user id, and payloads carry only identifiers and states (never addresses, names or prices):
+// user id, and payloads carry only identifiers, states and, for the rider of a ride, the car's position
+// (never addresses, names or prices):
 // the app fetches the details through the authenticated API when woken. Apps keep a slow fallback
 // poll, so a lost message only delays an update, it never loses it.
 import { createHmac } from "node:crypto";
@@ -26,7 +27,8 @@ export function liveConnection(userId) {
   return { url, key, topic, fallbackPollSeconds: LIVE_FALLBACK_POLL_SECONDS };
 }
 
-const SAFE_KEYS = new Set(["rideId", "status", "phase", "nextAt", "expiresAt"]);
+// Plus the car's position, sent only to the rider of that ride (who already sees it in the app).
+const SAFE_KEYS = new Set(["rideId", "status", "phase", "nextAt", "expiresAt", "lat", "lng", "heading"]);
 
 /** Keeps only identifiers and states in a payload. */
 export function livePayload(payload = {}) {

@@ -28,6 +28,15 @@ final class RiderModel: ObservableObject {
     func start() {
         task?.cancel()
         NativeLive.shared.start()
+        NativeLive.shared.onCarMoved = { [weak self] lat, lng, heading in
+            guard let self, var current = self.ride else { return }
+            var driver = current.o("driver")
+            var location: JSON = ["lat": lat, "lng": lng]
+            if let heading { location["heading"] = heading }
+            driver["location"] = location
+            current["driver"] = driver
+            self.ride = current
+        }
         task = Task {
             while !Task.isCancelled {
                 await refresh()

@@ -29,6 +29,7 @@ final class DriverModel: ObservableObject {
 
     private var loop: Task<Void, Never>?
     private var lastSent: Date = .distantPast
+    private var lastPoint: CLLocation?
     private var lastOfferId = ""
     private var stopRing: (() -> Void)?
     private var lastOfferWasMine = false
@@ -230,8 +231,13 @@ final class DriverModel: ObservableObject {
 
     private func sendLocation(_ loc: CLLocation) {
         guard online || ride != nil else { return }
-        if Date().timeIntervalSince(lastSent) < 3.5 { return }
+        // Toutes les 4 s en course ; sinon toutes les 15 s ou après 150 m (comme Uber, voir src/lib/live-poll.js).
+        let elapsed = Date().timeIntervalSince(lastSent)
+        let moved = lastPoint.map { loc.distance(from: $0) } ?? .greatestFiniteMagnitude
+        let due = ride != nil ? elapsed >= 4 : (elapsed >= 15 || moved >= 150)
+        if !due { return }
         lastSent = Date()
+        lastPoint = loc
         var body: JSON = ["lat": loc.coordinate.latitude, "lng": loc.coordinate.longitude]
         if loc.course >= 0 { body["heading"] = loc.course }
         if loc.speed >= 0 { body["speed"] = loc.speed }

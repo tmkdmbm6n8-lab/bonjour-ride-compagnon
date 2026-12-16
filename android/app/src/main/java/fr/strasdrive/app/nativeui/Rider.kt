@@ -1,5 +1,6 @@
 package fr.strasdrive.app.nativeui
 
+import org.json.JSONObject
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,14 @@ class RiderModel {
     fun start() {
         job?.cancel()
         NativeLive.start()
+        NativeLive.onCarMoved = { lat, lng, heading ->
+            ride?.let { current ->
+                val next = current.copy()
+                val driver = next.optJSONObject("driver") ?: Json().also { next.put("driver", it) }
+                driver.put("location", Json().put("lat", lat).put("lng", lng).put("heading", heading ?: JSONObject.NULL))
+                ride = next
+            }
+        }
         job = AppScope.launch {
             while (isActive) {
                 refresh()
