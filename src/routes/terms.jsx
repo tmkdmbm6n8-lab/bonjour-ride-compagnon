@@ -161,9 +161,9 @@ function TermsPage() {
           du chauffeur auprès de ses clients. L’abonnement coûte 19,99 € TTC par mois après sept jours d’essai offerts à
           la première souscription. Sans carte enregistrée, l’essai prend fin sans prélèvement. L’abonnement est
           renouvelé chaque mois et peut être résilié depuis le portail de facturation. Une résiliation programmée prend
-          effet à la fin de la période en cours. L’accès Gold est inclus pour les chauffeurs prioritaires. La commission
+          effet à la fin de la période en cours. La commission
           standard est de 10 %. Avec un abonnement Gold payant actif, elle passe à 5 % sur les courses ordinaires. Gold
-          payant actif et Gold inclus dans le statut prioritaire donnent droit à 0 % sur les courses avec les propres
+          payant actif donne droit à 0 % sur les courses avec les propres
           clients privés du chauffeur.
         </li>
         <li>
@@ -274,23 +274,22 @@ function TermsPage() {
       <h2>Information sur l’attribution des courses</h2>
       <p>
         L’attribution tient compte de la disponibilité du chauffeur, de la gamme demandée, des conditions de prise en
-        charge et des préférences de course compatibles. Le mécanisme donne d’abord accès aux chauffeurs marqués
-        prioritaires par l’administration, puis au chauffeur éligible le plus proche, puis aux autres chauffeurs
-        disponibles. Un mécanisme de partage équitable compare le gain par heure en ligne de la journée : un chauffeur non
-        prioritaire qui gagne plus de 30 % de plus par heure que la moyenne des autres chauffeurs disponibles laisse
+        charge et des préférences de course compatibles. Le mécanisme donne d’abord accès au chauffeur éligible le plus
+        proche, puis aux autres chauffeurs disponibles. Un mécanisme de partage équitable compare le gain par heure en ligne de la journée : un chauffeur
+        qui gagne plus de 30 % de plus par heure que la moyenne des autres chauffeurs disponibles laisse
         passer la course lorsqu’un autre chauffeur peut la prendre. Il ne s’applique qu’après une heure en ligne et
         20 € de gains dans la journée ; les chauffeurs qui refusent beaucoup de propositions ne sont pas comptés dans
         la moyenne, sans pénalité pour eux. Une course peut être acceptée directement depuis la notification. La première acceptation validée par le serveur attribue la
         course. Certaines courses se terminant près d’une gare ou d’un aéroport au moment d’une arrivée peuvent être
-        réservées aux chauffeurs Gold. Une arrivée ne garantit aucune réservation de retour. La priorité administrative
-        ne constitue pas une garantie de course ou de revenu. Les commissions applicables sont indiquées dans les
+        réservées aux chauffeurs Gold. Une arrivée ne garantit aucune réservation de retour. L’accès à la plateforme ne constitue pas
+        une garantie de course ou de revenu. Les commissions applicables sont indiquées dans les
         présentes Conditions.
       </p>
       <p>
         Les notes correspondent à des courses de la plateforme ; le tableau chauffeur présente les 500 dernières notes
         au maximum avec un délai de 12 heures. Les commentaires sont anonymisés : les chauffeurs ordinaires accèdent au
-        détail à partir de 50 notes et voient les commentaires positifs de 4 ou 5 étoiles, les prioritaires voient tous
-        les commentaires sans ce seuil, sans coordonnées des auteurs ; aucune note n’est présentée comme un contrôle
+        détail à partir de 50 notes et voient les commentaires positifs de 4 ou 5 étoiles, sans coordonnées des
+        auteurs ; aucune note n’est présentée comme un contrôle
         indépendant. Une réclamation sur une attribution ou une note peut être adressée à l’assistance : un membre de
         l’équipe l’examine et explique la décision.
       </p>

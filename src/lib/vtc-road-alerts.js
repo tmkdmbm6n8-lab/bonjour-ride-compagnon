@@ -11,7 +11,7 @@ export const RADAR_BEEP_MAX_MS = 10_000;
 export const NEARBY_RADIUS_KM = 25;
 
 export function assertRadarReportPermission(kind, isPriority) {
-  if (kind === 'radar' && isPriority !== true) throw new Error('Seuls les chauffeurs prioritaires peuvent ajouter un radar');
+  if (kind === 'radar' && isPriority !== true) throw new Error('Signalement de radar indisponible pour ce compte');
 }
 
 const distM = (a, b) => haversineDistance(a.lat, a.lng, b.lat, b.lng) * 1000;

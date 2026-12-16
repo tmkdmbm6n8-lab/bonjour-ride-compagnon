@@ -75,7 +75,7 @@ describe('ajout manuel réservé aux prioritaires', () => {
   it('vérifie le statut stocké côté serveur pour le chauffeur connecté', async () => {
     const chain: any = { select: vi.fn(() => chain), eq: vi.fn(() => chain), maybeSingle: vi.fn(async () => ({ data: { is_priority: false } })) };
     const admin: any = { from: vi.fn(() => chain) };
-    await expect(requireRadarReporter(admin, 'driver-id', 'radar')).rejects.toThrow('prioritaires');
+    await expect(requireRadarReporter(admin, 'driver-id', 'radar')).rejects.toThrow('indisponible');
     expect(chain.eq).toHaveBeenCalledWith('user_id', 'driver-id');
     chain.maybeSingle.mockResolvedValue({ data: { is_priority: true } });
     await expect(requireRadarReporter(admin, 'driver-id', 'radar')).resolves.toBeUndefined();
