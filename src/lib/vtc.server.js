@@ -1623,8 +1623,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (!validLocation(body)) throw new Error("Position invalide");
     // Sent every few seconds by every online phone: independent reads go out together.
     const [driverResult, ongoingResult] = await Promise.all([
-      db.from("drivers").select("is_online,location,stats").eq("user_id", uid).single(),
-      db.from("rides").select("id,rider_id,status").eq("driver_id", uid).in("status", active),
+      admin.from("drivers").select("is_online,location,stats").eq("user_id", uid).single(),
+      admin.from("rides").select("id,rider_id,status").eq("driver_id", uid).in("status", active),
     ]);
     const driver = required(driverResult);
     const ongoing = required(ongoingResult);
@@ -1701,11 +1701,13 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const countTime = driver.is_online && !(Date.now() - lastSeen < 10000);
     const patch = { location, updated_at: location.observedAt };
     if (countTime) patch.stats = { ...driver.stats, onlineTime: advanceOnlineTime(driver.stats?.onlineTime, true, true) };
+    // Service-role write (online time is a server-only column, as in recordOnlineTime); the row is
+    // the verified caller's own.
     const written = required(
-      await db.from("drivers").update(patch).eq("user_id", uid).eq("is_online", driver.is_online).select("user_id"),
+      await admin.from("drivers").update(patch).eq("user_id", uid).eq("is_online", driver.is_online).select("user_id"),
     );
     // Status changed meanwhile: keep the position, the status change already settled online time.
-    if (!written.length) required(await db.from("drivers").update({ location, updated_at: location.observedAt }).eq("user_id", uid));
+    if (!written.length) required(await admin.from("drivers").update({ location, updated_at: location.observedAt }).eq("user_id", uid));
     const riding = ongoing.find((ride) => ["accepted", "arrived", "in_progress"].includes(ride.status));
     await Promise.all([
       // The rider's map follows the car through the live channel instead of asking every 5 s.
