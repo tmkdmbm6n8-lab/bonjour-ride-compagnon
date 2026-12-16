@@ -4,13 +4,22 @@ import AdminLayout from '@/components/AdminLayout';
 import { apiFetch } from '@/lib/archive-fetch';
 import { Loading, VEHICLE_LABELS, money } from '@/components/ui/bits';
 import { useToast } from '@/components/ui/Toast';
-import { DEFAULT_PRICING, TARIFF_VERSION, tariffRuleProblem } from '@/lib/vtc-pricing';
+import { DEFAULT_PRICING, TARIFF_FIELDS, TARIFF_VERSION, tariffRuleProblem } from '@/lib/vtc-pricing';
 
 const FIELDS = [
   ['baseFare', 'Prix de base (€)'], ['perKmRate', 'Par kilomètre (€)'],
   ['perMinRate', 'Par minute (€)'], ['minimumFare', 'Prix minimum (€)'],
   ['supplement', 'Supplément après minimum (€)'],
 ];
+/** Barème d’origine (le code) ou baisse de 10 % de chaque montant, supplément compris. */
+const cents = n => Math.round(n * 100) / 100;
+const presetRules = factor => Object.entries(DEFAULT_PRICING).map(([vehicleType, rule]) => ({
+  ...rule, vehicleType, ...Object.fromEntries(TARIFF_FIELDS.map(key => [key, cents(rule[key] * factor)])),
+}));
+const sameAs = (rules, factor) => !!rules && presetRules(factor).every(p => {
+  const r = rules.find(x => x.vehicleType === p.vehicleType);
+  return r && TARIFF_FIELDS.every(key => Math.abs(r[key] - p[key]) < 0.001);
+});
 function AdminPricingPage() {
   const toast = useToast();
   const [rules, setRules] = useState(null);
@@ -40,6 +49,21 @@ function AdminPricingPage() {
     } catch (e) { toast(e.message, 'error'); }
     finally { setSaving(null); }
   }
+  async function applyPreset(factor) {
+    const label = factor === 1 ? 'Revenir aux tarifs d’origine pour toutes les catégories ?' : 'Baisser de 10 % tous les tarifs (prix de base, km, minute, minimum et supplément) ?';
+    if (!window.confirm(label + ' Les courses déjà réservées gardent leur prix.')) return;
+    setSaving('preset');
+    try {
+      for (const rule of presetRules(factor)) {
+        const response = await apiFetch('/api/admin/pricing', { method: 'PUT', body: JSON.stringify({ ...rule, tariffVersion: TARIFF_VERSION }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Enregistrement impossible');
+      }
+      setRules(presetRules(factor));
+      toast(factor === 1 ? 'Tarifs d’origine rétablis' : 'Tarifs baissés de 10 %', 'success');
+    } catch (e) { toast(e.message + ' — rechargez la page pour voir les tarifs enregistrés', 'error'); }
+    finally { setSaving(null); }
+  }
   async function saveProvider(value) {
     setSaving('address');
     try {
@@ -54,10 +78,18 @@ function AdminPricingPage() {
   if (!rules) return <Loading />;
   return <div className="flex-col gap-6">
     <header><h1>Tarification StrasDrive</h1><p className="muted mt-2">Le prix est calculé à partir de la distance et de la durée du trajet.</p></header>
+    <section className="card card-pad flex-col gap-3">
+      <h2>Tarifs en vigueur : {sameAs(rules, 1) ? 'tarifs d’origine' : sameAs(rules, 0.9) ? 'baisse de 10 %' : 'personnalisés'}</h2>
+      <p className="small muted">Un bouton applique ou annule la baisse de 10 % sur toutes les catégories d’un coup. Seuls les nouveaux devis changent.</p>
+      <div className="flex gap-3" style={{flexWrap:'wrap'}}>
+        <button type="button" className="btn btn-secondary" disabled={saving !== null || sameAs(rules, 0.9)} onClick={() => applyPreset(0.9)}>Baisser tous les tarifs de 10 %</button>
+        <button type="button" className="btn btn-primary" disabled={saving !== null || sameAs(rules, 1)} onClick={() => applyPreset(1)}>{saving === 'preset' ? 'Enregistrement…' : 'Revenir aux tarifs d’origine'}</button>
+      </div>
+    </section>
     <section className="card card-pad">
       <h2>Règle de calcul</h2>
       <p className="mt-3">Maximum entre le minimum et « base + kilomètres × prix/km + minutes × prix/minute », puis ajout du supplément.</p>
-      <p className="small muted mt-2">Le supplément Pet de 4 € s’ajoute après le minimum : son minimum de barème est de 16 €, avant l’ajustement éventuel de 0,02 €. Les secondes et les mètres sont conservés jusqu’à l’arrondi final au centime. Un tarif entier reçoit une réduction de 0,02 € si les minimums chauffeurs le permettent : 12,00 € devient 11,98 €. Les tarifs comportant déjà des centimes restent inchangés.</p>
+      <p className="small muted mt-2">Le supplément Pet s’ajoute après le minimum, avant l’ajustement éventuel de 0,02 €. Les secondes et les mètres sont conservés jusqu’à l’arrondi final au centime. Un tarif entier reçoit une réduction de 0,02 € si les minimums chauffeurs le permettent : 12,00 € devient 11,98 €. Les tarifs comportant déjà des centimes restent inchangés.</p>
     </section>
     <div className="grid gap-4" style={{gridTemplateColumns:'repeat(auto-fit,minmax(250px,1fr))'}}>
       {rules.map(rule => <section key={rule.vehicleType} className="card card-pad">
