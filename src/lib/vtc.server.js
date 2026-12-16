@@ -435,6 +435,11 @@ async function announceAfter(input, context, run) {
   return result;
 }
 const PLAN_PER_POLL = 3;
+const DISPATCH_DRIVER_COLUMNS =
+  "id,user_id,is_online,is_approved,is_priority,location,vehicle,vehicle_class,accepts_classes,trip_prefs,cash_debt_exempt,documents_override,updated_at";
+// Planning may reuse the available-driver list for this long (Uber keeps it in memory); acceptance
+// still re-checks everything in SQL, so a driver who became busy meanwhile only loses a turn.
+const PLANNING_POOL_MS = 2000;
 // A free driver's fix is stored again only after this long or this distance.
 const IDLE_LOCATION_REFRESH_MS = 20000;
 const IDLE_LOCATION_MOVE_METERS = 100;
@@ -1992,8 +1997,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const dueAt = (ride) => Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || ride.created_at || "") || 0;
     const dueIds = waiting.filter((ride) => rideNeedsPlanning(ride, pollAt)).sort((a, b) => dueAt(a) - dueAt(b)).slice(0, PLAN_PER_POLL).map((ride) => ride.id);
     if (dueIds.length) {
-      // Planning decides who is offered a ride, so it always reads the drivers afresh.
-      const [dueRows, allDrivers] = await Promise.all([searchingRides().in("id", dueIds), dispatchPool(admin)]);
+      // Planning may reuse a driver list read less than PLANNING_POOL_MS ago; acceptance re-checks in SQL.
+      const [dueRows, allDrivers] = await Promise.all([
+        searchingRides().in("id", dueIds),
+        briefly("dispatchPool", PLANNING_POOL_MS, () => dispatchPool(admin)),
+      ]);
       const pool = sameWorld(sandbox, allDrivers);
       const planned = await Promise.all(
         required(dueRows).map((ride) =>
@@ -3191,7 +3199,9 @@ async function pendingTestOffer(db, uid) {
 async function dispatchPool(db) {
   // Independent reads go out together: each sequential round trip used to add to every offer poll.
   const [online, testIds, activeRows, settings] = await Promise.all([
-    db.from("drivers").select("*").eq("is_online", true).eq("is_approved", true),
+    // Only what dispatch decides on: the stats and payout columns (a year of online time) made
+    // every planning read heavy (load test, Dec 2026).
+    db.from("drivers").select(DISPATCH_DRIVER_COLUMNS).eq("is_online", true).eq("is_approved", true),
     loadTestIds(db),
     db.from("rides").select("id,driver_id,rider_id,status,dropoff,live_route,is_test").in("status", active),
     getChainedRideSettings(db),
@@ -3224,21 +3234,24 @@ async function dispatchPool(db) {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
   const since = new Date(Date.parse(`${day}T00:00:00Z`) - 2 * 3600e3).toISOString();
   const ids = candidates.map((d) => d.user_id);
-  const [doneResult, modesResult] = await Promise.all([
-    db
-      .from("rides")
-      .select("driver_id,fare,completed_at")
-      .eq("status", "completed")
-      .eq("is_test", false)
-      .in("driver_id", ids)
-      .gte("completed_at", since),
+  const [done, modesResult] = await Promise.all([
+    // Today's earnings change slowly: read once a minute for every driver, only the amount.
+    briefly(`earnedToday:${day}`, 60000, async () =>
+      required(
+        await db
+          .from("rides")
+          .select("driver_id,completed_at,earn:fare->driverEarnings")
+          .eq("status", "completed")
+          .eq("is_test", false)
+          .gte("completed_at", since),
+      ),
+    ),
     db
       .from("driver_destination_modes")
       .select("user_id,activation_id,target")
       .in("user_id", ids)
       .not("activation_id", "is", null),
   ]);
-  const done = required(doneResult);
   const modes =
     modesResult.error?.code === "PGRST205" || modesResult.error?.code === "42P01" ? [] : required(modesResult);
   const modesByDriver = new Map(modes.map((mode) => [mode.user_id, mode]));
@@ -3246,7 +3259,7 @@ async function dispatchPool(db) {
   for (const x of done) {
     if (new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(x.completed_at)) !== day)
       continue;
-    earned[x.driver_id] = (earned[x.driver_id] || 0) + (Number(x.fare?.driverEarnings) || 0);
+    earned[x.driver_id] = (earned[x.driver_id] || 0) + (Number(x.earn) || 0);
   }
   return candidates.map((d) => {
     const mode = modesByDriver.get(d.user_id);
@@ -3340,7 +3353,7 @@ async function assignOffer(db, r, pool, skipDestination = false) {
     return closed || r;
   }
   // Load-test rides go only to load-test drivers, and real rides never reach them.
-  let drivers = sameWorld(r.load_test, pool || (await dispatchPool(db)));
+  let drivers = sameWorld(r.load_test, pool || (await briefly("dispatchPool", PLANNING_POOL_MS, () => dispatchPool(db))));
   if (r.load_test) drivers = drivers.filter((driver) => !driver.chainCandidate);
   const blockResult = await db
     .from("user_blocks")
