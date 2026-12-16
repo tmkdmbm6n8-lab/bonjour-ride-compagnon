@@ -55,7 +55,7 @@ function AdminRidesPage() {
         { label: 'Montant des courses', value: summary ? eur(summary.revenue) : '—', icon: Euro, tone: 'gold', hint: 'Courses terminées, TTC' },
       ]}>
       <div className="adm-toolbar">
-        <label htmlFor="admin-rides-day" className="small muted">Jour · heure de Paris</label>
+        <label htmlFor="admin-rides-day" className="small muted">Jour de réservation · heure de Paris</label>
         <input id="admin-rides-day" className="input" style={{ width: 'auto' }} type="date" value={day} onChange={event=>{setDay(event.target.value);setPage(1);}}/>
         {day&&<button className="btn btn-secondary btn-sm" onClick={()=>{setDay('');setPage(1);}}>Toutes les dates</button>}
       </div>

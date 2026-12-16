@@ -19,7 +19,7 @@ export async function adminRideList(admin, actor, q, serializeRide) {
     return { ...(await serializeRide(ride)), archived: Boolean(row.archived), source: 'ride' };
   }));
   const total = Number(index.total) || 0;
-  return { rides: out.filter(Boolean), pagination: { page, pages: Math.ceil(total / limit), total }, summary: await daySummary(admin, q.get('day')) };
+  return { rides: out.filter(Boolean), pagination: { page, pages: Math.ceil(total / limit), total }, summary: await daySummary(admin, q.get('day')).catch(() => null) };
 }
 
 const parisToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
