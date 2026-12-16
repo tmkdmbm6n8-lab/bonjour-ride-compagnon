@@ -608,6 +608,39 @@ export type Database = {
         }
         Relationships: []
       }
+      driver_day_stats: {
+        Row: {
+          day: string
+          declines: number
+          driver_id: string
+          earnings: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          declines?: number
+          driver_id: string
+          earnings?: number
+          updated_at?: string
+        }
+        Update: {
+          day?: string
+          declines?: number
+          driver_id?: string
+          earnings?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_day_stats_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       driver_destination_modes: {
         Row: {
           activation_id: string | null
@@ -2563,6 +2596,15 @@ export type Database = {
         Args: { fix: Json; target: Json }
         Returns: boolean
       }
+      dispatch_pool_snapshot: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      driver_offer_context: {
+        Args: { p_driver: string; p_load_test: boolean; p_ride?: string }
+        Returns: Json
+      }
+      driver_ping_context: { Args: { p_driver: string }; Returns: Json }
       finish_cancellation_operation: {
         Args: { _id: string; _lease: string; _result: Json }
         Returns: {
