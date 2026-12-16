@@ -9,6 +9,16 @@ const docTypes = ["Assurance professionnelle","Registre VTC","Justificatif d’e
 const money = value => Number(value).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
 const today = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const center = {lat:48.583,lng:7.747};
+const inDays = n => { const d=new Date(); d.setDate(d.getDate()+n); return new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).format(d); };
+const csvCell = v => /[;"\n]/.test(String(v)) ? '"'+String(v).replace(/"/g,'""')+'"' : String(v);
+const euros = n => Number(n).toFixed(2).replace(".",",");
+/** Relevé par chauffeur (Excel FR : séparateur « ; », virgule décimale). TVA transport de personnes : 10 % incluse dans le prix TTC. */
+function exportReport(rows, from, to, fleetName) {
+  const lines=[["Chauffeur","Véhicule","Courses","Heures en ligne","Montant TTC (€)","dont TVA 10 % (€)","Montant HT (€)","Commission et frais (€)","Revenus chauffeur (€)"]];
+  for(const r of rows){const g=Number(r.gross),n=Number(r.net);lines.push([r.driver,r.vehicle||"",r.trips,Number(r.hours||0).toFixed(1).replace(".",","),euros(g),euros(g/11),euros(g-g/11),euros(g-n),euros(n)]);}
+  const blob=new Blob(["\ufeff"+lines.map(l=>l.map(csvCell).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`releve-${fleetName.replace(/[^\p{L}\p{N}]+/gu,"-")}-${from}-au-${to}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
 async function desk(action,p={}) {
   const {data,error} = await supabase.rpc("sd_fleet_desk",{action,p});
   if(error) throw Error(error.message);
@@ -54,13 +64,17 @@ export default function FleetManager({fleet,act,busy,submit}) {
   const list=drivers.filter(d=>match(d.name+" "+(assigned(d.id)?.plate||"")) && (filter==="Tous" || (filter==="Invitations"&&!d.accepted)||(filter==="En ligne"&&d.online)||(filter==="Hors ligne"&&d.accepted&&!d.online)||(filter==="Sans véhicule"&&d.accepted&&!assigned(d.id))));
   const cars=vehicles.filter(v=>match(v.model+" "+v.plate) && (filter==="Tous" || (filter==="Disponibles"?!v.taken:v.taken)));
   const markers=online.filter(d=>d.location && match(d.name+" "+(assigned(d.id)?.plate||"")));
-  const alerts=info?docTypes.filter(k=>{const d=info.files.find(f=>f.kind===k);return !d||d.review==="Refusé"||(d.expiry&&d.expiry<today());}).length:0;
+  const soon=inDays(30);
+  const docState=d=>!d?"À déposer":d.review==="Refusé"?"Refusé":d.expiry&&d.expiry<today()?"Expiré":d.expiry&&d.expiry<=soon?"Expire bientôt":d.review||"En attente";
+  const alerts=info?docTypes.filter(k=>["À déposer","Refusé","Expiré","Expire bientôt"].includes(docState(info.files.find(f=>f.kind===k)))).length:0;
   const news=info?.news.filter(n=>filter!=="Non lus"||!n.read_at)||[];
   const report=rows||[], gross=report.reduce((s,r)=>s+Number(r.gross),0),net=report.reduce((s,r)=>s+Number(r.net),0);
   const groups=new Map();
   for(const r of report){const byCar=page==="Performances"&&filter==="Véhicules",key=byCar?r.vehicle:r.driver_id;
     const g=groups.get(key)||{label:byCar?r.vehicle:r.driver,trips:0,net:0,hours:0};g.hours+=Number(r.hours||0);g.trips+=Number(r.trips);g.net+=Number(r.net);groups.set(key,g);}
-  return <div className="fleet-desk">
+  return <div className="fleet-layout">
+    <nav className="fleet-side" aria-label="Navigation de la flotte"><strong>{fleet.name}</strong>{pages.map(([name,Icon])=><button aria-current={name===page?"page":undefined} key={name} onClick={()=>go(name)}><Icon size={18}/>{name}</button>)}</nav>
+    <div className="fleet-desk">
     <header><div><small>{fleet.name}</small><h1>{page}</h1></div><button ref={profile} className="fleet-profile" aria-label="Ouvrir le menu de la flotte" onClick={()=>setMenu(true)}><UserCircle size={28}/></button></header>
     {menu&&<dialog ref={dialog} className="fleet-dialog brand-theme" aria-label="Navigation de la flotte" onClose={()=>{setMenu(false);profile.current?.focus();}} onClick={e=>{if(e.target===dialog.current)dialog.current.close();}}>
       <div className="flex items-center justify-between"><strong>{fleet.name}</strong><button className="btn btn-secondary btn-sm" onClick={()=>dialog.current.close()}>Fermer</button></div>
@@ -78,15 +92,15 @@ export default function FleetManager({fleet,act,busy,submit}) {
       {toolbar("Plaque ou modèle",["Tous","Disponibles","Attribués"])}
       {cars.map(v=><div key={v.id} className="card card-pad"><strong>{v.model}</strong><p>{v.plate} · {drivers.find(d=>d.id===v.driver)?.name||"Disponible"}</p>{v.taken&&<button className="btn btn-secondary" disabled={busy} onClick={()=>act("release",{id:v.id,driver:v.driver})}>Libérer le véhicule</button>}</div>)}{!cars.length&&<p>Aucun véhicule correspondant.</p>}</>}
     {page==="Carte en direct"&&<><input className="input" aria-label="Rechercher sur la carte" placeholder="Nom du chauffeur ou plaque" value={query} onChange={e=>setQuery(e.target.value)}/><MapView center={center} drivers={markers} style={{height:"55dvh",borderRadius:20}}/><p>{markers.length} chauffeur(s) localisé(s)</p>{markers.map(d=><p key={d.id}>{d.name} · {assigned(d.id)?.plate||"Sans véhicule"}</p>)}</>}
-    {page==="Documents"&&<><a className="btn btn-secondary" href="/terms">Consulter les conditions générales</a>{docTypes.map(kind=>{const d=info?.files.find(f=>f.kind===kind);return <details className="card card-pad" key={kind}><summary>{kind}</summary><p>{d?d.name+" · "+d.review:"À déposer"}{d?.reason&&" · "+d.reason}{d?.expiry&&" · Échéance "+d.expiry}</p>{d&&<button className="btn btn-secondary" onClick={()=>execute(()=>download(kind))}>Télécharger</button>}<form onSubmit={e=>upload(e,kind)} className="flex-col gap-2 mt-3"><label>PDF · 2 Mo maximum<input type="file" name="file" accept="application/pdf" required className="input"/></label><label>Échéance facultative<input className="input" type="date" name="expiry" defaultValue={d?.expiry||""}/></label><button className="btn btn-primary">{d?"Remplacer":"Déposer"}</button></form></details>;})}</>}
+    {page==="Documents"&&<><p className="small muted">Une alerte apparaît 30 jours avant l’échéance. Pensez à indiquer la date de fin de validité.</p><a className="btn btn-secondary" href="/terms">Consulter les conditions générales</a>{docTypes.map(kind=>{const d=info?.files.find(f=>f.kind===kind);return <details className="card card-pad" key={kind}><summary>{kind} · <span className={["Refusé","Expiré","À déposer","Expire bientôt"].includes(docState(d))?"fleet-warn":"fleet-ok"}>{docState(d)}</span></summary><p>{d?d.name+" · "+d.review:"À déposer"}{d?.reason&&" · "+d.reason}{d?.expiry&&" · Échéance "+d.expiry}</p>{d&&<button className="btn btn-secondary" onClick={()=>execute(()=>download(kind))}>Télécharger</button>}<form onSubmit={e=>upload(e,kind)} className="flex-col gap-2 mt-3"><label>PDF · 2 Mo maximum<input type="file" name="file" accept="application/pdf" required className="input"/></label><label>Échéance facultative<input className="input" type="date" name="expiry" defaultValue={d?.expiry||""}/></label><button className="btn btn-primary">{d?"Remplacer":"Déposer"}</button></form></details>;})}</>}
     {page==="Messagerie"&&<><select className="input" aria-label="Messages à afficher" value={filter} onChange={e=>setFilter(e.target.value)}><option>Tous</option><option>Non lus</option></select>{news.map(n=><article className="card card-pad" key={n.id}><strong>{n.message}</strong><p className="small muted">{new Date(n.created_at).toLocaleString("fr-FR")}</p>{!n.read_at&&<button className="btn btn-secondary btn-sm" onClick={()=>execute(()=>desk("read",{id:n.id}))}>Marquer comme lu</button>}</article>)}{info&&!news.length&&<p>Aucun message à afficher.</p>}</>}
     {["Revenus","Performances"].includes(page)&&<><div className="fleet-tools"><label>Du<input className="input" type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label><label>Au<input className="input" type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/></label></div>
       {page==="Performances"&&info&&<details className="card card-pad"><summary>Limite par course en espèces · {info.cashLimit==null?"Désactivée":money(info.cashLimit)}</summary><form className="flex-col gap-2 mt-3" onSubmit={e=>{e.preventDefault();const limit=new FormData(e.currentTarget).get("limit");execute(()=>desk("cash",{limit}));}}><label>Maximum en euros · 0 pour bloquer, vide pour désactiver<input key={info.cashLimit} className="input" name="limit" type="number" min="0" max="99999999" step="0.01" defaultValue={info.cashLimit??""}/></label><button className="btn btn-secondary">Enregistrer la limite</button></form></details>}
-      {rows&&page==="Revenus"&&<section className="card card-pad"><h2>Courses terminées</h2><p className="fleet-row">Montant des courses<strong>{money(gross)}</strong></p><p className="fleet-row">Écart brut / net<strong>{money(gross-net)}</strong></p><p className="fleet-row">Revenus chauffeurs<strong>{money(net)}</strong></p></section>}
+      {rows&&page==="Revenus"&&<section className="card card-pad"><h2>Courses terminées</h2><p className="fleet-row">Montant des courses<strong>{money(gross)}</strong></p><p className="fleet-row">Montant HT (TVA 10 % incluse : {money(gross/11)})<strong>{money(gross-gross/11)}</strong></p><p className="fleet-row">Commission StrasDrive et frais<strong>{money(gross-net)}</strong></p><p className="fleet-row">Revenus chauffeurs<strong>{money(net)}</strong></p><button className="btn btn-secondary" disabled={!report.length} onClick={()=>exportReport(report,from,to,fleet.name)}>Exporter le relevé (CSV, Excel)</button></section>}
       {toolbar("Rechercher",page==="Performances"?["Tous","Chauffeurs","Véhicules"]:["Tous"])}
       {[...groups.entries()].filter(([,g])=>match(g.label)).map(([id,g])=><div className="card card-pad fleet-row" key={id}><span>{g.label}<br/><small>{g.trips} courses{page==='Performances'&&' · '+g.hours.toLocaleString('fr-FR',{maximumFractionDigits:1})+' h en ligne'}</small></span><strong>{money(g.net)}</strong></div>)}{rows&&!groups.size&&<p>Aucune course terminée sur cette période.</p>}</>}
-    {page==="Compte société"&&<section className="card card-pad flex-col gap-3"><h2>{fleet.name}</h2><a className="btn btn-secondary" href="/contact">Contacter l’assistance</a><button className="btn btn-secondary" onClick={()=>signOut({callbackUrl:"/login"})}>Se déconnecter</button></section>}
-  </div>;
+    {page==="Compte société"&&<section className="card card-pad flex-col gap-3"><h2>{fleet.name}</h2><p className="small muted">{drivers.filter(d=>d.accepted).length} chauffeur(s) · {vehicles.length} véhicule(s)</p><a className="btn btn-secondary" href="/contact">Contacter l’assistance</a><button className="btn btn-secondary" onClick={()=>signOut({callbackUrl:"/login"})}>Se déconnecter</button></section>}
+  </div></div>;
 }
 export function FleetReviews(){
   const [items,setItems]=useState(null),[error,setError]=useState("");

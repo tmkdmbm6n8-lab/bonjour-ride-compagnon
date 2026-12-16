@@ -27,6 +27,7 @@
 		0BE17E2A30D00D2F00A8BB67 /* NativeMediaViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BE17E1A30D00D2F00A8BB67 /* NativeMediaViews.swift */; };
 		0BE17E2E30D00D2F00A8BB67 /* NativeWebRiderHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BE17E2D30D00D2F00A8BB67 /* NativeWebRiderHome.swift */; };
 		0BE17E2C30D00D2F00A8BB67 /* NativeWebParity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BE17E2B30D00D2F00A8BB67 /* NativeWebParity.swift */; };
+		0BF1EE7A30D00D2F00A8BB67 /* NativeFleetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF1EE7930D00D2F00A8BB67 /* NativeFleetViews.swift */; };
 		18AE9160CBAD4C4F85060001 /* destination_gold.wav in Resources */ = {isa = PBXBuildFile; fileRef = 18AE9160CBAD4C4F85060002 /* destination_gold.wav */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -79,6 +80,7 @@
 		0BE17E1B30D00D2F00A8BB67 /* NativeMoreViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMoreViews.swift; sourceTree = "<group>"; };
 		0BE17E2D30D00D2F00A8BB67 /* NativeWebRiderHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeWebRiderHome.swift; sourceTree = "<group>"; };
 		0BE17E2B30D00D2F00A8BB67 /* NativeWebParity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeWebParity.swift; sourceTree = "<group>"; };
+		0BF1EE7930D00D2F00A8BB67 /* NativeFleetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeFleetViews.swift; sourceTree = "<group>"; };
 		0BE17E1C30D00D2F00A8BB67 /* NativeRiderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRiderViews.swift; sourceTree = "<group>"; };
 		0BE17E2F30D00D2F00A8BB67 /* NativeLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLive.swift; sourceTree = "<group>"; };
 		0BE17E1D30D00D2F00A8BB67 /* NativeRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRoot.swift; sourceTree = "<group>"; };
@@ -166,6 +168,7 @@
 				0BE17E1C30D00D2F00A8BB67 /* NativeRiderViews.swift */,
 				0BE17E2F30D00D2F00A8BB67 /* NativeLive.swift */,
 				0BE17E2B30D00D2F00A8BB67 /* NativeWebParity.swift */,
+				0BF1EE7930D00D2F00A8BB67 /* NativeFleetViews.swift */,
 				0BE17E2D30D00D2F00A8BB67 /* NativeWebRiderHome.swift */,
 				0BE17E1D30D00D2F00A8BB67 /* NativeRoot.swift */,
 				0BE17E1E30D00D2F00A8BB67 /* NativeSound.swift */,
@@ -347,6 +350,7 @@
 				0BE17E2130D00D2F00A8BB67 /* NativeRiderViews.swift in Sources */,
 				0BE17E3030D00D2F00A8BB67 /* NativeLive.swift in Sources */,
 				0BE17E2C30D00D2F00A8BB67 /* NativeWebParity.swift in Sources */,
+				0BF1EE7A30D00D2F00A8BB67 /* NativeFleetViews.swift in Sources */,
 				0BE17E2E30D00D2F00A8BB67 /* NativeWebRiderHome.swift in Sources */,
 				0BE17E2230D00D2F00A8BB67 /* NativeGuidance.swift in Sources */,
 				0BE17E2330D00D2F00A8BB67 /* NativeDriverHome.swift in Sources */,

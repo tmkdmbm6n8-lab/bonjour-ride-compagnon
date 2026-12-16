@@ -23,7 +23,10 @@ struct NativeRootView: View {
             case .signedIn:
                 VStack(spacing: 0) {
                     OfflineBanner()
-                    if session.driverMode && session.canDrive {
+                    // Un compte gérant de flotte ouvre son propre espace (couleurs du site), jamais l’administration.
+                    if session.user.b("fleetManager") && !(session.driverMode && session.canDrive) {
+                        FleetSpaceView()
+                    } else if session.driverMode && session.canDrive {
                         DriverRootView()
                     } else {
                         RiderRootView()

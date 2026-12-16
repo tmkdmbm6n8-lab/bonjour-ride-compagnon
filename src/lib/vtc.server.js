@@ -901,8 +901,21 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     }
     const fresh = method === "PATCH" ? required(await db.from("profiles").select("*").eq("id", uid).single()) : profile;
     const mode = q.get("view") === "driver" && canDrive ? "driver" : "rider";
-    const rating = await accountRating(admin, uid, mode);
-    return { user: { ...profileShape(fresh, context.claims.email), rating, role, canDrive } };
+    const [rating, ownedFleet] = await Promise.all([
+      accountRating(admin, uid, mode),
+      // A fleet manager's apps open the fleet space instead of the passenger screens.
+      admin.from("sd_fleets").select("name").eq("owner_id", uid).maybeSingle().then((r) => r.data, () => null),
+    ]);
+    return {
+      user: {
+        ...profileShape(fresh, context.claims.email),
+        rating,
+        role,
+        canDrive,
+        fleetManager: Boolean(ownedFleet),
+        fleetName: ownedFleet?.name || "",
+      },
+    };
   }
   if (p === "/api/geo/search") return sandbox ? geoSearch(q, fetch, "osm") : geoSearch(q);
   if (p === "/api/maps/speed-cameras" && method === "GET") {

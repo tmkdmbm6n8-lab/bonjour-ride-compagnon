@@ -288,6 +288,22 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
       const { publicVtc } = await import("./vtc.server");
       return jsonResponse(await publicVtc({ path: pathname, method: "POST", body }));
     }
+    // Fleet space of the apps: the same SQL functions as the web fleet desk, run with the user's own session,
+    // so every permission check stays in the database. Activating a fleet stays an admin action on the web.
+    if (pathname === "/api/fleet" && request.method === "POST") {
+      const desk = body?.["desk"] === true;
+      const action = typeof body?.["action"] === "string" ? (body["action"] as string) : "view";
+      const payload = body?.["payload"] && typeof body["payload"] === "object" ? body["payload"] : {};
+      const allowed = desk
+        ? ["view", "report", "cash", "read", "download"]
+        : ["view", "owner", "accept", "decline", "invite", "vehicle", "remove", "claim", "release"];
+      if (!allowed.includes(action)) throw new NativeApiError(400, "Action non disponible dans l’application", "FLEET_ACTION");
+      const { data, error } = desk
+        ? await context.supabase.rpc("sd_fleet_desk" as never, { action, p: payload } as never)
+        : await context.supabase.rpc("sd_fleet" as never, { action, payload } as never);
+      if (error) throw new NativeApiError(400, error.message, "FLEET_ERROR");
+      return jsonResponse({ result: data });
+    }
     const { handleVtc } = await import("./vtc.server");
     const result = await handleVtc({ path, method: request.method, body }, context);
     return jsonResponse(result);

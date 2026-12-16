@@ -55,10 +55,14 @@ export default function FleetWorkspace() {
   const { data, status } = useSession();
   const id = data?.user?.id;
   return <div className="landing-page brand-theme" style={{ minHeight: "100dvh", padding: "24px 16px" }}>
-    <main className="flex-col gap-4" style={{ maxWidth: 840, margin: "0 auto" }}>
+    <main className="flex-col gap-4" style={{ maxWidth: 1180, margin: "0 auto" }}>
       <a href="/" className="small muted">StrasDrive</a>
       {id ? <FleetAccount key={id} /> : status === "loading" ? <p>Chargement…</p> :
-        <a href={"/login?callbackUrl=" + encodeURIComponent(fleetUrl)} className="btn btn-primary">Se connecter à ma flotte</a>}
+        <section className="card card-pad flex-col gap-3" style={{ maxWidth: 440, width: "100%", margin: "12vh auto 0" }}>
+          <h1 style={{ fontSize: "1.6rem" }}>Espace flotte</h1>
+          <p className="small muted">Gérez vos chauffeurs, vos véhicules, vos documents et vos revenus.</p>
+          <a href={"/login?callbackUrl=" + encodeURIComponent(fleetUrl)} className="btn btn-primary">Se connecter à ma flotte</a>
+        </section>}
     </main></div>;
 }
 

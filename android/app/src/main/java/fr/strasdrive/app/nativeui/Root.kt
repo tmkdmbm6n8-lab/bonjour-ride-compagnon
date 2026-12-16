@@ -62,7 +62,8 @@ private fun SignedInView() {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         OfflineBanner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (driver) DriverSpace() else RiderRootView()
+            // Un compte gérant de flotte ouvre son propre espace (couleurs du site), jamais l’administration.
+            if (Session.user.b("fleetManager") && !driver) FleetSpace() else if (driver) DriverSpace() else RiderRootView()
         }
     }
 }
