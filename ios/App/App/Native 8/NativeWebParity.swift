@@ -359,7 +359,7 @@ struct WebDriverMenuView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
             .padding(.top, 8)
-            if session.isAdmin { WebButton(title: "Administration") { WebFallback.open("/admin") } }
+            // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
             HStack {
                 Spacer()
                 Button { confirmSignOut = true } label: {
@@ -1922,7 +1922,7 @@ struct WebRiderMenuView: View {
                 Text("Les informations de votre compte").font(.system(size: 15.2)).foregroundColor(WebTheme.slate)
             }
             if session.canDrive { WebButton(title: "Passer en mode Chauffeur", icon: "arrow.left.arrow.right") { session.setDriverMode(true) } }
-            if session.isAdmin { WebButton(title: "Administration") { WebFallback.open("/admin") } }
+            // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
             if let u = user, !session.canDrive, u.s("role") != "driver" {
                 Button { push = "become" } label: {
                     HStack(spacing: 14) {

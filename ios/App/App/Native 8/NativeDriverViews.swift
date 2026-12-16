@@ -1306,7 +1306,7 @@ struct DriverMenuView: View {
                     }
                     .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
-                    if session.isAdmin { Button { WebFallback.open("/admin") } label: { Text("Administration") }.buttonStyle(GoldButtonStyle(filled: false)) }
+            // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
                     Button { session.setDriverMode(false) } label: { Text("Passer en mode passager") }
                         .buttonStyle(GoldButtonStyle(filled: false))
                     Button { confirmSignOut = true } label: { Label("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right") }

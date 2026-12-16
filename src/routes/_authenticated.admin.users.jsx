@@ -9,9 +9,9 @@ import Modal from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/archive-auth';
 import { Avatar, Loading, Empty, money } from '@/components/ui/bits';
-import { formatRelativeTime } from '@/lib/utils/geo';
 
 const ROLE_BADGE = { rider: 'badge-info', driver: 'badge-gold', admin: 'badge-danger' };
+const ROLE_LABEL = { rider: 'Passager', driver: 'Chauffeur', admin: 'Admin' };
 
 function DeleteAccountModal({ user, onClose, onDeleted }) {
   const toast = useToast();
@@ -66,23 +66,26 @@ function AdminUsersPage() {
   const [users, setUsers] = useState(null);
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
 
   useEffect(() => {
     let ignore = false;
     const timer = setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ limit: '30' });
+        const params = new URLSearchParams({ limit: '30', page: String(page) });
         if (q.trim()) params.set('q', q.trim());
         if (role) params.set('role', role);
         const res = await fetch(`/api/admin/users?${params}`);
         const data = await res.json();
-        if (!ignore && res.ok) setUsers(data.users);
+        if (!ignore && res.ok) { setUsers(data.users); setPagination(data.pagination || null); }
       } catch {
         if (!ignore) setUsers([]);
       }
     }, 300);
     return () => { ignore = true; clearTimeout(timer); };
-  }, [q, role]);
+  }, [q, role, page]);
+  useEffect(() => setPage(1), [q, role]);
 
   return (
     <div className="content-pad">
@@ -96,7 +99,7 @@ function AdminUsersPage() {
         </div>
         <div className="segmented">
           {['', 'rider', 'driver', 'admin'].map((r) => ( <button key={r || 'all'} className={role === r ? 'active' : ''} onClick={() => setRole(r)}>
-              {r === '' ? 'Tous' : r[0].toUpperCase() + r.slice(1)}
+              {r === '' ? 'Tous' : ROLE_LABEL[r]}
             </button>
           ))}
         </div>
@@ -112,10 +115,9 @@ function AdminUsersPage() {
               <tr>
                 <th>Utilisateur</th>
                 <th>Rôle</th>
-                <th>Note</th>
+                <th>Téléphone</th>
                 <th>Portefeuille</th>
                 <th>Inscription</th>
-                <th>Dernière activité</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -125,16 +127,15 @@ function AdminUsersPage() {
                     <div className="flex items-center gap-2">
                       <Avatar name={u.name} size="sm" />
                       <div>
-                        <div className="small" style={{ fontWeight: 600 }}>{u.name}</div>
+                        <div className="small" style={{ fontWeight: 600 }}>{u.name || 'Sans nom'}</div>
                         <div className="tiny muted">@{u.username}</div>
                       </div>
                     </div>
                   </td>
-                  <td><span className={`badge ${ROLE_BADGE[u.role] || 'badge-neutral'}`}>{u.role}</span></td>
-                  <td className="small mono-nums">{(u.rating?.average ?? 5).toFixed(1)}</td>
+                  <td><span className={`badge ${ROLE_BADGE[u.role] || 'badge-neutral'}`}>{ROLE_LABEL[u.role] || u.role}</span></td>
+                  <td className="small mono-nums">{u.phone || '—'}</td>
                   <td className="small mono-nums">{money(u.wallet?.balance || 0)}</td>
-                  <td className="tiny muted">{new Date(u.createdAt).toLocaleDateString()}</td>
-                  <td className="tiny muted">{u.lastLoginAt ? formatRelativeTime(u.lastLoginAt) : '—'}</td>
+                  <td className="tiny muted">{new Date(u.createdAt).toLocaleDateString('fr-FR')}</td>
                   <td>
                     {u._id !== session?.user?.id && (
                       <button type="button" className="btn btn-danger btn-sm" onClick={() => setToDelete(u)} aria-label={`Supprimer le compte de ${u.name || u.username}`}>
@@ -146,6 +147,13 @@ function AdminUsersPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {pagination && pagination.pages > 1 && (
+        <div className="flex items-center justify-center gap-3 mt-4">
+          <button type="button" className="btn btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>Précédent</button>
+          <span className="small muted">{pagination.page} / {pagination.pages} · {pagination.total} comptes</span>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={page >= pagination.pages} onClick={() => setPage((n) => n + 1)}>Suivant</button>
         </div>
       )}
       {toDelete && (

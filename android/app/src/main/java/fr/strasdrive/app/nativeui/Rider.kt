@@ -328,7 +328,7 @@ fun ProfileView(showBack: Boolean = true) {
                 Session.switchDriverMode(!Session.driverMode)
             }
         }
-        if (Session.isAdmin) GoldButton("Administration", filled = false) { WebFallback.open("/admin") }
+        // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
         if (!Session.canDrive && !Session.isAdmin) GoldButton("Devenir chauffeur", filled = false) { nav.push { BecomeDriverView() } }
         ChevronRow("Mes courses") { nav.push { RidesListView("rider") } }
         ChevronRow("Portefeuille") { nav.push { WalletView() } }

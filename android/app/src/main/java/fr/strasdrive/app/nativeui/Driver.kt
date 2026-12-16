@@ -1148,7 +1148,7 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
             ListRow(Lucide.ShieldCheck, "Sécurité & Charte", "Conseils et respect de la législation") { safetyOpen = true }
         }
-        if (Session.isAdmin) GoldButton("Administration", filled = false) { WebFallback.open("/admin") }
+        // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
         // .drv-logout-btn : pilule rouge centrée.
         Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) {
             Row(

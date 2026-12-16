@@ -842,10 +842,7 @@ struct ProfileView: View {
                     Text(session.driverMode ? "Passer en mode passager" : "Passer en mode chauffeur")
                 }.buttonStyle(GoldButtonStyle(filled: false))
             }
-            if session.isAdmin {
-                Button { WebFallback.open("/admin") } label: { Text("Administration") }
-                    .buttonStyle(GoldButtonStyle(filled: false))
-            }
+            // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
             if !session.canDrive && !session.isAdmin {
                 NavigationLink(destination: BecomeDriverView()) { Text("Devenir chauffeur") }
                     .buttonStyle(GoldButtonStyle(filled: false))

@@ -277,6 +277,10 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
     if (pathname === "/api/auth/signup" || pathname === "/api/auth/recover") {
       return await nativePublicAuth(request, pathname);
     }
+    // The administration is reachable only from a web browser, never from the iPhone or Android apps.
+    if (pathname.startsWith("/api/admin/") || pathname === "/api/admin") {
+      throw new NativeApiError(403, "L’administration est accessible uniquement depuis un navigateur.", "ADMIN_WEB_ONLY");
+    }
     const context = await authenticate(request);
     const body = await jsonBody(request);
     // Scanning a driver's QR code uses the same public exchange as the web page.

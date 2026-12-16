@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import PassengerInfo from '@/components/driver/PassengerInfo';
 import AdminLayout from '@/components/AdminLayout';
 import { passengerDisplayName } from '@/lib/passenger-name';
-vi.mock('@/components/shell/AppShell', () => ({ default: ({ nav, variant, children }: any) => <div data-testid="shell" data-variant={variant}>{nav.map((n: any) => <a key={n.href} href={n.href}>{n.label}</a>)}{children}</div> }));
+vi.mock('@/components/admin/AdminShell', () => ({ default: ({ groups, children }: any) => <div data-testid="shell" data-variant="admin">{groups.flatMap((g: any) => g.items).map((n: any) => <a key={n.href} href={n.href}>{n.label}</a>)}{children}</div>, insideNativeApp: () => false }));
 afterEach(cleanup);
 describe('fiche passager et accès admin', () => {
   it('conserve les prénoms et seulement l’initiale du nom, même déjà abrégé', () => {

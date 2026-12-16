@@ -113,7 +113,7 @@ fun RiderMenuView() {
             Text("Les informations de votre compte", style = txt(15.2f, color = rgb(0x94A3B8)), modifier = Modifier.padding(top = 4.dp))
         }
         if (Session.canDrive) GoldButton("Passer en mode Chauffeur", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(true) }
-        if (Session.isAdmin) GoldButton("Administration", filled = false) { WebFallback.open("/admin") }
+        // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
         if (u != null && !Session.canDrive && u.s("role") != "driver") {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(rgb(0x2A2315), rgb(0x161310))))

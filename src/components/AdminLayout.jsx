@@ -19,32 +19,46 @@ import {
 import { useEffect } from "react";
 import { registerDriverPush } from "@/lib/native-push";
 import { useRouter } from "@tanstack/react-router";
-import AppShell from "@/components/shell/AppShell";
+import AdminShell from "@/components/admin/AdminShell";
 import { prefetchAdminScreens } from "@/lib/offline-prefetch";
 
-const NAV = [
-  { href: "/admin/dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
-  { href: "/admin/monitoring", label: "Charge du site", icon: Activity },
-  { href: "/admin/security", label: "Sécurité & Fraude", icon: ShieldAlert },
-  { href: "/admin/fraud", label: "Suspicion de fraude", icon: TriangleAlert },
-  { href: "/admin/debts", label: "Impayés", icon: TriangleAlert },
-  { href: "/admin/chained-rides", label: "Courses enchaînées", icon: Repeat2 },
-  { href: "/admin/rides", label: "Courses", icon: Route },
-  { href: "/admin/drivers", label: "Chauffeurs", icon: Car },
-  { href: "/admin/users", label: "Utilisateurs", icon: Users },
-  { href: "/admin/pricing", label: "Tarification", icon: DollarSign },
-  { href: "/admin/support", label: "Assistance", icon: Inbox },
-  { href: "/admin/driver-feedback?kind=idea", label: "Idées", icon: Lightbulb },
-  { href: "/admin/driver-feedback?kind=report", label: "Signalements", icon: TriangleAlert },
-  { href: "/admin/chat-evidence", label: "Échanges signalés", icon: MessagesSquare },
-  { href: "/admin/content-reports", label: "Modération", icon: MessagesSquare },
-  { href: "/admin/support?archive=1", label: "Archives", icon: Archive },
+// Grouped by job: one glance tells where to go (the flat list of 16 entries did not).
+const GROUPS = [
+  { title: "Pilotage", items: [
+    { href: "/admin/dashboard", label: "Vue d’ensemble", short: "Accueil", icon: LayoutDashboard },
+    { href: "/admin/monitoring", label: "Charge du site", icon: Activity },
+  ] },
+  { title: "Activité", items: [
+    { href: "/admin/rides", label: "Courses", icon: Route },
+    { href: "/admin/chained-rides", label: "Courses enchaînées", icon: Repeat2 },
+    { href: "/admin/drivers", label: "Chauffeurs", icon: Car },
+    { href: "/admin/users", label: "Utilisateurs", icon: Users },
+  ] },
+  { title: "Argent", items: [
+    { href: "/admin/pricing", label: "Tarification", icon: DollarSign },
+    { href: "/admin/debts", label: "Impayés", icon: TriangleAlert },
+  ] },
+  { title: "Sécurité", items: [
+    { href: "/admin/security", label: "Sécurité & Fraude", icon: ShieldAlert },
+    { href: "/admin/fraud", label: "Suspicion de fraude", icon: TriangleAlert },
+    { href: "/admin/chat-evidence", label: "Échanges signalés", icon: MessagesSquare },
+    { href: "/admin/content-reports", label: "Modération", icon: MessagesSquare },
+  ] },
+  { title: "Assistance", items: [
+    { href: "/admin/support", label: "Assistance", icon: Inbox },
+    { href: "/admin/driver-feedback?kind=idea", label: "Idées", icon: Lightbulb },
+    { href: "/admin/driver-feedback?kind=report", label: "Signalements", icon: TriangleAlert },
+    { href: "/admin/support?archive=1", label: "Archives", icon: Archive },
+  ] },
 ];
+const NAV = GROUPS.flatMap((group) => group.items);
+const SHORTCUTS = ["/admin/dashboard", "/admin/rides", "/admin/drivers", "/admin/support"];
 
 export default function AdminLayout({ children }) {
   const router = useRouter();
   useEffect(() => {
-    registerDriverPush({ audience: "admin" });
+    // No push registration inside the apps: the administration is web only.
+    if (!window.Capacitor?.isNativePlatform?.()) registerDriverPush({ audience: "admin" });
   }, []);
   // Admin tabs stay openable without network.
   useEffect(() => {
@@ -58,9 +72,9 @@ export default function AdminLayout({ children }) {
   }, [router]);
   return (
     <>
-      <AppShell nav={NAV} variant="admin">
+      <AdminShell groups={GROUPS} shortcuts={SHORTCUTS}>
         {children}
-      </AppShell>
+      </AdminShell>
     </>
   );
 }

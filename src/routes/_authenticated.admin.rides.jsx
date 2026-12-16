@@ -10,6 +10,7 @@ import { RideStatusBadge, Loading, Empty, VEHICLE_LABELS, money } from '@/compon
 import { formatDate } from '@/lib/utils/geo';
 
 const STATUSES = ['', 'searching', 'queued', 'accepted', 'arrived', 'in_progress', 'completed', 'cancelled', 'no_drivers'];
+const STATUS_LABEL = { searching: 'Recherche', queued: 'Réservée (enchaînée)', accepted: 'Acceptée', arrived: 'Chauffeur arrivé', in_progress: 'En cours', completed: 'Terminée', cancelled: 'Annulée', no_drivers: 'Aucun chauffeur' };
 
 function AdminRidesPage() {
   const [rides, setRides] = useState(null);
@@ -55,7 +56,7 @@ function AdminRidesPage() {
             className={`btn btn-sm ${status === s ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => { setStatus(s); setPage(1); }}
           >
-            {s === '' ? 'Tous' : s.replace('_', ' ')}
+            {s === '' ? 'Toutes' : STATUS_LABEL[s]}
           </button>
         ))}
       </div>

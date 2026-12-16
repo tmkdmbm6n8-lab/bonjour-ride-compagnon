@@ -115,7 +115,7 @@ function AdminDashboard() {
           )}
           {data.openSupport > 0 && (
             <Link href="/admin/support" className="btn btn-secondary btn-sm">
-              <Inbox size={15} /> {data.openSupport} message d’assistance ouvert{data.openSupport > 1 ? 's' : ''}
+              <Inbox size={15} /> {data.openSupport} message{data.openSupport > 1 ? 's' : ''} d’assistance ouvert{data.openSupport > 1 ? 's' : ''}
             </Link>
           )}
         </div>
@@ -141,7 +141,7 @@ function AdminDashboard() {
             className="badge badge-success badge-dot"
             style={{ position: 'absolute', top: 12, left: 12, zIndex: 5, background: '#fff', boxShadow: 'var(--shadow-sm)' }}
           >
-            {liveDrivers.length} chauffeur en direct{liveDrivers.length === 1 ? '' : 's'}
+            {liveDrivers.length} chauffeur{liveDrivers.length > 1 ? 's' : ''} en ligne
           </span>
         </div>
 

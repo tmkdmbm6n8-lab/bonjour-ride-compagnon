@@ -9,8 +9,8 @@ vi.mock('@/lib/archive-navigation', () => ({ usePathname: () => '/admin/dashboar
 afterEach(cleanup);
 it('affiche la déconnexion dans la navigation admin et ferme la session', () => {
   render(<AdminLayout><div>Admin</div></AdminLayout>);
-  const button = screen.getByRole('button', { name: 'Se déconnecter' });
-  expect(button.closest('nav')).toBeTruthy();
+  const button = screen.getAllByRole('button', { name: 'Se déconnecter' })[0];
+  expect(button.closest('.adm-sidebar')).toBeTruthy();
   fireEvent.click(button);
   expect(state.signOut).toHaveBeenCalledWith({ callbackUrl: '/' });
 });

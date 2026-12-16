@@ -247,7 +247,7 @@ function DriversAdmin() {
       <div className="flex items-center justify-between mb-6 wrap gap-3">
         <div>
           <h1 className="page-title">Chauffeurs</h1>
-          <p className="page-sub">Vérifiez les documents obligatoires, approuvez et gérez votre flotte. Les chauffeurs prioritaires reçoivent chaque course en premier.</p>
+          <p className="page-sub">Vérifiez les documents obligatoires et approuvez les chauffeurs. Les chauffeurs prioritaires à moins de 5 km reçoivent une course avant les autres, un par un.</p>
         </div>
         <div className="segmented">
           <button className={!pendingOnly ? 'active' : ''} onClick={() => setPendingOnly(false)}>Tous</button>

@@ -2993,7 +2993,21 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     let query = admin.from("drivers").select("*");
     if (q.get("pending")) query = query.eq("is_approved", false);
     const ds = required(await query);
-    const allDocs = required(await admin.from("driver_documents").select("user_id,doc_type,status,valid_until"));
+    const ids = ds.map((d) => d.user_id);
+    const allDocs = [];
+    const profiles = new Map();
+    // One query per 200 drivers instead of one query per driver (the page took 15 s with 600 drivers).
+    for (let i = 0; i < ids.length; i += 200) {
+      const part = ids.slice(i, i + 200);
+      const [docs, ps] = await Promise.all([
+        admin.from("driver_documents").select("user_id,doc_type,status,valid_until").in("user_id", part),
+        admin.from("profiles").select("id,name,username,avatar").in("id", part),
+      ]);
+      allDocs.push(...required(docs));
+      for (const row of required(ps)) profiles.set(row.id, { name: row.name, username: row.username, avatar: row.avatar });
+    }
+    const docsOf = new Map();
+    for (const row of allDocs) docsOf.set(row.user_id, [...(docsOf.get(row.user_id) || []), row]);
     return {
       drivers: await Promise.all(
         ds.map(async (d) => ({
@@ -3004,8 +3018,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
             required: c.required,
             canBeApproved: c.canBeApproved,
             problem: complianceProblem(c),
-          }))(driverCompliance(allDocs.filter((x) => x.user_id === d.user_id))),
-          userId: required(await admin.from("profiles").select("name,username,avatar").eq("id", d.user_id).single()),
+          }))(driverCompliance(docsOf.get(d.user_id) || [])),
+          userId: profiles.get(d.user_id) || { name: "", username: "", avatar: "" },
         })),
       ),
     };
@@ -3058,16 +3072,41 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     return { ok: true, removed };
   }
   if (p === "/api/admin/users") {
-    const ps = required(await admin.from("profiles").select("*").limit(100));
-    const rs = required(await admin.from("user_roles").select("*"));
+    // Every account is searchable (the first 100 profiles only used to be), newest first, by pages.
+    const [ps, rs] = await Promise.all([
+      (async () => {
+        const rows = [];
+        for (let from = 0; from < 20000; from += 1000) {
+          const chunk = required(
+            await admin
+              .from("profiles")
+              .select("id,name,username,avatar,balance,created_at,phone")
+              .order("created_at", { ascending: false })
+              .range(from, from + 999),
+          );
+          rows.push(...chunk);
+          if (chunk.length < 1000) break;
+        }
+        return rows;
+      })(),
+      admin.from("user_roles").select("user_id,role"),
+    ]);
+    const rolesOf = new Map();
+    for (const row of required(rs)) rolesOf.set(row.user_id, [...(rolesOf.get(row.user_id) || []), row.role]);
+    const roleOf = (id) => {
+      const roles = rolesOf.get(id) || [];
+      return roles.includes("admin") ? "admin" : roles.includes("driver") ? "driver" : "rider";
+    };
+    const term = String(q.get("q") || "").trim().toLowerCase();
+    const wanted = q.get("role");
+    const matching = ps
+      .map((row) => ({ ...profileShape(row), role: roleOf(row.id) }))
+      .filter((row) => (!wanted || row.role === wanted) && (!term || `${row.name || ""} ${row.username || ""}`.toLowerCase().includes(term)));
+    const limit = Math.min(100, Math.max(1, parseInt(q.get("limit"), 10) || 30));
+    const pageNumber = Math.max(1, parseInt(q.get("page"), 10) || 1);
     return {
-      users: ps
-        .map((p) => ({ ...profileShape(p), role: rs.find((r) => r.user_id === p.id)?.role || "rider" }))
-        .filter(
-          (p) =>
-            (!q.get("role") || p.role === q.get("role")) &&
-            (!q.get("q") || (p.name + " " + p.username).toLowerCase().includes(q.get("q").toLowerCase())),
-        ),
+      users: matching.slice((pageNumber - 1) * limit, pageNumber * limit),
+      pagination: { page: pageNumber, pages: Math.max(1, Math.ceil(matching.length / limit)), total: matching.length },
     };
   }
   if (p === "/api/admin/driver-feedback") {
@@ -3137,8 +3176,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         recentRides: await Promise.all(mine.slice(0, 10).map((r) => serialize(admin, r, uid, true))),
       };
     }
-    const ps = await admin.from("profiles").select("id", { count: "exact" });
-    const ds = required(await admin.from("drivers").select("*"));
+    const [ps, dsRes] = await Promise.all([
+      admin.from("profiles").select("id", { count: "exact", head: true }),
+      admin.from("drivers").select("is_online,is_approved"),
+    ]);
+    const ds = required(dsRes);
     return {
       ridesToday: rs.filter((r) => r.created_at.startsWith(today)).length,
       activeRides: rs.filter((r) => active.includes(r.status)).length,
