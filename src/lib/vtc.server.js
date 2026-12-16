@@ -3364,15 +3364,21 @@ async function assignOffer(db, r, pool, skipDestination = false) {
       : new Map();
   const patch = planDispatch({ ...r, route }, drivers, Date.now(), matches);
   if (!patch) return r;
+  // Each windows change carries a small revision number used as the concurrency guard: comparing the
+  // whole windows JSON in the request URL failed ("Bad Request") once a ride had been offered to
+  // hundreds of drivers, leaving it searching forever (load test, Dec 2026).
+  const rev = Number(r.dispatch_windows?.rev) || 0;
+  let update = route === r.route ? patch : { ...patch, route };
+  if (r.dispatch_windows?.version === 2 && update.dispatch_windows) update = { ...update, dispatch_windows: { ...update.dispatch_windows, rev: rev + 1 } };
   let q = db
     .from("rides")
-    .update(route === r.route ? patch : { ...patch, route })
+    .update(update)
     .eq("id", r.id)
     .eq("status", "searching");
   q = r.dispatch_phase ? q.eq("dispatch_phase", r.dispatch_phase) : q.is("dispatch_phase", null);
   q = r.offer_driver_id ? q.eq("offer_driver_id", r.offer_driver_id) : q.is("offer_driver_id", null);
   q = r.offer_expires_at ? q.eq("offer_expires_at", r.offer_expires_at) : q.is("offer_expires_at", null);
-  if (r.dispatch_windows?.version === 2) q = q.eq("dispatch_windows", JSON.stringify(r.dispatch_windows));
+  if (r.dispatch_windows?.version === 2) q = rev ? q.eq("dispatch_windows->>rev", String(rev)) : q.is("dispatch_windows->rev", null);
   q = q.eq("declined", `{${(r.declined || []).join(",")}}`);
   const won = required(await q.select("*"))[0];
   // Only the request whose phase-guarded update succeeded sends the pushes, so each step notifies once.
