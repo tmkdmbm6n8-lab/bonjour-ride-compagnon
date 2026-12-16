@@ -443,8 +443,12 @@ export default function DriverHome({
           <div className="drv-faq-item">
             <h4>Comment fonctionne l'attribution des courses ?</h4>
             <p>
-              Les courses sont proposées en priorité aux chauffeurs les plus proches du point de prise en charge avec un
-              temps d'acceptation dédié.
+              Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres
+              chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Vous pouvez accepter
+              directement depuis la notification, ou refuser sans aucune pénalité. Pour que chacun ait sa part, un chauffeur
+              qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Votre position doit
+              être à jour pour recevoir des courses. Si une attribution vous semble injuste, demandez à l'assistance : une
+              personne la réexamine.
             </p>
           </div>
           <div className="drv-faq-item">

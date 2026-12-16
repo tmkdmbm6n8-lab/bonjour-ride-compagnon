@@ -54,8 +54,8 @@ function TermsPage() {
       <ul>
         <li>
           Le prix total TTC de la course est affiché avant la réservation, pour chaque gamme. Il est calculé à partir
-          d’un prix de base, de la distance et de la durée estimée, avec un minimum par catégorie. Le supplément Pet de
-          4 € est ajouté après application du minimum. Le prix annoncé peut être complété par les frais d’attente à la
+          d’un prix de base, de la distance et de la durée estimée, avec un minimum par catégorie. Le supplément Pet est
+          ajouté après application du minimum ; il est compris dans le prix affiché. Le prix annoncé peut être complété par les frais d’attente à la
           prise en charge indiqués avant la réservation.
         </li>
         <li>
@@ -67,7 +67,8 @@ function TermsPage() {
         <li>
           L’attente commence lorsque le chauffeur confirme son arrivée au point de prise en charge et s’arrête au
           démarrage de la course. Les deux premières minutes sont gratuites. Au-delà, le supplément est calculé à la
-          seconde à raison de 0,72 €/min pour Go et de 0,98 €/min pour Confort et XL. Pour Pet, le tarif dépend de la
+          seconde à raison de 0,72 €/min pour Go et de 0,98 €/min pour Confort et XL, dans la limite de cinq minutes
+          facturées. Pour Pet, le tarif dépend de la
           catégorie du véhicule affecté. Pour une course payée par carte, le supplément est réglé avec le paiement par
           carte.
         </li>
@@ -126,7 +127,7 @@ function TermsPage() {
         course.
       </p>
       <p>
-        Le bouton Waybill donne accès au justificatif électronique de réservation préalable pour la course attribuée au
+        Le bouton « Feuille de route » donne accès au justificatif électronique de réservation préalable pour la course attribuée au
         chauffeur. Pour les réservations immédiates, l’heure de prise en charge souhaitée correspond à l’heure de la
         commande enregistrée. Le chauffeur renseigne l’identité et les coordonnées de l’exploitant ; les numéros SIREN
         et REVTC sont issus de ses documents approuvés. Le justificatif indique les informations manquantes et ne peut
@@ -172,8 +173,9 @@ function TermsPage() {
           bancaire passe par Stripe, une fois les coordonnées bancaires du chauffeur vérifiées.
         </li>
         <li>
-          Le chauffeur peut demander un retrait anticipé d’au moins 10 € (montant total débité, frais inclus). Les frais
-          existants de {formatEuro(EARLY_PAYOUT_FEE)} sont déduits du montant demandé. La demande ne débite pas le solde
+          Le chauffeur peut demander un retrait anticipé d’au moins 10 € (montant total débité, frais inclus). Les frais,
+          déduits du montant demandé, sont de 1 % du montant (0,50 € au moins) plus 0,50 €, soit{" "}
+          {formatEuro(EARLY_PAYOUT_FEE)} au minimum ; leur montant exact est affiché avant la demande. La demande ne débite pas le solde
           : le débit et le lancement du virement interviennent uniquement après validation de l’administration. Une
           demande refusée avant validation ne débite rien. Une seule demande peut être en attente ou en traitement à la
           fois.
