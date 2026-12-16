@@ -135,7 +135,7 @@ import {
 import { sanitizeTripPrefs, tripPrefsOf, riderAverage } from "./vtc-trip-prefs";
 import { evaluateDriverProgress } from "./vtc-tracking";
 import { newlyOfferedDriverIds, validPushToken } from "./vtc-push";
-import { chainedDriverAllowed } from "./chained-rides";
+import { chainedDriverAllowed, sanitizeChainedRideSettings, DEFAULT_CHAINED_RIDE_SETTINGS } from "./chained-rides";
 import {
   chainingForSerialization,
   chainedOfferFor,
@@ -3357,7 +3357,44 @@ async function pendingTestOffer(db, uid) {
   if (busy.length) return null;
   return { ride, driver: required(await db.from("drivers").select("*").eq("user_id", uid).single()) };
 }
+// One database call for the whole driver pool once Lovable has created dispatch_pool_snapshot()
+// (docs/lovable/dispatch-base.md); until then, or if it fails, the separate reads below are used.
+let snapshotMissingUntil = 0;
 async function dispatchPool(db) {
+  if (Date.now() > snapshotMissingUntil) {
+    const { data, error } = await db.rpc("dispatch_pool_snapshot");
+    if (!error && data && Array.isArray(data.drivers)) return poolFromSnapshot(data);
+    snapshotMissingUntil = Date.now() + 60000;
+    if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("dispatch_pool_snapshot", error.message);
+  }
+  return dispatchPoolReads(db);
+}
+function poolFromSnapshot(snap) {
+  const testIds = new Set(snap.drivers.filter((d) => d.load_test).map((d) => d.user_id));
+  const stats = new Map(snap.drivers.map((d) => [d.user_id, d]));
+  const settings = snap.chained_settings ? sanitizeChainedRideSettings(snap.chained_settings) : { ...DEFAULT_CHAINED_RIDE_SETTINGS };
+  const online = snap.drivers.map(({ load_test, earned_today, declines_today, online_seconds_today, destination_mode, ...d }) => d);
+  return buildPool({
+    online: { data: online, error: null },
+    testIds,
+    activeRows: { data: snap.active || [], error: null },
+    settings,
+    heldResult: { data: snap.held || [], error: null },
+    statsFor: (ids) =>
+      ids.map((id) => {
+        const d = stats.get(id) || {};
+        return {
+          earned_today: Math.round((Number(d.earned_today) || 0) * 100) / 100,
+          online_seconds_today: Number(d.online_seconds_today) || 0,
+          declines_today: Number(d.declines_today) || 0,
+          destination_mode: d.destination_mode?.activation_id
+            ? { active: true, activationId: d.destination_mode.activation_id, target: d.destination_mode.target }
+            : null,
+        };
+      }),
+  });
+}
+async function dispatchPoolReads(db) {
   // Independent reads go out together: each sequential round trip used to add to every offer poll.
   const [online, testIds, activeRows, settings, heldResult] = await Promise.all([
     // Only what dispatch decides on: the stats and payout columns (a year of online time) made
@@ -3377,6 +3414,9 @@ async function dispatchPool(db) {
       .eq("status", "searching")
       .in("dispatch_phase", ["priority", "nearest", "private", "destination"]),
   ]);
+  return buildPool({ online, testIds, activeRows, settings, heldResult, statsFor: (ids) => dayStats(db, ids) });
+}
+async function buildPool({ online, testIds, activeRows, settings, heldResult, statsFor }) {
   const held = new Map();
   // A priority driver alone on a ride's turn (his 10 s): that ride, so a better paid one can replace it.
   const heldSolo = new Map();
@@ -3425,10 +3465,14 @@ async function dispatchPool(db) {
     : [];
   const candidates = [...free, ...chained];
   if (!candidates.length) return candidates;
+  const extra = await statsFor(candidates.map((d) => d.user_id));
+  return candidates.map((d, i) => ({ ...d, ...extra[i] }));
+}
+/** Today's earnings, online time, refusals and Destination mode per driver (separate reads, fallback path). */
+async function dayStats(db, ids) {
   // Today's net earnings (Paris day) for the fair-share rule.
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
   const since = new Date(Date.parse(`${day}T00:00:00Z`) - 2 * 3600e3).toISOString();
-  const ids = candidates.map((d) => d.user_id);
   const [done, modesResult, onlineRows, declineRows] = await Promise.all([
     // Today's earnings change slowly: read once a minute for every driver, only the amount.
     briefly(`earnedToday:${day}`, 60000, async () =>
@@ -3467,13 +3511,12 @@ async function dispatchPool(db) {
   const onlineToday = new Map((onlineRows || []).map((row) => [row.user_id, Number(row.days?.[day]) || 0]));
   const declines = {};
   for (const row of declineRows || []) for (const id of row.declined || []) declines[id] = (declines[id] || 0) + 1;
-  return candidates.map((d) => {
-    const mode = modesByDriver.get(d.user_id);
+  return ids.map((id) => {
+    const mode = modesByDriver.get(id);
     return {
-      ...d,
-      earned_today: Math.round((earned[d.user_id] || 0) * 100) / 100,
-      online_seconds_today: onlineToday.get(d.user_id) || 0,
-      declines_today: declines[d.user_id] || 0,
+      earned_today: Math.round((earned[id] || 0) * 100) / 100,
+      online_seconds_today: onlineToday.get(id) || 0,
+      declines_today: declines[id] || 0,
       destination_mode: mode ? { active: true, activationId: mode.activation_id, target: mode.target } : null,
     };
   });
