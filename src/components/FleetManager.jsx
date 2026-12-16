@@ -3,6 +3,7 @@ import { UserCircle, LayoutDashboard, Mail, FileText, Users, Car, ChartColumn, W
 import MapView from "@/components/maps/MapView";
 import { supabase } from "@/integrations/supabase/client";
 import { signOut } from "@/lib/archive-auth";
+import AdminShell from "@/components/admin/AdminShell";
 
 const pages = [["Accueil", LayoutDashboard],["Chauffeurs", Users],["Véhicules", Car],["Carte en direct", MapPin],["Performances", ChartColumn],["Revenus", Wallet],["Messagerie", Mail],["Documents", FileText],["Compte société", Settings]];
 const docTypes = ["Assurance professionnelle","Registre VTC","Justificatif d’entreprise"];
@@ -72,13 +73,18 @@ export default function FleetManager({fleet,act,busy,submit}) {
   const groups=new Map();
   for(const r of report){const byCar=page==="Performances"&&filter==="Véhicules",key=byCar?r.vehicle:r.driver_id;
     const g=groups.get(key)||{label:byCar?r.vehicle:r.driver,trips:0,net:0,hours:0};g.hours+=Number(r.hours||0);g.trips+=Number(r.trips);g.net+=Number(r.net);groups.set(key,g);}
-  return <div className="fleet-layout">
-    <nav className="fleet-side" aria-label="Navigation de la flotte"><strong>{fleet.name}</strong>{pages.map(([name,Icon])=><button aria-current={name===page?"page":undefined} key={name} onClick={()=>go(name)}><Icon size={18}/>{name}</button>)}</nav>
-    <div className="fleet-desk">
-    <header><div><small>{fleet.name}</small><h1>{page}</h1></div><button ref={profile} className="fleet-profile" aria-label="Ouvrir le menu de la flotte" onClick={()=>setMenu(true)}><UserCircle size={28}/></button></header>
-    {menu&&<dialog ref={dialog} className="fleet-dialog brand-theme" aria-label="Navigation de la flotte" onClose={()=>{setMenu(false);profile.current?.focus();}} onClick={e=>{if(e.target===dialog.current)dialog.current.close();}}>
-      <div className="flex items-center justify-between"><strong>{fleet.name}</strong><button className="btn btn-secondary btn-sm" onClick={()=>dialog.current.close()}>Fermer</button></div>
-      <nav>{pages.map(([name,Icon])=><button aria-current={name===page?"page":undefined} key={name} onClick={()=>{dialog.current.close();go(name);}}><Icon size={19}/>{name}</button>)}</nav></dialog>}
+  const item=([name,Icon],short)=>({href:"fleet:"+name,label:name,short,icon:Icon,active:page===name,onSelect:()=>go(name)});
+  const byName=Object.fromEntries(pages.map(p=>[p[0],p]));
+  const groupsNav=[
+    {title:"Pilotage",items:[item(byName["Accueil"]),item(byName["Carte en direct"],"Carte")]},
+    {title:"Équipe",items:[item(byName["Chauffeurs"],"Équipe"),item(byName["Véhicules"],"Autos")]},
+    {title:"Argent",items:[item(byName["Revenus"]),item(byName["Performances"])]},
+    {title:"Société",items:[item(byName["Messagerie"]),item(byName["Documents"]),item(byName["Compte société"],"Compte")]},
+  ];
+  const subtitle={"Accueil":"L’activité de votre flotte en temps réel","Chauffeurs":"Invitez, suivez et gérez vos chauffeurs","Véhicules":"Votre parc et les attributions","Carte en direct":"Position de vos chauffeurs en ligne","Performances":"Courses et heures en ligne par chauffeur ou véhicule","Revenus":"Montants TTC, TVA 10 % et revenus des chauffeurs","Messagerie":"Messages de StrasDrive","Documents":"Pièces obligatoires de la société et leurs échéances","Compte société":"Informations et accès de votre compte"}[page];
+  return <AdminShell groups={groupsNav} shortcuts={["fleet:Accueil","fleet:Chauffeurs","fleet:Véhicules","fleet:Revenus"]} brand={fleet.name} home="/contact?topic=fleet" allowInApp signOutTo="/login">
+    <div className="fleet-desk flex-col gap-4">
+    <header className="fleet-head"><h1>{page}</h1><p>{subtitle}</p></header>
     {error&&<p role="alert" className="input-error-msg">{error}</p>}
     {page==="Accueil"&&<>
       <section className="fleet-hero"><small>Revenus chauffeurs aujourd’hui</small><strong>{money(fleet.today.net)}</strong><button onClick={()=>go("Revenus")}>{fleet.today.count} courses terminées →</button></section>
@@ -92,7 +98,7 @@ export default function FleetManager({fleet,act,busy,submit}) {
       {toolbar("Plaque ou modèle",["Tous","Disponibles","Attribués"])}
       {cars.map(v=><div key={v.id} className="card card-pad"><strong>{v.model}</strong><p>{v.plate} · {drivers.find(d=>d.id===v.driver)?.name||"Disponible"}</p>{v.taken&&<button className="btn btn-secondary" disabled={busy} onClick={()=>act("release",{id:v.id,driver:v.driver})}>Libérer le véhicule</button>}</div>)}{!cars.length&&<p>Aucun véhicule correspondant.</p>}</>}
     {page==="Carte en direct"&&<><input className="input" aria-label="Rechercher sur la carte" placeholder="Nom du chauffeur ou plaque" value={query} onChange={e=>setQuery(e.target.value)}/><MapView center={center} drivers={markers} style={{height:"55dvh",borderRadius:20}}/><p>{markers.length} chauffeur(s) localisé(s)</p>{markers.map(d=><p key={d.id}>{d.name} · {assigned(d.id)?.plate||"Sans véhicule"}</p>)}</>}
-    {page==="Documents"&&<><p className="small muted">Une alerte apparaît 30 jours avant l’échéance. Pensez à indiquer la date de fin de validité.</p><a className="btn btn-secondary" href="/terms">Consulter les conditions générales</a>{docTypes.map(kind=>{const d=info?.files.find(f=>f.kind===kind);return <details className="card card-pad" key={kind}><summary>{kind} · <span className={["Refusé","Expiré","À déposer","Expire bientôt"].includes(docState(d))?"fleet-warn":"fleet-ok"}>{docState(d)}</span></summary><p>{d?d.name+" · "+d.review:"À déposer"}{d?.reason&&" · "+d.reason}{d?.expiry&&" · Échéance "+d.expiry}</p>{d&&<button className="btn btn-secondary" onClick={()=>execute(()=>download(kind))}>Télécharger</button>}<form onSubmit={e=>upload(e,kind)} className="flex-col gap-2 mt-3"><label>PDF · 2 Mo maximum<input type="file" name="file" accept="application/pdf" required className="input"/></label><label>Échéance facultative<input className="input" type="date" name="expiry" defaultValue={d?.expiry||""}/></label><button className="btn btn-primary">{d?"Remplacer":"Déposer"}</button></form></details>;})}</>}
+    {page==="Documents"&&<><p className="small muted">Une alerte apparaît 30 jours avant l’échéance. Pensez à indiquer la date de fin de validité.</p><a className="btn btn-secondary" href="/terms">Consulter les conditions générales</a>{docTypes.map(kind=>{const d=info?.files.find(f=>f.kind===kind);return <details className="card card-pad" key={kind}><summary><span>{kind}</span><span style={{marginLeft:"auto"}} className={["Refusé","Expiré","À déposer","Expire bientôt"].includes(docState(d))?"fleet-warn":"fleet-ok"}>{docState(d)}</span></summary><p>{d?d.name+" · "+d.review:"À déposer"}{d?.reason&&" · "+d.reason}{d?.expiry&&" · Échéance "+d.expiry}</p>{d&&<button className="btn btn-secondary" onClick={()=>execute(()=>download(kind))}>Télécharger</button>}<form onSubmit={e=>upload(e,kind)} className="flex-col gap-2 mt-3"><label>PDF · 2 Mo maximum<input type="file" name="file" accept="application/pdf" required className="input"/></label><label>Échéance facultative<input className="input" type="date" name="expiry" defaultValue={d?.expiry||""}/></label><button className="btn btn-primary">{d?"Remplacer":"Déposer"}</button></form></details>;})}</>}
     {page==="Messagerie"&&<><select className="input" aria-label="Messages à afficher" value={filter} onChange={e=>setFilter(e.target.value)}><option>Tous</option><option>Non lus</option></select>{news.map(n=><article className="card card-pad" key={n.id}><strong>{n.message}</strong><p className="small muted">{new Date(n.created_at).toLocaleString("fr-FR")}</p>{!n.read_at&&<button className="btn btn-secondary btn-sm" onClick={()=>execute(()=>desk("read",{id:n.id}))}>Marquer comme lu</button>}</article>)}{info&&!news.length&&<p>Aucun message à afficher.</p>}</>}
     {["Revenus","Performances"].includes(page)&&<><div className="fleet-tools"><label>Du<input className="input" type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label><label>Au<input className="input" type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/></label></div>
       {page==="Performances"&&info&&<details className="card card-pad"><summary>Limite par course en espèces · {info.cashLimit==null?"Désactivée":money(info.cashLimit)}</summary><form className="flex-col gap-2 mt-3" onSubmit={e=>{e.preventDefault();const limit=new FormData(e.currentTarget).get("limit");execute(()=>desk("cash",{limit}));}}><label>Maximum en euros · 0 pour bloquer, vide pour désactiver<input key={info.cashLimit} className="input" name="limit" type="number" min="0" max="99999999" step="0.01" defaultValue={info.cashLimit??""}/></label><button className="btn btn-secondary">Enregistrer la limite</button></form></details>}
@@ -100,7 +106,7 @@ export default function FleetManager({fleet,act,busy,submit}) {
       {toolbar("Rechercher",page==="Performances"?["Tous","Chauffeurs","Véhicules"]:["Tous"])}
       {[...groups.entries()].filter(([,g])=>match(g.label)).map(([id,g])=><div className="card card-pad fleet-row" key={id}><span>{g.label}<br/><small>{g.trips} courses{page==='Performances'&&' · '+g.hours.toLocaleString('fr-FR',{maximumFractionDigits:1})+' h en ligne'}</small></span><strong>{money(g.net)}</strong></div>)}{rows&&!groups.size&&<p>Aucune course terminée sur cette période.</p>}</>}
     {page==="Compte société"&&<section className="card card-pad flex-col gap-3"><h2>{fleet.name}</h2><p className="small muted">{drivers.filter(d=>d.accepted).length} chauffeur(s) · {vehicles.length} véhicule(s)</p><a className="btn btn-secondary" href="/contact">Contacter l’assistance</a><button className="btn btn-secondary" onClick={()=>signOut({callbackUrl:"/login"})}>Se déconnecter</button></section>}
-  </div></div>;
+  </div></AdminShell>;
 }
 export function FleetReviews(){
   const [items,setItems]=useState(null),[error,setError]=useState("");

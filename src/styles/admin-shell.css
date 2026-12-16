@@ -270,3 +270,7 @@
     transition: none !important;
   }
 }
+button.adm-link,button.adm-tab{border:0;background:none;width:100%;text-align:left;font:inherit;cursor:pointer}button.adm-tab{text-align:center}
+.adm-brand span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-brand{flex-wrap:wrap;row-gap:4px}.adm-brand>:first-child{flex:none}.adm-brand span{flex-basis:100%;padding-left:2px}
+.adm-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}

@@ -348,7 +348,7 @@ function DriversAdmin() {
                         disabled={busyId === d._id}
                         onChange={(e) => setCashExempt(d._id, e.target.checked)}
                       />
-                      Exempté de la limite de dette espèces
+                      Sans limite de dette
                     </label>
                   </td>
                   <td className="text-right">

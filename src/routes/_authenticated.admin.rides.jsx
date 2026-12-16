@@ -50,7 +50,7 @@ function AdminRidesPage() {
 
       <div className="admin-rides-date-filter"><label htmlFor="admin-rides-day">Jour de réservation · heure de Paris</label><input id="admin-rides-day" className="input" type="date" value={day} onChange={event=>{setDay(event.target.value);setPage(1);}}/>{day&&<button className="btn btn-secondary" onClick={()=>{setDay('');setPage(1);}}>Toutes les dates</button>}</div>
       {error&&<p role="alert">{error}</p>}
-      <div className="flex gap-2 wrap mb-4">
+      <div className="flex gap-2 wrap mb-4 adm-chips">
         {STATUSES.map((s) => ( <button
             key={s || 'all'}
             className={`btn btn-sm ${status === s ? 'btn-primary' : 'btn-secondary'}`}

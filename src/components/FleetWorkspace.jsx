@@ -54,7 +54,7 @@ export function FleetActivation() {
 export default function FleetWorkspace() {
   const { data, status } = useSession();
   const id = data?.user?.id;
-  return <div className="landing-page brand-theme" style={{ minHeight: "100dvh", padding: "24px 16px" }}>
+  return <div className="landing-page brand-theme fleet-root" style={{ minHeight: "100dvh", padding: "24px 16px" }}>
     <main className="flex-col gap-4" style={{ maxWidth: 1180, margin: "0 auto" }}>
       <a href="/" className="small muted">StrasDrive</a>
       {id ? <FleetAccount key={id} /> : status === "loading" ? <p>Chargement…</p> :

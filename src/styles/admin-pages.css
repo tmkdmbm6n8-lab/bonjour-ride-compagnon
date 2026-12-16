@@ -1,0 +1,206 @@
+/* Pages de l’administration et de l’espace flotte : même habillage que la coque (nuit + or).
+   Tout est limité à .adm-content pour ne rien changer au site public ni aux espaces chauffeur et client. */
+
+.adm-shell { color-scheme: dark; }
+.adm-content {
+  --pg-card: linear-gradient(180deg, #151923 0%, #10131b 100%);
+  --pg-line: rgba(255, 255, 255, 0.07);
+  --pg-line-strong: rgba(255, 255, 255, 0.12);
+  --pg-muted: #9aa3b2;
+  --pg-gold: #eab308;
+  --pg-gold-soft: rgba(234, 179, 8, 0.12);
+  max-width: 1320px;
+  width: 100%;
+}
+
+/* ── Titres de page ─────────────────────────────────────── */
+.adm-content h1,
+.adm-content .page-title {
+  font-size: clamp(1.6rem, 1.2rem + 1vw, 2.1rem);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: #fafaf9;
+}
+.adm-content h1 + p,
+.adm-content .page-sub {
+  color: var(--pg-muted);
+  font-size: 0.95rem;
+  margin-top: 6px;
+  max-width: 70ch;
+}
+.adm-content h2 {
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: #f5f5f4;
+}
+
+/* ── Cartes ─────────────────────────────────────────────── */
+.adm-content .card {
+  background: var(--pg-card);
+  border: 1px solid var(--pg-line);
+  border-radius: 18px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 32px -20px rgba(0, 0, 0, 0.7);
+}
+.adm-content .card-pad { padding: 20px; }
+.adm-content details.card > summary {
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.adm-content details.card > summary::-webkit-details-marker { display: none; }
+.adm-content details.card > summary::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--pg-muted);
+  border-bottom: 2px solid var(--pg-muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+  flex: none;
+}
+.adm-content details.card[open] > summary::after { transform: rotate(-135deg); }
+
+/* Chiffres clés */
+.adm-content .stat-label { color: var(--pg-muted); font-size: 0.85rem; }
+.adm-content .stat-value { color: #fafaf9; }
+
+/* ── Boutons ────────────────────────────────────────────── */
+.adm-content .btn { border-radius: 999px; font-weight: 600; }
+.adm-content .btn-primary {
+  background: var(--pg-gold);
+  color: #111;
+  border-color: transparent;
+}
+.adm-content .btn-primary:hover:not(:disabled) { background: #facc15; }
+.adm-content .btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--pg-line-strong);
+  color: #e7e5e4;
+}
+.adm-content .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+.adm-content .btn:disabled { opacity: 0.45; }
+
+/* Filtres en pastilles : une ligne qui défile sur téléphone */
+.adm-content .adm-chips { gap: 8px; }
+.adm-content .adm-chips .btn { white-space: nowrap; }
+.adm-content .adm-chips .btn-primary { box-shadow: 0 0 0 3px var(--pg-gold-soft); }
+
+.adm-content .segmented {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pg-line);
+}
+.adm-content .segmented button { color: var(--pg-muted); }
+.adm-content .segmented button.active {
+  background: var(--pg-gold-soft);
+  color: var(--pg-gold);
+  box-shadow: none;
+}
+
+/* ── Champs ─────────────────────────────────────────────── */
+.adm-content .input,
+.adm-content select,
+.adm-content textarea {
+  background: #0d1017;
+  border: 1px solid var(--pg-line-strong);
+  border-radius: 12px;
+  color: #f5f5f4;
+}
+.adm-content .input:focus,
+.adm-content select:focus,
+.adm-content textarea:focus {
+  border-color: var(--pg-gold);
+  box-shadow: 0 0 0 3px var(--pg-gold-soft);
+  outline: none;
+}
+.adm-content input[type="checkbox"] { accent-color: var(--pg-gold); }
+
+/* ── Pastilles d’état ───────────────────────────────────── */
+.adm-content .badge { white-space: nowrap; border-radius: 999px; font-weight: 600; }
+
+/* ── Tableaux ───────────────────────────────────────────── */
+.adm-content .table-wrap {
+  border: 1px solid var(--pg-line);
+  border-radius: 18px;
+  background: var(--pg-card);
+  overflow-x: auto;
+}
+.adm-content .table th {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pg-muted);
+  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid var(--pg-line);
+  white-space: nowrap;
+}
+.adm-content .table td { border-bottom: 1px solid var(--pg-line); vertical-align: middle; }
+.adm-content .table tbody tr { transition: background 0.12s; }
+.adm-content .table tbody tr:hover { background: rgba(234, 179, 8, 0.035); }
+
+/* Sur téléphone : chaque ligne devient une carte, chaque cellule affiche le nom de sa colonne. */
+@media (max-width: 767px) {
+  .adm-content .adm-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .adm-content .adm-chips::-webkit-scrollbar { display: none; }
+
+  .adm-content .table-wrap:has(table.adm-cards) {
+    border: 0;
+    background: none;
+    overflow: visible;
+  }
+  .adm-content table.adm-cards,
+  .adm-content table.adm-cards tbody { display: block; width: 100%; min-width: 0; }
+  .adm-content table.adm-cards thead { display: none; }
+  .adm-content table.adm-cards tbody tr {
+    display: block;
+    margin-bottom: 12px;
+    padding: 6px 16px;
+    border: 1px solid var(--pg-line);
+    border-radius: 16px;
+    background: var(--pg-card);
+  }
+  .adm-content table.adm-cards tbody tr:hover { background: var(--pg-card); }
+  .adm-content table.adm-cards td {
+    display: grid;
+    grid-template-columns: minmax(86px, 36%) minmax(0, 1fr);
+    align-items: center;
+    justify-items: end;
+    column-gap: 16px;
+    row-gap: 2px;
+    min-height: 40px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--pg-line);
+    text-align: right;
+    width: auto !important;
+    max-width: none !important;
+  }
+  .adm-content table.adm-cards td:last-child { border-bottom: 0; }
+  .adm-content table.adm-cards td::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: 1 / span 6;
+    justify-self: start;
+    color: var(--pg-muted);
+    font-size: 0.72rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-align: left;
+  }
+  .adm-content table.adm-cards td[data-label=""]::before { content: none; }
+  .adm-content table.adm-cards td[data-label=""] { grid-template-columns: minmax(0, 1fr); }
+  .adm-content table.adm-cards td > * { min-width: 0; max-width: 100%; grid-column: 2; }
+  .adm-content table.adm-cards td[data-label=""] > * { grid-column: 1; }
+  .adm-content .card-pad { padding: 16px; }
+}
+.adm-content table.adm-cards { white-space: normal; }

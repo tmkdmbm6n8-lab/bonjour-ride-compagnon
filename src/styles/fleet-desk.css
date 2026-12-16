@@ -1,3 +1,23 @@
 .fleet-desk{display:grid;gap:16px;min-width:0}.fleet-desk>header,.fleet-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.fleet-desk>header{padding-block:8px 12px;border-bottom:1px solid var(--border)}.fleet-desk h1{font-size:clamp(1.7rem,6vw,2.45rem);margin:3px 0}.fleet-desk h2{font-size:1.1rem}.fleet-desk small,.fleet-dialog svg{color:var(--gold-500)}.fleet-profile,.fleet-metrics button,.fleet-dialog button{color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:14px}.fleet-profile{padding:10px;display:grid;place-items:center;color:var(--gold-500)}.fleet-hero{border:1px solid var(--border);border-radius:20px;padding:22px;background:linear-gradient(115deg,var(--surface),#2e2517);display:grid;gap:8px}.fleet-hero strong{font-size:2rem}.fleet-hero button,.fleet-row:is(button){background:none;color:var(--text);border:0;text-align:left;padding:6px 0}.fleet-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.fleet-metrics button{display:grid;align-content:start;gap:5px;padding:12px 8px;text-align:left;font-size:.85rem}.fleet-metrics b{font-size:1.4rem;color:var(--gold-500)}.fleet-row{width:100%;margin:8px 0;overflow-wrap:anywhere}.fleet-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fleet-tools>*{min-width:0}.fleet-dialog{width:min(92vw,440px);max-height:80dvh;margin:auto;padding:20px;border-radius:22px;background:#111319;color:#f4f4f4;border:1px solid #635234}.fleet-dialog::backdrop{background:#07080bdc}.fleet-dialog nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}.fleet-dialog nav button{display:flex;gap:9px;align-items:center;padding:13px;text-align:left}.fleet-dialog nav button[aria-current]{border-color:var(--gold-500)}.fleet-desk summary{cursor:pointer}.fleet-desk label>.input{display:block;width:100%}
-.fleet-layout{display:block}.fleet-side{display:none}.fleet-warn{color:#f87171;font-weight:600}.fleet-ok{color:#4ade80}
-@media (min-width:1024px){.fleet-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;align-items:start}.fleet-side{display:grid;gap:4px;position:sticky;top:24px;padding:16px;border:1px solid var(--border);border-radius:20px;background:var(--surface)}.fleet-side strong{color:var(--gold-500);padding:4px 10px 12px}.fleet-side button{display:flex;align-items:center;gap:10px;padding:10px;border:0;border-radius:12px;background:none;color:var(--text);text-align:left;cursor:pointer}.fleet-side button:hover{background:#ffffff0d}.fleet-side button[aria-current]{background:#eab3081f;color:var(--gold-500)}.fleet-desk .fleet-profile{display:none}.fleet-metrics{grid-template-columns:repeat(3,minmax(0,220px))}}
+.fleet-warn{color:#f87171;font-weight:600}.fleet-ok{color:#4ade80}
+/* Espace flotte dans la coque de l’administration : mêmes cartes, mêmes couleurs. */
+.fleet-root:has(.adm-shell){padding:0!important;background:#0b0d12}
+.fleet-root:has(.adm-shell)>main{max-width:none!important;display:block}
+.fleet-root:has(.adm-shell)>main>a.small{display:none}
+.adm-content .fleet-desk>header.fleet-head{display:block;border:0;padding:0 0 4px}
+.adm-content .fleet-desk .fleet-head h1{margin:0}
+.adm-content .fleet-desk .fleet-head p{color:#9aa3b2;margin-top:6px}
+.adm-content .fleet-hero{border:1px solid rgba(234,179,8,.25);border-radius:20px;padding:24px;background:radial-gradient(120% 140% at 100% 0%,rgba(234,179,8,.16),transparent 55%),linear-gradient(180deg,#151923,#10131b)}
+.adm-content .fleet-hero small{color:#eab308;font-weight:600}
+.adm-content .fleet-hero strong{font-size:2.4rem;letter-spacing:-.03em}
+.adm-content .fleet-hero button{color:#d6d3d1;cursor:pointer}
+.adm-content .fleet-metrics button{background:linear-gradient(180deg,#151923,#10131b);border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:16px;color:#d6d3d1;cursor:pointer;transition:border-color .15s}
+.adm-content .fleet-metrics button:hover{border-color:rgba(234,179,8,.4)}
+.adm-content .fleet-metrics b{font-size:1.8rem;color:#eab308}
+.adm-content .fleet-row{border-bottom:1px solid rgba(255,255,255,.06);padding:12px 0;margin:0}
+.adm-content .fleet-row:last-child{border-bottom:0}
+.adm-content .fleet-row:is(button){cursor:pointer;padding:12px 0}
+.adm-content .fleet-row strong{color:#fafaf9}
+@media (min-width:1024px){.adm-content .fleet-metrics{grid-template-columns:repeat(3,minmax(0,240px))}.adm-content .fleet-tools{max-width:640px}}
+.adm-content>.fleet-desk{padding:28px}
+@media (max-width:767px){.adm-content>.fleet-desk{padding:20px 16px}}

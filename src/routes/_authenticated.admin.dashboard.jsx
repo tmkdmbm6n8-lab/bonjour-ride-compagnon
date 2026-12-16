@@ -136,7 +136,7 @@ function AdminDashboard() {
 
       <div className="admin-split mt-4">
         <div className="card" style={{ height: 380, overflow: 'hidden', position: 'relative' }}>
-          <MapView center={{ lat: 40.7128, lng: -74.006 }} zoom={12} drivers={liveDrivers} />
+          <MapView center={{ lat: 48.5839, lng: 7.7455 }} zoom={12} drivers={liveDrivers} />
           <span
             className="badge badge-success badge-dot"
             style={{ position: 'absolute', top: 12, left: 12, zIndex: 5, background: '#fff', boxShadow: 'var(--shadow-sm)' }}
@@ -152,7 +152,7 @@ function AdminDashboard() {
           </div>
           <div className="flex-col gap-3">
             {data.recentRides.length === 0 && <p className="small muted">Aucune course pour le moment.</p>}
-            {data.recentRides.map((r) => ( <div key={r._id} className="flex items-center gap-3" style={{ borderBottom: '1px solid var(--ink-100)', paddingBottom: 10 }}>
+            {data.recentRides.map((r) => ( <div key={r._id} className="flex items-center gap-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.07)', paddingBottom: 10 }}>
                 <div className="flex-1" style={{ minWidth: 0 }}>
                   <div className="tiny truncate" style={{ fontWeight: 600 }}>
                     {r.riderId?.name || '—'} → {r.dropoff?.address}
@@ -166,7 +166,7 @@ function AdminDashboard() {
         </div>
       </div>
 
-      <WithdrawalRequests />
+      <div className="mt-4"><WithdrawalRequests /></div>
 
       {/* 7-day money flow: revenue split between drivers and platform */}
       <div className="card card-pad mt-4">
