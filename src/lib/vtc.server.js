@@ -3198,16 +3198,28 @@ async function pendingTestOffer(db, uid) {
 }
 async function dispatchPool(db) {
   // Independent reads go out together: each sequential round trip used to add to every offer poll.
-  const [online, testIds, activeRows, settings] = await Promise.all([
+  const [online, testIds, activeRows, settings, heldResult] = await Promise.all([
     // Only what dispatch decides on: the stats and payout columns (a year of online time) made
     // every planning read heavy (load test, Dec 2026).
     db.from("drivers").select(DISPATCH_DRIVER_COLUMNS).eq("is_online", true).eq("is_approved", true),
     loadTestIds(db),
     db.from("rides").select("id,driver_id,rider_id,status,dropoff,live_route,is_test").in("status", active),
     getChainedRideSettings(db),
+    // Drivers holding a live turn: the sequential dispatch offers one ride at a time per driver.
+    db
+      .from("rides")
+      .select("id,offer_driver_id")
+      .eq("status", "searching")
+      .not("offer_driver_id", "is", null)
+      .gt("offer_expires_at", new Date().toISOString()),
   ]);
+  const held = new Map((heldResult.data || []).map((ride) => [ride.offer_driver_id, ride.id]));
   // Tagged here once, so every dispatch decision can keep load-test and real drivers apart.
-  const ds = required(online).map((driver) => (testIds.has(driver.user_id) ? { ...driver, load_test: true } : driver));
+  const ds = required(online).map((driver) => ({
+    ...driver,
+    ...(testIds.has(driver.user_id) ? { load_test: true } : {}),
+    ...(held.has(driver.user_id) ? { offerHeldOn: held.get(driver.user_id) } : {}),
+  }));
   const rows = required(activeRows);
   const busy = new Set(rows.flatMap((ride) => [ride.driver_id, ride.rider_id].filter(Boolean)));
   const queuedDrivers = new Set(rows.filter((ride) => ride.status === "queued").map((ride) => ride.driver_id));

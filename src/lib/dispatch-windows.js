@@ -2,12 +2,17 @@
 // Uber-style sequential dispatch: one driver at a time, nearest first, for SEQUENTIAL_OFFER_SECONDS,
 // then the next one, at most MAX_SEQUENTIAL_OFFERS drivers. Offering each ride to every available
 // driver at once woke hundreds of phones per ride and saturated the server (load test, Dec 2026).
-export const SEQUENTIAL_OFFER_SECONDS = 15;
-export const MAX_SEQUENTIAL_OFFERS = 10;
+// 20 s leaves a phone on a mobile network time to receive, read and accept its turn.
+export const SEQUENTIAL_OFFER_SECONDS = 20;
+export const MAX_SEQUENTIAL_OFFERS = 8;
 // Priority drivers keep their head start, one at a time too: the nearest priority driver first, at most
 // MAX_PRIORITY_TURNS of them (offering every ride to all of them at once woke ~20 phones per ride).
-export const PRIORITY_OFFER_SECONDS = 15;
+export const PRIORITY_OFFER_SECONDS = 20;
 export const MAX_PRIORITY_TURNS = 3;
+// When every remaining driver is busy with another ride's turn, the ride waits for one to be freed,
+// re-checking every HOLD_RECHECK_SECONDS, for at most MAX_HOLD_SECONDS in all.
+export const HOLD_RECHECK_SECONDS = 3;
+export const MAX_HOLD_SECONDS = 60;
 const iso = (ms) => new Date(ms).toISOString();
 
 export function individualOffer(ride, driverId) {
@@ -36,8 +41,9 @@ export function nextDispatchDeadline(ride) {
 }
 
 /** pool is already filtered by the existing class, preference, cash and fair-share policy;
- * orderedIds lists its drivers nearest first. */
-export function planIndividualWindows(ride, pool, orderedIds, now) {
+ * orderedIds lists the drivers who may get a turn now, best first; priorityIds the priority drivers
+ * among them close enough for a head start (all priority drivers of orderedIds when omitted). */
+export function planIndividualWindows(ride, pool, orderedIds, now, priorityIds = null, waitingIds = []) {
   const state = ride.dispatch_windows;
   const offers = { ...(state.offers || {}) };
   const phase = ride.dispatch_phase;
@@ -50,8 +56,8 @@ export function planIndividualWindows(ride, pool, orderedIds, now) {
   if (phase === 'priority' && pool.some((d) => offers[d.user_id]?.group === 'priority' && live(d.user_id))) return null;
   if (!phase || phase === 'destination' || phase === 'private' || phase === 'priority') {
     const turns = Object.values(offers).filter((offer) => offer.group === 'priority').length;
-    const nextPriority = turns < MAX_PRIORITY_TURNS
-      ? orderedIds.find((id) => !offers[id] && pool.some((d) => d.user_id === id && d.is_priority)) : null;
+    const eligible = priorityIds || orderedIds.filter((id) => pool.some((d) => d.user_id === id && d.is_priority));
+    const nextPriority = turns < MAX_PRIORITY_TURNS ? eligible.find((id) => !offers[id]) : null;
     if (nextPriority) {
       offers[nextPriority] = { group: 'priority', issuedAt: iso(now), expiresAt: iso(now + PRIORITY_OFFER_SECONDS * 1000) };
       return { dispatch_phase: 'priority', offer_driver_id: nextPriority,
@@ -63,8 +69,19 @@ export function planIndividualWindows(ride, pool, orderedIds, now) {
   const tried = Object.values(offers).filter((offer) => offer.group === 'next').length;
   if (tried >= MAX_SEQUENTIAL_OFFERS) return finish();
   const nextId = orderedIds.find((id) => !offers[id] && inPool(id));
-  if (!nextId) return finish();
+  if (!nextId) {
+    // Untried drivers are only busy with another ride's turn: wait for one, within a bound.
+    const holdingSince = state.holdingSince ? Date.parse(state.holdingSince) : now;
+    if (waitingIds.some((id) => !offers[id]) && now - holdingSince < MAX_HOLD_SECONDS * 1000) {
+      return { dispatch_phase: 'nearest', offer_driver_id: null,
+        offer_expires_at: iso(now + HOLD_RECHECK_SECONDS * 1000),
+        dispatch_windows: { ...state, offers, holdingSince: iso(holdingSince) } };
+    }
+    return finish();
+  }
   offers[nextId] = { group: 'next', issuedAt: iso(now), expiresAt: iso(now + SEQUENTIAL_OFFER_SECONDS * 1000) };
+  const rest = { ...state };
+  delete rest.holdingSince;
   return { dispatch_phase: 'nearest', offer_driver_id: nextId,
-    offer_expires_at: iso(now + SEQUENTIAL_OFFER_SECONDS * 1000), dispatch_windows: { ...state, offers } };
+    offer_expires_at: iso(now + SEQUENTIAL_OFFER_SECONDS * 1000), dispatch_windows: { ...rest, offers } };
 }

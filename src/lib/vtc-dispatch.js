@@ -132,10 +132,9 @@ export function planDispatch(ride, drivers, now = Date.now(), destinationMatches
     return { status: "no_drivers", dispatch_phase: null, offer_driver_id: null, offer_expires_at: null };
   }
   if (ride.dispatch_windows?.version === 2) {
-    // One driver at a time, nearest first (see dispatch-windows.js).
-    const ordered = pool.filter((d) => Number.isFinite(distanceToPickupKm(ride, d)))
-      .sort((a, b) => distanceToPickupKm(ride, a) - distanceToPickupKm(ride, b) || a.user_id.localeCompare(b.user_id));
-    return planIndividualWindows(ride, pool, ordered.map((d) => d.user_id), now);
+    // One driver at a time, best first (see dispatch-windows.js and dispatchOrder).
+    const { ordered, priority, waiting } = dispatchOrder(ride, pool, now);
+    return planIndividualWindows(ride, pool, ordered, now, priority, waiting);
   }
   if (phase === "priority" && running && pool.some((d) => d.is_priority)) return null;
   if (phase === "nearest" && running && pool.some((d) => d.user_id === ride.offer_driver_id)) return null;
@@ -170,6 +169,38 @@ export function planDispatch(ride, drivers, now = Date.now(), destinationMatches
     offer_expires_at: iso(now + BROADCAST_WINDOW_SECONDS * 1000),
   };
 }
+// A phone that sent no position for this long (app closed, no network) goes after every driver whose
+// position is fresh: it would most likely let its turn expire.
+export const STALE_FIX_MS = 3 * 60 * 1000;
+// A priority driver's head start applies only this close to the pickup: a priority driver 20 km
+// away must not make the rider wait while a driver 300 m away is free.
+export const PRIORITY_RADIUS_KM = 5;
+
+/** Order in which the sequential dispatch offers turns (pure, unit-tested):
+ * - a driver already holding a live turn on another ride is skipped (one offer at a time per driver);
+ * - drivers with a fresh position come first, nearest first; stale ones follow, nearest first;
+ * - priority drivers within PRIORITY_RADIUS_KM get the head start. */
+export function dispatchOrder(ride, pool, now = Date.now()) {
+  const fresh = (d) => Date.parse(d.location?.observedAt || "") > now - STALE_FIX_MS;
+  const candidates = pool.filter(
+    (d) => Number.isFinite(distanceToPickupKm(ride, d)) && !(d.offerHeldOn && d.offerHeldOn !== ride.id),
+  );
+  candidates.sort(
+    (a, b) =>
+      Number(fresh(b)) - Number(fresh(a)) ||
+      distanceToPickupKm(ride, a) - distanceToPickupKm(ride, b) ||
+      a.user_id.localeCompare(b.user_id),
+  );
+  return {
+    ordered: candidates.map((d) => d.user_id),
+    // Drivers skipped only because they hold another ride's turn: worth waiting for.
+    waiting: pool.filter((d) => d.offerHeldOn && d.offerHeldOn !== ride.id && Number.isFinite(distanceToPickupKm(ride, d))).map((d) => d.user_id),
+    priority: candidates
+      .filter((d) => d.is_priority && fresh(d) && distanceToPickupKm(ride, d) <= PRIORITY_RADIUS_KM)
+      .map((d) => d.user_id),
+  };
+}
+
 /** Whether this driver (online, approved, free) may see and accept the ride right now. */
 /** Vérifie si un chauffeur est dans la zone proche (≤ 3 km ou ≤ 5 minutes d'approche) */
 export function isDriverInCloseZone(ride, driver) {
