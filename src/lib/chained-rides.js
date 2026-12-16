@@ -38,9 +38,10 @@ export function sanitizeChainedRideSettings(value = {}) {
   };
 }
 
-export function chainedDriverAllowed(settings, driverId) {
+/** Once the feature is on, priority drivers always chain rides, even when it is limited to test drivers. */
+export function chainedDriverAllowed(settings, driverId, isPriority = false) {
   return Boolean(settings?.enabled && typeof driverId === "string" &&
-    (!settings.testOnly || settings.allowedDriverIds.includes(driverId)));
+    (isPriority === true || !settings.testOnly || settings.allowedDriverIds.includes(driverId)));
 }
 
 export function chainedRideSettingsRow(settings) {

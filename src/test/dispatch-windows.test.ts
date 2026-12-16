@@ -69,17 +69,29 @@ describe('dispatch par vagues : 5 s seul, puis un chauffeur de plus toutes les 5
     expect(Object.keys(r.dispatch_windows.offers)).toHaveLength(9);
     expect(step(r, many, NOW + 45000).status).toBe('no_drivers');
   });
-  it('prioritaires proches : une vague de prioritaires d’abord, puis les plus proches', () => {
+  it('prioritaire proche : seul 10 s, puis le plus proche à 10 s, le suivant à 12 s, fin à 15 s', () => {
     const vip2 = driver('vip2', 3, true), all = [...pool, vip, vip2];
     const r = step(base(), all);
     expect(r.dispatch_phase).toBe('priority');
     expect(r.offer_driver_id).toBe(vip.user_id);
-    const r5 = step(r, all, NOW + 5000);
-    expect(canSeeOffer(r5, vip2, NOW + 5000, all)).toBe(true);
-    expect(canSeeOffer(r5, a, NOW + 5000, all)).toBe(false);
-    const after = step(step(r5, all, NOW + 10000), all, NOW + 15000);
+    expect(nextDispatchDeadline(r)).toBe(new Date(NOW + 10000).toISOString());
+    for (const d of [a, b, vip2]) expect(canSeeOffer(r, d, NOW + 9000, all)).toBe(false);
+    const r10 = step(r, all, NOW + 10000);
+    expect(canSeeOffer(r10, a, NOW + 10000, all)).toBe(true);
+    expect(canSeeOffer(r10, b, NOW + 10000, all)).toBe(false);
+    expect(nextDispatchDeadline(r10)).toBe(new Date(NOW + 12000).toISOString());
+    const r12 = step(r10, all, NOW + 12000);
+    expect(canSeeOffer(r12, b, NOW + 12000, all)).toBe(true);
+    expect(canSeeOffer(r12, vip, NOW + 14000, all)).toBe(true);
+    expect(individualSecondsLeft(r12, b.user_id, NOW + 12000)).toBe(3);
+    const after = step(r12, all, NOW + 15000);
     expect(after.dispatch_phase).toBe('nearest');
-    expect(after.offer_driver_id).toBe(a.user_id);
+    expect(after.offer_driver_id).toBe(vip2.user_id);
+  });
+  it('le prioritaire n’est jamais freiné par le partage équitable', () => {
+    const rich = { ...vip, earned_today: 2000, online_seconds_today: 4 * 3600 };
+    const r = step(base(), [...pool, rich]);
+    expect(r.offer_driver_id).toBe(vip.user_id);
   });
   it('un chauffeur parti (hors ligne, occupé) cède son tour', () => {
     const first = step(base(), pool);

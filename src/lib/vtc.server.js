@@ -2826,8 +2826,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (method === "PUT") {
       const released = [...result.released];
       const queued = required(await admin.from("rides").select("id,driver_id").eq("status", "queued"));
+      const priorityIds = new Set(queued.length
+        ? required(await admin.from("drivers").select("user_id").eq("is_priority", true).in("user_id", queued.map((row) => row.driver_id))).map((row) => row.user_id)
+        : []);
       for (const row of queued) {
-        if (chainedDriverAllowed(result.settings, row.driver_id)) continue;
+        if (chainedDriverAllowed(result.settings, row.driver_id, priorityIds.has(row.driver_id))) continue;
         const ride = await releaseChainedRide(admin, row.id, row.driver_id, "driver_no_longer_allowed");
         if (ride) released.push(ride);
       }

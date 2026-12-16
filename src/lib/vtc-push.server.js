@@ -1,4 +1,4 @@
-import { distanceToPickupKm, approachSecondsFor } from "./vtc-dispatch";
+import { distanceToPickupKm, approachSecondsFor, profitability } from "./vtc-dispatch";
 import { fareForDriver } from "./driver-ride-fare.server";
 import { favoriteDriverId } from "./private-clients.server";
 import { individualDeadline, individualOffer, individualSecondsLeft } from "./dispatch-windows";
@@ -303,7 +303,7 @@ export async function pushRideOffer(admin, ride, userIds) {
     // Récupérer les jetons, la position des chauffeurs et le profil passager
     const [{ data: rows, error }, { data: drivers }, riderProfile, riderHistory, chainedOffers] = await Promise.all([
       admin.from("push_tokens").select("token,user_id").in("user_id", ids),
-      admin.from("drivers").select("user_id,location,actionTokens:stats->offerActionTokens").in("user_id", ids),
+      admin.from("drivers").select("user_id,location,is_priority,actionTokens:stats->offerActionTokens").in("user_id", ids),
       ride.rider_id ? admin.from("profiles").select("name").eq("id", ride.rider_id).maybeSingle() : Promise.resolve({ data: null }),
       ride.rider_id ? admin.from("rides").select("rating").eq("rider_id", ride.rider_id).eq("status", "completed").eq("is_test", false).order("completed_at", { ascending: false }).limit(200) : Promise.resolve({ data: [] }),
       admin.from("chained_ride_offers").select("driver_id,remaining_seconds,approach_seconds,eta_seconds,offered_at,released_at")
@@ -369,6 +369,9 @@ export async function pushRideOffer(admin, ride, userIds) {
         rider_rating: riderRating,
         approach_km: chained ? null : approachKm,
         approach_min: chained ? null : approachMin,
+        // Priority drivers see profitability; a very profitable ride gets its own sound and colour.
+        best_offer: Boolean(d?.is_priority) && profitability(Number(driverFare?.driverEarnings) || 0,
+          (chained ? chained.approach_seconds : (approachMin || 0) * 60), Number(ride.route?.durationSeconds) || 0).level === "very_profitable",
         chained: chained ? {
           remainingSeconds: chained.remaining_seconds,
           approachAfterDropoffSeconds: chained.approach_seconds,

@@ -30,7 +30,7 @@ export async function getChainedRideSettings(db) {
 /** Drivers still transporting somebody stay separate from free drivers and queued drivers. */
 export function preliminaryChainedCandidate(driver, currentRide, settings, now = Date.now()) {
   const liveRoute = trafficRoute(currentRide);
-  if (!chainedDriverAllowed(settings, driver.user_id)) return null;
+  if (!chainedDriverAllowed(settings, driver.user_id, driver.is_priority)) return null;
   if (!canReceiveNextRide({ driver, currentRide, liveRoute, hasQueuedRide: false, now, settings })) return null;
   return { ...driver, chainCandidate: { currentRide, liveRoute, settings } };
 }

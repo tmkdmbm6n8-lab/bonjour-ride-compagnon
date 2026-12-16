@@ -29,6 +29,7 @@
 		0BE17E2C30D00D2F00A8BB67 /* NativeWebParity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BE17E2B30D00D2F00A8BB67 /* NativeWebParity.swift */; };
 		0BF1EE7A30D00D2F00A8BB67 /* NativeFleetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF1EE7930D00D2F00A8BB67 /* NativeFleetViews.swift */; };
 		18AE9160CBAD4C4F85060001 /* destination_gold.wav in Resources */ = {isa = PBXBuildFile; fileRef = 18AE9160CBAD4C4F85060002 /* destination_gold.wav */; };
+		0BF1EE7C30D00D2F00A8BB67 /* best_offer.wav in Resources */ = {isa = PBXBuildFile; fileRef = 0BF1EE7B30D00D2F00A8BB67 /* best_offer.wav */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		4F2AA1642FA520000075B004 /* StrasDriveSecurityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */; };
@@ -86,6 +87,7 @@
 		0BE17E1D30D00D2F00A8BB67 /* NativeRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRoot.swift; sourceTree = "<group>"; };
 		0BE17E1E30D00D2F00A8BB67 /* NativeSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSound.swift; sourceTree = "<group>"; };
 		18AE9160CBAD4C4F85060002 /* destination_gold.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = destination_gold.wav; sourceTree = "<group>"; };
+		0BF1EE7B30D00D2F00A8BB67 /* best_offer.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = best_offer.wav; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		4F2AA1642FA520000075B003 /* StrasDriveSecurityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrasDriveSecurityPlugin.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -208,6 +210,7 @@
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				18AE9160CBAD4C4F85060002 /* destination_gold.wav */,
+				0BF1EE7B30D00D2F00A8BB67 /* best_offer.wav */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
@@ -324,6 +327,7 @@
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				18AE9160CBAD4C4F85060001 /* destination_gold.wav in Resources */,
+				0BF1EE7C30D00D2F00A8BB67 /* best_offer.wav in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,

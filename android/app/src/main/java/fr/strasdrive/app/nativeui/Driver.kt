@@ -504,9 +504,12 @@ fun OfferView(model: DriverModel, offer: Json) {
         // Même montant que le site : gain attendu (calcul de rentabilité) sinon gain net de l'offre.
         val profit = offer.o("profitability")
         val price = if (profit.present("expectedEarnings")) profit.d("expectedEarnings") else offer.d("earnings")
+        // Course très rentable (prioritaires) : carte verte, comme la notification.
+        val best = profit.s("level") == "very_profitable"
+        if (best) Text("★ Course très rentable", style = txt(14f, FontWeight.Bold, rgb(0x22C55E)), modifier = Modifier.padding(top = 18.dp))
         Row(
-            Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x1D1B19))
-                .border(1.dp, rgb(0x4A3D1C), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 18.dp),
+            Modifier.padding(top = if (best) 8.dp else 22.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(if (best) 0x0F2418 else 0x1D1B19))
+                .border(if (best) 2.dp else 1.dp, rgb(if (best) 0x22C55E else 0x4A3D1C), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

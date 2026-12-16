@@ -27,6 +27,9 @@ import kotlinx.coroutines.launch
 
 object OfferNotifications {
     const val DESTINATION_CHANNEL = "destination_offers_gold"
+    const val BEST_CHANNEL = "best_offers"
+    private const val GOLD = 0xFFC9A227.toInt()
+    private const val GREEN = 0xFF22C55E.toInt()
     const val ACTION_ACCEPT = "fr.strasdrive.app.ACCEPT_OFFER"
 
     fun notificationId(rideId: String) = ("offer-$rideId").hashCode()
@@ -39,6 +42,19 @@ object OfferNotifications {
                 description = "Alerte quand une course vous est proposée"
                 enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            })
+        }
+        if (nm.getNotificationChannel(BEST_CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(BEST_CHANNEL, "Courses très rentables", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Son et couleur à part pour les courses les plus rentables"
+                enableVibration(true)
+                enableLights(true)
+                lightColor = GREEN
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(
+                    Uri.parse("android.resource://${ctx.packageName}/${R.raw.best_offer}"),
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
+                )
             })
         }
         if (nm.getNotificationChannel(DESTINATION_CHANNEL) == null) {
@@ -71,9 +87,12 @@ object OfferNotifications {
             Intent(ctx, OfferActionReceiver::class.java).setAction(ACTION_ACCEPT).putExtra("rideId", rideId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = NotificationCompat.Builder(ctx, if (data["destination"] == "1") DESTINATION_CHANNEL else NativePush.OFFER_CHANNEL)
+        val best = data["best"] == "1"
+        val channel = if (data["destination"] == "1") DESTINATION_CHANNEL else if (best) BEST_CHANNEL else NativePush.OFFER_CHANNEL
+        val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_strasdrive)
-            .setColor(0xFFC9A227.toInt())
+            .setColor(if (best) GREEN else GOLD)
+            .setColorized(best)
             .setContentTitle(data["title"] ?: "Nouvelle course")
             .setContentText(data["body"]?.lineSequence()?.firstOrNull() ?: "")
             .setStyle(NotificationCompat.BigTextStyle().bigText(data["body"] ?: ""))

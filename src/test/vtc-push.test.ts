@@ -111,3 +111,17 @@ describe('offre affichée par l’appli (bouton Accepter)', () => {
   });
 });
 
+describe('course très rentable pour un prioritaire', () => {
+  it('titre, son et couleur à part', async () => {
+    const { buildOfferMessage, appDisplayedOffer, BEST_OFFER_CHANNEL_ID } = await import('@/lib/vtc-push');
+    const ride = { id: 'r2', best_offer: true, fare: { driverEarnings: 40 }, offer_expires_at: new Date(Date.now() + 15000).toISOString() };
+    const m = buildOfferMessage(ride);
+    expect(m.notification.title).toMatch(/^★ Course très rentable/);
+    expect(m.apns.payload.aps.sound).toBe('best_offer.wav');
+    expect(m.android.notification.channel_id).toBe(BEST_OFFER_CHANNEL_ID);
+    expect(m.android.notification.color).toBe('#22C55E');
+    expect(appDisplayedOffer(m).data.best).toBe('1');
+    expect(buildOfferMessage({ ...ride, best_offer: false }).notification.title).toMatch(/^Nouvelle course/);
+  });
+});
+

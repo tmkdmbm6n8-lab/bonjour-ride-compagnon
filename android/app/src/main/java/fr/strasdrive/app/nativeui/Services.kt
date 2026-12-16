@@ -760,6 +760,8 @@ object NativePush {
             })
             nm.createNotificationChannel(NotificationChannel(REMINDER_CHANNEL, "Rappels de réservation", NotificationManager.IMPORTANCE_HIGH))
         }
+        // Canaux Destination et « course très rentable » (son à part), aussi pour les notifications système.
+        OfferNotifications.ensureChannels(ctx)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

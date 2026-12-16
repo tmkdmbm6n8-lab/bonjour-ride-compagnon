@@ -10,9 +10,13 @@ export const WAVE_SECONDS = 15;
 export const WAVE_SIZE = 3;
 export const SEQUENTIAL_OFFER_SECONDS = WAVE_SECONDS;
 export const MAX_SEQUENTIAL_OFFERS = 9;
-// Priority drivers within reach keep their head start: one wave of priority drivers first.
+// Priority drivers within reach keep their head start (owner's choice): the nearest one has the ride alone
+// for PRIORITY_SOLO_SECONDS, then the nearest ordinary drivers join PRIORITY_JOIN_EVERY_SECONDS apart,
+// still within the same 15 s and 3 phones.
+export const PRIORITY_SOLO_SECONDS = 10;
+export const PRIORITY_JOIN_EVERY_SECONDS = 2;
 export const PRIORITY_OFFER_SECONDS = WAVE_SECONDS;
-export const MAX_PRIORITY_TURNS = WAVE_SIZE;
+export const MAX_PRIORITY_TURNS = 1;
 // When every remaining driver is busy with another ride's turn, the ride waits for one to be freed,
 // re-checking every HOLD_RECHECK_SECONDS, for at most MAX_HOLD_SECONDS in all.
 export const HOLD_RECHECK_SECONDS = 10;
@@ -77,23 +81,21 @@ export function planIndividualWindows(ride, pool, orderedIds, now, priorityIds =
       const due = members.length >= WAVE_SIZE ? wave.endsAt : iso(Math.min(joinAt, Date.parse(wave.endsAt)));
       return due === ride.offer_expires_at ? null : { offer_expires_at: due };
     }
-    const tried = Object.values(offers).filter((offer) => offer.group === wave.group).length;
-    const limit = wave.group === 'priority' ? MAX_PRIORITY_TURNS : MAX_SEQUENTIAL_OFFERS;
-    const candidates = wave.group === 'priority'
-      ? (priorityIds || orderedIds.filter((id) => pool.some((d) => d.user_id === id && d.is_priority)))
-      : orderedIds;
-    const nextId = tried < limit ? candidates.find((id) => !offers[id] && inPool(id)) : null;
+    // Drivers who join a wave are always ordinary drivers, nearest first (also after a priority driver).
+    const tried = Object.values(offers).filter((offer) => offer.group === 'next').length;
+    const nextId = tried < MAX_SEQUENTIAL_OFFERS ? orderedIds.find((id) => !offers[id] && inPool(id)) : null;
     if (!nextId) return { offer_expires_at: wave.endsAt, dispatch_windows: { ...state, offers, wave: { ...wave, nextJoinAt: wave.endsAt } } };
-    offers[nextId] = { group: wave.group, wave: wave.id, issuedAt: iso(now), expiresAt: wave.endsAt };
+    offers[nextId] = { group: 'next', wave: wave.id, issuedAt: iso(now), expiresAt: wave.endsAt };
     const full = members.length + 1 >= WAVE_SIZE;
-    const nextJoinAt = full ? wave.endsAt : iso(Math.min(now + JOIN_EVERY_SECONDS * 1000, Date.parse(wave.endsAt)));
+    const every = wave.group === 'priority' ? PRIORITY_JOIN_EVERY_SECONDS : JOIN_EVERY_SECONDS;
+    const nextJoinAt = full ? wave.endsAt : iso(Math.min(now + every * 1000, Date.parse(wave.endsAt)));
     return withWave({ offer_expires_at: nextJoinAt }, { ...wave, nextJoinAt });
   }
   // New wave: priority drivers within reach first (one wave), then the nearest drivers.
   const startWave = (group, id) => {
     const waveId = `w${Object.values(offers).filter((offer) => offer.wave).length + 1}-${now}`;
     const endsAt = iso(now + WAVE_SECONDS * 1000);
-    const nextJoinAt = iso(now + SOLO_SECONDS * 1000);
+    const nextJoinAt = iso(now + (group === 'priority' ? PRIORITY_SOLO_SECONDS : SOLO_SECONDS) * 1000);
     offers[id] = { group, wave: waveId, issuedAt: iso(now), expiresAt: endsAt };
     return withWave({ dispatch_phase: group === 'priority' ? 'priority' : 'nearest', offer_driver_id: id, offer_expires_at: nextJoinAt },
       { id: waveId, group, endsAt, nextJoinAt });

@@ -463,15 +463,22 @@ struct OfferView: View {
                             .frame(width: 44, height: 44).overlay(Circle().stroke(goldBorder, lineWidth: 1.5))
                     }.disabled(model.busy).accessibilityLabel("Refuser")
                 }
+                // Course très rentable (prioritaires) : carte verte, comme la notification.
+                let best = offer.o("profitability").s("level") == "very_profitable"
+                if best {
+                    Text("★ Course très rentable").font(.system(size: 14, weight: .bold))
+                        .foregroundColor(Color(red: 0.13, green: 0.77, blue: 0.37))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 18)
+                }
                 HStack {
                     Text("Net chauffeur").font(.system(size: 15)).foregroundColor(Theme.text.opacity(0.9))
                     Spacer()
                     Text(euro(offer.d("earnings"))).font(.system(size: 34, weight: .heavy)).foregroundColor(green).minimumScaleFactor(0.6).lineLimit(1)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 20)
-                .background(priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(priceBorder, lineWidth: 1))
-                .padding(.top, 22)
+                .background(best ? Color(red: 0.06, green: 0.14, blue: 0.09) : priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(best ? Color(red: 0.13, green: 0.77, blue: 0.37) : priceBorder, lineWidth: best ? 2 : 1))
+                .padding(.top, best ? 8 : 22)
                 Text("Prise en charge à \(max(1, offer.i("etaMinutes"))) min · \(kmLabel(offer.d("distanceToPickupMeters")))")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 16).padding(.bottom, 12)
                 OfferMiniMap(offer: offer)
