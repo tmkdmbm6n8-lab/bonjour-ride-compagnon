@@ -28,7 +28,10 @@ const meters = (a, b) => {
   return 12742000 * Math.asin(Math.sqrt(h));
 };
 
-/** Whether a new GPS fix should be sent to the server now. */
+/**
+ * Whether a new GPS fix should be sent to the server now.
+ * @param {{ now?: number, lastAt?: number, last?: { lat: number, lng: number } | null, point: { lat: number, lng: number }, riding: boolean }} options
+ */
 export function shouldSendFix({ now = Date.now(), lastAt = 0, last = null, point, riding }) {
   if (!lastAt || !last) return true;
   if (riding) return now - lastAt >= RIDE_FIX_MS;
