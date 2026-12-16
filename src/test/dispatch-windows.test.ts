@@ -88,6 +88,23 @@ describe('dispatch par vagues : 5 s seul, puis un chauffeur de plus toutes les 5
     expect(after.dispatch_phase).toBe('nearest');
     expect(after.offer_driver_id).toBe(vip2.user_id);
   });
+  it('prioritaire à 12 km : passe devant si la course reste très rentable approche comprise', () => {
+    const farVip = driver('far-vip', 12, true), all = [a, b, farVip];
+    const rich = base({ fare: { driverEarnings: 90 }, route: { durationSeconds: 2400 } });
+    expect(step(rich, all).offer_driver_id).toBe(farVip.user_id);
+    const poor = base({ fare: { driverEarnings: 12 }, route: { durationSeconds: 900 } });
+    expect(step(poor, all).offer_driver_id).toBe(a.user_id);
+  });
+  it('pendant ses 10 s seul, une course mieux payée remplace la sienne', () => {
+    const held = { ...vip, offerHeldOn: 'ride-1', heldSolo: true, heldPerHour: 30 };
+    const better = base({ id: 'ride-2', fare: { driverEarnings: 60 }, route: { durationSeconds: 1500 } });
+    const order = dispatchOrder(better, [a, b, held], NOW);
+    expect(order.priority).toEqual([vip.user_id]);
+    expect(order.swaps).toEqual({ [vip.user_id]: 'ride-1' });
+    expect(step(better, [a, b, held]).offer_driver_id).toBe(vip.user_id);
+    const worse = base({ id: 'ride-3', fare: { driverEarnings: 8 }, route: { durationSeconds: 900 } });
+    expect(dispatchOrder(worse, [a, b, held], NOW).swaps).toEqual({});
+  });
   it('le prioritaire n’est jamais freiné par le partage équitable', () => {
     const rich = { ...vip, earned_today: 2000, online_seconds_today: 4 * 3600 };
     const r = step(base(), [...pool, rich]);

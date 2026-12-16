@@ -198,10 +198,21 @@ export const STALE_FIX_MS = 3 * 60 * 1000;
 // away must not make the rider wait while a driver 300 m away is free.
 export const PRIORITY_RADIUS_KM = 5;
 
-/** Order in which the sequential dispatch offers turns (pure, unit-tested):
+/** What this ride would pay this driver per hour, approach included (trip + drive to the pickup). */
+export function offerProfit(ride, driver) {
+  const km = distanceToPickupKm(ride, driver);
+  if (!Number.isFinite(km)) return null;
+  const approachSeconds = approachSecondsFor(Math.round(km * 1350));
+  return profitability(Number(ride?.fare?.driverEarnings) || 0, approachSeconds, Number(ride?.route?.durationSeconds) || 0);
+}
+
+/** Order in which the dispatch offers turns (pure, unit-tested):
  * - a driver already holding a live turn on another ride is skipped (one offer at a time per driver);
  * - drivers with a fresh position come first, nearest first; stale ones follow, nearest first;
- * - priority drivers within PRIORITY_RADIUS_KM get the head start. */
+ * - priority drivers get the head start within PRIORITY_RADIUS_KM, or farther when the ride stays very
+ *   profitable for them approach included; the best paid per hour first;
+ * - a priority driver alone on another ride's turn (his 10 s) is offered this one instead when it pays him
+ *   more per hour approach included (owner's choice): `swaps` names the ride he leaves. */
 export function dispatchOrder(ride, pool, now = Date.now()) {
   const fresh = (d) => Date.parse(d.location?.observedAt || "") > now - STALE_FIX_MS;
   const candidates = pool.filter(
@@ -213,13 +224,33 @@ export function dispatchOrder(ride, pool, now = Date.now()) {
       distanceToPickupKm(ride, a) - distanceToPickupKm(ride, b) ||
       a.user_id.localeCompare(b.user_id),
   );
+  const priorityReach = (d) => {
+    if (!d.is_priority || !fresh(d)) return null;
+    const profit = offerProfit(ride, d);
+    if (!profit) return null;
+    return distanceToPickupKm(ride, d) <= PRIORITY_RADIUS_KM || profit.level === "very_profitable" ? profit : null;
+  };
+  const swaps = {};
+  const priorityCandidates = [];
+  for (const d of candidates) {
+    const profit = priorityReach(d);
+    if (profit) priorityCandidates.push({ id: d.user_id, perHour: profit.perHour });
+  }
+  for (const d of pool) {
+    if (!d.offerHeldOn || d.offerHeldOn === ride.id || !d.heldSolo || !Number.isFinite(d.heldPerHour)) continue;
+    const profit = priorityReach(d);
+    if (profit && profit.perHour > d.heldPerHour) {
+      priorityCandidates.push({ id: d.user_id, perHour: profit.perHour });
+      swaps[d.user_id] = d.offerHeldOn;
+    }
+  }
+  priorityCandidates.sort((a, b) => b.perHour - a.perHour || a.id.localeCompare(b.id));
   return {
     ordered: candidates.map((d) => d.user_id),
     // Drivers skipped only because they hold another ride's turn: worth waiting for.
     waiting: pool.filter((d) => d.offerHeldOn && d.offerHeldOn !== ride.id && Number.isFinite(distanceToPickupKm(ride, d))).map((d) => d.user_id),
-    priority: candidates
-      .filter((d) => d.is_priority && fresh(d) && distanceToPickupKm(ride, d) <= PRIORITY_RADIUS_KM)
-      .map((d) => d.user_id),
+    priority: priorityCandidates.map((c) => c.id),
+    swaps,
   };
 }
 

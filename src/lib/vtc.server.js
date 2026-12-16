@@ -127,6 +127,7 @@ import {
   distanceToPickupKm,
   approachSecondsFor,
   profitability,
+  offerProfit,
   TEST_OFFER_SECONDS,
   pickupZoneProblem,
   ARRIVAL_ZONE_METERS,
@@ -3293,14 +3294,21 @@ async function dispatchPool(db) {
     // Drivers holding a live turn (any driver of a wave): one ride at a time per driver.
     db
       .from("rides")
-      .select("id,offer_driver_id,offer_expires_at,dispatch_phase,dispatch_windows")
+      .select("id,offer_driver_id,offer_expires_at,dispatch_phase,dispatch_windows,fare,route,pickup")
       .eq("status", "searching")
       .in("dispatch_phase", ["priority", "nearest", "private", "destination"]),
   ]);
   const held = new Map();
+  // A priority driver alone on a ride's turn (his 10 s): that ride, so a better paid one can replace it.
+  const heldSolo = new Map();
   const heldNow = Date.now();
   for (const ride of heldResult.data || []) {
-    for (const id of liveOfferIds(ride, heldNow)) held.set(id, ride.id);
+    for (const id of liveOfferIds(ride, heldNow)) {
+      held.set(id, ride.id);
+      const offer = ride.dispatch_windows?.offers?.[id];
+      const wave = ride.dispatch_windows?.wave;
+      if (offer?.group === "priority" && wave && offer.wave === wave.id && Date.parse(wave.nextJoinAt || "") > heldNow) heldSolo.set(id, ride);
+    }
     if (ride.offer_driver_id && Date.parse(ride.offer_expires_at || "") > heldNow && !held.has(ride.offer_driver_id)) {
       if (ride.dispatch_windows?.version !== 2 || !["priority", "nearest"].includes(ride.dispatch_phase)) held.set(ride.offer_driver_id, ride.id);
     }
@@ -3310,6 +3318,9 @@ async function dispatchPool(db) {
     ...driver,
     ...(testIds.has(driver.user_id) ? { load_test: true } : {}),
     ...(held.has(driver.user_id) ? { offerHeldOn: held.get(driver.user_id) } : {}),
+    ...(heldSolo.has(driver.user_id)
+      ? { heldSolo: true, heldPerHour: offerProfit(heldSolo.get(driver.user_id), driver)?.perHour ?? null }
+      : {}),
   }));
   const rows = required(activeRows);
   const busy = new Set(rows.flatMap((ride) => [ride.driver_id, ride.rider_id].filter(Boolean)));
@@ -3441,6 +3452,22 @@ async function destinationMatchesFor(ride, drivers) {
   return matches;
 }
 
+/** Ends a priority driver's turn on a ride he left for a better one, then offers that ride to the next drivers. */
+async function releasePriorityTurn(db, rideId, driverId) {
+  const ride = (await db.from("rides").select("*").eq("id", rideId).eq("status", "searching").maybeSingle()).data;
+  const offer = ride?.dispatch_windows?.offers?.[driverId];
+  if (!offer || Date.parse(offer.expiresAt) <= Date.now()) return;
+  const now = new Date().toISOString();
+  const rev = Number(ride.dispatch_windows.rev) || 0;
+  const windows = { ...ride.dispatch_windows, rev: rev + 1, offers: { ...ride.dispatch_windows.offers, [driverId]: { ...offer, expiresAt: now, swapped: true } } };
+  let q = db.from("rides").update({ dispatch_windows: windows, offer_expires_at: now }).eq("id", rideId).eq("status", "searching");
+  q = rev ? q.eq("dispatch_windows->>rev", String(rev)) : q.is("dispatch_windows->rev", null);
+  const updated = required(await q.select("*"))[0];
+  if (!updated) return;
+  await publishLive([driverId], "offer-closed", { rideId });
+  await assignOffer(db, updated);
+}
+
 export async function advanceIndividualDispatch(db, rideId, expectedAt) {
   const ride = required(await db.from("rides").select("*").eq("id", rideId).single());
   const due = nextDispatchDeadline(ride);
@@ -3536,6 +3563,15 @@ async function assignOffer(db, r, pool, skipDestination = false) {
   const won = required(await q.select("*"))[0];
   // Only the request whose phase-guarded update succeeded sends the pushes, so each step notifies once.
   if (won) {
+    // A priority driver switched to this better paid ride: the one he leaves goes on to the others at once.
+    if (won.dispatch_phase === "priority" && won.offer_driver_id) {
+      const leaving = drivers.find((driver) => driver.user_id === won.offer_driver_id);
+      if (leaving?.heldSolo && leaving.offerHeldOn && leaving.offerHeldOn !== won.id) {
+        await releasePriorityTurn(db, leaving.offerHeldOn, leaving.user_id).catch((error) =>
+          console.error("Remplacement de course prioritaire", error?.message || error),
+        );
+      }
+    }
     await markChainedOffers(db, r, won, drivers);
     const newly = newlyOfferedDriverIds(r, won, drivers);
     const step = { rideId: won.id, status: won.status, phase: won.dispatch_phase, nextAt: nextDispatchDeadline(won) || won.offer_expires_at || null };

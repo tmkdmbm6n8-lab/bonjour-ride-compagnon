@@ -124,3 +124,22 @@ describe("enchaînement 3 minutes / 5 minutes", () => {
     expect(nextRideEligibility({ ...input, nextRide: { ...nextRide, id: "current" } })).toBeNull();
   });
 });
+
+describe("enchaînement des prioritaires : très rentable et 5 minutes d’attente au plus", () => {
+  const prio = { ...driver, is_priority: true };
+  const short = { ...approachRoute, durationSeconds: 60 };
+  it("accepte une course très rentable avec 4 min de course restante + 1 min d’approche", () => {
+    const rich = { ...nextRide, fare: { driverEarnings: 30 }, route: { distanceMeters: 9000, durationSeconds: 900 } };
+    const live = { ...liveRoute, durationSeconds: 240 };
+    expect(nextRideEligibility({ ...input, driver: prio, liveRoute: live, approachRoute: short, nextRide: rich })?.estimatedPickupWaitSeconds).toBe(300);
+  });
+  it("refuse au-delà de 5 minutes d’attente pour le client", () => {
+    const rich = { ...nextRide, fare: { driverEarnings: 30 }, route: { distanceMeters: 9000, durationSeconds: 900 } };
+    expect(nextRideEligibility({ ...input, driver: prio, liveRoute: { ...liveRoute, durationSeconds: 241 }, approachRoute: short, nextRide: rich })).toBeNull();
+  });
+  it("refuse une course peu rentable (elle part aux chauffeurs libres)", () => {
+    const poor = { ...nextRide, fare: { driverEarnings: 8 }, route: { distanceMeters: 5000, durationSeconds: 900 } };
+    expect(nextRideEligibility({ ...input, driver: prio, approachRoute: short, nextRide: poor })).toBeNull();
+  });
+});
+

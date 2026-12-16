@@ -6,6 +6,9 @@ import { tripPrefsAllow } from "./vtc-trip-prefs";
 export const NEXT_RIDE_MAX_REMAINING_SECONDS = 3 * 60;
 export const NEXT_RIDE_MAX_APPROACH_SECONDS = 5 * 60;
 export const NEXT_RIDE_ROUTE_MAX_AGE_MS = 45 * 1000;
+/** Priority drivers: next ride only if the rider waits at most 5 min and it pays « very profitable » (45 €/h, as in vtc-dispatch). */
+export const PRIORITY_CHAIN_MAX_WAIT_SECONDS = 5 * 60;
+export const PRIORITY_CHAIN_MIN_PER_HOUR = 45;
 
 function freshTrafficRoute(route, now, maxAgeMs = NEXT_RIDE_ROUTE_MAX_AGE_MS) {
   const at = Date.parse(route?.at || "");
@@ -45,7 +48,8 @@ export function canReceiveNextRide({
     liveRoute.target !== "dropoff"
   )
     return false;
-  return liveRoute.durationSeconds <= (settings?.maxRemainingSeconds ?? NEXT_RIDE_MAX_REMAINING_SECONDS);
+  // A priority driver may get it earlier in his ride: the 5-minute total wait is checked with the approach.
+  return liveRoute.durationSeconds <= (driver?.is_priority ? PRIORITY_CHAIN_MAX_WAIT_SECONDS : (settings?.maxRemainingSeconds ?? NEXT_RIDE_MAX_REMAINING_SECONDS));
 }
 
 /**
@@ -90,6 +94,14 @@ export function nextRideEligibility({
   )
     return null;
   if (approachRoute.durationSeconds > (settings?.maxApproachSeconds ?? NEXT_RIDE_MAX_APPROACH_SECONDS)) return null;
+  // Priority drivers chain only very profitable rides whose rider waits at most 5 min (owner's choice):
+  // the other rides go to free drivers.
+  if (driver.is_priority) {
+    const wait = liveRoute.durationSeconds + approachRoute.durationSeconds;
+    if (wait > PRIORITY_CHAIN_MAX_WAIT_SECONDS) return null;
+    const hours = Math.max(1, wait + (Number(nextRide.route?.durationSeconds) || 0)) / 3600;
+    if ((Number(nextRide.fare?.driverEarnings) || 0) / hours < PRIORITY_CHAIN_MIN_PER_HOUR) return null;
+  }
   return {
     currentRideId: currentRide.id,
     nextRideId: nextRide.id,
