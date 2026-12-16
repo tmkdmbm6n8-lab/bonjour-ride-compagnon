@@ -457,9 +457,20 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   const q = url.searchParams;
   const db = context.supabase,
     uid = context.userId;
+  // On the hot polls only (offers, ride status, GPS fixes), roles are reused 30 s and the profile 3 s per account;
+  // every other request and every write reads them fresh. Each poll used to cost 2 extra database
+  // round trips, ~600 req/s at 300 drivers + 300 riders (load test, Dec 2026).
+  const hotRead =
+    (method === "GET" && (p === "/api/drivers/offers" || /^\/api\/rides\/[0-9a-f-]{36}$/i.test(p))) ||
+    (method === "POST" && p === "/api/drivers/location");
+  const cachedOk = (r) => (r.error ? Promise.reject(r.error) : r);
   const [rolesResult, profileResult] = await Promise.all([
-    db.from("user_roles").select("role").eq("user_id", uid),
-    db.from("profiles").select("*").eq("id", uid).maybeSingle(),
+    hotRead
+      ? briefly(`roles:${uid}`, 30000, async () => cachedOk(await db.from("user_roles").select("role").eq("user_id", uid))).catch((error) => ({ error }))
+      : db.from("user_roles").select("role").eq("user_id", uid),
+    hotRead
+      ? briefly(`profile:${uid}`, 3000, async () => cachedOk(await db.from("profiles").select("*").eq("id", uid).maybeSingle())).catch((error) => ({ error }))
+      : db.from("profiles").select("*").eq("id", uid).maybeSingle(),
   ]);
   const roles = required(rolesResult);
   const role = roles.some((r) => r.role === "admin")
@@ -2002,20 +2013,25 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     // A load-test driver only ever sees load-test rides; real drivers never see them.
     const world = (q) => (sandbox ? q.eq("load_test", true) : q.eq("is_test", false));
     const searchingRides = () => world(admin.from("rides").select("*").eq("status", "searching"));
-    const [accessResult, passengerRide, test, meResult, turnResult, directResult, waitingResult] = await Promise.all([
-      admin.from("drivers").select("is_approved,cash_debt_exempt").eq("user_id", uid).single(),
-      hasPassengerRide(admin, uid),
-      pendingTestOffer(admin, uid),
+    // One read of the driver row (access and offer card), the test-offer check skipped for load-test
+    // drivers, and the due rides shared 1 s by all polls of this server: fewer round trips per poll.
+    const [meResult, passengerRide, test, turnResult, directResult, waitingResult] = await Promise.all([
       admin.from("drivers").select("*").eq("user_id", uid).single(),
+      hasPassengerRide(admin, uid),
+      sandbox ? null : pendingTestOffer(admin, uid),
       searchingRides().contains("dispatch_windows", { offers: { [uid]: {} } }).limit(20),
       searchingRides().eq("offer_driver_id", uid).limit(20),
       // Only the few rides whose step is due (no step yet, or its window ended), filtered by the database.
-      world(admin.from("rides").select("id,status,dispatch_phase,offer_expires_at,dispatch_windows,created_at").eq("status", "searching"))
-        .or(`dispatch_phase.is.null,offer_expires_at.is.null,offer_expires_at.lte.${new Date().toISOString()},dispatch_phase.eq.private`)
-        .order("offer_expires_at", { ascending: true, nullsFirst: true })
-        .limit(PLAN_PER_POLL * 3),
+      briefly(`dueRides:${sandbox ? "load" : "real"}`, 1000, async () =>
+        cachedOk(
+          await world(admin.from("rides").select("id,status,dispatch_phase,offer_expires_at,dispatch_windows,created_at").eq("status", "searching"))
+            .or(`dispatch_phase.is.null,offer_expires_at.is.null,offer_expires_at.lte.${new Date().toISOString()},dispatch_phase.eq.private`)
+            .order("offer_expires_at", { ascending: true, nullsFirst: true })
+            .limit(PLAN_PER_POLL * 3),
+        ),
+      ).catch((error) => ({ error })),
     ]);
-    const accessDriver = required(accessResult);
+    const accessDriver = required(meResult);
     if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
     if (passengerRide) return { offer: null };
     const byId = new Map([...required(turnResult), ...required(directResult)].map((ride) => [ride.id, ride]));
@@ -2025,7 +2041,14 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     // next polls, the rider's app at its deadline and the dispatch relay.
     const pollAt = Date.now();
     const dueAt = (ride) => Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || ride.created_at || "") || 0;
-    const dueIds = waiting.filter((ride) => rideNeedsPlanning(ride, pollAt)).sort((a, b) => dueAt(a) - dueAt(b)).slice(0, PLAN_PER_POLL).map((ride) => ride.id);
+    // The due list is shared 1 s: a ride just planned by another poll of this server is left to it.
+    const dueIds = waiting
+      .filter((ride) => rideNeedsPlanning(ride, pollAt) && !(pollAt - (planningNow.get(ride.id) || 0) < 1500))
+      .sort((a, b) => dueAt(a) - dueAt(b))
+      .slice(0, PLAN_PER_POLL)
+      .map((ride) => ride.id);
+    if (planningNow.size > 2000) planningNow.clear();
+    for (const id of dueIds) planningNow.set(id, pollAt);
     if (dueIds.length) {
       // Planning may reuse a driver list read less than PLANNING_POOL_MS ago; acceptance re-checks in SQL.
       const [dueRows, allDrivers] = await Promise.all([
@@ -3253,6 +3276,8 @@ const TEST_DROPOFF = { lat: 48.585, lng: 7.7342, address: "Gare de Strasbourg, 6
 // Values shared between offer polls of one server instance for a moment. Only finished values are
 // kept, never a pending read: a Worker request may not wait on another request's network call.
 const pollCache = new Map();
+// Rides being planned by a poll of this server (id -> when), so parallel polls do not plan them twice.
+const planningNow = new Map();
 async function briefly(key, ms, load) {
   const hit = pollCache.get(key);
   if (hit && Date.now() - hit.at < ms) return hit.value;
@@ -3263,10 +3288,7 @@ async function briefly(key, ms, load) {
   return value;
 }
 async function pendingTestOffer(db, uid) {
-  const busy = required(
-    await db.from("rides").select("id").eq("driver_id", uid).in("status", ["accepted", "arrived", "in_progress"]),
-  );
-  if (busy.length) return null;
+  // The (rare) test offer first: the busy check only runs when one exists, one read per poll instead of two.
   const ride = required(
     await db
       .from("rides")
@@ -3280,6 +3302,10 @@ async function pendingTestOffer(db, uid) {
       .limit(1),
   )[0];
   if (!ride) return null;
+  const busy = required(
+    await db.from("rides").select("id").eq("driver_id", uid).in("status", ["accepted", "arrived", "in_progress"]),
+  );
+  if (busy.length) return null;
   return { ride, driver: required(await db.from("drivers").select("*").eq("user_id", uid).single()) };
 }
 async function dispatchPool(db) {
