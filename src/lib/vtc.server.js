@@ -228,15 +228,22 @@ async function serialize(db, r, actor, raw = false) {
   let driver;
   let isPriorityDriver = false;
   if (r.driver_id) {
-    const p = required(await db.from("profiles").select("*").eq("id", r.driver_id).single());
-    const d = required(await db.from("drivers").select("*").eq("user_id", r.driver_id).single());
+    // Driver card in one call (ride_driver_card, created by Lovable), else two reads.
+    const { supabaseAdmin: cardDb } = await import("@/integrations/supabase/client.server");
+    const card = await rpcOr(cardDb, "ride_driver_card", { p_driver: r.driver_id }, async () => ({
+      profile: required(await db.from("profiles").select("*").eq("id", r.driver_id).single()),
+      driver: required(await db.from("drivers").select("*").eq("user_id", r.driver_id).single()),
+    }), (data) => data?.profile && data?.driver);
+    const p = card.profile;
+    const d = card.driver;
     isPriorityDriver = Boolean(d.is_priority);
     driver = {
       id: p.id,
       name: p.name,
       avatar: p.avatar,
-      rating: (await accountRating(db, r.driver_id, "driver")).average ?? 5,
-      totalTrips: d.stats.totalTrips,
+      // A driver's average moves slowly (500 rides, published after 12 h): kept 10 min per server copy.
+      rating: (await briefly(`driverRating:${r.driver_id}`, 600000, () => accountRating(db, r.driver_id, "driver"))).average ?? 5,
+      totalTrips: d.stats?.totalTrips,
       vehicle: { ...d.vehicle, type: driverClass(d) },
       // A queued rider gets an ETA, never the previous passenger's detailed live trip.
       location: r.status === "queued" ? null : d.location,
@@ -511,10 +518,18 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   // every other request and every write reads them fresh. Each poll used to cost 2 extra database
   // round trips, ~600 req/s at 300 drivers + 300 riders (load test, Dec 2026).
   const hotRead =
-    (method === "GET" && (p === "/api/drivers/offers" || /^\/api\/rides\/[0-9a-f-]{36}$/i.test(p))) ||
+    (method === "GET" && (p === "/api/drivers/offers" || p === "/api/rides/active" || /^\/api\/rides\/[0-9a-f-]{36}$/i.test(p))) ||
     (method === "POST" && p === "/api/drivers/location");
   const cachedOk = (r) => (r.error ? Promise.reject(r.error) : r);
-  const [rolesResult, profileResult] = await Promise.all([
+  // Hot polls read roles and profile in one database call (request_context, created by Lovable);
+  // otherwise, or while it does not exist, the two reads below.
+  const { supabaseAdmin: adminEarly } = hotRead ? await import("@/integrations/supabase/client.server") : {};
+  const grouped = hotRead
+    ? await rpcOr(adminEarly, "request_context", { p_user: uid }, async () => null, (data) => Array.isArray(data?.roles))
+    : null;
+  const [rolesResult, profileResult] = grouped
+    ? [{ data: grouped.roles.map((role) => ({ role })), error: null }, { data: grouped.profile || null, error: null }]
+    : await Promise.all([
     hotRead
       ? briefly(`roles:${uid}`, 30000, async () => cachedOk(await db.from("user_roles").select("role").eq("user_id", uid))).catch((error) => ({ error }))
       : db.from("user_roles").select("role").eq("user_id", uid),
