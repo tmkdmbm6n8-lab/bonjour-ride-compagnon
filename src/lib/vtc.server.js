@@ -149,7 +149,7 @@ import {
   releaseQueuedForDriver,
   reserveChainedRide,
 } from "./chained-rides.server";
-import { individualDeadline, individualOffer, individualSecondsLeft, nextDispatchDeadline } from "./dispatch-windows";
+import { individualDeadline, individualOffer, individualSecondsLeft, nextDispatchDeadline, liveOfferIds } from "./dispatch-windows";
 import { validLiveActivityDeviceId, validLiveActivityReference, validLiveActivityToken } from "./live-activity-offers";
 import {
   pushRideOffer,
@@ -3287,15 +3287,21 @@ async function dispatchPool(db) {
     loadTestIds(db),
     db.from("rides").select("id,driver_id,rider_id,status,dropoff,live_route,is_test").in("status", active),
     getChainedRideSettings(db),
-    // Drivers holding a live turn: the sequential dispatch offers one ride at a time per driver.
+    // Drivers holding a live turn (any driver of a wave): one ride at a time per driver.
     db
       .from("rides")
-      .select("id,offer_driver_id")
+      .select("id,offer_driver_id,offer_expires_at,dispatch_phase,dispatch_windows")
       .eq("status", "searching")
-      .not("offer_driver_id", "is", null)
-      .gt("offer_expires_at", new Date().toISOString()),
+      .in("dispatch_phase", ["priority", "nearest", "private", "destination"]),
   ]);
-  const held = new Map((heldResult.data || []).map((ride) => [ride.offer_driver_id, ride.id]));
+  const held = new Map();
+  const heldNow = Date.now();
+  for (const ride of heldResult.data || []) {
+    for (const id of liveOfferIds(ride, heldNow)) held.set(id, ride.id);
+    if (ride.offer_driver_id && Date.parse(ride.offer_expires_at || "") > heldNow && !held.has(ride.offer_driver_id)) {
+      if (ride.dispatch_windows?.version !== 2 || !["priority", "nearest"].includes(ride.dispatch_phase)) held.set(ride.offer_driver_id, ride.id);
+    }
+  }
   // Tagged here once, so every dispatch decision can keep load-test and real drivers apart.
   const ds = required(online).map((driver) => ({
     ...driver,

@@ -237,7 +237,9 @@ export function isDriverInCloseZone(ride, driver) {
 /** @param {any} ride @param {any} driver @param {number} [now] @param {any[] | null} [pool] */
 export function canSeeOffer(ride, driver, now = Date.now(), pool = null) {
   if (!driver || !compensationDriverAllowed(ride, driver.user_id) || !allowsGoldRide(ride, driver) || ride.status !== "searching" || !ride.dispatch_phase) return false;
-  if (!ride.offer_expires_at || new Date(ride.offer_expires_at).getTime() <= now) return false;
+  const waves = ride.dispatch_windows?.version === 2 && ["priority", "nearest"].includes(ride.dispatch_phase);
+  // In a wave, each driver's own deadline counts (the ride's date is only its next planning step).
+  if (!waves && (!ride.offer_expires_at || new Date(ride.offer_expires_at).getTime() <= now)) return false;
   if (ride.dispatch_phase === "private") return ride.offer_driver_id === driver.user_id && favoriteCanTake(ride, driver);
   const all = pool && pool.some((d) => d.user_id === driver.user_id) ? pool : [driver];
   if (!availableFor(ride, all).some((d) => d.user_id === driver.user_id)) return false;

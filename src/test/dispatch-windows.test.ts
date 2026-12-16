@@ -13,81 +13,77 @@ const base = (extra: Record<string, unknown> = {}) => ({ id: 'ride', rider_id: '
 const step = (r: any, pool: any[], time = NOW) => ({ ...r, ...planDispatch(r, pool, time) });
 const pool = [a, b, far];
 
-describe('dispatch un chauffeur à la fois (comme Uber)', () => {
-  it('prioritaires un par un, le plus proche d’abord, 20 secondes chacun', () => {
-    const vip2 = driver('vip2', 3, true), all = [...pool, vip, vip2], r = step(base(), all);
-    expect(r.dispatch_phase).toBe('priority');
-    expect(r.offer_driver_id).toBe(vip.user_id);
-    expect(individualSecondsLeft(r, vip.user_id, NOW)).toBe(20);
-    expect(canSeeOffer(r, vip2, NOW, all)).toBe(false);
-    expect(canSeeOffer(r, a, NOW, all)).toBe(false);
-    const next = step(r, all, NOW + 20000);
-    expect(next.offer_driver_id).toBe(vip2.user_id);
-    expect(canSeeOffer(next, vip2, NOW + 20000, all)).toBe(true);
-  });
-  it('au plus 3 prioritaires, puis le plus proche des autres', () => {
-    const vips = [driver('vipa', 1.5, true), driver('vip2', 2, true), driver('vip3', 3, true), driver('vip4', 4, true)];
-    let r = step(base(), [...pool, ...vips]);
-    for (let k = 1; k < 3; k++) r = step(r, [...pool, ...vips], NOW + k * 20000);
-    expect(r.dispatch_phase).toBe('priority');
-    const after = step(r, [...pool, ...vips], NOW + 60000);
-    expect(after.dispatch_phase).toBe('nearest');
-    expect(after.offer_driver_id).toBe(a.user_id);
-  });
-  it('acceptation prioritaire possible pendant son tour, fermée à 20 secondes', () => {
-    const r = step(base(), [...pool, vip]);
-    expect(canSeeOffer(r, vip, NOW + 19999, [...pool, vip])).toBe(true);
-    expect(canSeeOffer(r, vip, NOW + 20000, [...pool, vip])).toBe(false);
-  });
-  it('sans prioritaire : seul le plus proche reçoit la course, pendant 20 secondes', () => {
+describe('dispatch par vagues : 5 s seul, puis un chauffeur de plus toutes les 5 s, 15 s en tout', () => {
+  const many = Array.from({ length: 12 }, (_, k) => driver(`d${String(k).padStart(2, '0')}`, 0.2 + k * 0.1));
+  it('le plus proche a la course seul pendant 5 secondes', () => {
     const r = step(base(), pool);
     expect(r.dispatch_phase).toBe('nearest');
     expect(r.offer_driver_id).toBe(a.user_id);
-    expect(individualSecondsLeft(r, a.user_id, NOW)).toBe(20);
+    expect(individualSecondsLeft(r, a.user_id, NOW)).toBe(15);
     expect(canSeeOffer(r, a, NOW, pool)).toBe(true);
     expect(canSeeOffer(r, b, NOW, pool)).toBe(false);
-    expect(canSeeOffer(r, far, NOW, pool)).toBe(false);
+    expect(nextDispatchDeadline(r)).toBe(new Date(NOW + 5000).toISOString());
+    expect(planDispatch(r, pool, NOW + 4999)).toBeNull();
   });
-  it('rien ne change tant que le tour du chauffeur dure', () => {
-    const r = step(base(), pool);
-    expect(planDispatch(r, pool, NOW + 19999)).toBeNull();
+  it('à 5 s le deuxième sonne aussi, à 10 s le troisième, tous jusqu’à 15 s', () => {
+    const r0 = step(base(), pool), r5 = step(r0, pool, NOW + 5000), r10 = step(r5, pool, NOW + 10000);
+    expect(canSeeOffer(r5, a, NOW + 5000, pool)).toBe(true);
+    expect(canSeeOffer(r5, b, NOW + 5000, pool)).toBe(true);
+    expect(canSeeOffer(r5, far, NOW + 5000, pool)).toBe(false);
+    expect(individualSecondsLeft(r5, b.user_id, NOW + 5000)).toBe(10);
+    expect(canSeeOffer(r10, far, NOW + 10000, pool)).toBe(true);
+    expect(individualSecondsLeft(r10, far.user_id, NOW + 10000)).toBe(5);
+    expect(nextDispatchDeadline(r10)).toBe(new Date(NOW + 15000).toISOString());
+    for (const d of pool) expect(canSeeOffer(r10, d, NOW + 15000, pool)).toBe(false);
   });
-  it('à la fin de son tour, la course passe au suivant le plus proche, jamais en arrière', () => {
-    const first = step(base(), pool), second = step(first, pool, NOW + 20000);
-    expect(second.offer_driver_id).toBe(b.user_id);
-    expect(canSeeOffer(second, a, NOW + 20000, pool)).toBe(false);
-    expect(canSeeOffer(second, b, NOW + 20000, pool)).toBe(true);
-    const third = step(second, pool, NOW + 40000);
-    expect(third.offer_driver_id).toBe(far.user_id);
-    expect(step(third, pool, NOW + 60000).status).toBe('no_drivers');
+  it('le premier reste visible pendant que la vague s’élargit (pas de trou entre deux étapes)', () => {
+    const r0 = step(base(), pool);
+    expect(canSeeOffer(r0, a, NOW + 7000, pool)).toBe(true);
   });
-  it('un refus passe aussitôt au suivant', () => {
+  it('jamais plus de 3 téléphones à la fois, puis nouvelle vague avec les suivants', () => {
+    let r = step(base(), many);
+    r = step(r, many, NOW + 5000); r = step(r, many, NOW + 10000);
+    expect(many.filter((d) => canSeeOffer(r, d, NOW + 12000, many))).toHaveLength(3);
+    const next = step(r, many, NOW + 15000);
+    expect(next.offer_driver_id).toBe('d03');
+    expect(many.filter((d) => canSeeOffer(next, d, NOW + 15000, many)).map((d) => d.user_id)).toEqual(['d03']);
+  });
+  it('une seule notification par étape : le chauffeur ajouté uniquement', () => {
+    const r0 = step(base(), pool), r5 = step(r0, pool, NOW + 5000);
+    expect(newlyOfferedDriverIds(base(), r0, pool, NOW)).toEqual([a.user_id]);
+    expect(newlyOfferedDriverIds(r0, r5, pool, NOW + 5000)).toEqual([b.user_id]);
+  });
+  it('un refus du seul chauffeur en lice lance aussitôt une nouvelle vague', () => {
     const first = step(base(), pool);
     const next = step({ ...first, declined: [a.user_id] }, pool, NOW + 2000);
     expect(next.offer_driver_id).toBe(b.user_id);
-    expect(individualDeadline(next, b.user_id)).toBe(new Date(NOW + 22000).toISOString());
+    expect(individualDeadline(next, b.user_id)).toBe(new Date(NOW + 17000).toISOString());
+  });
+  it('un refus dans une vague à plusieurs laisse les autres continuer', () => {
+    const r5 = step(step(base(), pool), pool, NOW + 5000);
+    expect(planDispatch({ ...r5, declined: [a.user_id] }, pool, NOW + 6000)).toBeNull();
+  });
+  it('au plus 9 chauffeurs essayés (3 vagues), puis aucun chauffeur', () => {
+    let r = step(base(), many);
+    for (let t = 5000; t <= 40000; t += 5000) r = step(r, many, NOW + t);
+    expect(Object.keys(r.dispatch_windows.offers)).toHaveLength(9);
+    expect(step(r, many, NOW + 45000).status).toBe('no_drivers');
+  });
+  it('prioritaires proches : une vague de prioritaires d’abord, puis les plus proches', () => {
+    const vip2 = driver('vip2', 3, true), all = [...pool, vip, vip2];
+    const r = step(base(), all);
+    expect(r.dispatch_phase).toBe('priority');
+    expect(r.offer_driver_id).toBe(vip.user_id);
+    const r5 = step(r, all, NOW + 5000);
+    expect(canSeeOffer(r5, vip2, NOW + 5000, all)).toBe(true);
+    expect(canSeeOffer(r5, a, NOW + 5000, all)).toBe(false);
+    const after = step(step(r5, all, NOW + 10000), all, NOW + 15000);
+    expect(after.dispatch_phase).toBe('nearest');
+    expect(after.offer_driver_id).toBe(a.user_id);
   });
   it('un chauffeur parti (hors ligne, occupé) cède son tour', () => {
     const first = step(base(), pool);
     expect(step(first, [b, far], NOW + 1000).offer_driver_id).toBe(b.user_id);
-  });
-  it('au plus 8 chauffeurs essayés, puis aucun chauffeur', () => {
-    const many = Array.from({ length: 12 }, (_, k) => driver(`d${String(k).padStart(2, '0')}`, 0.2 + k * 0.1));
-    let r = step(base(), many);
-    for (let k = 1; k < 8; k++) r = step(r, many, NOW + k * 20000);
-    expect(Object.keys(r.dispatch_windows.offers)).toHaveLength(8);
-    expect(step(r, many, NOW + 200000).status).toBe('no_drivers');
-  });
-  it('une seule notification par tour : le nouveau chauffeur uniquement', () => {
-    const first = step(base(), pool), second = step(first, pool, NOW + 20000);
-    expect(newlyOfferedDriverIds(base(), first, pool, NOW)).toEqual([a.user_id]);
-    expect(newlyOfferedDriverIds(first, second, pool, NOW + 20000)).toEqual([b.user_id]);
-  });
-  it('expiration prioritaire : la course passe au plus proche', () => {
-    const r = step(base(), [...pool, vip]);
-    const next = step(r, [...pool, vip], NOW + 20000);
-    expect(next.dispatch_phase).toBe('nearest');
-    expect(next.offer_driver_id).toBe(a.user_id);
   });
   it('refusants jamais réofferts', () => {
     const r = step(base({ declined: [a.user_id] }), pool);
@@ -101,10 +97,6 @@ describe('dispatch un chauffeur à la fois (comme Uber)', () => {
     const accepted = { ...r, status: 'accepted', driver_id: a.user_id };
     for (const d of pool) expect(canSeeOffer(accepted, d, NOW + 1000, pool)).toBe(false);
     expect(planDispatch(accepted, pool, NOW + 1000)).toBeNull();
-  });
-  it('échéance serveur : la fin du tour en cours', () => {
-    const r = step(base(), pool);
-    expect(nextDispatchDeadline(r)).toBe(new Date(NOW + 20000).toISOString());
   });
   it('une course planifiée avant le changement finit sa diffusion comme prévu', () => {
     const old = base({ dispatch_phase: 'broadcast', offer_expires_at: new Date(NOW + 5000).toISOString(),
@@ -126,7 +118,7 @@ describe('dispatch un chauffeur à la fois (comme Uber)', () => {
   it('TTL notification : la durée du tour du chauffeur', () => {
     const r = step(base(), pool);
     const msg = buildOfferMessage({ ...r, offer_expires_at: individualDeadline(r, a.user_id) }, NOW);
-    expect(msg.android.ttl).toBe('20s');
+    expect(msg.android.ttl).toBe('15s');
     expect(msg.apns.payload.aps.sound).toBe('default');
   });
   it('aucun changement automatique des courses non versionnées', () => {
