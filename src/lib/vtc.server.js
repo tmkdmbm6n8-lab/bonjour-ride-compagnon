@@ -1941,75 +1941,62 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   if (p === "/api/drivers/offers") {
     if (!canDrive) throw new Error("Accès refusé");
     const { driverAccess } = await import("./driver-warnings.server");
+    // Hot path, woken by the live channel: a driver reads only the rides where he holds a turn
+    // (Uber-style sequential offers), never every driver and every waiting ride (load test, Dec 2026).
     // A load-test driver only ever sees load-test rides; real drivers never see them.
-    const searching = admin.from("rides").select("*").eq("status", "searching");
-    // These reads are independent: sent together, a poll waits for one round trip instead of four.
-    const [accessResult, passengerRide, test, searchingResult] = await Promise.all([
+    const world = (q) => (sandbox ? q.eq("load_test", true) : q.eq("is_test", false));
+    const searchingRides = () => world(admin.from("rides").select("*").eq("status", "searching"));
+    const [accessResult, passengerRide, test, meResult, turnResult, directResult, waitingResult] = await Promise.all([
       admin.from("drivers").select("is_approved,cash_debt_exempt").eq("user_id", uid).single(),
       hasPassengerRide(admin, uid),
       pendingTestOffer(admin, uid),
-      (sandbox ? searching.eq("load_test", true) : searching.eq("is_test", false)).limit(100),
+      admin.from("drivers").select("*").eq("user_id", uid).single(),
+      searchingRides().contains("dispatch_windows", { offers: { [uid]: {} } }).limit(20),
+      searchingRides().eq("offer_driver_id", uid).limit(20),
+      // Light columns only, to find the few rides whose step is due.
+      world(admin.from("rides").select("id,status,dispatch_phase,offer_expires_at,dispatch_windows,created_at").eq("status", "searching")).limit(300),
     ]);
     const accessDriver = required(accessResult);
     if ((await driverAccess(admin, uid, accessDriver)).suspended) return { offer: null };
     if (passengerRide) return { offer: null };
-    const rs = required(searchingResult);
-    // Nothing is waiting: the poll ends here, without loading the drivers at all.
-    if (!rs.length && !test) return { offer: null };
-    // A ride whose current window is still open needs no re-planning: refusals, acceptance and
-    // the rider's view advance it themselves. Re-planning every searching ride on every driver
-    // poll made each poll cost about one second per waiting ride.
+    const byId = new Map([...required(turnResult), ...required(directResult)].map((ride) => [ride.id, ride]));
+    const waiting = required(waitingResult);
+    if (!byId.size && !waiting.length && !test) return { offer: null };
+    // At most PLAN_PER_POLL due rides per poll, most overdue first; the others are advanced by the
+    // next polls, the rider's app at its deadline and the dispatch relay.
     const pollAt = Date.now();
-    const needsPlanning = (ride) => rideNeedsPlanning(ride, pollAt);
-    // Planning decides who is offered a ride, so it always reads the drivers afresh; merely showing
-    // an already planned offer may reuse the list another poll loaded less than a second ago.
-    const allDrivers = rs.some(needsPlanning)
-      ? await dispatchPool(admin)
-      : await briefly("dispatchPool", 1000, () => dispatchPool(admin));
-    const pool = sameWorld(sandbox, allDrivers);
-    let me = pool.find((d) => d.user_id === uid);
-    if (
-      me &&
-      rs.some(
-        (ride) =>
-          (ride.dispatch_phase === "private" && ride.offer_driver_id === uid) ||
-          (!ride.dispatch_phase && ride.favorite_driver_id === uid),
-      )
-    ) {
-      me = await withDriverGold(admin, me);
+    const dueAt = (ride) => Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || ride.created_at || "") || 0;
+    const dueIds = waiting.filter((ride) => rideNeedsPlanning(ride, pollAt)).sort((a, b) => dueAt(a) - dueAt(b)).slice(0, PLAN_PER_POLL).map((ride) => ride.id);
+    if (dueIds.length) {
+      // Planning decides who is offered a ride, so it always reads the drivers afresh.
+      const [dueRows, allDrivers] = await Promise.all([searchingRides().in("id", dueIds), dispatchPool(admin)]);
+      const pool = sameWorld(sandbox, allDrivers);
+      const planned = await Promise.all(
+        required(dueRows).map((ride) =>
+          assignOffer(admin, ride, pool).catch((error) => {
+            console.error("Planification d’une offre", error?.message || error);
+            return ride;
+          }),
+        ),
+      );
+      for (const ride of planned) {
+        if (ride.status === "searching" && (individualOffer(ride, uid) || ride.offer_driver_id === uid)) byId.set(ride.id, ride);
+        else byId.delete(ride.id);
+      }
     }
-    const cash = rs.some((ride) => ride.payment?.method === "cash")
+    let me = { ...required(meResult), load_test: sandbox || undefined };
+    const mine = [...byId.values()];
+    if (mine.some((ride) => ride.dispatch_phase === "private" || ride.route?.goldReturn)) me = await withDriverGold(admin, me);
+    if (mine.some((ride) => ride.dispatch_phase === "destination")) {
+      const mode = await admin.from("driver_destination_modes").select("activation_id,target").eq("user_id", uid).not("activation_id", "is", null).maybeSingle();
+      if (mode.data) me = { ...me, destination_mode: { active: true, activationId: mode.data.activation_id, target: mode.data.target } };
+    }
+    const cash = mine.some((ride) => ride.payment?.method === "cash")
       ? (await briefly("securitySettings", 5000, () => getSecuritySettings(admin))).financialSafety
       : null;
-    // At most PLAN_PER_POLL due rides per poll, most overdue first: re-planning every searching ride
-    // on every poll let a burst of waiting rides saturate the database until nothing finished
-    // (load test, Dec 2026). The others keep their state for the next polls and the rider's app.
-    const dueAt = (ride) => Date.parse(nextDispatchDeadline(ride) || ride.offer_expires_at || ride.created_at || "") || 0;
-    const due = rs.filter(needsPlanning).sort((a, b) => dueAt(a) - dueAt(b)).slice(0, PLAN_PER_POLL);
-    const planned = new Map(
-      (
-        await Promise.all(
-          due.map((ride) =>
-            assignOffer(admin, ride, pool).catch((error) => {
-              console.error("Planification d’une offre", error?.message || error);
-              return ride;
-            }),
-          ),
-        )
-      ).map((ride) => [ride.id, ride]),
-    );
-    const fresh = rs.map((ride) => planned.get(ride.id) || ride);
-    const goldPool = fresh.some((ride) => ride.route?.goldReturn && ride.status === "searching")
-      ? await goldDispatchPool(admin, pool)
-      : pool;
-    const goldMe = goldPool.find((driver) => driver.user_id === uid);
-    let r = fresh
+    let r = mine
       .filter((ride) => !cash || cashRideAllowed(ride, profile.balance, cash, accessDriver.cash_debt_exempt === true))
-      .filter((ride) =>
-        ride.route?.goldReturn
-          ? canSeeOffer(ride, goldMe, Date.now(), goldPool)
-          : canSeeOffer(ride, me, Date.now(), pool),
-      )
+      .filter((ride) => canSeeOffer(ride, me, Date.now(), null))
       .sort(
         (a, b) =>
           Number(b.dispatch_phase === "destination") - Number(a.dispatch_phase === "destination") ||
