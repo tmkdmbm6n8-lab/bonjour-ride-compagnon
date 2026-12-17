@@ -534,10 +534,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   const cachedOk = (r) => (r.error ? Promise.reject(r.error) : r);
   // Hot polls read roles and profile in one database call (request_context, created by Lovable);
   // otherwise, or while it does not exist, the two reads below.
-  const { supabaseAdmin: adminEarly } = hotRead ? await import("@/integrations/supabase/client.server") : {};
-  const grouped = hotRead
-    ? await rpcOr(adminEarly, "request_context", { p_user: uid }, async () => null, (data) => Array.isArray(data?.roles))
-    : null;
+  // request_context reads fresh (no cache), so every request uses it, writes included: one call
+  // instead of two (X-Large test, Dec 2026: 2 400 profile + 1 800 role reads still went out alone).
+  const { supabaseAdmin: adminEarly } = await import("@/integrations/supabase/client.server");
+  const grouped = await rpcOr(adminEarly, "request_context", { p_user: uid }, async () => null, (data) => Array.isArray(data?.roles));
   const [rolesResult, profileResult] = grouped
     ? [{ data: grouped.roles.map((role) => ({ role })), error: null }, { data: grouped.profile || null, error: null }]
     : await Promise.all([
