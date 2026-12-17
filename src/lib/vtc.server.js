@@ -412,14 +412,25 @@ const dbTrace = new AsyncLocalStorage();
 // Load awareness: every database call (REST) is timed to keep a running average per server copy.
 // Above BUSY_DB_MS the server sheds optional work (see `serverBusy`) instead of collapsing.
 const BUSY_DB_MS = 600;
-const dbLoad = { avg: 0, at: 0 };
+// The last database calls of this server copy (duration, time). Busy only when enough recent calls
+// (at least BUSY_MIN_CALLS in the last 20 s) have a median above BUSY_DB_MS: a few slow first calls
+// after a quiet spell no longer trigger it.
+const BUSY_MIN_CALLS = 30;
+const dbCalls = [];
+const dbLoad = { get avg() { return recentDbMedian(); } };
 function noteDbCall(ms) {
-  // Exponential average over roughly the last 50 calls; it forgets after 30 s of silence.
-  dbLoad.avg = Date.now() - dbLoad.at > 30000 ? ms : dbLoad.avg * 0.98 + ms * 0.02;
-  dbLoad.at = Date.now();
+  dbCalls.push([ms, Date.now()]);
+  if (dbCalls.length > 100) dbCalls.splice(0, dbCalls.length - 100);
+}
+function recentDbMedian() {
+  const since = Date.now() - 20000;
+  const recent = dbCalls.filter(([, at]) => at >= since).map(([ms]) => ms).sort((a, b) => a - b);
+  return recent.length ? recent[Math.floor(recent.length / 2)] : 0;
 }
 export function serverBusy() {
-  return Date.now() - dbLoad.at < 30000 && dbLoad.avg > BUSY_DB_MS;
+  const since = Date.now() - 20000;
+  if (dbCalls.filter(([, at]) => at >= since).length < BUSY_MIN_CALLS) return false;
+  return recentDbMedian() > BUSY_DB_MS;
 }
 function traceCall(trace, url, input, init, started) {
   const match = url.match(/\/(?:rest|auth|functions|storage)\/v1\/([^?]*)/);
