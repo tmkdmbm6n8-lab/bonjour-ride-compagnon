@@ -1628,6 +1628,7 @@ export type Database = {
           final_cents: number
           id: string
           initial_cents: number
+          kind: string
           regularization_fee_cents: number | null
           regularization_fee_source: string | null
           repaid_cents: number
@@ -1647,6 +1648,7 @@ export type Database = {
           final_cents: number
           id?: string
           initial_cents: number
+          kind?: string
           regularization_fee_cents?: number | null
           regularization_fee_source?: string | null
           repaid_cents?: number
@@ -1664,6 +1666,7 @@ export type Database = {
           final_cents?: number
           id?: string
           initial_cents?: number
+          kind?: string
           regularization_fee_cents?: number | null
           regularization_fee_source?: string | null
           repaid_cents?: number

@@ -351,6 +351,13 @@
       "when": 1797855866054,
       "tag": "0049_no_show_closes_cash_and_test_rides",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797856469852,
+      "tag": "0050_no_show_cash_rider_debt",
+      "breakpoints": true
     }
   ]
 }
