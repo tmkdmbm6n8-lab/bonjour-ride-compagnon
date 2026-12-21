@@ -132,15 +132,10 @@ function FleetAccount() {
       {!vehicles.length && <p>Aucun véhicule enregistré.</p>}
       {vehicles.map(v => <div key={v.id} className="flex wrap justify-between items-center gap-2">
         {v.status === "approved" && v.photos?.length > 0 && <VehiclePhotos vehicle={v} />}
-        <div><strong>{v.model}</strong><p className="small muted">{v.plate} · {!v.taken && !usable(v) ? "En vérification" : v.taken ? drivers.find(d => d.id === v.driver)?.name || "Occupé" : "Disponible"}</p></div>
+        <div><strong>{v.model || v.plate}</strong><p className="small muted">{v.plate} · {!v.taken && !usable(v) ? "En vérification" : v.taken ? drivers.find(d => d.id === v.driver)?.name || "Occupé" : "Disponible"}</p></div>
         {v.taken && (manager || v.driver === fleet.me) && <button disabled={busy} className="btn btn-secondary" onClick={() => act("release",{id:v.id,driver:v.driver})}>Libérer</button>}
         {!manager && !mine && !v.taken && usable(v) && <button disabled={busy} className="btn btn-primary" onClick={() => act("claim",{id:v.id})}>Choisir</button>}
-      </div>)}
-      {manager && <form className="flex-col gap-2" onSubmit={submit("vehicle")}>
-        <label className="field">Marque et modèle<input className="input" name="model" required maxLength={100} /></label>
-        <label className="field">Immatriculation<input className="input" name="plate" required maxLength={15} /></label>
-        <button disabled={busy} className="btn btn-primary">Ajouter le véhicule</button>
-      </form>}</section>}
+      </div>)}</section>}
     {manager ? <button className="btn btn-secondary" onClick={() => signOut({callbackUrl:"/login"})}>Se déconnecter</button> : <a className="btn btn-secondary" href="/driver/menu">Retour au menu chauffeur</a>}
   </>;
 }

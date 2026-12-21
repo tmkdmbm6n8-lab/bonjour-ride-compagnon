@@ -4,3 +4,9 @@ export const MAX_VEHICLE_PHOTOS = 8;
 export const VEHICLE_STATUS = { pending: "En vérification", approved: "Validé", refused: "Refusé" };
 /** Seul un véhicule validé peut être choisi par un chauffeur. Sans statut : base pas encore mise à jour. */
 export const usable = (v) => !v.status || v.status === "approved";
+/** Caractéristiques lisibles, dans l’ordre d’affichage. */
+export function vehicleFacts(specs) {
+  const s = specs || {};
+  return [s.energy, s.color, s.seats && `${s.seats} places`, s.firstRegistration && `1re immatriculation ${s.firstRegistration.split("-").reverse().join("/")}`,
+    s.doors && `${s.doors} portes`, s.length && s.width && `${String(s.length).replace(".", ",")} × ${String(s.width).replace(".", ",")} m`, s.power && `${s.power} kW`].filter(Boolean).join(" · ");
+}

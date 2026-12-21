@@ -8,8 +8,8 @@ import { apiFetch as fetch } from "@/lib/archive-fetch";
 import { supabase } from "@/integrations/supabase/client";
 import { Loading } from "@/components/ui/bits";
 import { useToast } from "@/components/ui/Toast";
-import { vtcRefusals } from "@/lib/vtc-vehicle-rules";
-import { MAX_VEHICLE_PHOTOS, VEHICLE_PHOTOS_BUCKET } from "@/lib/vehicle-review";
+import { ENERGIES, VEHICLE_COLORS, vtcRefusals } from "@/lib/vtc-vehicle-rules";
+import { MAX_VEHICLE_PHOTOS, vehicleFacts, VEHICLE_PHOTOS_BUCKET } from "@/lib/vehicle-review";
 import "@/styles/fleet-desk.css";
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "—");
@@ -36,7 +36,10 @@ async function toJpeg(file) {
   return blob;
 }
 
-/** Photos choisies, puis validation : les photos partent au moment de valider. */
+const EXEMPT = ["Hybride", "Hybride rechargeable", "Électrique"];
+const EMPTY = { energy: "", firstRegistration: "", seats: "", color: "Noir", doors: "", length: "", width: "", power: "" };
+
+/** Fiche remplie et photos choisies, puis validation : les photos partent au moment de valider. */
 function Review({ vehicle, onDone, onCancel }) {
   const toast = useToast();
   const [photos, setPhotos] = useState(() => vehicle.photos.map((url) => ({ url })));
@@ -45,7 +48,11 @@ function Review({ vehicle, onDone, onCancel }) {
   const local = useRef([]);
   useEffect(() => () => local.current.forEach((url) => URL.revokeObjectURL(url)), []);
   const pending = vehicle.status === "pending";
-  const problems = vehicle.specs ? vtcRefusals(vehicle.specs) : ["fiche à compléter par le gérant"];
+  const [f, setF] = useState(() => ({ ...EMPTY, ...Object.fromEntries(Object.entries(vehicle.specs || {}).map(([k, v]) => [k, v ?? ""])), model: vehicle.model }));
+  const complete = f.model.trim() && f.energy && f.firstRegistration && f.seats && (EXEMPT.includes(f.energy) || (f.doors && f.length && f.width && f.power));
+  const problems = complete ? vtcRefusals(f) : [];
+  const input = (name, label, props) => <label className="field">{label}<input className="input" name={name} value={f[name]} onChange={(e) => setF((old) => ({ ...old, [name]: e.target.value }))} {...props} /></label>;
+  const select = (name, label, options) => <label className="field">{label}<select className="input" name={name} value={f[name]} onChange={(e) => setF((old) => ({ ...old, [name]: e.target.value }))}>{options}</select></label>;
 
   async function run(label, job) {
     setBusy(label);
@@ -74,8 +81,8 @@ function Review({ vehicle, onDone, onCancel }) {
         p.path = uploads[i].path;
       }));
     }
-    const result = await call({ action: "approve", id: vehicle.id, submittedAt: vehicle.submitted_at, photos: photos.map((p) => p.path || p.url) });
-    toast(pending ? "Véhicule validé" : "Photos enregistrées", "success");
+    const result = await call({ action: "approve", id: vehicle.id, submittedAt: vehicle.submitted_at, vehicle: f, photos: photos.map((p) => p.path || p.url) });
+    toast(pending ? "Véhicule validé" : "Fiche enregistrée", "success");
     return result;
   });
   const refuse = (event) => {
@@ -84,7 +91,20 @@ function Review({ vehicle, onDone, onCancel }) {
   };
 
   return <div className="flex-col gap-3">
-    {pending && problems.length > 0 && <p role="alert" className="fleet-warn">Validation impossible : {problems.join(" ; ")}.</p>}
+    <div className="fleet-tools">
+      {input("model", "Marque et modèle", { maxLength: 100, placeholder: "Mercedes Classe E" })}
+      {select("energy", "Énergie", <><option value="">Choisir</option>{ENERGIES.map((x) => <option key={x}>{x}</option>)}</>)}
+      {input("firstRegistration", "1re immatriculation", { type: "date" })}
+      {input("seats", "Places (conducteur compris)", { type: "number", min: 1, max: 60 })}
+      {select("color", "Couleur", VEHICLE_COLORS.map((x) => <option key={x}>{x}</option>))}
+      {f.energy && !EXEMPT.includes(f.energy) && <>
+        {input("doors", "Portes", { type: "number", min: 1, max: 9 })}
+        {input("length", "Longueur (m)", { type: "number", step: "0.001", placeholder: "4,93" })}
+        {input("width", "Largeur (m)", { type: "number", step: "0.001", placeholder: "1,85" })}
+        {input("power", "Puissance (kW, case P.2)", { type: "number", placeholder: "143" })}
+      </>}
+    </div>
+    {problems.length > 0 && <p role="alert" className="fleet-warn">Hors normes VTC : {problems.join(" ; ")}.</p>}
     <div className="review-photos">
       {photos.map((p, i) => <div className="review-photo" key={p.url}><img src={p.url} alt={`Photo ${i + 1}`} /><button type="button" aria-label={`Retirer la photo ${i + 1}`} disabled={!!busy} onClick={() => setPhotos((old) => old.filter((x) => x !== p))}>×</button></div>)}
     </div>
@@ -93,8 +113,8 @@ function Review({ vehicle, onDone, onCancel }) {
     </label>
     {busy && <p role="status" className="small muted">{busy}</p>}
     <div className="flex wrap gap-2">
-      <button className="btn btn-primary" disabled={!!busy || !photos.length || (pending && problems.length > 0)} onClick={approve}>{pending ? "Valider le véhicule" : "Enregistrer les photos"}</button>
-      {pending && reason === null && <button className="btn btn-secondary fleet-warn" disabled={!!busy} onClick={() => setReason("")}>Refuser</button>}
+      <button className="btn btn-primary" disabled={!!busy || !photos.length || !complete || problems.length > 0} onClick={approve}>{pending ? "Valider le véhicule" : "Enregistrer"}</button>
+      {pending && reason === null && <button className="btn btn-secondary fleet-warn" disabled={!!busy} onClick={() => setReason(problems.length ? `Hors normes VTC : ${problems.join(" ; ")}.` : "")}>Refuser</button>}
       {onCancel && <button className="btn btn-secondary" disabled={!!busy} onClick={onCancel}>Annuler</button>}
     </div>
     {reason !== null && <form className="flex-col gap-2" onSubmit={refuse}>
@@ -106,16 +126,14 @@ function Review({ vehicle, onDone, onCancel }) {
 
 function VehicleCard({ vehicle: v, onDone }) {
   const [open, setOpen] = useState(false);
-  const s = v.specs || {};
-  const facts = [["Énergie", s.energy], ["1re immatriculation", s.firstRegistration && day(s.firstRegistration)], ["Places", s.seats], ["Couleur", s.color], ["Portes", s.doors],
-    ["Dimensions", s.length && s.width && `${s.length} × ${s.width} m`], ["Puissance", s.power && `${s.power} kW`]].filter(([, x]) => x);
   return <article className="card card-pad flex-col gap-3">
-    <div><strong>{v.model} · {v.plate}</strong><p className="small muted">{v.fleet} · envoyé le {day(v.submitted_at)}{v.inUse && " · un chauffeur l’utilise"}</p></div>
-    <p className="small">{facts.map(([k, x]) => `${k} : ${x}`).join(" · ") || "Fiche à compléter par le gérant"}</p>
+    <div><strong>{v.plate}{v.model && ` · ${v.model}`}</strong><p className="small muted">{v.fleet} · envoyé le {day(v.submitted_at)}{v.inUse && " · un chauffeur l’utilise"}</p></div>
+    {v.status !== "pending" && vehicleFacts(v.specs) && <p className="small">{vehicleFacts(v.specs)}</p>}
+    {v.status === "pending" && <div><a className="btn btn-secondary" href="https://immatriculation-auto.info/" target="_blank" rel="noreferrer" onClick={() => { void navigator.clipboard?.writeText(v.plate).catch(() => {}); }}>Copier la plaque et ouvrir la recherche</a></div>}
     {v.status === "refused" && <p className="small fleet-warn">Motif : {v.reason}</p>}
     {v.status === "pending" ? <Review vehicle={v} onDone={onDone} />
       : v.status === "approved" && (open ? <Review vehicle={v} onDone={(r) => { setOpen(false); onDone(r); }} onCancel={() => setOpen(false)} />
-        : <><VehiclePhotos vehicle={v} /><div><button className="btn btn-secondary" onClick={() => setOpen(true)}>Changer les photos</button></div></>)}
+        : <><VehiclePhotos vehicle={v} /><div><button className="btn btn-secondary" onClick={() => setOpen(true)}>Modifier la fiche ou les photos</button></div></>)}
   </article>;
 }
 
@@ -130,7 +148,7 @@ function VehiclesPage() {
   const list = of(tab);
   return <AdminLayout>
     <AdminPage accent="#22d3ee" eyebrow="ACTIVITÉ" icon={CarFront} title="Véhicules à valider"
-      subtitle="Chaque véhicule ajouté ou modifié par une flotte arrive ici. Ajoutez ses photos, puis validez-le."
+      subtitle="Les plaques envoyées par les flottes arrivent ici. Remplissez la fiche, ajoutez les photos, puis validez."
       actions={<button className="btn btn-secondary" onClick={load}>Actualiser</button>}
       kpis={data && [kpi("pending", "En attente", Hourglass, "amber"), kpi("approved", "Validés", CircleCheck, "green"), kpi("refused", "Refusés", CircleX, "violet")]}>
       {!data ? <Loading /> : <div className="flex-col gap-4">

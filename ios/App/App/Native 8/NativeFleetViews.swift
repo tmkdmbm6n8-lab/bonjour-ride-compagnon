@@ -22,8 +22,6 @@ private typealias FleetAct = (_ action: String, _ payload: JSON, _ done: @escapi
 
 private let fleetDocs = ["Assurance professionnelle", "Registre VTC", "Justificatif d’entreprise"]
 private let fleetAlerts = ["À déposer", "Refusé", "Expiré", "Expire bientôt"]
-private let fleetEnergies = ["Essence", "Diesel", "Hybride", "Hybride rechargeable", "Électrique"]
-private let fleetColors = ["Noir", "Gris", "Argent", "Blanc", "Bleu", "Rouge"]
 
 private let parisFormatter: DateFormatter = {
     let f = DateFormatter()
@@ -549,7 +547,7 @@ private struct FleetVehiclesPage: View {
                     VehiclePhotos(vehicle: v)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(v.s("model")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
+                            Text(v.s("model").isEmpty ? v.s("plate") : v.s("model")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
                             Text(v.s("plate")).font(.system(size: 13)).foregroundColor(Theme.muted)
                         }
                         Spacer()
@@ -557,13 +555,9 @@ private struct FleetVehiclesPage: View {
                                   color: v.b("taken") ? Theme.gold : usable(v) ? Theme.ok : Color.orange)
                     }
                     if v.s("status") == "refused" {
-                        Text("Motif : \(v.s("reason")). Modifiez la fiche pour la renvoyer.").font(.system(size: 13)).foregroundColor(.orange)
+                        Text("Motif : \(v.s("reason")). Corrigez la plaque pour la renvoyer.").font(.system(size: 13)).foregroundColor(.orange)
                     }
-                    if specs.s("energy").isEmpty {
-                        Text("Caractéristiques à compléter").font(.system(size: 13)).foregroundColor(.orange)
-                    } else {
-                        FleetNote(text: "\(specs.s("energy")) · \(specs.i("seats")) places · depuis le \(frenchDay(specs.s("firstRegistration")))")
-                    }
+                    if !vehicleFacts(specs).isEmpty { FleetNote(text: vehicleFacts(specs)) }
                     if editing == v.s("id") {
                         FleetVehicleForm(vehicle: v, busy: busy, cancel: { editing = "" }) { data in
                             var body = data; body["id"] = v.s("id")
@@ -573,7 +567,7 @@ private struct FleetVehiclesPage: View {
                         if v.b("taken") {
                             Button("Libérer le véhicule") { act("release", ["id": v.s("id"), "driver": v.s("driver")]) {} }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
                         } else {
-                            Button("Modifier") { editing = v.s("id") }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
+                            Button("Changer la plaque") { editing = v.s("id") }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
                             Button("Supprimer") { confirm = v }.buttonStyle(GoldButtonStyle(filled: false, danger: true)).disabled(busy)
                         }
                     }
@@ -581,7 +575,7 @@ private struct FleetVehiclesPage: View {
             }
         }
         Color.clear.frame(height: 0).alert(
-            "Supprimer \(confirm?.s("model") ?? "") ?",
+            "Supprimer ce véhicule ?",
             isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })
         ) {
             Button("Supprimer", role: .destructive) { if let v = confirm { act("vehicle_delete", ["id": v.s("id")]) {} }; confirm = nil }
@@ -594,85 +588,37 @@ private extension Dictionary where Key == String, Value == Any {
     var fleetId: String { self["id"] as? String ?? "" }
 }
 
-/// Ajout ou modification. Le serveur vérifie les normes VTC et refuse un véhicule non conforme en donnant les motifs.
+/// Le gérant ne donne que la plaque : StrasDrive remplit la fiche et les photos à la validation.
 private struct FleetVehicleForm: View {
     let vehicle: JSON?
     let busy: Bool
     let cancel: () -> Void
     let save: (JSON) -> Void
-    @State private var model = ""
     @State private var plate = ""
-    @State private var energy = ""
-    @State private var color = "Noir"
-    @State private var date = Date()
-    @State private var dated = false
-    @State private var seats = ""
-    @State private var doors = ""
-    @State private var length = ""
-    @State private var width = ""
-    @State private var power = ""
-    @State private var ready = false
-    @State private var asked = ""
-    @State private var search = ""
-
-    private static func clean(_ text: String) -> String { text.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) } }
-
-    /// Plaque complète : le serveur retrouve la fiche du véhicule et remplit les cases.
-    private func lookup(_ text: String) {
-        let code = Self.clean(text)
-        guard ready, code != asked, code.range(of: "^[A-Z]{2}[0-9]{3}[A-Z]{2}$", options: .regularExpression) != nil else { return }
-        asked = code; search = "Recherche du véhicule…"
-        Task {
-            do {
-                let f = try await FleetAPI.fleet("plate", ["plate": code])
-                guard asked == code else { return }
-                func fill(_ key: String, _ set: (String) -> Void) { let v = f.s(key); if !v.isEmpty { set(v) } }
-                fill("model") { model = $0 }; fill("energy") { energy = $0 }; fill("color") { color = $0 }
-                fill("seats") { seats = $0 }; fill("doors") { doors = $0 }; fill("power") { power = $0 }
-                if let d = parisFormatter.date(from: f.s("firstRegistration")) { date = d; dated = true }
-                search = "Fiche remplie avec la plaque. Vérifiez-la, puis enregistrez."
-            } catch { if asked == code { search = error.localizedDescription } }
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            FleetHeading(text: vehicle == nil ? "Ajouter un véhicule" : "Modifier le véhicule")
-            Field(title: "Immatriculation (AB-123-CD)", text: Binding(get: { plate }, set: { plate = $0; lookup($0) }))
-            if !search.isEmpty { FleetNote(text: search) }
-            Field(title: "Marque et modèle", text: $model)
-            FleetChoice(title: "Énergie", options: fleetEnergies, value: $energy)
-            DatePicker("1re immatriculation", selection: Binding(get: { date }, set: { date = $0; dated = true }), in: ...Date(), displayedComponents: .date)
-                .foregroundColor(Theme.text).environment(\.locale, Locale(identifier: "fr_FR"))
-            Field(title: "Places (conducteur compris)", text: $seats, keyboard: .numberPad)
-            FleetChoice(title: "Couleur", options: fleetColors, value: $color)
-            if energy == "Essence" || energy == "Diesel" {
-                Field(title: "Portes", text: $doors, keyboard: .numberPad)
-                Field(title: "Longueur (m)", text: $length, keyboard: .decimalPad)
-                Field(title: "Largeur (m)", text: $width, keyboard: .decimalPad)
-                Field(title: "Puissance (kW, case P.2)", text: $power, keyboard: .numberPad)
-            }
-            FleetNote(text: "Un véhicule hors normes VTC est refusé. Les autres sont vérifiés par StrasDrive avant de pouvoir rouler.")
-            Button("Envoyer en vérification") {
-                save(["model": model.trimmingCharacters(in: .whitespaces), "plate": plate.uppercased().trimmingCharacters(in: .whitespaces),
-                      "energy": energy, "color": color, "firstRegistration": dated ? dayText(date) : "",
-                      "seats": seats, "doors": doors, "length": length, "width": width, "power": power])
-            }
-            .buttonStyle(GoldButtonStyle())
-            .disabled(busy || model.trimmingCharacters(in: .whitespaces).isEmpty || plate.count < 2 || energy.isEmpty || seats.isEmpty || !dated)
+            FleetHeading(text: vehicle == nil ? "Ajouter un véhicule" : "Changer la plaque")
+            Field(title: "Immatriculation (AB-123-CD)", text: $plate)
+            FleetNote(text: "StrasDrive vérifie le véhicule, puis ajoute sa fiche et ses photos.")
+            Button("Envoyer en vérification") { save(["plate": plate.uppercased().trimmingCharacters(in: .whitespaces)]) }
+                .buttonStyle(GoldButtonStyle()).disabled(busy || plate.trimmingCharacters(in: .whitespaces).count < 2)
             Button("Annuler", action: cancel).buttonStyle(GoldButtonStyle(filled: false))
         }
-        .onAppear {
-            guard !ready else { return }
-            ready = true
-            asked = Self.clean(vehicle?.s("plate") ?? "")
-            guard let v = vehicle else { return }
-            let s = v.o("specs")
-            model = v.s("model"); plate = v.s("plate"); energy = s.s("energy"); color = s.s("color", "Noir")
-            seats = s.s("seats"); doors = s.s("doors"); length = s.s("length"); width = s.s("width"); power = s.s("power")
-            if let d = parisFormatter.date(from: s.s("firstRegistration")) { date = d; dated = true }
-        }
+        .onAppear { if plate.isEmpty { plate = vehicle?.s("plate") ?? "" } }
     }
+}
+
+/// Caractéristiques lisibles d'un véhicule validé.
+private func vehicleFacts(_ s: JSON) -> String {
+    var out: [String] = []
+    if !s.s("energy").isEmpty { out.append(s.s("energy")) }
+    if !s.s("color").isEmpty { out.append(s.s("color")) }
+    if s.i("seats") > 0 { out.append("\(s.i("seats")) places") }
+    if !s.s("firstRegistration").isEmpty { out.append("depuis le \(frenchDay(s.s("firstRegistration")))") }
+    if s.i("doors") > 0 { out.append("\(s.i("doors")) portes") }
+    if s.i("power") > 0 { out.append("\(s.i("power")) kW") }
+    return out.joined(separator: " · ")
 }
 
 // MARK: - Revenus et Performances
@@ -966,7 +912,7 @@ struct FleetMemberView: View {
                     VehiclePhotos(vehicle: v)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(v.s("model")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
+                            Text(v.s("model").isEmpty ? v.s("plate") : v.s("model")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
                             Text(v.s("plate")).font(.system(size: 13)).foregroundColor(Theme.muted)
                         }
                         Spacer()

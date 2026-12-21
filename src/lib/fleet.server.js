@@ -1,10 +1,8 @@
-import { assertVtcVehicle } from "./vtc-vehicle-rules";
 import { pushUsers } from "./vtc-push.server";
 import { sendMail } from "./mail.server";
-import { lookupPlate } from "./plate-lookup.server";
 import { notifyAdmins } from "./admin-notify.server";
 
-const FLEET = ["view", "owner", "accept", "decline", "invite", "remind", "vehicle", "vehicle_update", "vehicle_delete", "plate", "remove", "claim", "release"];
+const FLEET = ["view", "owner", "accept", "decline", "invite", "remind", "vehicle", "vehicle_update", "vehicle_delete", "remove", "claim", "release"];
 const DESK = ["view", "report", "cash", "read", "download", "upload"];
 const FLEET_PAGE = "/contact?topic=fleet";
 export const fleetUrl = () => `https://strasdrive.fr${FLEET_PAGE}`;
@@ -50,24 +48,24 @@ function noticeText(sent) {
 
 const plateOf = (value) => String(value || "").toUpperCase().replace(/[ -]/g, "");
 
-function vehicleIdentity(payload) {
-  const model = String(payload.model || "").trim(), plate = plateOf(payload.plate);
-  if (!model || model.length > 100 || !/^[A-Z0-9]{2,15}$/.test(plate)) throw new Error("Véhicule ou plaque invalide");
-  return { model, plate };
+/** Le gérant ne donne que la plaque : la fiche et les photos sont remplies par l’administrateur (vehicle-review.server.js). */
+function plateFrom(payload) {
+  const plate = plateOf(payload.plate);
+  if (!/^[A-Z0-9]{2,15}$/.test(plate)) throw new Error("Plaque invalide");
+  return plate;
 }
 
-/** Un véhicule ajouté ou modifié repasse « en vérification » (déclencheur SQL) : les administrateurs sont prévenus. */
-async function submitted(admin, fleet, result, plate, verb) {
-  const vehicle = result.vehicles.find((v) => v.plate === plate);
-  if (vehicle?.status !== "pending") return { ...result, notice: `Véhicule ${verb}.` };
+const plateError = (error) => new Error(error.code === "23505" ? "Cette immatriculation est déjà enregistrée." : "Enregistrement impossible, réessayez");
+
+async function submitted(admin, fleet, vehicle) {
   await notifyAdmins(admin, {
     type: "vehicle_review", path: "/admin/vehicles", title: "Véhicule à valider",
-    body: `${fleet.name} : ${vehicle.model} (${plate})`,
-    text: `${fleet.name} a ${verb} un véhicule : ${vehicle.model} (${plate}).\n\nVérifiez la fiche, ajoutez les photos, puis validez ou refusez.`,
+    body: `${fleet.name} : ${vehicle.plate}`,
+    text: `${fleet.name} a envoyé la plaque ${vehicle.plate}.\n\nRemplissez la fiche, ajoutez les photos, puis validez ou refusez.`,
     key: `vehicle-review-${vehicle.id}-${Date.now()}`,
   }).catch((e) => console.error("Véhicule à valider :", e?.message || e));
-  return { ...result, notice: `Véhicule ${verb} et envoyé en vérification. Vous serez prévenu dès qu’il est validé.` };
 }
+const SENT = "Plaque envoyée en vérification. Vous serez prévenu dès que le véhicule est validé.";
 
 /** Espace flotte du site et des applications. Les droits restent vérifiés par les fonctions SQL ou par le propriétaire de la flotte. */
 export async function fleetRequest(context, body = {}) {
@@ -102,12 +100,6 @@ export async function fleetRequest(context, body = {}) {
   if (error) throw new Error("Flotte indisponible, réessayez");
   if (!fleet) throw new Error("Accès gérant requis");
 
-  // Chaque recherche est facturée : réservée à un gérant, sur une plaque française complète.
-  if (action === "plate") {
-    const plate = plateOf(payload.plate);
-    if (!/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(plate)) throw new Error("Plaque incomplète");
-    return lookupPlate(plate);
-  }
   if (action === "invite") {
     const known = new Set((await view()).drivers.map((d) => d.id));
     const result = await rpc(context, "sd_fleet", { action, payload });
@@ -121,22 +113,18 @@ export async function fleetRequest(context, body = {}) {
     return { ...current, notice: noticeText(await invitation(admin, fleet, target.id)) };
   }
   if (action === "vehicle") {
-    const identity = vehicleIdentity(payload), specs = assertVtcVehicle(payload);
-    await rpc(context, "sd_fleet", { action, payload: identity });
-    const { error: failure } = await admin.from("sd_fleet_vehicles").update({ specs }).eq("fleet_id", fleet.id).eq("plate", identity.plate);
-    if (failure) {
-      console.error("Caractéristiques du véhicule non enregistrées :", failure.message);
-      throw new Error("Véhicule ajouté, mais sa fiche est incomplète : ouvrez « Modifier » pour la terminer.");
-    }
-    return submitted(admin, fleet, await view(), identity.plate, "ajouté");
+    const { data, error: failure } = await admin.from("sd_fleet_vehicles").insert({ fleet_id: fleet.id, model: "", plate: plateFrom(payload) }).select("id,plate").single();
+    if (failure) throw plateError(failure);
+    await submitted(admin, fleet, data);
+    return { ...await view(), notice: SENT };
   }
   const id = String(payload.id || "");
   if (action === "vehicle_update") {
-    const identity = vehicleIdentity(payload), specs = assertVtcVehicle(payload);
-    const { data, error: failure } = await admin.from("sd_fleet_vehicles").update({ ...identity, specs }).eq("id", id).eq("fleet_id", fleet.id).is("driver_id", null).select("id");
-    if (failure) throw new Error(failure.code === "23505" ? "Cette immatriculation est déjà enregistrée." : "Modification impossible, réessayez");
+    const { data, error: failure } = await admin.from("sd_fleet_vehicles").update({ plate: plateFrom(payload) }).eq("id", id).eq("fleet_id", fleet.id).is("driver_id", null).select("id,plate");
+    if (failure) throw plateError(failure);
     if (!data.length) throw new Error("Libérez d’abord ce véhicule : un chauffeur l’utilise.");
-    return submitted(admin, fleet, await view(), identity.plate, "modifié");
+    await submitted(admin, fleet, data[0]);
+    return { ...await view(), notice: SENT };
   }
   // vehicle_delete : un véhicule en service doit d’abord être libéré. Les relevés passés gardent son nom.
   const { data, error: failure } = await admin.from("sd_fleet_vehicles").delete().eq("id", id).eq("fleet_id", fleet.id).is("driver_id", null).select("id");

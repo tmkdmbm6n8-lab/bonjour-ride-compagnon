@@ -75,8 +75,6 @@ private typealias FleetAct = (String, Json, () -> Unit) -> Unit
 
 private val FLEET_DOCS = listOf("Assurance professionnelle", "Registre VTC", "Justificatif d’entreprise")
 private val FLEET_ALERTS = listOf("À déposer", "Refusé", "Expiré", "Expire bientôt")
-private val FLEET_ENERGIES = listOf("Essence", "Diesel", "Hybride", "Hybride rechargeable", "Électrique")
-private val FLEET_COLORS = listOf("Noir", "Gris", "Argent", "Blanc", "Bleu", "Rouge")
 
 private fun today(plusDays: Long = 0): String = LocalDate.now(ZoneId.of("Europe/Paris")).plusDays(plusDays).toString()
 private fun frenchDay(day: String): String = day.take(10).split("-").let { if (it.size == 3) "${it[2]}/${it[1]}/${it[0]}" else day }
@@ -426,21 +424,20 @@ private fun VehiclesPage(f: Json, busy: Boolean, filter: String, setFilter: (Str
             Gap(8)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(v.s("model"), style = txt(16f, FontWeight.SemiBold))
+                    Text(v.s("model").ifEmpty { v.s("plate") }, style = txt(16f, FontWeight.SemiBold))
                     Note(v.s("plate"))
                 }
                 Pill(if (v.b("taken")) drivers.firstOrNull { it.s("id") == v.s("driver") }?.s("name") ?: "Attribué" else if (usable(v)) "Disponible" else if (v.s("status") == "refused") "Refusé" else "En vérification", if (v.b("taken")) Theme.gold else if (usable(v)) Theme.ok else Theme.warning)
             }
-            if (v.s("status") == "refused") { Gap(6); Note("Motif : ${v.s("reason")}. Modifiez la fiche pour la renvoyer.", Theme.warning) }
+            if (v.s("status") == "refused") { Gap(6); Note("Motif : ${v.s("reason")}. Corrigez la plaque pour la renvoyer.", Theme.warning) }
             Gap(6)
-            if (specs.s("energy").isEmpty()) Note("Caractéristiques à compléter", Theme.warning)
-            else Note("${specs.s("energy")} · ${specs.i("seats")} places · depuis le ${frenchDay(specs.s("firstRegistration"))}")
+            if (vehicleFacts(specs).isNotEmpty()) Note(vehicleFacts(specs))
             Gap(10)
             if (editing == v.s("id")) VehicleForm(v, busy, { editing = "" }) { act("vehicle_update", it.with("id", v.s("id"))) { editing = "" } }
             else {
                 if (v.b("taken")) GoldButton("Libérer le véhicule", filled = false, enabled = !busy) { act("release", json("id" to v.s("id"), "driver" to v.s("driver"))) {} }
                 else {
-                    GoldButton("Modifier", filled = false, enabled = !busy) { editing = v.s("id") }
+                    GoldButton("Changer la plaque", filled = false, enabled = !busy) { editing = v.s("id") }
                     Gap(8)
                     GoldButton("Supprimer", filled = false, danger = true, enabled = !busy) { confirm = v }
                 }
@@ -449,63 +446,32 @@ private fun VehiclesPage(f: Json, busy: Boolean, filter: String, setFilter: (Str
     }
     confirm?.let { v ->
         ConfirmDialog(
-            title = "Supprimer ${v.s("model")} ?", message = "Immatriculation ${v.s("plate")}. Les relevés passés sont conservés.", confirm = "Supprimer",
+            title = "Supprimer ce véhicule ?", message = "Immatriculation ${v.s("plate")}. Les relevés passés sont conservés.", confirm = "Supprimer",
             onConfirm = { confirm = null; act("vehicle_delete", json("id" to v.s("id"))) {} }, onDismiss = { confirm = null },
         )
     }
 }
 
-/** Ajout ou modification. Le serveur vérifie les normes VTC et refuse un véhicule non conforme en donnant les motifs. */
+/** Le gérant ne donne que la plaque : StrasDrive remplit la fiche et les photos à la validation. */
 @Composable
 private fun VehicleForm(vehicle: Json?, busy: Boolean, cancel: () -> Unit, save: (Json) -> Unit) {
-    val s = remember { vehicle?.o("specs") ?: Json() }
-    var model by remember { mutableStateOf(vehicle?.s("model").orEmpty()) }
     var plate by remember { mutableStateOf(vehicle?.s("plate").orEmpty()) }
-    var energy by remember { mutableStateOf(s.s("energy")) }
-    var color by remember { mutableStateOf(s.s("color", "Noir")) }
-    var date by remember { mutableStateOf(s.s("firstRegistration")) }
-    var seats by remember { mutableStateOf(s.s("seats")) }
-    var doors by remember { mutableStateOf(s.s("doors")) }
-    var length by remember { mutableStateOf(s.s("length")) }
-    var width by remember { mutableStateOf(s.s("width")) }
-    var power by remember { mutableStateOf(s.s("power")) }
-    // Plaque complète : le serveur retrouve la fiche du véhicule et remplit les cases.
-    val code = plate.filter { it in 'A'..'Z' || it in '0'..'9' }
-    var asked by remember { mutableStateOf(code) }
-    var search by remember { mutableStateOf("") }
-    LaunchedEffect(code) {
-        if (code == asked || !Regex("[A-Z]{2}[0-9]{3}[A-Z]{2}").matches(code)) return@LaunchedEffect
-        asked = code; search = "Recherche du véhicule…"
-        try {
-            val r = FleetAPI.fleet("plate", json("plate" to code))
-            fun fill(key: String, set: (String) -> Unit) { r.s(key).takeIf { it.isNotEmpty() }?.let(set) }
-            fill("model") { model = it }; fill("energy") { energy = it }; fill("color") { color = it }; fill("firstRegistration") { date = it }
-            fill("seats") { seats = it }; fill("doors") { doors = it }; fill("power") { power = it }
-            search = "Fiche remplie avec la plaque. Vérifiez-la, puis enregistrez."
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { search = e.userMessage() }
-    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Heading(if (vehicle == null) "Ajouter un véhicule" else "Modifier le véhicule")
+        Heading(if (vehicle == null) "Ajouter un véhicule" else "Changer la plaque")
         Field("Immatriculation (AB-123-CD)", plate, { plate = it.uppercase() })
-        if (search.isNotEmpty()) Note(search)
-        Field("Marque et modèle", model, { model = it })
-        Choice("Énergie", FLEET_ENERGIES, energy) { energy = it }
-        DayField("1re immatriculation", date, max = today()) { date = it }
-        Field("Places (conducteur compris)", seats, { seats = it }, keyboard = KeyboardType.Number)
-        Choice("Couleur", FLEET_COLORS, color) { color = it }
-        if (energy == "Essence" || energy == "Diesel") {
-            Field("Portes", doors, { doors = it }, keyboard = KeyboardType.Number)
-            Field("Longueur (m)", length, { length = it }, keyboard = KeyboardType.Decimal)
-            Field("Largeur (m)", width, { width = it }, keyboard = KeyboardType.Decimal)
-            Field("Puissance (kW, case P.2)", power, { power = it }, keyboard = KeyboardType.Number)
-        }
-        Note("Un véhicule hors normes VTC est refusé. Les autres sont vérifiés par StrasDrive avant de pouvoir rouler.")
-        GoldButton("Envoyer en vérification", enabled = model.isNotBlank() && plate.length >= 2 && energy.isNotEmpty() && seats.isNotEmpty() && date.isNotEmpty(), loading = busy) {
-            save(json("model" to model.trim(), "plate" to plate.trim(), "energy" to energy, "color" to color, "firstRegistration" to date, "seats" to seats, "doors" to doors, "length" to length, "width" to width, "power" to power))
-        }
+        Note("StrasDrive vérifie le véhicule, puis ajoute sa fiche et ses photos.")
+        GoldButton("Envoyer en vérification", enabled = plate.trim().length >= 2, loading = busy) { save(json("plate" to plate.trim())) }
         GoldButton("Annuler", filled = false, onClick = cancel)
     }
 }
+
+/** Caractéristiques lisibles d’un véhicule validé. */
+private fun vehicleFacts(s: Json) = listOfNotNull(
+    s.s("energy").ifEmpty { null }, s.s("color").ifEmpty { null },
+    s.i("seats").takeIf { it > 0 }?.let { "$it places" },
+    s.s("firstRegistration").ifEmpty { null }?.let { "depuis le ${frenchDay(it)}" },
+    s.i("doors").takeIf { it > 0 }?.let { "$it portes" }, s.i("power").takeIf { it > 0 }?.let { "$it kW" },
+).joinToString(" · ")
 
 // MARK: Revenus et Performances
 
@@ -747,7 +713,7 @@ fun FleetMemberView() {
                         VehiclePhotos(v)
                         Gap(8)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(v.s("model"), style = txt(16f, FontWeight.SemiBold)); Note(v.s("plate")) }
+                            Column(Modifier.weight(1f)) { Text(v.s("model").ifEmpty { v.s("plate") }, style = txt(16f, FontWeight.SemiBold)); Note(v.s("plate")) }
                             Pill(if (own) "Votre véhicule" else if (v.b("taken")) "Occupé" else if (usable(v)) "Disponible" else "En vérification", if (own) Theme.gold else if (v.b("taken") || !usable(v)) Theme.muted else Theme.ok)
                         }
                         if (own) { Gap(10); GoldButton("Libérer", filled = false, enabled = !busy) { act("release", json("id" to v.s("id"), "driver" to me)) } }
