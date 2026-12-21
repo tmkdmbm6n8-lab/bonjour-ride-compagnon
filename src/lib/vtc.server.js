@@ -3780,7 +3780,17 @@ async function assignOffer(db, r, pool, skipDestination = false) {
       publishLive(newly, "offer", step),
       won.status !== r.status ? publishLive([won.rider_id], "ride", step) : null,
     ]);
-    if (won.status === "no_drivers") await endRideOfferLiveActivities(db, won.id);
+    if (won.status === "no_drivers") {
+      await endRideOfferLiveActivities(db, won.id);
+      // No driver was found, so the fare will never be captured: release the card authorization now,
+      // otherwise the rider's hold stayed frozen for days (load test, Dec 2026).
+      if (won.payment?.method === "card" && won.payment?.intent_id) {
+        const { cancelRideHold } = await import("./vtc-card-hold.server.js");
+        await cancelRideHold(db, { paymentIntentId: won.payment.intent_id }).catch((error) =>
+          console.error("Libération de l'empreinte (aucun chauffeur)", error?.message || error),
+        );
+      }
+    }
     return won;
   }
   const fresh = required(await db.from("rides").select("*").eq("id", r.id).single());

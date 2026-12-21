@@ -21,6 +21,9 @@ export const MAX_PRIORITY_TURNS = 1;
 // re-checking every HOLD_RECHECK_SECONDS, for at most MAX_HOLD_SECONDS in all.
 export const HOLD_RECHECK_SECONDS = 10;
 export const MAX_HOLD_SECONDS = 60;
+// Even with an empty pool, a brand-new ride waits this long before "no driver", so a driver who just
+// came online (not yet in the pool) still gets it instead of an instant failure (load test, Dec 2026).
+export const NO_DRIVER_GRACE_SECONDS = 15;
 const iso = (ms) => new Date(ms).toISOString();
 
 export function individualOffer(ride, driverId) {
@@ -110,9 +113,11 @@ export function planIndividualWindows(ride, pool, orderedIds, now, priorityIds =
   if (tried >= MAX_SEQUENTIAL_OFFERS) return finish();
   const nextId = orderedIds.find((id) => !offers[id] && inPool(id));
   if (!nextId) {
-    // Untried drivers are only busy with another ride's turn: wait for one, within a bound.
+    // Untried drivers are only busy with another ride's turn (wait up to MAX_HOLD), or the pool is still
+    // empty just after booking (wait the short grace, for a driver coming online). Either way, hold.
     const holdingSince = state.holdingSince ? Date.parse(state.holdingSince) : now;
-    if (waitingIds.some((id) => !offers[id]) && now - holdingSince < MAX_HOLD_SECONDS * 1000) {
+    const bound = waitingIds.some((id) => !offers[id]) ? MAX_HOLD_SECONDS : NO_DRIVER_GRACE_SECONDS;
+    if (now - holdingSince < bound * 1000) {
       return { dispatch_phase: 'nearest', offer_driver_id: null,
         offer_expires_at: iso(now + HOLD_RECHECK_SECONDS * 1000),
         dispatch_windows: { ...state, offers, wave: null, holdingSince: iso(holdingSince) } };

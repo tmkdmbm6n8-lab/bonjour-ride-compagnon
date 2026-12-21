@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planDispatch, canSeeOffer, dispatchOrder } from '@/lib/vtc-dispatch';
-import { individualDeadline, individualSecondsLeft, nextDispatchDeadline } from '@/lib/dispatch-windows';
+import { individualDeadline, individualSecondsLeft, nextDispatchDeadline, NO_DRIVER_GRACE_SECONDS } from '@/lib/dispatch-windows';
 import { newlyOfferedDriverIds, buildOfferMessage } from '@/lib/vtc-push';
 const NOW = Date.parse('2026-12-08T12:00:00Z');
 const pickup = { lat: 48.5839, lng: 7.7455 };
@@ -118,8 +118,11 @@ describe('dispatch par vagues : 5 s seul, puis un chauffeur de plus toutes les 5
     const r = step(base({ declined: [a.user_id] }), pool);
     expect(r.offer_driver_id).toBe(b.user_id);
   });
-  it('aucun éligible : aucun chauffeur', () => {
-    expect(step(base(), []).status).toBe('no_drivers');
+  it('aucun éligible : attente de grâce puis aucun chauffeur', () => {
+    const held = step(base(), []);
+    expect(held.status).not.toBe('no_drivers');
+    const later = step(held, [], NOW + (NO_DRIVER_GRACE_SECONDS + 1) * 1000);
+    expect(later.status).toBe('no_drivers');
   });
   it('course acceptée : toutes les offres fermées', () => {
     const r = step(base(), pool);

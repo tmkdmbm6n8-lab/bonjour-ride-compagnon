@@ -14,10 +14,16 @@ export async function resolveOrCreateCustomer(stripe, options) {
     const owned = existing.data.find(customer => customer.metadata?.userId === options.userId);
     if (owned && options.userId) return owned.id;
   }
-  const created = await stripe.customers.create({
-    ...(options.email && { email: options.email }),
-    ...(options.userId && { metadata: { userId: options.userId } }),
-  });
+  // Stripe's customer search index lags a second, so a card attached right after sign-up did not find
+  // the just-created customer and made a duplicate. The idempotency key (per user) makes two near-
+  // simultaneous creates return the SAME customer instead (load test, Dec 2026).
+  const created = await stripe.customers.create(
+    {
+      ...(options.email && { email: options.email }),
+      ...(options.userId && { metadata: { userId: options.userId } }),
+    },
+    options.userId ? { idempotencyKey: `customer-${options.userId}` } : undefined,
+  );
   return created.id;
 }
 

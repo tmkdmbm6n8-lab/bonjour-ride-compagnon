@@ -13,6 +13,25 @@ function cents(value) {
   if (!Number.isSafeInteger(result)) throw new Error('Montant trop élevé');
   return result;
 }
+/** Turns a Stripe card error (English) into a short French message for the rider. null if not a card error. */
+function frenchCardError(error) {
+  if (!error || error.type !== 'StripeCardError') return null;
+  const byDecline = {
+    insufficient_funds: 'Carte refusée : fonds insuffisants.',
+    lost_card: 'Carte refusée. Contactez votre banque.',
+    stolen_card: 'Carte refusée. Contactez votre banque.',
+    card_velocity_exceeded: 'Carte refusée : limite atteinte. Contactez votre banque.',
+    do_not_honor: 'Carte refusée par votre banque.',
+    generic_decline: 'Carte refusée par votre banque.',
+  };
+  const byCode = {
+    expired_card: 'Carte expirée.',
+    incorrect_cvc: 'Code de sécurité (CVC) incorrect.',
+    incorrect_number: 'Numéro de carte incorrect.',
+    processing_error: 'Erreur lors du traitement de la carte, réessayez.',
+  };
+  return byDecline[error.decline_code] || byCode[error.code] || 'Votre carte a été refusée.';
+}
 function requiredId(value, name) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,150}$/.test(value)) throw new Error(name + ' invalide');
   return value;
@@ -91,13 +110,20 @@ export async function holdRideFare(admin, { userId, rideId, fareEuros, paymentMe
   const customerId = await resolveOrCreateCustomer(stripe, { userId });
   const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
   if (pm.customer !== customerId || pm.type !== 'card') throw new Error('Carte non autorisée');
-  const intent = await stripe.paymentIntents.create({
-    amount: cents(fareEuros), currency: 'eur', customer: customerId,
-    payment_method: paymentMethodId, capture_method: 'manual',
-    confirm: true, off_session: true,
-    metadata: { ride_id: rideId, user_id: userId, type: 'ride_hold' },
-    description: `StrasDrive — Empreinte course ${rideId}`,
-  }, { idempotencyKey: `ride-hold-${rideId}` });
+  let intent;
+  try {
+    intent = await stripe.paymentIntents.create({
+      amount: cents(fareEuros), currency: 'eur', customer: customerId,
+      payment_method: paymentMethodId, capture_method: 'manual',
+      confirm: true, off_session: true,
+      metadata: { ride_id: rideId, user_id: userId, type: 'ride_hold' },
+      description: `StrasDrive — Empreinte course ${rideId}`,
+    }, { idempotencyKey: `ride-hold-${rideId}` });
+  } catch (error) {
+    const french = frenchCardError(error);
+    if (french) throw new Error(french);
+    throw error;
+  }
   return { intentId: intent.id, status: intent.status };
 }
 

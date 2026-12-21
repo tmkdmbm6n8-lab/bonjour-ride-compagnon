@@ -19,10 +19,10 @@ describe("identité des comptes de paiement sans modification tarifaire", () => 
       await resolveOrCreateCustomer(client, { userId: "self", email: "same@example.test" }),
     ).toBe("new");
     expect(client.customers.update).not.toHaveBeenCalled();
-    expect(client.customers.create).toHaveBeenCalledWith({
-      email: "same@example.test",
-      metadata: { userId: "self" },
-    });
+    expect(client.customers.create).toHaveBeenCalledWith(
+      { email: "same@example.test", metadata: { userId: "self" } },
+      { idempotencyKey: "customer-self" },
+    );
   });
   it("ne récupère pas automatiquement un compte non rattaché sur la seule adresse e-mail", async () => {
     const client = stripe();
