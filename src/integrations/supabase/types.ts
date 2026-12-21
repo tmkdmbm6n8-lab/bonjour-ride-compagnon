@@ -2298,6 +2298,7 @@ export type Database = {
           id: string
           model: string
           plate: string
+          specs: Json | null
         }
         ComputedFields: never
         Insert: {
@@ -2306,6 +2307,7 @@ export type Database = {
           id?: string
           model: string
           plate: string
+          specs?: Json | null
         }
         Update: {
           driver_id?: string | null
@@ -2313,6 +2315,7 @@ export type Database = {
           id?: string
           model?: string
           plate?: string
+          specs?: Json | null
         }
         Relationships: [
           {
@@ -2385,6 +2388,46 @@ export type Database = {
         Update: {
           role?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      vtc_regulation_checks: {
+        Row: {
+          added: Json | null
+          changed_at: string | null
+          checked_at: string | null
+          error: string | null
+          hash: string | null
+          id: string
+          ok: boolean | null
+          removed: Json | null
+          reviewed_at: string | null
+          sentences: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          added?: Json | null
+          changed_at?: string | null
+          checked_at?: string | null
+          error?: string | null
+          hash?: string | null
+          id: string
+          ok?: boolean | null
+          removed?: Json | null
+          reviewed_at?: string | null
+          sentences?: Json | null
+        }
+        Update: {
+          added?: Json | null
+          changed_at?: string | null
+          checked_at?: string | null
+          error?: string | null
+          hash?: string | null
+          id?: string
+          ok?: boolean | null
+          removed?: Json | null
+          reviewed_at?: string | null
+          sentences?: Json | null
         }
         Relationships: []
       }
