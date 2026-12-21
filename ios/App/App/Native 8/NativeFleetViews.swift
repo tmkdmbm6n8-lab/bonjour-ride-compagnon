@@ -210,9 +210,17 @@ struct Vehicle3DView: UIViewRepresentable {
         return c?.url
     }
     func makeCoordinator() -> Loaded { Loaded() }
-    final class Loaded { var url: URL? }
+    /// Page absente ou hors réseau : la zone reste vide, jamais une page d'erreur du site.
+    final class Loaded: NSObject, WKNavigationDelegate {
+        var url: URL?
+        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            let status = (navigationResponse.response as? HTTPURLResponse)?.statusCode ?? 200
+            decisionHandler(status < 400 ? .allow : .cancel)
+        }
+    }
     func makeUIView(context: Context) -> WKWebView {
         let web = WKWebView(frame: .zero)
+        web.navigationDelegate = context.coordinator
         web.isOpaque = false
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear

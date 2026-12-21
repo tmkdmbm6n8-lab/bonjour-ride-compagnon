@@ -198,7 +198,12 @@ fun Vehicle3D(model: String, specs: Json) {
                 settings.javaScriptEnabled = true
                 isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
                 contentDescription = "Vue 3D : $model"
-                webViewClient = WebViewClient()
+                // Page absente ou hors réseau : la zone reste vide, jamais une page d'erreur du site.
+                webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { view.visibility = android.view.View.VISIBLE }
+                    override fun onReceivedHttpError(view: WebView, request: android.webkit.WebResourceRequest, response: android.webkit.WebResourceResponse) { if (request.isForMainFrame) view.visibility = android.view.View.INVISIBLE }
+                    override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) { if (request.isForMainFrame) view.visibility = android.view.View.INVISIBLE }
+                }
             }
         },
         update = { if (it.tag != url) { it.tag = url; it.loadUrl(url) } },
