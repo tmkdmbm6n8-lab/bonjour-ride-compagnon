@@ -3,6 +3,7 @@ import { UserCircle, LayoutDashboard, Mail, FileText, Users, Car, ChartColumn, W
 import MapView from "@/components/maps/MapView";
 import { supabase } from "@/integrations/supabase/client";
 import { signOut } from "@/lib/archive-auth";
+import FleetVehicles from "@/components/FleetVehicles";
 import AdminShell from "@/components/admin/AdminShell";
 import AdminPage from "@/components/admin/AdminPage";
 import { Radio, Moon, KeyRound, CarFront, Mailbox, UserX, Receipt, Percent, HandCoins, FileWarning, FileCheck2, Clock3 } from "lucide-react";
@@ -27,7 +28,7 @@ async function desk(action,p={}) {
   if(error) throw Error(error.message);
   return data;
 }
-export default function FleetManager({fleet,act,busy,submit}) {
+export default function FleetManager({fleet,act,busy,submit,notice,failure}) {
   const [page,setPage]=useState("Accueil"), [menu,setMenu]=useState(false);
   const [query,setQuery]=useState(""), [filter,setFilter]=useState("Tous");
   const [from,setFrom]=useState(today), [to,setTo]=useState(today), [rows,setRows]=useState(null);
@@ -119,16 +120,15 @@ export default function FleetManager({fleet,act,busy,submit}) {
   return <AdminShell groups={groupsNav} shortcuts={["fleet:Accueil","fleet:Chauffeurs","fleet:Véhicules","fleet:Revenus"]} brand={fleet.name} home="/contact?topic=fleet" allowInApp signOutTo="/login">
     <AdminPage accent={{"Accueil":"#eab308","Carte en direct":"#22d3ee","Chauffeurs":"#f59e0b","Véhicules":"#38bdf8","Revenus":"#34d399","Performances":"#818cf8","Messagerie":"#2dd4bf","Documents":"#fb7185","Compte société":"#a78bfa"}[page]} eyebrow={eyebrow} icon={(byName[page]||pages[0])[1]} title={page} subtitle={subtitle} kpis={kpis}>
     <div className="fleet-desk flex-col gap-4">
+    {failure&&<p role="alert" className="input-error-msg">{failure}</p>}{notice&&<p role="status" className="fleet-ok">{notice}</p>}
     {error&&<p role="alert" className="input-error-msg">{error}</p>}
     {page==="Accueil"&&<>
       <section className="card card-pad"><h2>À suivre</h2><button className="fleet-row" onClick={()=>go("Documents")}>Documents à compléter ou renouveler<strong>{info?alerts:"…"}</strong></button><button className="fleet-row" onClick={()=>go("Chauffeurs","Invitations")}>Invitations en attente<strong>{drivers.filter(d=>!d.accepted).length}</strong></button></section>
     </>}
     {page==="Chauffeurs"&&<><details className="card card-pad"><summary>Inviter un chauffeur</summary><form className="flex-col gap-2 mt-3" onSubmit={submit("invite")}><input className="input" aria-label="E-mail chauffeur" type="email" name="email" required/><button disabled={busy} className="btn btn-primary">Envoyer l’invitation</button></form></details>
       {toolbar("Nom ou immatriculation",["Tous","En ligne","Hors ligne","Sans véhicule","Invitations"])}
-      {list.map(d=><details className="card card-pad" key={d.id}><summary>{d.name} · {d.accepted?(d.online?"En ligne":"Hors ligne"):"Invitation en attente"}</summary><p>{assigned(d.id)?.plate||"Aucun véhicule attribué"}</p><button className="btn btn-secondary" disabled={busy} onClick={()=>act("remove",{driver:d.id})}>Retirer de la flotte</button></details>)}{!list.length&&<p>Aucun chauffeur correspondant.</p>}</>}
-    {page==="Véhicules"&&<><details className="card card-pad"><summary>Ajouter un véhicule</summary><form onSubmit={submit("vehicle")} className="flex-col gap-2 mt-3"><input className="input" name="model" aria-label="Marque et modèle" placeholder="Marque et modèle" required maxLength={100}/><input className="input" name="plate" aria-label="Immatriculation" placeholder="Immatriculation" required maxLength={15}/><button disabled={busy} className="btn btn-primary">Enregistrer</button></form></details>
-      {toolbar("Plaque ou modèle",["Tous","Disponibles","Attribués"])}
-      {cars.map(v=><div key={v.id} className="card card-pad"><strong>{v.model}</strong><p>{v.plate} · {drivers.find(d=>d.id===v.driver)?.name||"Disponible"}</p>{v.taken&&<button className="btn btn-secondary" disabled={busy} onClick={()=>act("release",{id:v.id,driver:v.driver})}>Libérer le véhicule</button>}</div>)}{!cars.length&&<p>Aucun véhicule correspondant.</p>}</>}
+      {list.map(d=><details className="card card-pad" key={d.id}><summary>{d.name} · {d.accepted?(d.online?"En ligne":"Hors ligne"):"Invitation en attente"}</summary><p>{assigned(d.id)?.plate||"Aucun véhicule attribué"}</p><div className="flex wrap gap-2">{!d.accepted&&<button className="btn btn-primary" disabled={busy} onClick={()=>act("remind",{driver:d.id})}>Renvoyer l’invitation</button>}<button className="btn btn-secondary" disabled={busy} onClick={()=>act("remove",{driver:d.id})}>{d.accepted?"Retirer de la flotte":"Annuler l’invitation"}</button></div></details>)}{!list.length&&<p>Aucun chauffeur correspondant.</p>}</>}
+    {page==="Véhicules"&&<FleetVehicles cars={cars} drivers={drivers} busy={busy} act={act} toolbar={toolbar("Plaque ou modèle",["Tous","Disponibles","Attribués"])}/>}
     {page==="Carte en direct"&&<><input className="input" aria-label="Rechercher sur la carte" placeholder="Nom du chauffeur ou plaque" value={query} onChange={e=>setQuery(e.target.value)}/><MapView center={center} drivers={markers} style={{height:"55dvh",borderRadius:20}}/><p>{markers.length} chauffeur(s) localisé(s)</p>{markers.map(d=><p key={d.id}>{d.name} · {assigned(d.id)?.plate||"Sans véhicule"}</p>)}</>}
     {page==="Documents"&&<><p className="small muted">Une alerte apparaît 30 jours avant l’échéance. Pensez à indiquer la date de fin de validité.</p><a className="btn btn-secondary" href="/terms">Consulter les conditions générales</a>{docTypes.map(kind=>{const d=info?.files.find(f=>f.kind===kind);return <details className="card card-pad" key={kind}><summary><span>{kind}</span><span style={{marginLeft:"auto"}} className={["Refusé","Expiré","À déposer","Expire bientôt"].includes(docState(d))?"fleet-warn":"fleet-ok"}>{docState(d)}</span></summary><p>{d?d.name+" · "+d.review:"À déposer"}{d?.reason&&" · "+d.reason}{d?.expiry&&" · Échéance "+d.expiry}</p>{d&&<button className="btn btn-secondary" onClick={()=>execute(()=>download(kind))}>Télécharger</button>}<form onSubmit={e=>upload(e,kind)} className="flex-col gap-2 mt-3"><label>PDF · 2 Mo maximum<input type="file" name="file" accept="application/pdf" required className="input"/></label><label>Échéance facultative<input className="input" type="date" name="expiry" defaultValue={d?.expiry||""}/></label><button className="btn btn-primary">{d?"Remplacer":"Déposer"}</button></form></details>;})}</>}
     {page==="Messagerie"&&<><select className="input" aria-label="Messages à afficher" value={filter} onChange={e=>setFilter(e.target.value)}><option>Tous</option><option>Non lus</option></select>{news.map(n=><article className="card card-pad" key={n.id}><strong>{n.message}</strong><p className="small muted">{new Date(n.created_at).toLocaleString("fr-FR")}</p>{!n.read_at&&<button className="btn btn-secondary btn-sm" onClick={()=>execute(()=>desk("read",{id:n.id}))}>Marquer comme lu</button>}</article>)}{info&&!news.length&&<p>Aucun message à afficher.</p>}</>}

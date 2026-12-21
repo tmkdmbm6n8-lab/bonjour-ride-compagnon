@@ -21,3 +21,6 @@
 @media (min-width:1024px){.adm-content .fleet-metrics{grid-template-columns:repeat(3,minmax(0,240px))}.adm-content .fleet-tools{max-width:640px}}
 .adm-content>.fleet-desk{padding:28px}
 @media (max-width:767px){.adm-content>.fleet-desk{padding:20px 16px}}
+
+.fleet-vehicle{display:grid;gap:16px;align-items:center}
+@media (min-width:768px){.fleet-vehicle{grid-template-columns:minmax(240px,340px) minmax(0,1fr)}}

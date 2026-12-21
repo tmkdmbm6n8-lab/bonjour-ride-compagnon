@@ -3,6 +3,7 @@ import "@/styles/fleet-desk.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { signOut, useSession } from "@/lib/archive-auth";
+import { apiFetch } from "@/lib/archive-fetch";
 import MapView from "@/components/maps/MapView";
 import { recallRead, rememberRead } from "@/lib/offline-cache";
 import { warmOfflinePages } from "@/lib/offline-shell";
@@ -14,6 +15,12 @@ const city = { lat: 48.583, lng: 7.747 };
 const FLEET_VIEW_KEY = "/fleet/view";
 
 async function request(action, payload = {}) {
+  if (action !== "view" && action !== "activate") {
+    const response = await apiFetch("/api/fleet", { method: "POST", body: JSON.stringify({ action, payload }) });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || "Action impossible");
+    return body;
+  }
   let result;
   try { result = await supabase.rpc("sd_fleet", { action, payload }); }
   catch (e) { result = { error: e }; }
@@ -70,6 +77,7 @@ function FleetAccount() {
   const [fleet, setFleet] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   const sequence = useRef(0);
   const locked = useRef(false);
   const refresh = useCallback(async () => {
@@ -90,10 +98,12 @@ function FleetAccount() {
     if (locked.current) return;
     locked.current = true;
     sequence.current++;
-    setBusy(true); setError("");
-    try { setFleet(await request(action,payload)); form?.reset(); }
+    setBusy(true); setError(""); setNotice("");
+    let done = false;
+    try { const result = await request(action,payload); setFleet(result); setNotice(result.notice || ""); form?.reset(); done = true; }
     catch (e) { setError(e.message); }
     finally { locked.current = false; setBusy(false); refresh(); }
+    return done;
   }
   function submit(action) {
     return event => {
@@ -107,7 +117,7 @@ function FleetAccount() {
   const vehicles = fleet?.vehicles || [];
   const drivers = fleet?.drivers || [];
   const mine = vehicles.find(v => v.driver === fleet?.me);
-  if (manager) return <>{error && <p role="alert">{error}</p>}<FleetManager fleet={fleet} act={act} busy={busy} submit={submit}/></>;
+  if (manager) return <><FleetManager notice={notice} failure={error} fleet={fleet} act={act} busy={busy} submit={submit}/></>;
   return <>
     <h1>{fleet?.name || "Ma flotte"}</h1>
     {error && <p role="alert" className="input-error-msg">{error}</p>}

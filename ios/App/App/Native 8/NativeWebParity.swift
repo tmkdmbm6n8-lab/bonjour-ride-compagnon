@@ -300,6 +300,7 @@ struct WebDriverMenuView: View {
             NavigationLink(destination: RatingsView(), tag: "ratings", selection: $push) { EmptyView() }
             NavigationLink(destination: GoldView(), tag: "gold", selection: $push) { EmptyView() }
             NavigationLink(destination: DocumentsView(), tag: "docs", selection: $push) { EmptyView() }
+            NavigationLink(destination: FleetMemberView(), tag: "fleet", selection: $push) { EmptyView() }
             NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: DriverPrefsView(), tag: "prefs", selection: $push) { EmptyView() }
             NavigationLink(destination: WaybillView(), tag: "waybill", selection: $push) { EmptyView() }
@@ -337,7 +338,8 @@ struct WebDriverMenuView: View {
                     if taps >= 5 { taps = 0; logsOpen = true }
                 }
                 .sheet(isPresented: $logsOpen) { AppLogView() }
-            WebButton(title: "Ma flotte et mon véhicule", full: false) { if let u = URL(string: "https://strasdrive.fr/contact?topic=fleet") { UIApplication.shared.open(u) } }
+            FleetInvitationBanner { push = "fleet" }
+            WebButton(title: "Ma flotte et mon véhicule", full: false) { push = "fleet" }
             HStack(spacing: 12) {
                 tile("crown", "StrasDrive Gold", "Gérer mon abonnement") { push = "gold" }
                 tile("car", "Véhicule & Documents", "Gérer l'agrément et l'assurance") { push = "docs" }

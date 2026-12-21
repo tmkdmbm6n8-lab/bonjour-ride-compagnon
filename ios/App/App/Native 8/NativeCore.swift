@@ -326,7 +326,9 @@ final class NativeAPI {
         do {
             (data, response) = try await URLSession.shared.data(for: req)
         } catch {
-            throw NativeError(message: "Connexion indisponible. Vérifiez votre réseau.", code: "OFFLINE")
+            // Écran fermé pendant la requête : ce n'est pas une panne de réseau.
+            let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+            throw NativeError(message: "Connexion indisponible. Vérifiez votre réseau.", code: cancelled ? "CANCELLED" : "OFFLINE")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         var parsed: JSON = [:]

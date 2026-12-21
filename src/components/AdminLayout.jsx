@@ -14,6 +14,7 @@ import {
   TriangleAlert,
   ShieldAlert,
   Repeat2,
+  Scale,
 } from "lucide-react";
 
 import { useEffect } from "react";
@@ -43,6 +44,7 @@ const GROUPS = [
     { href: "/admin/fraud", label: "Suspicion de fraude", icon: TriangleAlert },
     { href: "/admin/chat-evidence", label: "Échanges signalés", icon: MessagesSquare },
     { href: "/admin/content-reports", label: "Modération", icon: MessagesSquare },
+    { href: "/admin/regulations", label: "Réglementation VTC", short: "Règlements", icon: Scale },
   ] },
   { title: "Assistance", items: [
     { href: "/admin/support", label: "Assistance", icon: Inbox },

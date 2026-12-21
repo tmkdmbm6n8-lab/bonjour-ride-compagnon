@@ -595,6 +595,16 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const { riderDebtView } = await import("./rider-debts.server");
     return riderDebtView(admin, uid);
   }
+  if (p === "/api/admin/regulations") {
+    const watch = await import("./vtc-regulations.server");
+    if (method === "GET") return watch.listRegulations(admin);
+    if (method !== "POST") throw new Error("Méthode non autorisée");
+    if (body.action === "review") return watch.reviewRegulation(admin, body.id);
+    if (body.action !== "check") throw new Error("Action inconnue");
+    await watch.checkRegulations(admin);
+    return watch.listRegulations(admin);
+  }
+  if (p === "/api/fleet" && method === "POST") return (await import("./fleet.server")).fleetRequest(context, body);
   if (p === "/api/admin/debts") {
     const { adminDebts } = await import("./rider-debts.server");
     return adminDebts(admin, uid, method, body, q);

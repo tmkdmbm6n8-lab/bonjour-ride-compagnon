@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Véhicule en 3D</title>
+<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}</style></head>
+<body><canvas id="c" role="img" aria-label="Véhicule en 3D"></canvas>
+<script>
+// Vrai modèle : clé client IMAGIN.studio (visible dans l’adresse des images, donc publique ; à limiter à strasdrive.fr chez eux).
+// Vide = illustration 3D générique ci-dessous, comme lorsqu’une image manque.
+const IMAGIN_KEY='';
+// Illustration 3D par type de carrosserie (berline, break, SUV, van, compacte) et couleur. Utilisée par le site, l’iPhone et Android.
+function generic(){
+const q=new URLSearchParams(location.search),name=(q.get('model')||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const has=(...w)=>w.some(x=>new RegExp('(^|[^a-z0-9])'+x+'([^a-z0-9]|$)').test(name));
+const type=q.get('type')||(
+ has('classe v','class v','v[- ]?class','vito','viano','eqv','transporter','caravelle','multivan','trafic','traveller','expert','spacetourer','jumpy','vivaro','zafira life','proace','tourneo','transit','custom','sharan','galaxy','alhambra','espace','touran','staria','id\\.? ?buzz')?'van':
+ has('sw','break','touring','avant','estate','sportswagon','variant','allroad','5008','lodgy','jogger','prius\\+')?'wagon':
+ has('suv','x[1-7]','ix[1-3]?','q[2-8]','gl[abces]','eq[bc]','model x','model y','tiguan','touareg','kodiaq','karoq','enyaq','id\\.? ?[46]','rav ?4','c-?hr','highlander','tucson','kona','santa fe','ioniq 5','sportage','sorento','niro','ev[69]','austral','rafale','koleos','captur','scenic','[23]008','c5 aircross','cr-?v','qashqai','x-?trail','ariya','xc[469]0','ex90','ux','nx','rx','duster','bigster','macan','cayenne','e-?tron','range rover','evoque','velar','discovery','seal u','atto')?'suv':
+ has('clio','208','308','golf','polo','yaris','corolla','megane','zoe','leaf','c3','c4','a1','a3','classe a','serie 1','id\\.? ?3','dolphin','ibiza','leon','fabia','mg4','auris','focus','fiesta')?'hatch':'sedan');
+const colors={Noir:[.035,.038,.045],Gris:[.2,.21,.23],Argent:[.6,.62,.65],Blanc:[.9,.9,.89],Bleu:[.05,.14,.36],Rouge:[.45,.03,.04]},paint=colors[q.get('color')]||colors.Noir;
+// top : ligne de toit/capot ; belt : bas des vitres ; ws/rw : pare-brise et lunette ; hauteurs en mètres.
+const T={
+ sedan:{L:4.92,W:1.86,top:[[0,.6],[.025,.72],[.12,.86],[.27,.97],[.42,1.38],[.53,1.45],[.68,1.4],[.86,1.09],[.97,1.04],[1,.78]],belt:[[0,.6],[.27,.94],[.86,1.02],[1,.78]],ws:[.275,.42],rw:[.7,.86],wh:.34},
+ wagon:{L:4.9,W:1.86,top:[[0,.6],[.025,.72],[.12,.86],[.27,.97],[.41,1.4],[.53,1.48],[.85,1.45],[.965,1.08],[1,.8]],belt:[[0,.6],[.27,.94],[.95,1.03],[1,.8]],ws:[.275,.41],rw:[.87,.96],wh:.34},
+ suv:{L:4.75,W:1.92,top:[[0,.72],[.02,.9],[.1,1.02],[.25,1.12],[.38,1.58],[.5,1.68],[.8,1.63],[.94,1.2],[.985,1.1],[1,.85]],belt:[[0,.72],[.25,1.09],[.93,1.18],[1,.85]],ws:[.255,.38],rw:[.82,.93],wh:.38},
+ van:{L:5.1,W:1.94,top:[[0,.7],[.015,.9],[.07,1.05],[.16,1.18],[.31,1.78],[.42,1.9],[.93,1.88],[.985,1.2],[1,.8]],belt:[[0,.7],[.16,1.12],[.97,1.18],[1,.8]],ws:[.165,.31],rw:[.935,.98],wh:.36},
+ hatch:{L:4.3,W:1.8,top:[[0,.6],[.025,.74],[.13,.9],[.27,1],[.42,1.41],[.54,1.48],[.8,1.42],[.95,1.06],[1,.75]],belt:[[0,.6],[.27,.96],[.94,1.04],[1,.75]],ws:[.275,.42],rw:[.82,.94],wh:.33}}[type]||null;
+const S=T,L=S.L,axle=[.185,.79],dark=[.012,.014,.018],glass=[.02,.03,.045],V=[];
+const lerp=(p,x)=>{for(let i=1;i<p.length;i++)if(x<=p[i][0]){const a=p[i-1],b=p[i],t=(x-a[0])/(b[0]-a[0]),n=p[i+1]||b,m=p[i-2]||a;const s=t*t*(3-2*t),k=.35;return a[1]+(b[1]-a[1])*(t*(1-k)+s*k)}return p[p.length-1][1]};
+const tri=(a,b,c,na,nb,nc,col,g)=>{for(const[p,n]of[[a,na],[b,nb],[c,nc]])V.push(...p,...n,...col,g)};
+const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+// Carrosserie : sections en travers, du bas de caisse au centre du toit, puis symétrie.
+const NX=90,rows=[];
+for(let i=0;i<=NX;i++){const u=i/NX,top=lerp(S.top,u),belt=Math.min(top,lerp(S.belt,u)),e=Math.min(u,1-u),round=e<.09?Math.sqrt(1-Math.pow(1-e/.09,2))*.17+.83:1,w=S.W/2*round,x=(u-.5)*L,sill=.2+(e<.06?(.06-e)*1.4:0),cab=Math.max(0,top-belt),h=belt-sill;
+ const tw=w-(cab>.02?.05+cab*.42:.09);
+ rows.push([[x,sill,w*.93],[x,sill+h*.18,w*.985],[x,sill+h*.55,w],[x,sill+h*.82,w*.985],[x,belt-.012,w*.955],[x,belt+cab*.04,w*.94],[x,belt+cab*.86,tw+.035],[x,top-.018,tw-.03],[x,top,tw*.62],[x,top+.012,0]]);}
+const NV=rows[0].length;
+const N=rows.map((r,i)=>r.map((p,j)=>{const a=rows[Math.max(0,i-1)][j],b=rows[Math.min(NX,i+1)][j],c=r[Math.max(0,j-1)],d=r[Math.min(NV-1,j+1)];let n=norm(cross(sub(b,a),sub(d,c)));if(n[2]<0&&j<NV-1||j===NV-1&&n[1]<0)n=n.map(x=>-x);if(j===NV-1)n=norm([n[0],n[1],0]);return n}));
+const pillars={sedan:[.565,.7],wagon:[.57,.73],suv:[.55,.7],van:[.46,.7],hatch:[.58,.74]}[type];
+for(let i=0;i<NX;i++)for(let j=0;j<NV-1;j++){const u=(i+.5)/NX,cab=lerp(S.top,u)-lerp(S.belt,u);let col=paint,g=.55;
+ const post=pillars.some(p=>Math.abs(u-p)<.008);
+ if(j===5&&cab>.1&&u>S.ws[0]+.035&&u<S.rw[1]-.03&&!post){col=glass;g=1}
+ if(j>=7&&((u>S.ws[0]+.01&&u<S.ws[1]-.005)||(u>S.rw[0]+.01&&u<S.rw[1]-.005))){col=glass;g=1}
+ if(j===0){col=dark;g=.1}
+ if((u<.012&&j>=1&&j<=3)){col=dark;g=.3}
+ for(const m of[1,-1]){const f=p=>[p[0],p[1],p[2]*m],a=f(rows[i][j]),b=f(rows[i+1][j]),c=f(rows[i+1][j+1]),d=f(rows[i][j+1]),na=f(N[i][j]),nb=f(N[i+1][j]),nc=f(N[i+1][j+1]),nd=f(N[i][j+1]);tri(a,b,c,na,nb,nc,col,g);tri(a,c,d,na,nc,nd,col,g)}}
+for(const i of[0,NX])for(let j=0;j<NV-1;j++){const n=[i?1:-1,0,0],r=rows[i],a=r[j],b=r[j+1],m=p=>[p[0],p[1],-p[2]];tri(a,b,m(b),n,n,n,i?paint:dark,.4);tri(a,m(b),m(a),n,n,n,i?paint:dark,.4)}
+const box=(x,y,z,a,b,c,col,g)=>{const P=[[0,1],[0,-1],[1,1],[1,-1],[2,1],[2,-1]],h=[a/2,b/2,c/2],o=[x,y,z];for(const[k,s]of P){const n=[0,0,0];n[k]=s;const p=(k+1)%3,r=(k+2)%3,v=(i,j)=>{const t=[...o];t[k]+=s*h[k];t[p]+=i*h[p];t[r]+=j*h[r];return t};tri(v(-1,-1),v(1,-1),v(1,1),n,n,n,col,g);tri(v(-1,-1),v(1,1),v(-1,1),n,n,n,col,g)}};
+const cyl=(x,y,z0,z1,r0,r1,col,g,seg=40)=>{const s=Math.sign(z1-z0)||1;for(let i=0;i<seg;i++){const a=i/seg*6.2832,b=(i+1)/seg*6.2832,p=(t,r,z)=>[x+Math.cos(t)*r,y+Math.sin(t)*r,z],n=[0,0,s];tri(p(a,r0,z0),p(b,r0,z0),p(b,r1,z1),[Math.cos(a),Math.sin(a),0],[Math.cos(b),Math.sin(b),0],[Math.cos(b),Math.sin(b),0],col,g);tri(p(a,r0,z0),p(b,r1,z1),p(a,r1,z1),[Math.cos(a),Math.sin(a),0],[Math.cos(b),Math.sin(b),0],[Math.cos(a),Math.sin(a),0],col,g);tri([x,y,z1],p(a,r1,z1),p(b,r1,z1),n,n,n,col,g)}};
+const wr=S.wh,W=S.W/2;
+for(const a of axle)for(const m of[1,-1]){const x=(a-.5)*L;
+ cyl(x,wr+.02,m*(W-.25),m*(W+.006),wr+.06,wr+.06,dark,.05);           // passage de roue
+ cyl(x,wr,m*(W-.2),m*(W+.018),wr,wr*.97,[.018,.018,.02],.12);          // pneu
+ cyl(x,wr,m*(W-.1),m*(W+.022),wr*.72,wr*.72,[.05,.052,.058],.5);       // fond de jante
+ for(let k=0;k<5;k++){const t=k/5*6.2832+.3;for(const d of[-.09,.09]){const A=[Math.cos(t+d),Math.sin(t+d)],B=[Math.cos(t+d+.12),Math.sin(t+d+.12)],z=m*(W+.027),n=[0,0,m],R=wr*.71,r=wr*.1,c=[.62,.64,.67];tri([x+A[0]*r,wr+A[1]*r,z],[x+A[0]*R,wr+A[1]*R,z],[x+B[0]*R,wr+B[1]*R,z],n,n,n,c,.8);tri([x+A[0]*r,wr+A[1]*r,z],[x+B[0]*R,wr+B[1]*R,z],[x+B[0]*r,wr+B[1]*r,z],n,n,n,c,.8)}}
+ cyl(x,wr,m*(W-.02),m*(W+.034),wr*.14,wr*.12,[.5,.52,.55],.8,20)}
+const at=(u)=>rows[Math.round(u*NX)];
+for(const m of[1,-1]){
+ let r=at(.035);box(r[4][0],r[4][1]-.045,m*(r[4][2]-.13),.13,.075,.36,[1.7,1.75,1.85],.2);      // phares
+ r=at(.975);box(r[4][0]+.03,r[4][1]-.07,m*(r[4][2]-.16),.09,.08,.42,[1.3,.05,.05],.2);        // feux arrière
+ r=at(S.ws[0]+.055);box(r[5][0],r[5][1]+.07,m*(r[5][2]+.08),.13,.11,.2,paint,.5);             // rétroviseurs
+ for(const u of[pillars[0]-.02,pillars[1]+.015]){r=at(u);box(r[3][0]-.02,r[3][1]+.01,m*(r[3][2]+.012),.19,.024,.02,[.45,.46,.48],.8)} // poignées
+}
+const f=at(0);box(f[0][0]-.012,.46,0,.02,.2,1.1,[.03,.03,.035],.6);box(f[0][0]-.026,.36,0,.012,.1,.5,[.8,.8,.78],.1);box(at(1)[0][0]+.016,.62,0,.012,.11,.5,[.8,.8,.78],.1);
+const cv=document.getElementById('c'),data=new Float32Array(V);let gl,pr,loc,visible=true,angle=.62,drag=null,last=0;
+const VS='attribute vec3 p,n,c;attribute float g;uniform mat4 m;uniform mat3 r;varying vec3 N,C,P;varying float G;void main(){gl_Position=m*vec4(p,1.);N=r*n;P=r*p;C=c;G=g;}';
+const FS='precision mediump float;varying vec3 N,C,P;varying float G;void main(){vec3 n=normalize(N),v=normalize(vec3(0.,2.1,9.)-P);if(dot(n,v)<0.)n=-n;vec3 l=normalize(vec3(-.5,.9,.7));float d=max(dot(n,l),0.),e=max(dot(n,normalize(vec3(.8,.3,.4))),0.);vec3 h=reflect(-v,n);float sky=smoothstep(-.05,1.,h.y),strip=smoothstep(.62,.72,h.y)*(1.-smoothstep(.84,.94,h.y)),hor=exp(-22.*h.y*h.y);float fr=.06+.94*pow(1.-max(dot(n,v),0.),4.);vec3 env=vec3(.16,.18,.22)*sky+vec3(.95,.97,1.)*strip*.75+vec3(.5,.42,.28)*hor*.35;vec3 col=C*(.24+.8*d+.22*e)+env*G*(fr*.8+.07)+vec3(1.)*pow(max(dot(h,l),0.),60.)*G*.6;gl_FragColor=vec4(pow(col/(1.+col*.25),vec3(.4545)),1.);}';
+function init(){gl=cv.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});if(!gl){document.body.textContent='';return}
+ const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o};pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+ [['p',3,0],['n',3,12],['c',3,24],['g',1,36]].forEach(([k,s,o])=>{const a=gl.getAttribLocation(pr,k);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,s,gl.FLOAT,false,40,o)});
+ loc={m:gl.getUniformLocation(pr,'m'),r:gl.getUniformLocation(pr,'r')};gl.enable(gl.DEPTH_TEST)}
+function draw(){if(!gl)return;const d=Math.min(devicePixelRatio||1,2),w=Math.max(1,cv.clientWidth*d|0),h=Math.max(1,cv.clientHeight*d|0);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(16640);
+ const c=Math.cos(angle),s=Math.sin(angle),t=.2,ct=Math.cos(t),st=Math.sin(t),R=[c,s*st,-s*ct, 0,ct,st, s,-c*st,c*ct],as=w/h,D=Math.max(6.6,10.4/as),F=1/Math.tan(.36),n=.5,f=60,cy=-.78;
+ const V4=[R[0],R[1],R[2],0,R[3],R[4],R[5],0,R[6],R[7],R[8],0,R[3]*cy,R[4]*cy,R[5]*cy-D,1],P=[F/as,0,0,0,0,F,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0],M=new Float32Array(16);
+ for(let i=0;i<4;i++)for(let j=0;j<4;j++)for(let k=0;k<4;k++)M[i*4+j]+=P[k*4+j]*V4[i*4+k];
+ gl.uniformMatrix4fv(loc.m,false,M);gl.uniformMatrix3fv(loc.r,false,new Float32Array(R));gl.drawArrays(gl.TRIANGLES,0,data.length/10)}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches||q.has('still');
+function loop(t){if(!visible)return;if(!drag&&!still&&t-last>30){angle+=.0105*Math.min(3,(t-last)/33);last=t;draw()}requestAnimationFrame(loop)}
+cv.onpointerdown=e=>{drag=e.clientX;cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(drag!==null){angle+=(e.clientX-drag)*.012;drag=e.clientX;draw()}};cv.onpointerup=cv.onpointercancel=()=>{drag=null};
+cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>{init();draw()});
+init();draw();addEventListener('resize',draw);
+new IntersectionObserver(e=>{const v=e[0].isIntersecting;if(v&&!visible){visible=true;requestAnimationFrame(loop)}else visible=v}).observe(cv);requestAnimationFrame(loop);
+}
+(()=>{
+const q=new URLSearchParams(location.search);if(!IMAGIN_KEY)return generic();
+const words=(q.get('model')||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().split(/\s+/),alias={mercedes:'mercedes-benz','mercedes-benz':'mercedes-benz',vw:'volkswagen',land:'land-rover',alfa:'alfa-romeo',ds:'ds'};
+const make=alias[words[0]]||words[0];let rest=words.slice(words[0]==='land'||words[0]==='alfa'?2:1);
+if(make==='mercedes-benz'&&(rest[0]==='classe'||rest[0]==='class'))rest=[rest[1]+'-class'];
+if(make==='bmw'&&rest[0]==='serie')rest=[rest[1]+'-series'];
+if(!make||!rest.length)return generic();
+const paint={Noir:'black',Gris:'grey',Argent:'silver',Blanc:'white',Bleu:'blue',Rouge:'red'}[q.get('color')]||'black';
+const url=a=>'https://cdn.imagin.studio/getImage?'+new URLSearchParams({customer:IMAGIN_KEY,make,modelFamily:rest.join('-'),paintDescription:paint,zoomType:'adaptive',fileType:'webp',width:'800',angle:String(200+a),...(q.get('year')?{modelYear:q.get('year')}:{})});
+const cv=document.getElementById('c'),frames=[],first=new Image();first.onerror=generic;
+first.onload=()=>{const im=document.createElement('img');im.alt=cv.getAttribute('aria-label');im.draggable=false;im.src=first.src;im.style.cssText='width:100%;height:100%;object-fit:contain;touch-action:pan-y;cursor:grab';cv.replaceWith(im);frames[0]=first;let n=0,x=null,used=false;
+ const show=k=>{n=(k%32+32)%32;const f=frames[n];if(f&&f.naturalWidth)im.src=f.src};
+ const load=i=>{if(i>31)return;const f=new Image();f.onload=f.onerror=()=>load(i+4);f.src=url(i);frames[i]=f};for(let i=1;i<5;i++)load(i);
+ im.onpointerdown=e=>{x=e.clientX;used=true;im.setPointerCapture(e.pointerId)};im.onpointermove=e=>{if(x!==null&&Math.abs(e.clientX-x)>9){show(n+Math.sign(e.clientX-x));x=e.clientX}};im.onpointerup=im.onpointercancel=()=>{x=null};
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{if(!used&&!document.hidden)show(n+1)},160)};
+first.src=url(0);
+})();
+</script></body></html>

@@ -1139,8 +1139,9 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
         }
         GoldButton("Passer en mode Passager", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(false) }
         Text("ESPACE DE CONDUITE", style = txt(13f, FontWeight.SemiBold, Color.White).copy(letterSpacing = 1.3.sp), modifier = Modifier.padding(top = 10.dp))
+        FleetInvitationBanner { nav.push { FleetMemberView() } }
         Box {
-            GoldButton("Ma flotte et mon véhicule", filled = false, fill = false) { Browser.open("https://strasdrive.fr/contact?topic=fleet") }
+            GoldButton("Ma flotte et mon véhicule", filled = false, fill = false) { nav.push { FleetMemberView() } }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             tile(Lucide.Crown, "StrasDrive Gold", "Gérer mon abonnement", Modifier.weight(1f)) { nav.push { GoldView() } }

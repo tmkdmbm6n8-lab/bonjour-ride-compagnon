@@ -38,6 +38,7 @@ import { Route as AuthenticatedAdminDriversRouteImport } from './routes/_authent
 import { Route as AuthenticatedAdminFraudRouteImport } from './routes/_authenticated.admin.fraud'
 import { Route as AuthenticatedAdminMonitoringRouteImport } from './routes/_authenticated.admin.monitoring'
 import { Route as AuthenticatedAdminPricingRouteImport } from './routes/_authenticated.admin.pricing'
+import { Route as AuthenticatedAdminRegulationsRouteImport } from './routes/_authenticated.admin.regulations'
 import { Route as AuthenticatedAdminRidesRouteImport } from './routes/_authenticated.admin.rides'
 import { Route as AuthenticatedAdminSecurityRouteImport } from './routes/_authenticated.admin.security'
 import { Route as AuthenticatedAdminSupportRouteImport } from './routes/_authenticated.admin.support'
@@ -60,6 +61,7 @@ import { Route as ApiPublicJobsConnectReconciliationRouteImport } from './routes
 import { Route as ApiPublicJobsDestinationOffersRouteImport } from './routes/api/public/jobs/destination-offers'
 import { Route as ApiPublicJobsDispatchWindowRouteImport } from './routes/api/public/jobs/dispatch-window'
 import { Route as ApiPublicJobsLiveActivityExpiryRouteImport } from './routes/api/public/jobs/live-activity-expiry'
+import { Route as ApiPublicJobsVtcRegulationsRouteImport } from './routes/api/public/jobs/vtc-regulations'
 import { Route as ApiPublicJobsWeeklyPayoutsRouteImport } from './routes/api/public/jobs/weekly-payouts'
 import { Route as ApiPublicJobsWithdrawalNotificationsRouteImport } from './routes/api/public/jobs/withdrawal-notifications'
 import { Route as ApiPublicNativeSplatRouteImport } from './routes/api/public/native/$'
@@ -220,6 +222,12 @@ const AuthenticatedAdminPricingRoute =
     path: '/admin/pricing',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAdminRegulationsRoute =
+  AuthenticatedAdminRegulationsRouteImport.update({
+    id: '/admin/regulations',
+    path: '/admin/regulations',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminRidesRoute = AuthenticatedAdminRidesRouteImport.update({
   id: '/admin/rides',
   path: '/admin/rides',
@@ -348,6 +356,12 @@ const ApiPublicJobsLiveActivityExpiryRoute =
     path: '/api/public/jobs/live-activity-expiry',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicJobsVtcRegulationsRoute =
+  ApiPublicJobsVtcRegulationsRouteImport.update({
+    id: '/api/public/jobs/vtc-regulations',
+    path: '/api/public/jobs/vtc-regulations',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicJobsWeeklyPayoutsRoute =
   ApiPublicJobsWeeklyPayoutsRouteImport.update({
     id: '/api/public/jobs/weekly-payouts',
@@ -407,6 +421,7 @@ export interface FileRoutesByFullPath {
   '/admin/fraud': typeof AuthenticatedAdminFraudRoute
   '/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/admin/pricing': typeof AuthenticatedAdminPricingRoute
+  '/admin/regulations': typeof AuthenticatedAdminRegulationsRoute
   '/admin/rides': typeof AuthenticatedAdminRidesRoute
   '/admin/security': typeof AuthenticatedAdminSecurityRoute
   '/admin/support': typeof AuthenticatedAdminSupportRoute
@@ -429,6 +444,7 @@ export interface FileRoutesByFullPath {
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
+  '/api/public/jobs/vtc-regulations': typeof ApiPublicJobsVtcRegulationsRoute
   '/api/public/jobs/weekly-payouts': typeof ApiPublicJobsWeeklyPayoutsRoute
   '/api/public/jobs/withdrawal-notifications': typeof ApiPublicJobsWithdrawalNotificationsRoute
   '/api/public/native/$': typeof ApiPublicNativeSplatRoute
@@ -464,6 +480,7 @@ export interface FileRoutesByTo {
   '/admin/fraud': typeof AuthenticatedAdminFraudRoute
   '/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/admin/pricing': typeof AuthenticatedAdminPricingRoute
+  '/admin/regulations': typeof AuthenticatedAdminRegulationsRoute
   '/admin/rides': typeof AuthenticatedAdminRidesRoute
   '/admin/security': typeof AuthenticatedAdminSecurityRoute
   '/admin/support': typeof AuthenticatedAdminSupportRoute
@@ -486,6 +503,7 @@ export interface FileRoutesByTo {
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
+  '/api/public/jobs/vtc-regulations': typeof ApiPublicJobsVtcRegulationsRoute
   '/api/public/jobs/weekly-payouts': typeof ApiPublicJobsWeeklyPayoutsRoute
   '/api/public/jobs/withdrawal-notifications': typeof ApiPublicJobsWithdrawalNotificationsRoute
   '/api/public/native/$': typeof ApiPublicNativeSplatRoute
@@ -523,6 +541,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/fraud': typeof AuthenticatedAdminFraudRoute
   '/_authenticated/admin/monitoring': typeof AuthenticatedAdminMonitoringRoute
   '/_authenticated/admin/pricing': typeof AuthenticatedAdminPricingRoute
+  '/_authenticated/admin/regulations': typeof AuthenticatedAdminRegulationsRoute
   '/_authenticated/admin/rides': typeof AuthenticatedAdminRidesRoute
   '/_authenticated/admin/security': typeof AuthenticatedAdminSecurityRoute
   '/_authenticated/admin/support': typeof AuthenticatedAdminSupportRoute
@@ -545,6 +564,7 @@ export interface FileRoutesById {
   '/api/public/jobs/destination-offers': typeof ApiPublicJobsDestinationOffersRoute
   '/api/public/jobs/dispatch-window': typeof ApiPublicJobsDispatchWindowRoute
   '/api/public/jobs/live-activity-expiry': typeof ApiPublicJobsLiveActivityExpiryRoute
+  '/api/public/jobs/vtc-regulations': typeof ApiPublicJobsVtcRegulationsRoute
   '/api/public/jobs/weekly-payouts': typeof ApiPublicJobsWeeklyPayoutsRoute
   '/api/public/jobs/withdrawal-notifications': typeof ApiPublicJobsWithdrawalNotificationsRoute
   '/api/public/native/$': typeof ApiPublicNativeSplatRoute
@@ -582,6 +602,7 @@ export interface FileRouteTypes {
     | '/admin/fraud'
     | '/admin/monitoring'
     | '/admin/pricing'
+    | '/admin/regulations'
     | '/admin/rides'
     | '/admin/security'
     | '/admin/support'
@@ -604,6 +625,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
     | '/api/public/jobs/live-activity-expiry'
+    | '/api/public/jobs/vtc-regulations'
     | '/api/public/jobs/weekly-payouts'
     | '/api/public/jobs/withdrawal-notifications'
     | '/api/public/native/$'
@@ -639,6 +661,7 @@ export interface FileRouteTypes {
     | '/admin/fraud'
     | '/admin/monitoring'
     | '/admin/pricing'
+    | '/admin/regulations'
     | '/admin/rides'
     | '/admin/security'
     | '/admin/support'
@@ -661,6 +684,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
     | '/api/public/jobs/live-activity-expiry'
+    | '/api/public/jobs/vtc-regulations'
     | '/api/public/jobs/weekly-payouts'
     | '/api/public/jobs/withdrawal-notifications'
     | '/api/public/native/$'
@@ -697,6 +721,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/fraud'
     | '/_authenticated/admin/monitoring'
     | '/_authenticated/admin/pricing'
+    | '/_authenticated/admin/regulations'
     | '/_authenticated/admin/rides'
     | '/_authenticated/admin/security'
     | '/_authenticated/admin/support'
@@ -719,6 +744,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/destination-offers'
     | '/api/public/jobs/dispatch-window'
     | '/api/public/jobs/live-activity-expiry'
+    | '/api/public/jobs/vtc-regulations'
     | '/api/public/jobs/weekly-payouts'
     | '/api/public/jobs/withdrawal-notifications'
     | '/api/public/native/$'
@@ -743,6 +769,7 @@ export interface RootRouteChildren {
   ApiPublicJobsDestinationOffersRoute: typeof ApiPublicJobsDestinationOffersRoute
   ApiPublicJobsDispatchWindowRoute: typeof ApiPublicJobsDispatchWindowRoute
   ApiPublicJobsLiveActivityExpiryRoute: typeof ApiPublicJobsLiveActivityExpiryRoute
+  ApiPublicJobsVtcRegulationsRoute: typeof ApiPublicJobsVtcRegulationsRoute
   ApiPublicJobsWeeklyPayoutsRoute: typeof ApiPublicJobsWeeklyPayoutsRoute
   ApiPublicJobsWithdrawalNotificationsRoute: typeof ApiPublicJobsWithdrawalNotificationsRoute
   ApiPublicNativeSplatRoute: typeof ApiPublicNativeSplatRoute
@@ -955,6 +982,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminPricingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin/regulations': {
+      id: '/_authenticated/admin/regulations'
+      path: '/admin/regulations'
+      fullPath: '/admin/regulations'
+      preLoaderRoute: typeof AuthenticatedAdminRegulationsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/rides': {
       id: '/_authenticated/admin/rides'
       path: '/admin/rides'
@@ -1109,6 +1143,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsLiveActivityExpiryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/vtc-regulations': {
+      id: '/api/public/jobs/vtc-regulations'
+      path: '/api/public/jobs/vtc-regulations'
+      fullPath: '/api/public/jobs/vtc-regulations'
+      preLoaderRoute: typeof ApiPublicJobsVtcRegulationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/weekly-payouts': {
       id: '/api/public/jobs/weekly-payouts'
       path: '/api/public/jobs/weekly-payouts'
@@ -1178,6 +1219,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminFraudRoute: typeof AuthenticatedAdminFraudRoute
   AuthenticatedAdminMonitoringRoute: typeof AuthenticatedAdminMonitoringRoute
   AuthenticatedAdminPricingRoute: typeof AuthenticatedAdminPricingRoute
+  AuthenticatedAdminRegulationsRoute: typeof AuthenticatedAdminRegulationsRoute
   AuthenticatedAdminRidesRoute: typeof AuthenticatedAdminRidesRoute
   AuthenticatedAdminSecurityRoute: typeof AuthenticatedAdminSecurityRoute
   AuthenticatedAdminSupportRoute: typeof AuthenticatedAdminSupportRoute
@@ -1215,6 +1257,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminFraudRoute: AuthenticatedAdminFraudRoute,
   AuthenticatedAdminMonitoringRoute: AuthenticatedAdminMonitoringRoute,
   AuthenticatedAdminPricingRoute: AuthenticatedAdminPricingRoute,
+  AuthenticatedAdminRegulationsRoute: AuthenticatedAdminRegulationsRoute,
   AuthenticatedAdminRidesRoute: AuthenticatedAdminRidesRoute,
   AuthenticatedAdminSecurityRoute: AuthenticatedAdminSecurityRoute,
   AuthenticatedAdminSupportRoute: AuthenticatedAdminSupportRoute,
@@ -1255,6 +1298,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJobsDestinationOffersRoute: ApiPublicJobsDestinationOffersRoute,
   ApiPublicJobsDispatchWindowRoute: ApiPublicJobsDispatchWindowRoute,
   ApiPublicJobsLiveActivityExpiryRoute: ApiPublicJobsLiveActivityExpiryRoute,
+  ApiPublicJobsVtcRegulationsRoute: ApiPublicJobsVtcRegulationsRoute,
   ApiPublicJobsWeeklyPayoutsRoute: ApiPublicJobsWeeklyPayoutsRoute,
   ApiPublicJobsWithdrawalNotificationsRoute:
     ApiPublicJobsWithdrawalNotificationsRoute,

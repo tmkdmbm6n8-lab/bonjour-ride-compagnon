@@ -4,6 +4,8 @@ import type { Database } from "@/integrations/supabase/types";
 
 const NATIVE_API_PREFIX = "/api/public/native";
 const MAX_BODY_LENGTH = 100_000;
+// Un PDF de flotte de 2 Mo, encodé en base64.
+const MAX_FLEET_BODY_LENGTH = 2_900_000;
 const tokenSchema = z
   .string()
   .min(3)
@@ -225,11 +227,11 @@ async function nativePublicAuth(request: Request, pathname: string): Promise<Res
   return jsonResponse({ ok: true, needsConfirmation: !data.session });
 }
 
-async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+async function jsonBody(request: Request, limit = MAX_BODY_LENGTH): Promise<Record<string, unknown>> {
   if (request.method === "GET") return {};
   const raw = await request.text();
   if (!raw) return {};
-  if (raw.length > MAX_BODY_LENGTH) {
+  if (raw.length > limit) {
     throw new NativeApiError(413, "La requête est trop volumineuse", "BODY_TOO_LARGE");
   }
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
@@ -282,7 +284,7 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
       throw new NativeApiError(403, "L’administration est accessible uniquement depuis un navigateur.", "ADMIN_WEB_ONLY");
     }
     const context = await authenticate(request);
-    const body = await jsonBody(request);
+    const body = await jsonBody(request, pathname === "/api/fleet" ? MAX_FLEET_BODY_LENGTH : MAX_BODY_LENGTH);
     // Scanning a driver's QR code uses the same public exchange as the web page.
     if (pathname === "/api/private-clients/scan" && request.method === "POST") {
       const { publicVtc } = await import("./vtc.server");
@@ -291,18 +293,12 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
     // Fleet space of the apps: the same SQL functions as the web fleet desk, run with the user's own session,
     // so every permission check stays in the database. Activating a fleet stays an admin action on the web.
     if (pathname === "/api/fleet" && request.method === "POST") {
-      const desk = body?.["desk"] === true;
-      const action = typeof body?.["action"] === "string" ? (body["action"] as string) : "view";
-      const payload = body?.["payload"] && typeof body["payload"] === "object" ? body["payload"] : {};
-      const allowed = desk
-        ? ["view", "report", "cash", "read", "download"]
-        : ["view", "owner", "accept", "decline", "invite", "vehicle", "remove", "claim", "release"];
-      if (!allowed.includes(action)) throw new NativeApiError(400, "Action non disponible dans l’application", "FLEET_ACTION");
-      const { data, error } = desk
-        ? await context.supabase.rpc("sd_fleet_desk" as never, { action, p: payload } as never)
-        : await context.supabase.rpc("sd_fleet" as never, { action, payload } as never);
-      if (error) throw new NativeApiError(400, error.message, "FLEET_ERROR");
-      return jsonResponse({ result: data });
+      const { fleetRequest } = await import("./fleet.server");
+      try {
+        return jsonResponse({ result: await fleetRequest(context, body) });
+      } catch (error) {
+        throw new NativeApiError(400, error instanceof Error ? error.message : "Action impossible", "FLEET_ERROR");
+      }
     }
     const { handleVtc } = await import("./vtc.server");
     const result = await handleVtc({ path, method: request.method, body }, context);

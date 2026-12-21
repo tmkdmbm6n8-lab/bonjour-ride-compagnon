@@ -1,13 +1,15 @@
 import SwiftUI
+import WebKit
+import CoreLocation
 
-// MARK: - Espace flotte (gérant d'une société VTC) — mêmes fonctions SQL que le bureau flotte du site
+// MARK: - Espace flotte (gérant d'une société VTC) : les 9 pages du site, en natif
 
 enum FleetAPI {
-    /// Actions de gestion (sd_fleet).
+    /// Actions de gestion (invitations, véhicules, attributions).
     static func fleet(_ action: String, _ payload: JSON = [:]) async throws -> JSON {
         try await NativeAPI.shared.call("POST", "/fleet", body: ["action": action, "payload": payload]).o("result")
     }
-    /// Bureau (sd_fleet_desk) : documents, messages.
+    /// Bureau : documents, messages, limite espèces.
     static func desk(_ action: String, _ payload: JSON = [:]) async throws -> JSON {
         try await NativeAPI.shared.call("POST", "/fleet", body: ["desk": true, "action": action, "payload": payload]).o("result")
     }
@@ -17,17 +19,32 @@ enum FleetAPI {
     }
 }
 
+private typealias FleetAct = (_ action: String, _ payload: JSON, _ done: @escaping () -> Void) -> Void
+
 private let fleetDocs = ["Assurance professionnelle", "Registre VTC", "Justificatif d’entreprise"]
+private let fleetAlerts = ["À déposer", "Refusé", "Expiré", "Expire bientôt"]
+private let fleetEnergies = ["Essence", "Diesel", "Hybride", "Hybride rechargeable", "Électrique"]
+private let fleetColors = ["Noir", "Gris", "Argent", "Blanc", "Bleu", "Rouge"]
 
-private func parisDay(_ plus: Int = 0) -> String {
-    var cal = Calendar(identifier: .gregorian)
-    cal.timeZone = TimeZone(identifier: "Europe/Paris")!
-    let date = cal.date(byAdding: .day, value: plus, to: Date())!
-    let f = DateFormatter(); f.calendar = cal; f.timeZone = cal.timeZone; f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-    return f.string(from: date)
+private let parisFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.calendar = Calendar(identifier: .gregorian)
+    f.timeZone = TimeZone(identifier: "Europe/Paris")
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyy-MM-dd"
+    return f
+}()
+private func dayText(_ date: Date) -> String { parisFormatter.string(from: date) }
+private func parisDay(_ plus: Int = 0) -> String { dayText(Date().addingTimeInterval(Double(plus) * 86_400)) }
+private func frenchDay(_ day: String) -> String {
+    let p = day.prefix(10).split(separator: "-")
+    return p.count == 3 ? "\(p[2])/\(p[1])/\(p[0])" : day
 }
-
-private func parisMonthStart() -> String { String(parisDay().prefix(8)) + "01" }
+private func contains(_ text: String, _ query: String) -> Bool {
+    let q = query.trimmingCharacters(in: .whitespaces)
+    return q.isEmpty || text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+}
+private func hoursText(_ h: Double) -> String { String(format: "%.1f", h).replacingOccurrences(of: ".", with: ",") }
 
 private func fleetDocState(_ d: JSON?) -> String {
     guard let d, !d.isEmpty else { return "À déposer" }
@@ -36,6 +53,60 @@ private func fleetDocState(_ d: JSON?) -> String {
     if !expiry.isEmpty && expiry < parisDay() { return "Expiré" }
     if !expiry.isEmpty && expiry <= parisDay(30) { return "Expire bientôt" }
     return d.s("review", "En attente")
+}
+
+private enum FleetPage: String, CaseIterable, Identifiable {
+    case home = "Accueil", map = "Carte en direct", drivers = "Chauffeurs", vehicles = "Véhicules", revenue = "Revenus"
+    case stats = "Performances", news = "Messagerie", documents = "Documents", account = "Compte société"
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .home: return "square.grid.2x2"
+        case .map: return "mappin.and.ellipse"
+        case .drivers: return "person.2"
+        case .vehicles: return "car"
+        case .revenue: return "creditcard"
+        case .stats: return "chart.bar"
+        case .news: return "envelope"
+        case .documents: return "doc.text"
+        case .account: return "gearshape"
+        }
+    }
+    var section: String {
+        switch self {
+        case .home, .map: return "Pilotage"
+        case .drivers, .vehicles: return "Équipe"
+        case .revenue, .stats: return "Argent"
+        case .news, .documents, .account: return "Société"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .home: return "L’activité de votre flotte en temps réel"
+        case .map: return "Position de vos chauffeurs en ligne"
+        case .drivers: return "Invitez, suivez et gérez vos chauffeurs"
+        case .vehicles: return "Votre parc et les attributions"
+        case .revenue: return "Montants TTC, TVA 10 % et revenus des chauffeurs"
+        case .stats: return "Courses et heures en ligne par chauffeur ou véhicule"
+        case .news: return "Messages de StrasDrive"
+        case .documents: return "Pièces obligatoires de la société et leurs échéances"
+        case .account: return "Informations et accès de votre compte"
+        }
+    }
+    var accent: Color {
+        func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r / 255, green: g / 255, blue: b / 255) }
+        switch self {
+        case .home: return c(234, 179, 8)
+        case .map: return c(34, 211, 238)
+        case .drivers: return c(245, 158, 11)
+        case .vehicles: return c(56, 189, 248)
+        case .revenue: return c(52, 211, 153)
+        case .stats: return c(129, 140, 248)
+        case .news: return c(45, 212, 191)
+        case .documents: return c(251, 113, 133)
+        case .account: return c(167, 139, 250)
+        }
+    }
 }
 
 private struct FleetPill: View {
@@ -48,178 +119,370 @@ private struct FleetPill: View {
     }
 }
 
-struct FleetSpaceView: View {
-    @EnvironmentObject var session: Session
-    @State private var tab = 0
-    @State private var fleet: JSON?
-    @State private var desk: JSON?
-    @State private var error = ""
-    @State private var busy = false
-    @State private var revision = 0
-    private let titles = ["Accueil", "Chauffeurs", "Véhicules", "Revenus", "Compte"]
+private struct FleetHeading: View {
+    let text: String
+    var body: some View { Text(text).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text) }
+}
 
+private struct FleetNote: View {
+    let text: String
+    var body: some View { Text(text).font(.system(size: 13.5)).foregroundColor(Theme.muted).frame(maxWidth: .infinity, alignment: .leading) }
+}
+
+private struct FleetLoading: View {
+    var body: some View { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold)).padding(40) }
+}
+
+/// Indicateur du haut de page (mêmes chiffres que sur le site).
+private struct FleetKpi: View {
+    let label: String
+    let value: String
+    let hint: String
+    var tap: (() -> Void)? = nil
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(fleet?.s("name").isEmpty == false ? fleet!.s("name") : session.user.s("fleetName", "Ma flotte"))
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.gold)
-                    Text(titles[tab]).font(.system(size: 26, weight: .bold)).foregroundColor(.white)
-                }
-                Picker("", selection: $tab) {
-                    Text("Accueil").tag(0); Text("Équipe").tag(1); Text("Autos").tag(2); Text("Revenus").tag(3); Text("Compte").tag(4)
-                }.pickerStyle(.segmented)
-            }
-            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 10)
-            ScrollView {
-                VStack(spacing: 14) {
-                    ErrorText(message: error)
-                    if let f = fleet {
-                        switch tab {
-                        case 0: home(f)
-                        case 1: FleetDriversView(fleet: f, busy: busy, act: act)
-                        case 2: FleetVehiclesView(fleet: f, busy: busy, act: act)
-                        case 3: FleetRevenueView()
-                        default: account(f)
-                        }
-                    } else {
-                        ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold)).padding(40)
-                    }
-                }
-                .padding(.horizontal, 16).padding(.bottom, 32)
-            }
-        }
-        .background(Theme.bg.ignoresSafeArea())
-        .task(id: revision) {
-            while !Task.isCancelled {
-                do { fleet = try await FleetAPI.fleet("view"); desk = try await FleetAPI.desk("view"); error = "" }
-                catch { self.error = error.localizedDescription }
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
-            }
-        }
-    }
-
-    private func act(_ action: String, _ payload: JSON, _ done: @escaping () -> Void) {
-        guard !busy else { return }
-        busy = true; error = ""
-        Task {
-            do { fleet = try await FleetAPI.fleet(action, payload); done() }
-            catch { self.error = error.localizedDescription }
-            busy = false
-        }
-    }
-
-    @ViewBuilder private func metric(_ value: Int, _ label: String, _ target: Int) -> some View {
-        Button { tab = target } label: {
+        Button { tap?() } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(value)").font(.system(size: 22, weight: .bold)).foregroundColor(Theme.gold)
-                Text(label).font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                Text(label).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.muted).lineLimit(2)
+                Text(value).font(.system(size: 22, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
+                Text(hint).font(.system(size: 11.5)).foregroundColor(Theme.muted).lineLimit(2)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
-        }.buttonStyle(.plain)
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading).padding(13)
+            .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+        }.buttonStyle(.plain).disabled(tap == nil)
     }
+}
 
-    @ViewBuilder private func home(_ f: JSON) -> some View {
-        let drivers = f.a("drivers"), vehicles = f.a("vehicles"), today = f.o("today")
-        let files = desk?.a("files") ?? []
-        let alerts = fleetDocs.filter { k in ["À déposer", "Refusé", "Expiré", "Expire bientôt"].contains(fleetDocState(files.first { $0.s("kind") == k })) }.count
-        Card {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Revenus chauffeurs aujourd’hui").font(.system(size: 13)).foregroundColor(Theme.gold)
-                Text(euro(today.d("net"))).font(.system(size: 32, weight: .bold)).foregroundColor(.white)
-                Text("\(today.i("count")) course(s) terminée(s) · \(euro(today.d("gross"))) TTC").font(.system(size: 14)).foregroundColor(Theme.muted)
-            }
-        }
-        HStack(spacing: 8) {
-            metric(drivers.filter { $0.b("online") }.count, "En ligne", 1)
-            metric(drivers.filter { $0.b("accepted") && !$0.b("online") }.count, "Hors ligne", 1)
-            metric(vehicles.filter { !$0.b("taken") }.count, "Autos libres", 2)
-        }
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("À suivre").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
-                Row(title: "Documents à compléter ou renouveler", value: "\(alerts)")
-                Row(title: "Invitations en attente", value: "\(drivers.filter { !$0.b("accepted") }.count)")
-                Row(title: "Messages non lus", value: "\((desk?.a("news") ?? []).filter { $0.s("read_at").isEmpty }.count)")
-            }
-        }
+private struct FleetKpis<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) { content }
     }
+}
 
-    @ViewBuilder private func account(_ f: JSON) -> some View {
-        let files = desk?.a("files") ?? []
-        Card {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Documents de la société").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
-                ForEach(fleetDocs, id: \.self) { k in
-                    let d = files.first { $0.s("kind") == k }
-                    let state = fleetDocState(d)
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(k).font(.system(size: 15)).foregroundColor(Theme.text)
-                            if let e = d?.s("expiry"), !e.isEmpty { Text("Échéance \(e)").font(.system(size: 12.5)).foregroundColor(Theme.muted) }
-                        }
-                        Spacer()
-                        FleetPill(text: state, color: ["À déposer", "Refusé", "Expiré"].contains(state) ? Theme.danger : state == "Expire bientôt" ? .orange : Theme.ok)
-                    }
+private struct FleetChoice: View {
+    let title: String
+    let options: [String]
+    @Binding var value: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !title.isEmpty { Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.muted) }
+            Menu {
+                ForEach(options, id: \.self) { o in Button(o) { value = o } }
+            } label: {
+                HStack {
+                    Text(value.isEmpty ? "Choisir" : value).foregroundColor(value.isEmpty ? Theme.muted : Theme.text)
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.muted)
                 }
-                Button("Déposer ou remplacer (site)") { WebFallback.open("/contact?topic=fleet") }.buttonStyle(GoldButtonStyle(filled: false))
-            }
-        }
-        let news = desk?.a("news") ?? []
-        if !news.isEmpty {
-            Card {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Messages").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
-                    ForEach(Array(news.prefix(15).enumerated()), id: \.offset) { _, n in
-                        Text(n.s("message")).font(.system(size: 14.5, weight: n.s("read_at").isEmpty ? .semibold : .regular)).foregroundColor(Theme.text)
-                    }
-                }
-            }
-        }
-        Card {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(f.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
-                Text("\(f.a("drivers").filter { $0.b("accepted") }.count) chauffeur(s) · \(f.a("vehicles").count) véhicule(s)").font(.system(size: 13.5)).foregroundColor(Theme.muted)
-                Button("Ouvrir le bureau complet (site)") { WebFallback.open("/contact?topic=fleet") }.buttonStyle(GoldButtonStyle(filled: false))
-                Button("Actualiser") { revision += 1 }.buttonStyle(GoldButtonStyle(filled: false))
-                Button("Se déconnecter") { session.signOut() }.buttonStyle(GoldButtonStyle(filled: false, danger: true))
+                .font(.system(size: 15.2)).padding(.horizontal, 16).frame(minHeight: 48)
+                .background(Theme.raised).clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1.5))
             }
         }
     }
 }
 
-private struct FleetDriversView: View {
+private struct FleetPeriod: View {
+    @Binding var from: Date
+    @Binding var to: Date
+    var body: some View {
+        Card {
+            VStack(spacing: 8) {
+                DatePicker("Du", selection: $from, in: ...to, displayedComponents: .date)
+                DatePicker("Au", selection: $to, in: from..., displayedComponents: .date)
+            }
+            .foregroundColor(Theme.text).environment(\.locale, Locale(identifier: "fr_FR"))
+        }
+    }
+}
+
+/// Vue 3D du véhicule : la même que sur le site.
+struct Vehicle3DView: UIViewRepresentable {
+    let model: String
+    let color: String
+    var year: String = ""
+
+    private var url: URL? {
+        var c = URLComponents(string: "https://strasdrive.fr/vehicle-3d.html")
+        c?.queryItems = [URLQueryItem(name: "model", value: model), URLQueryItem(name: "color", value: color)]
+            + (year.isEmpty ? [] : [URLQueryItem(name: "year", value: year)])
+        return c?.url
+    }
+    func makeCoordinator() -> Loaded { Loaded() }
+    final class Loaded { var url: URL? }
+    func makeUIView(context: Context) -> WKWebView {
+        let web = WKWebView(frame: .zero)
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        web.scrollView.backgroundColor = .clear
+        web.scrollView.isScrollEnabled = false
+        web.isAccessibilityElement = true
+        web.accessibilityLabel = "Vue 3D : \(model)"
+        return web
+    }
+    func updateUIView(_ web: WKWebView, context: Context) {
+        guard let url, url != context.coordinator.url else { return }
+        context.coordinator.url = url
+        web.load(URLRequest(url: url))
+    }
+}
+
+// MARK: - Coque : en-tête, page, barre d'onglets et menu complet
+
+struct FleetSpaceView: View {
+    @EnvironmentObject var session: Session
+    @State private var page = FleetPage.home
+    @State private var filter = "Tous"
+    @State private var fleet: JSON?
+    @State private var desk: JSON?
+    @State private var error = ""
+    @State private var notice = ""
+    @State private var busy = false
+    @State private var menu = false
+    @State private var failures = 0
+
+    private var name: String {
+        let n = fleet?.s("name") ?? ""
+        return n.isEmpty ? session.user.s("fleetName", "Ma flotte") : n
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.gold)
+                        Label(page.section.uppercased(), systemImage: page.icon).font(.system(size: 11.5, weight: .bold)).foregroundColor(page.accent)
+                        Text(page.rawValue).font(.system(size: 30, weight: .bold)).foregroundColor(.white)
+                        Text(page.subtitle).font(.system(size: 14.5)).foregroundColor(Theme.muted)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    ErrorText(message: error)
+                    if !notice.isEmpty { Text(notice).font(.system(size: 14)).foregroundColor(Theme.ok).frame(maxWidth: .infinity, alignment: .leading) }
+                    if let f = fleet { content(f) } else { FleetLoading() }
+                }
+                .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 32)
+            }
+            .id(page)
+            tabs
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .sheet(isPresented: $menu) { menuSheet }
+        .task {
+            while !Task.isCancelled {
+                await refresh()
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+            }
+        }
+    }
+
+    @ViewBuilder private func content(_ f: JSON) -> some View {
+        switch page {
+        case .home: FleetHomePage(fleet: f, desk: desk, go: go)
+        case .map: FleetMapPage(fleet: f)
+        case .drivers: FleetDriversPage(fleet: f, busy: busy, filter: $filter, act: act)
+        case .vehicles: FleetVehiclesPage(fleet: f, busy: busy, filter: $filter, act: act)
+        case .revenue: FleetReportPage(stats: false, fleetName: f.s("name"), desk: $desk)
+        case .stats: FleetReportPage(stats: true, fleetName: f.s("name"), desk: $desk)
+        case .news: FleetNewsPage(desk: $desk)
+        case .documents: FleetDocumentsPage(desk: $desk)
+        case .account:
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    FleetHeading(text: f.s("name"))
+                    FleetNote(text: "\(f.a("drivers").filter { $0.b("accepted") }.count) chauffeur(s) · \(f.a("vehicles").count) véhicule(s)")
+                    Button("Contacter l’assistance") { WebFallback.open("/contact") }.buttonStyle(GoldButtonStyle(filled: false))
+                    Button("Se déconnecter") { session.signOut() }.buttonStyle(GoldButtonStyle(filled: false, danger: true))
+                }
+            }
+        }
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            tab("Accueil", FleetPage.home.icon, page == .home) { go(.home, "Tous") }
+            tab("Équipe", FleetPage.drivers.icon, page == .drivers) { go(.drivers, "Tous") }
+            tab("Autos", FleetPage.vehicles.icon, page == .vehicles) { go(.vehicles, "Tous") }
+            tab("Revenus", FleetPage.revenue.icon, page == .revenue) { go(.revenue, "Tous") }
+            tab("Plus", "square.grid.2x2.fill", ![.home, .drivers, .vehicles, .revenue].contains(page)) { menu = true }
+        }
+        .padding(.top, 8).padding(.bottom, 4)
+        .background(Theme.card.ignoresSafeArea(edges: .bottom))
+        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
+    }
+
+    private func tab(_ title: String, _ icon: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 18))
+                Text(title).font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundColor(on ? Theme.gold : Theme.muted).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var menuSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(name).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    Spacer()
+                    Button("Fermer") { menu = false }.foregroundColor(Theme.gold)
+                }.padding(.bottom, 8)
+                ForEach(["Pilotage", "Équipe", "Argent", "Société"], id: \.self) { section in
+                    Text(section).font(.system(size: 13)).foregroundColor(Theme.muted).padding(.top, 10)
+                    ForEach(FleetPage.allCases.filter { $0.section == section }) { p in
+                        Button { go(p, "Tous") } label: {
+                            Label(p.rawValue, systemImage: p.icon).font(.system(size: 16.5, weight: .medium))
+                                .foregroundColor(p == page ? p.accent : Theme.text)
+                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 14)
+                                .background(p == page ? p.accent.opacity(0.14) : Color.clear).clipShape(RoundedRectangle(cornerRadius: 12))
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.padding(20)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+    }
+
+    private func go(_ next: FleetPage, _ selected: String) {
+        page = next; filter = selected; menu = false; error = ""; notice = ""
+    }
+
+    private func refresh() async {
+        do {
+            let latest = try await FleetAPI.fleet("view")
+            if !busy { fleet = latest }
+            desk = try await FleetAPI.desk("view")
+            if failures > 0 { error = "" }
+            failures = 0
+        } catch {
+            if Task.isCancelled || (error as? NativeError)?.code == "CANCELLED" { return }
+            // Une seule coupure de quelques secondes ne mérite pas de message rouge : les chiffres restent affichés.
+            failures += 1
+            if failures > 1 || fleet == nil { self.error = error.localizedDescription }
+        }
+    }
+
+    private func act(_ action: String, _ payload: JSON, _ done: @escaping () -> Void) {
+        guard !busy else { return }
+        busy = true; error = ""; notice = ""
+        Task {
+            do { let result = try await FleetAPI.fleet(action, payload); fleet = result; notice = result.s("notice"); done() }
+            catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+// MARK: - Accueil
+
+private struct FleetHomePage: View {
+    let fleet: JSON
+    let desk: JSON?
+    let go: (FleetPage, String) -> Void
+    var body: some View {
+        let drivers = fleet.a("drivers"), vehicles = fleet.a("vehicles"), today = fleet.o("today")
+        let files = desk?.a("files") ?? []
+        let alerts = fleetDocs.filter { k in fleetAlerts.contains(fleetDocState(files.first { $0.s("kind") == k })) }.count
+        FleetKpis {
+            FleetKpi(label: "Revenus chauffeurs aujourd’hui", value: euro(today.d("net")), hint: "\(today.i("count")) course(s) terminée(s)") { go(.revenue, "Tous") }
+            FleetKpi(label: "En ligne", value: "\(drivers.filter { $0.b("online") }.count)", hint: "Chauffeurs disponibles") { go(.drivers, "En ligne") }
+            FleetKpi(label: "Hors ligne", value: "\(drivers.filter { $0.b("accepted") && !$0.b("online") }.count)", hint: "Chauffeurs de la flotte") { go(.drivers, "Hors ligne") }
+            FleetKpi(label: "Véhicules libres", value: "\(vehicles.filter { !$0.b("taken") }.count)", hint: "Sur \(vehicles.count) véhicule(s)") { go(.vehicles, "Disponibles") }
+        }
+        Card {
+            VStack(alignment: .leading, spacing: 4) {
+                FleetHeading(text: "À suivre")
+                follow("Documents à compléter ou renouveler", desk == nil ? "…" : "\(alerts)") { go(.documents, "Tous") }
+                follow("Invitations en attente", "\(drivers.filter { !$0.b("accepted") }.count)") { go(.drivers, "Invitations") }
+                follow("Messages non lus", desk == nil ? "…" : "\((desk?.a("news") ?? []).filter { $0.s("read_at").isEmpty }.count)") { go(.news, "Tous") }
+            }
+        }
+    }
+    private func follow(_ title: String, _ value: String, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) { Row(title: title, value: value).padding(.vertical, 9).contentShape(Rectangle()) }.buttonStyle(.plain)
+    }
+}
+
+// MARK: - Carte en direct
+
+private struct FleetMapPage: View {
+    let fleet: JSON
+    @State private var query = ""
+    var body: some View {
+        let cars = fleet.a("vehicles")
+        let plate: (JSON) -> String = { d in cars.first { $0.s("driver") == d.s("id") }?.s("plate") ?? "" }
+        let located = fleet.a("drivers").filter { $0.b("online") && $0.o("location").has("lat") && contains($0.s("name") + " " + plate($0), query) }
+        Field(title: "Nom du chauffeur ou plaque", text: $query)
+        MapPane(pins: located.map { d in
+            MapPin(title: d.s("name"), coordinate: CLLocationCoordinate2D(latitude: d.o("location").d("lat"), longitude: d.o("location").d("lng")),
+                   tint: UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1))
+        }).frame(height: 420).clipShape(RoundedRectangle(cornerRadius: 20))
+        FleetNote(text: "\(located.count) chauffeur(s) localisé(s)")
+        ForEach(Array(located.enumerated()), id: \.offset) { _, d in
+            Card { Row(title: d.s("name", "Chauffeur"), value: plate(d).isEmpty ? "Sans véhicule" : plate(d)) }
+        }
+    }
+}
+
+// MARK: - Chauffeurs
+
+private struct FleetDriversPage: View {
     let fleet: JSON
     let busy: Bool
-    let act: (String, JSON, @escaping () -> Void) -> Void
+    @Binding var filter: String
+    let act: FleetAct
     @State private var email = ""
+    @State private var query = ""
     @State private var confirm: JSON?
 
     var body: some View {
-        let vehicles = fleet.a("vehicles"), drivers = fleet.a("drivers")
+        let vehicles = fleet.a("vehicles"), all = fleet.a("drivers")
+        let car: (JSON) -> JSON? = { d in vehicles.first { $0.s("driver") == d.s("id") } }
+        let shown = all.filter { d in
+            guard contains(d.s("name") + " " + (car(d)?.s("plate") ?? ""), query) else { return false }
+            switch filter {
+            case "En ligne": return d.b("online")
+            case "Hors ligne": return d.b("accepted") && !d.b("online")
+            case "Sans véhicule": return d.b("accepted") && car(d) == nil
+            case "Invitations": return !d.b("accepted")
+            default: return true
+            }
+        }
+        FleetKpis {
+            FleetKpi(label: "Chauffeurs", value: "\(all.filter { $0.b("accepted") }.count)", hint: "Membres de la flotte") { filter = "Tous" }
+            FleetKpi(label: "En ligne", value: "\(all.filter { $0.b("online") }.count)", hint: "Disponibles en ce moment") { filter = "En ligne" }
+            FleetKpi(label: "Invitations", value: "\(all.filter { !$0.b("accepted") }.count)", hint: "En attente de réponse") { filter = "Invitations" }
+            FleetKpi(label: "Sans véhicule", value: "\(all.filter { $0.b("accepted") && car($0) == nil }.count)", hint: "À équiper") { filter = "Sans véhicule" }
+        }
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Inviter un chauffeur").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
+                FleetHeading(text: "Inviter un chauffeur")
                 Field(title: "E-mail de son compte chauffeur StrasDrive", text: $email, keyboard: .emailAddress)
                 Button("Envoyer l’invitation") { act("invite", ["email": email.trimmingCharacters(in: .whitespaces)]) { email = "" } }
                     .buttonStyle(GoldButtonStyle()).disabled(busy || !email.contains("@"))
+                FleetNote(text: "Il reçoit une notification et un e-mail pour accepter ou refuser.")
             }
         }
-        if drivers.isEmpty { Text("Aucun chauffeur dans la flotte.").foregroundColor(Theme.muted) }
-        ForEach(Array(drivers.enumerated()), id: \.offset) { _, d in
-            let car = vehicles.first { $0.s("driver") == d.s("id") }
+        Field(title: "Nom ou immatriculation", text: $query)
+        FleetChoice(title: "", options: ["Tous", "En ligne", "Hors ligne", "Sans véhicule", "Invitations"], value: $filter)
+        if shown.isEmpty { FleetNote(text: "Aucun chauffeur correspondant.") }
+        ForEach(Array(shown.enumerated()), id: \.offset) { _, d in
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(d.s("name", "Chauffeur")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
-                            Text(car.map { "\($0.s("model")) · \($0.s("plate"))" } ?? "Aucun véhicule").font(.system(size: 13)).foregroundColor(Theme.muted)
+                            Text(car(d).map { "\($0.s("model")) · \($0.s("plate"))" } ?? "Aucun véhicule attribué").font(.system(size: 13)).foregroundColor(Theme.muted)
                         }
                         Spacer()
                         FleetPill(text: !d.b("accepted") ? "Invitation" : d.b("online") ? "En ligne" : "Hors ligne",
                                   color: !d.b("accepted") ? .orange : d.b("online") ? Theme.ok : Theme.muted)
+                    }
+                    if !d.b("accepted") {
+                        Button("Renvoyer l’invitation") { act("remind", ["driver": d.s("id")]) {} }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
                     }
                     Button(d.b("accepted") ? "Retirer de la flotte" : "Annuler l’invitation") { confirm = d }
                         .buttonStyle(GoldButtonStyle(filled: false, danger: true)).disabled(busy)
@@ -236,28 +499,39 @@ private struct FleetDriversView: View {
     }
 }
 
-private struct FleetVehiclesView: View {
+// MARK: - Véhicules
+
+private struct FleetVehiclesPage: View {
     let fleet: JSON
     let busy: Bool
-    let act: (String, JSON, @escaping () -> Void) -> Void
-    @State private var model = ""
-    @State private var plate = ""
+    @Binding var filter: String
+    let act: FleetAct
+    @State private var query = ""
+    @State private var adding = false
+    @State private var editing = ""
+    @State private var confirm: JSON?
 
     var body: some View {
-        let drivers = fleet.a("drivers"), vehicles = fleet.a("vehicles")
-        Card {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Ajouter un véhicule").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
-                Field(title: "Marque et modèle", text: $model)
-                Field(title: "Immatriculation (AB-123-CD)", text: $plate)
-                Button("Enregistrer") { act("vehicle", ["model": model.trimmingCharacters(in: .whitespaces), "plate": plate.uppercased().trimmingCharacters(in: .whitespaces)]) { model = ""; plate = "" } }
-                    .buttonStyle(GoldButtonStyle()).disabled(busy || model.trimmingCharacters(in: .whitespaces).isEmpty || plate.count < 2)
-            }
+        let drivers = fleet.a("drivers"), all = fleet.a("vehicles")
+        let shown = all.filter { contains($0.s("model") + " " + $0.s("plate"), query) && (filter == "Disponibles" ? !$0.b("taken") : filter == "Attribués" ? $0.b("taken") : true) }
+        FleetKpis {
+            FleetKpi(label: "Véhicules", value: "\(all.count)", hint: "Dans votre parc") { filter = "Tous" }
+            FleetKpi(label: "Disponibles", value: "\(all.filter { !$0.b("taken") }.count)", hint: "Libres pour un chauffeur") { filter = "Disponibles" }
+            FleetKpi(label: "Attribués", value: "\(all.filter { $0.b("taken") }.count)", hint: "En service") { filter = "Attribués" }
         }
-        if vehicles.isEmpty { Text("Aucun véhicule enregistré.").foregroundColor(Theme.muted) }
-        ForEach(Array(vehicles.enumerated()), id: \.offset) { _, v in
+        if adding {
+            Card { FleetVehicleForm(vehicle: nil, busy: busy, cancel: { adding = false }) { act("vehicle", $0) { adding = false } } }
+        } else {
+            Button("Ajouter un véhicule") { adding = true }.buttonStyle(GoldButtonStyle())
+        }
+        Field(title: "Plaque ou modèle", text: $query)
+        FleetChoice(title: "", options: ["Tous", "Disponibles", "Attribués"], value: $filter)
+        if shown.isEmpty { FleetNote(text: "Aucun véhicule correspondant.") }
+        ForEach(shown, id: \.fleetId) { v in
+            let specs = v.o("specs")
             Card {
                 VStack(alignment: .leading, spacing: 10) {
+                    Vehicle3DView(model: v.s("model"), color: specs.s("color", "Noir"), year: String(specs.s("firstRegistration").prefix(4))).frame(height: 180)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(v.s("model")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
@@ -267,57 +541,435 @@ private struct FleetVehiclesView: View {
                         FleetPill(text: v.b("taken") ? (drivers.first { $0.s("id") == v.s("driver") }?.s("name") ?? "Attribué") : "Disponible",
                                   color: v.b("taken") ? Theme.gold : Theme.ok)
                     }
-                    if v.b("taken") {
-                        Button("Libérer le véhicule") { act("release", ["id": v.s("id"), "driver": v.s("driver")]) {} }
-                            .buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
+                    if specs.s("energy").isEmpty {
+                        Text("Caractéristiques à compléter").font(.system(size: 13)).foregroundColor(.orange)
+                    } else {
+                        FleetNote(text: "\(specs.s("energy")) · \(specs.i("seats")) places · depuis le \(frenchDay(specs.s("firstRegistration")))")
+                    }
+                    if editing == v.s("id") {
+                        FleetVehicleForm(vehicle: v, busy: busy, cancel: { editing = "" }) { data in
+                            var body = data; body["id"] = v.s("id")
+                            act("vehicle_update", body) { editing = "" }
+                        }
+                    } else {
+                        Button("Modifier") { editing = v.s("id") }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
+                        if v.b("taken") {
+                            Button("Libérer le véhicule") { act("release", ["id": v.s("id"), "driver": v.s("driver")]) {} }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
+                        } else {
+                            Button("Supprimer") { confirm = v }.buttonStyle(GoldButtonStyle(filled: false, danger: true)).disabled(busy)
+                        }
+                    }
+                }
+            }
+        }
+        Color.clear.frame(height: 0).alert(
+            "Supprimer \(confirm?.s("model") ?? "") ?",
+            isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })
+        ) {
+            Button("Supprimer", role: .destructive) { if let v = confirm { act("vehicle_delete", ["id": v.s("id")]) {} }; confirm = nil }
+            Button("Annuler", role: .cancel) { confirm = nil }
+        } message: { Text("Immatriculation \(confirm?.s("plate") ?? ""). Les relevés passés sont conservés.") }
+    }
+}
+
+private extension Dictionary where Key == String, Value == Any {
+    var fleetId: String { self["id"] as? String ?? "" }
+}
+
+/// Ajout ou modification. Le serveur vérifie les normes VTC et refuse un véhicule non conforme en donnant les motifs.
+private struct FleetVehicleForm: View {
+    let vehicle: JSON?
+    let busy: Bool
+    let cancel: () -> Void
+    let save: (JSON) -> Void
+    @State private var model = ""
+    @State private var plate = ""
+    @State private var energy = ""
+    @State private var color = "Noir"
+    @State private var date = Date()
+    @State private var dated = false
+    @State private var seats = ""
+    @State private var doors = ""
+    @State private var length = ""
+    @State private var width = ""
+    @State private var power = ""
+    @State private var ready = false
+    @State private var asked = ""
+    @State private var search = ""
+
+    private static func clean(_ text: String) -> String { text.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) } }
+
+    /// Plaque complète : le serveur retrouve la fiche du véhicule et remplit les cases.
+    private func lookup(_ text: String) {
+        let code = Self.clean(text)
+        guard ready, code != asked, code.range(of: "^[A-Z]{2}[0-9]{3}[A-Z]{2}$", options: .regularExpression) != nil else { return }
+        asked = code; search = "Recherche du véhicule…"
+        Task {
+            do {
+                let f = try await FleetAPI.fleet("plate", ["plate": code])
+                guard asked == code else { return }
+                func fill(_ key: String, _ set: (String) -> Void) { let v = f.s(key); if !v.isEmpty { set(v) } }
+                fill("model") { model = $0 }; fill("energy") { energy = $0 }; fill("color") { color = $0 }
+                fill("seats") { seats = $0 }; fill("doors") { doors = $0 }; fill("power") { power = $0 }
+                if let d = parisFormatter.date(from: f.s("firstRegistration")) { date = d; dated = true }
+                search = "Fiche remplie avec la plaque. Vérifiez-la, puis enregistrez."
+            } catch { if asked == code { search = error.localizedDescription } }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FleetHeading(text: vehicle == nil ? "Ajouter un véhicule" : "Modifier le véhicule")
+            Field(title: "Immatriculation (AB-123-CD)", text: Binding(get: { plate }, set: { plate = $0; lookup($0) }))
+            if !search.isEmpty { FleetNote(text: search) }
+            Field(title: "Marque et modèle", text: $model)
+            FleetChoice(title: "Énergie", options: fleetEnergies, value: $energy)
+            DatePicker("1re immatriculation", selection: Binding(get: { date }, set: { date = $0; dated = true }), in: ...Date(), displayedComponents: .date)
+                .foregroundColor(Theme.text).environment(\.locale, Locale(identifier: "fr_FR"))
+            Field(title: "Places (conducteur compris)", text: $seats, keyboard: .numberPad)
+            FleetChoice(title: "Couleur", options: fleetColors, value: $color)
+            if energy == "Essence" || energy == "Diesel" {
+                Field(title: "Portes", text: $doors, keyboard: .numberPad)
+                Field(title: "Longueur (m)", text: $length, keyboard: .decimalPad)
+                Field(title: "Largeur (m)", text: $width, keyboard: .decimalPad)
+                Field(title: "Puissance (kW, case P.2)", text: $power, keyboard: .numberPad)
+            }
+            FleetNote(text: "Un véhicule qui ne respecte pas les normes VTC est refusé.")
+            Button("Enregistrer") {
+                save(["model": model.trimmingCharacters(in: .whitespaces), "plate": plate.uppercased().trimmingCharacters(in: .whitespaces),
+                      "energy": energy, "color": color, "firstRegistration": dated ? dayText(date) : "",
+                      "seats": seats, "doors": doors, "length": length, "width": width, "power": power])
+            }
+            .buttonStyle(GoldButtonStyle())
+            .disabled(busy || model.trimmingCharacters(in: .whitespaces).isEmpty || plate.count < 2 || energy.isEmpty || seats.isEmpty || !dated)
+            Button("Annuler", action: cancel).buttonStyle(GoldButtonStyle(filled: false))
+        }
+        .onAppear {
+            guard !ready else { return }
+            ready = true
+            asked = Self.clean(vehicle?.s("plate") ?? "")
+            guard let v = vehicle else { return }
+            let s = v.o("specs")
+            model = v.s("model"); plate = v.s("plate"); energy = s.s("energy"); color = s.s("color", "Noir")
+            seats = s.s("seats"); doors = s.s("doors"); length = s.s("length"); width = s.s("width"); power = s.s("power")
+            if let d = parisFormatter.date(from: s.s("firstRegistration")) { date = d; dated = true }
+        }
+    }
+}
+
+// MARK: - Revenus et Performances
+
+private struct FleetReportPage: View {
+    let stats: Bool
+    let fleetName: String
+    @Binding var desk: JSON?
+    @State private var from = Date()
+    @State private var to = Date()
+    @State private var rows: [JSON]?
+    @State private var error = ""
+    @State private var query = ""
+    @State private var group = "Tous"
+    @State private var limit = ""
+    @State private var saving = false
+    @State private var loadedLimit = false
+
+    private struct Line: Identifiable { let id: String; let label: String; var trips = 0; var net = 0.0; var hours = 0.0 }
+
+    private func lines(_ r: [JSON]) -> [Line] {
+        let byCar = stats && group == "Véhicules"
+        var out: [Line] = []
+        for row in r {
+            let label = byCar ? row.s("vehicle", "Véhicule") : row.s("driver", "Chauffeur"), key = byCar ? label : row.s("driver_id")
+            if !out.contains(where: { $0.id == key }) { out.append(Line(id: key, label: label)) }
+            guard let i = out.firstIndex(where: { $0.id == key }) else { continue }
+            out[i].trips += row.i("trips"); out[i].net += row.d("net"); out[i].hours += row.d("hours")
+        }
+        return out.filter { contains($0.label, query) }
+    }
+
+    var body: some View {
+        FleetPeriod(from: $from, to: $to)
+            .task(id: dayText(from) + dayText(to)) {
+                rows = nil; error = ""
+                do { rows = try await FleetAPI.report(from: dayText(from), to: dayText(to)) }
+                catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+            }
+        ErrorText(message: error)
+        if stats, let d = desk { cashLimit(d) }
+        if let r = rows {
+            if !stats { money(r) }
+            Field(title: "Rechercher", text: $query)
+            if stats { FleetChoice(title: "", options: ["Tous", "Chauffeurs", "Véhicules"], value: $group) }
+            let list = lines(r)
+            if list.isEmpty { FleetNote(text: "Aucune course terminée sur cette période.") }
+            ForEach(list) { g in
+                Card {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(g.label).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
+                            Text("\(g.trips) courses" + (stats ? " · \(hoursText(g.hours)) h en ligne" : "")).font(.system(size: 13)).foregroundColor(Theme.muted)
+                        }
+                        Spacer()
+                        Text(euro(g.net)).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.gold)
+                    }
+                }
+            }
+        } else if error.isEmpty { FleetLoading() }
+    }
+
+    @ViewBuilder private func money(_ r: [JSON]) -> some View {
+        let gross = r.reduce(0.0) { $0 + $1.d("gross") }, net = r.reduce(0.0) { $0 + $1.d("net") }
+        FleetKpis {
+            FleetKpi(label: "Montant TTC", value: euro(gross), hint: "\(r.reduce(0) { $0 + $1.i("trips") }) courses terminées")
+            FleetKpi(label: "dont TVA 10 %", value: euro(gross / 11), hint: "HT : \(euro(gross - gross / 11))")
+            FleetKpi(label: "Commission et frais", value: euro(gross - net), hint: "StrasDrive et paiement")
+            FleetKpi(label: "Revenus chauffeurs", value: euro(net), hint: "Après commission")
+        }
+        Button("Exporter le relevé (CSV, Excel)") { export(r) }.buttonStyle(GoldButtonStyle(filled: false)).disabled(r.isEmpty)
+    }
+
+    private func cashLimit(_ d: JSON) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 10) {
+                FleetHeading(text: "Limite par course en espèces · \(d.has("cashLimit") ? euro(d.d("cashLimit")) : "Désactivée")")
+                Field(title: "Maximum en euros · 0 pour bloquer, vide pour désactiver", text: $limit, keyboard: .decimalPad)
+                Button("Enregistrer la limite") {
+                    saving = true; error = ""
+                    Task {
+                        do { desk = try await FleetAPI.desk("cash", ["limit": limit.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)]) }
+                        catch { self.error = error.localizedDescription }
+                        saving = false
+                    }
+                }.buttonStyle(GoldButtonStyle(filled: false)).disabled(saving)
+            }
+        }
+        .onAppear { if !loadedLimit { loadedLimit = true; limit = d.has("cashLimit") ? d.s("cashLimit") : "" } }
+    }
+
+    /// Même fichier que sur le site : séparateur « ; », virgule décimale.
+    private func export(_ r: [JSON]) {
+        func n(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
+        func cell(_ v: String) -> String { v.contains(where: { ";\"\n".contains($0) }) ? "\"" + v.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : v }
+        var lines = [["Chauffeur", "Véhicule", "Courses", "Heures en ligne", "Montant TTC (€)", "dont TVA 10 % (€)", "Montant HT (€)", "Commission et frais (€)", "Revenus chauffeur (€)"]]
+        for x in r {
+            let g = x.d("gross"), net = x.d("net")
+            lines.append([x.s("driver"), x.s("vehicle"), "\(x.i("trips"))", hoursText(x.d("hours")), n(g), n(g / 11), n(g - g / 11), n(g - net), n(net)])
+        }
+        let text = "\u{FEFF}" + lines.map { $0.map(cell).joined(separator: ";") }.joined(separator: "\r\n")
+        let safe = fleetName.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("releve-\(safe)-\(dayText(from))-au-\(dayText(to)).csv")
+        do { try text.write(to: url, atomically: true, encoding: .utf8); presentShare([url]) } catch { self.error = "Export impossible, réessayez." }
+    }
+}
+
+// MARK: - Messagerie
+
+private struct FleetNewsPage: View {
+    @Binding var desk: JSON?
+    @State private var filter = "Tous"
+    @State private var error = ""
+    var body: some View {
+        FleetChoice(title: "", options: ["Tous", "Non lus"], value: $filter)
+        ErrorText(message: error)
+        if let d = desk {
+            let news = d.a("news").filter { filter == "Tous" || $0.s("read_at").isEmpty }
+            if news.isEmpty { FleetNote(text: "Aucun message à afficher.") }
+            ForEach(Array(news.enumerated()), id: \.offset) { _, n in
+                Card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(n.s("message")).font(.system(size: 15.5, weight: n.s("read_at").isEmpty ? .semibold : .regular)).foregroundColor(Theme.text)
+                        FleetNote(text: shortDate(n.s("created_at")))
+                        if n.s("read_at").isEmpty {
+                            Button("Marquer comme lu") {
+                                Task { do { desk = try await FleetAPI.desk("read", ["id": n.s("id")]) } catch { self.error = error.localizedDescription } }
+                            }.buttonStyle(GoldButtonStyle(filled: false))
+                        }
+                    }
+                }
+            }
+        } else { FleetLoading() }
+    }
+}
+
+// MARK: - Documents
+
+private struct FleetDocumentsPage: View {
+    @Binding var desk: JSON?
+    var body: some View {
+        if let d = desk {
+            let files = d.a("files")
+            let states = fleetDocs.map { k in fleetDocState(files.first { $0.s("kind") == k }) }
+            FleetKpis {
+                FleetKpi(label: "À jour", value: "\(states.filter { !fleetAlerts.contains($0) }.count)", hint: "Sur \(fleetDocs.count) pièces obligatoires")
+                FleetKpi(label: "À déposer ou refusés", value: "\(states.filter { ["À déposer", "Refusé", "Expiré"].contains($0) }.count)", hint: "Bloquent l’activité")
+                FleetKpi(label: "Expirent bientôt", value: "\(states.filter { $0 == "Expire bientôt" }.count)", hint: "Dans les 30 jours")
+            }
+            FleetNote(text: "Une alerte apparaît 30 jours avant l’échéance. Pensez à indiquer la date de fin de validité.")
+            Button("Consulter les conditions générales") { WebFallback.open("/terms") }.buttonStyle(GoldButtonStyle(filled: false))
+            ForEach(fleetDocs, id: \.self) { kind in FleetDocumentCard(kind: kind, file: files.first { $0.s("kind") == kind }, desk: $desk) }
+        } else { FleetLoading() }
+    }
+}
+
+private struct FleetDocumentCard: View {
+    let kind: String
+    let file: JSON?
+    @Binding var desk: JSON?
+    @State private var picked: URL?
+    @State private var picking = false
+    @State private var hasExpiry = false
+    @State private var expiry = Date()
+    @State private var busy = false
+    @State private var error = ""
+
+    var body: some View {
+        let state = fleetDocState(file)
+        Card {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    FleetHeading(text: kind)
+                    Spacer()
+                    FleetPill(text: state, color: ["À déposer", "Refusé", "Expiré"].contains(state) ? Theme.danger : state == "Expire bientôt" ? .orange : Theme.ok)
+                }
+                if let f = file {
+                    FleetNote(text: [f.s("name"), f.s("review"), f.s("reason"), f.s("expiry").isEmpty ? "" : "Échéance \(frenchDay(f.s("expiry")))"].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Button("Télécharger") { run { try await download() } }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
+                }
+                Button(picked?.lastPathComponent ?? "Choisir un PDF · 2 Mo maximum") { picking = true }.buttonStyle(GoldButtonStyle(filled: false))
+                Toggle("Indiquer une échéance", isOn: $hasExpiry).foregroundColor(Theme.text).tint(Theme.gold)
+                if hasExpiry {
+                    DatePicker("Échéance", selection: $expiry, displayedComponents: .date).foregroundColor(Theme.text).environment(\.locale, Locale(identifier: "fr_FR"))
+                }
+                ErrorText(message: error)
+                Button { run { try await upload() } } label: { if busy { ProgressView() } else { Text(file == nil ? "Déposer" : "Remplacer") } }
+                    .buttonStyle(GoldButtonStyle()).disabled(busy || picked == nil)
+            }
+        }
+        .sheet(isPresented: $picking) { DocumentPicker { picked = $0 } }
+        .onAppear { if let d = parisFormatter.date(from: file?.s("expiry") ?? "") { expiry = d; hasExpiry = true } }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true; error = ""
+        Task {
+            do { try await work() } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func upload() async throws {
+        guard let url = picked, let data = try? Data(contentsOf: url) else { throw NativeError(message: "Lecture du PDF impossible") }
+        guard data.starts(with: Array("%PDF-".utf8)) else { throw NativeError(message: "Choisissez un fichier PDF.") }
+        guard data.count <= 2 * 1024 * 1024 else { throw NativeError(message: "Choisissez un PDF de 2 Mo maximum.") }
+        desk = try await FleetAPI.desk("upload", ["kind": kind, "name": url.lastPathComponent, "file": data.base64EncodedString(), "expiry": hasExpiry ? dayText(expiry) : ""])
+        picked = nil
+    }
+
+    private func download() async throws {
+        let d = try await FleetAPI.desk("download", ["kind": kind])
+        guard let data = Data(base64Encoded: d.s("file"), options: .ignoreUnknownCharacters), !data.isEmpty else { throw NativeError(message: "Document indisponible") }
+        let name = (d.s("name", "document.pdf") as NSString).lastPathComponent
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try data.write(to: url)
+        presentShare([url])
+    }
+}
+
+// MARK: - Côté chauffeur : invitation et choix du véhicule
+
+/// Bandeau du menu chauffeur, visible seulement quand une flotte l'a invité.
+struct FleetInvitationBanner: View {
+    let open: () -> Void
+    @State private var name = ""
+    var body: some View {
+        Group {
+            if !name.isEmpty {
+                Button(action: open) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Invitation à rejoindre une flotte").font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+                            Text("\(name) · Répondre").font(.system(size: 13.5)).foregroundColor(Theme.gold)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundColor(Theme.gold)
+                    }
+                    .padding(16).background(Theme.goldSoft).clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.gold, lineWidth: 1))
+                }.buttonStyle(.plain)
+            } else { Color.clear.frame(height: 0) }
+        }
+        .onAppear {
+            Task { if let f = try? await FleetAPI.fleet("view") { name = f.s("role") == "invited" ? f.s("name", "Une flotte") : "" } }
+        }
+    }
+}
+
+struct FleetMemberView: View {
+    @State private var fleet: JSON?
+    @State private var error = ""
+    @State private var busy = false
+
+    var body: some View {
+        Screen("Ma flotte") {
+            ErrorText(message: error)
+            if let f = fleet {
+                switch f.s("role") {
+                case "invited":
+                    Card {
+                        VStack(alignment: .leading, spacing: 12) {
+                            FleetHeading(text: "Invitation à rejoindre \(f.s("name"))")
+                            FleetNote(text: "Si vous acceptez, le gérant voit vos courses et votre position quand vous êtes en ligne.")
+                            Button("Accepter") { act("accept") }.buttonStyle(GoldButtonStyle()).disabled(busy)
+                            Button("Refuser") { act("decline") }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
+                        }
+                    }
+                case "driver": vehicles(f)
+                default: FleetNote(text: "Aucun rattachement pour ce compte. Votre gérant peut vous inviter avec votre adresse e-mail chauffeur.")
+                }
+            } else if error.isEmpty { FleetLoading() }
+        }
+        .task {
+            while !Task.isCancelled {
+                do { let latest = try await FleetAPI.fleet("view"); if !busy { fleet = latest } }
+                catch { if !Task.isCancelled && fleet == nil { self.error = error.localizedDescription } }
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+            }
+        }
+    }
+
+    @ViewBuilder private func vehicles(_ f: JSON) -> some View {
+        let all = f.a("vehicles"), mine = all.first { $0.s("driver") == f.s("me") }
+        FleetHeading(text: f.s("name"))
+        if all.isEmpty { FleetNote(text: "Aucun véhicule enregistré.") }
+        ForEach(all, id: \.fleetId) { v in
+            let isMine = v.s("driver") == f.s("me")
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    Vehicle3DView(model: v.s("model"), color: v.o("specs").s("color", "Noir"), year: String(v.o("specs").s("firstRegistration").prefix(4))).frame(height: 170)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(v.s("model")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
+                            Text(v.s("plate")).font(.system(size: 13)).foregroundColor(Theme.muted)
+                        }
+                        Spacer()
+                        FleetPill(text: isMine ? "Votre véhicule" : v.b("taken") ? "Occupé" : "Disponible", color: isMine ? Theme.gold : v.b("taken") ? Theme.muted : Theme.ok)
+                    }
+                    if isMine {
+                        Button("Libérer") { act("release", ["id": v.s("id"), "driver": f.s("me")]) }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
+                    } else if mine == nil && !v.b("taken") {
+                        Button("Choisir") { act("claim", ["id": v.s("id")]) }.buttonStyle(GoldButtonStyle()).disabled(busy)
                     }
                 }
             }
         }
     }
-}
 
-private struct FleetRevenueView: View {
-    @State private var period = 0
-    @State private var rows: [JSON]?
-    @State private var error = ""
-
-    var body: some View {
-        Picker("", selection: $period) { Text("Aujourd’hui").tag(0); Text("7 jours").tag(1); Text("Ce mois").tag(2) }
-            .pickerStyle(.segmented)
-            .task(id: period) {
-                rows = nil; error = ""
-                let from = period == 0 ? parisDay() : period == 1 ? parisDay(-6) : parisMonthStart()
-                do { rows = try await FleetAPI.report(from: from, to: parisDay()) } catch { self.error = error.localizedDescription }
-            }
-        ErrorText(message: error)
-        if let r = rows {
-            let gross = r.reduce(0.0) { $0 + $1.d("gross") }, net = r.reduce(0.0) { $0 + $1.d("net") }
-            Card {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Courses terminées").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
-                    Row(title: "Montant TTC", value: euro(gross))
-                    Row(title: "dont TVA 10 %", value: euro(gross / 11))
-                    Row(title: "Commission et frais", value: euro(gross - net))
-                    Row(title: "Revenus chauffeurs", value: euro(net))
-                }
-            }
-            if r.isEmpty { Text("Aucune course terminée sur cette période.").foregroundColor(Theme.muted) }
-            ForEach(Array(r.enumerated()), id: \.offset) { _, row in
-                Card {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.s("driver", "Chauffeur")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
-                            Text("\(row.i("trips")) courses · \(String(format: "%.1f", row.d("hours")).replacingOccurrences(of: ".", with: ",")) h en ligne").font(.system(size: 13)).foregroundColor(Theme.muted)
-                        }
-                        Spacer()
-                        Text(euro(row.d("net"))).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.gold)
-                    }
-                }
-            }
-            Text("L’export Excel (CSV) du relevé se fait depuis le site, rubrique Revenus.").font(.system(size: 12.5)).foregroundColor(Theme.muted)
-        } else if error.isEmpty {
-            ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold)).padding(30)
+    private func act(_ action: String, _ payload: JSON = [:]) {
+        guard !busy else { return }
+        busy = true; error = ""
+        Task {
+            do { fleet = try await FleetAPI.fleet(action, payload) } catch { self.error = error.localizedDescription }
+            busy = false
         }
     }
 }
