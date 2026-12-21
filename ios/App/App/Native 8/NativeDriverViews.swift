@@ -436,7 +436,7 @@ struct OfferView: View {
 
     private var title: String {
         if offer.b("isChained") { return "Prochaine course" }
-        if !(offer["airportReturn"] is NSNull) && offer["airportReturn"] != nil { return "Course Gold" }
+        if !(offer["airportReturn"] is NSNull) && offer["airportReturn"] != nil { return "Retour aéroport possible" }
         switch offer.s("rideClass") {
         case "economy": return "StrasDrive Go"
         case "comfort": return "StrasDrive Comfort"

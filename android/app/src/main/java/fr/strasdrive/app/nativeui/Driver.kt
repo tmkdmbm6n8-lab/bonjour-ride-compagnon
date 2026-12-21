@@ -475,7 +475,7 @@ fun OfferView(model: DriverModel, offer: Json) {
     val red = rgb(0xFF3B5C); val redBorder = rgb(0xE11D48); val soft = rgb(0xA9ADB8)
     val title = when {
         offer.b("isChained") -> "Prochaine course"
-        offer.present("airportReturn") -> "Course Gold"
+        offer.present("airportReturn") -> "Retour aéroport possible"
         else -> when (offer.s("rideClass")) {
             "economy" -> "StrasDrive Go"; "comfort" -> "StrasDrive Comfort"; "pet" -> "StrasDrive Pet"; "xl" -> "StrasDrive XL"
             else -> "Nouvelle course"

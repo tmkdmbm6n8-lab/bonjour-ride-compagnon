@@ -120,6 +120,9 @@ export async function holdRideFare(admin, { userId, rideId, fareEuros, paymentMe
       description: `StrasDrive — Empreinte course ${rideId}`,
     }, { idempotencyKey: `ride-hold-${rideId}` });
   } catch (error) {
+    // Carte refusée : Stripe laisse le paiement ouvert (requires_payment_method). On le ferme pour ne rien laisser traîner.
+    const failedId = error?.raw?.payment_intent?.id || error?.payment_intent?.id;
+    if (failedId) await stripe.paymentIntents.cancel(failedId).catch(() => {});
     const french = frenchCardError(error);
     if (french) throw new Error(french);
     throw error;

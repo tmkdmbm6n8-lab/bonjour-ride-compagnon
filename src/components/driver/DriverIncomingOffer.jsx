@@ -147,7 +147,7 @@ export default function DriverIncomingOffer() {
   return <Modal open portal fullScreen={!incoming.isChained} closable={false} onClose={dismiss} className={`driver-incoming-modal${incoming.isChained ? ' is-chained-offer' : ''}`}>
     <section className={`driver-incoming-card${isReservation ? " is-reservation-offer" : isDestination ? " is-destination-offer" : ""}`} style={isReservation ? {borderColor:"#4388e8",background:"linear-gradient(180deg,#111b2b,#0c1018)"} : undefined} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
       <header className="driver-incoming-heading" style={isReservation ? {color:"#60a5fa"} : undefined}>
-        <span><Icon size={20} />{isReservation ? 'COURSE PLANIFIÉE' : incoming.isChained ? 'Prochaine course' : incoming.airportReturn ? 'Course Gold' : VEHICLE_LABELS[incoming.rideClass] || 'Nouvelle course'}</span>
+        <span><Icon size={20} />{isReservation ? 'COURSE PLANIFIÉE' : incoming.isChained ? 'Prochaine course' : incoming.airportReturn ? 'Retour aéroport possible' : VEHICLE_LABELS[incoming.rideClass] || 'Nouvelle course'}</span>
         <span className={`driver-incoming-payment ${payment === 'cash' ? 'is-cash' : ''}`} aria-label={payment === 'cash' ? 'Paiement en espèces' : payment === 'card' ? 'Paiement par carte' : 'Paiement portefeuille'}>
           {payment === 'cash' ? <Banknote size={25} /> : <CreditCard size={25} />}
         </span>
