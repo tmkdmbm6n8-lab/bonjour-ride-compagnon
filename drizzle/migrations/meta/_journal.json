@@ -365,6 +365,13 @@
       "when": 1797856555535,
       "tag": "0051_complete_no_show_debt_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797876857206,
+      "tag": "0052_cash_cancellation_rider_debt",
+      "breakpoints": true
     }
   ]
 }
