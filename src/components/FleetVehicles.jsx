@@ -1,12 +1,25 @@
 import { useRef, useState } from "react";
 import { apiFetch } from "@/lib/archive-fetch";
+import { Car } from "lucide-react";
+import { usable, VEHICLE_STATUS } from "@/lib/vehicle-review";
 import { ENERGIES, VEHICLE_COLORS, vtcRefusals } from "@/lib/vtc-vehicle-rules";
 
 const EXEMPT = ["Hybride", "Hybride rechargeable", "Électrique"];
 
-export function Vehicle3D({ model, color, year, height = 190 }) {
-  const query = new URLSearchParams({ model: model || "", color: color || "Noir", ...(year ? { year } : {}) });
-  return <iframe title={`Vue 3D : ${model}`} src={`/vehicle-3d.html?${query}`} loading="lazy" style={{ width: "100%", height, border: 0, background: "transparent", colorScheme: "normal" }} />;
+/** Photos ajoutées par StrasDrive à la validation. */
+export function VehiclePhotos({ vehicle }) {
+  const photos = vehicle.status === "approved" ? vehicle.photos || [] : [];
+  const [index, setIndex] = useState(0);
+  const shown = photos[index] || photos[0];
+  return <div className="fleet-photos">
+    {shown ? <img src={shown} alt={vehicle.model} loading="lazy" /> : <div className="fleet-photo-empty"><Car size={40} aria-hidden="true" /><span className="small muted">Photos ajoutées à la validation</span></div>}
+    {photos.length > 1 && <div className="fleet-thumbs">{photos.map((url, i) => <button type="button" key={url} aria-label={`Photo ${i + 1}`} aria-pressed={url === shown} onClick={() => setIndex(i)}><img src={url} alt="" loading="lazy" /></button>)}</div>}
+  </div>;
+}
+
+export function VehicleStatus({ vehicle }) {
+  if (!vehicle.status || vehicle.status === "approved") return null;
+  return <p className="small fleet-warn" role="status">{VEHICLE_STATUS[vehicle.status]}{vehicle.status === "refused" ? ` : ${vehicle.reason}. Modifiez la fiche pour la renvoyer.` : ""}</p>;
 }
 
 const FULL_PLATE = /^[A-Z]{2}\d{3}[A-Z]{2}$/;
@@ -21,7 +34,6 @@ function VehicleForm({ vehicle, busy, onSave, onCancel }) {
   });
   const [refusals, setRefusals] = useState([]);
   const [search, setSearch] = useState("");
-  const [preview, setPreview] = useState("");
   const asked = useRef(cleanPlate(vehicle?.plate || ""));
   const exempt = EXEMPT.includes(f.energy);
   async function lookup(plate) {
@@ -33,7 +45,6 @@ function VehicleForm({ vehicle, busy, onSave, onCancel }) {
       if (asked.current !== plate) return;
       if (!response.ok) throw new Error(found.error);
       setF((old) => ({ ...old, ...Object.fromEntries(Object.entries(found).filter(([, v]) => v)) }));
-      setPreview(found.model || "");
       setSearch("Fiche remplie avec la plaque. Vérifiez-la, puis enregistrez.");
     } catch (e) { if (asked.current === plate) setSearch(e.message || "Recherche indisponible : remplissez la fiche à la main."); }
   }
@@ -48,15 +59,14 @@ function VehicleForm({ vehicle, busy, onSave, onCancel }) {
     const problems = vtcRefusals(f);
     setRefusals(problems);
     if (problems.length) return;
-    if (await onSave(f) && !vehicle) { setF(EMPTY); setSearch(""); setPreview(""); asked.current = ""; }
+    if (await onSave(f) && !vehicle) { setF(EMPTY); setSearch(""); asked.current = ""; }
   }
   const input = (name, label, props) => <label className="field">{label}<input className="input" name={name} aria-label={label} value={f[name]} onChange={(e) => change(name, e.target.value)} {...props} /></label>;
   return <form className="flex-col gap-2 mt-3" onSubmit={send}>
     {input("plate", "Immatriculation", { required: true, maxLength: 15, placeholder: "AB-123-CD", autoCapitalize: "characters", autoComplete: "off" })}
     {search && <p role="status" className="small muted">{search}</p>}
-    {preview && <Vehicle3D model={preview} color={f.color} year={f.firstRegistration?.slice(0, 4)} height={220} />}
     <div className="fleet-tools">
-      {input("model", "Marque et modèle", { required: true, maxLength: 100, placeholder: "Mercedes Classe E", onBlur: () => { if (!vehicle) setPreview(f.model.trim()); } })}
+      {input("model", "Marque et modèle", { required: true, maxLength: 100, placeholder: "Mercedes Classe E" })}
       <label className="field">Énergie<select className="input" name="energy" required value={f.energy} onChange={(e) => change("energy", e.target.value)}><option value="">Choisir</option>{ENERGIES.map((x) => <option key={x}>{x}</option>)}</select></label>
       {input("firstRegistration", "1re immatriculation", { type: "date", required: true })}
       {input("seats", "Places (conducteur compris)", { type: "number", required: true, min: 1, max: 60 })}
@@ -68,9 +78,9 @@ function VehicleForm({ vehicle, busy, onSave, onCancel }) {
         {input("power", "Puissance (kW, case P.2)", { type: "number", required: true, min: 1, max: 2000, placeholder: "143" })}
       </>}
     </div>
-    <p className="small muted">Un véhicule qui ne respecte pas les normes VTC est refusé.</p>
+    <p className="small muted">Un véhicule hors normes VTC est refusé. Les autres sont vérifiés par StrasDrive avant de pouvoir rouler.</p>
     {refusals.length > 0 && <div role="alert" className="fleet-warn"><strong>Véhicule refusé</strong><ul>{refusals.map((r) => <li key={r}>{r}</li>)}</ul></div>}
-    <div className="flex wrap gap-2"><button disabled={busy} className="btn btn-primary">Enregistrer</button>{onCancel && <button type="button" className="btn btn-secondary" onClick={onCancel}>Annuler</button>}</div>
+    <div className="flex wrap gap-2"><button disabled={busy} className="btn btn-primary">Envoyer en vérification</button>{onCancel && <button type="button" className="btn btn-secondary" onClick={onCancel}>Annuler</button>}</div>
   </form>;
 }
 
@@ -80,10 +90,11 @@ export default function FleetVehicles({ cars, drivers, busy, act, toolbar }) {
     <details className="card card-pad"><summary>Ajouter un véhicule</summary><VehicleForm busy={busy} onSave={(data) => act("vehicle", data)} /></details>
     {toolbar}
     {cars.map((v) => <article key={v.id} className="card card-pad fleet-vehicle">
-      <Vehicle3D model={v.model} color={v.specs?.color} year={v.specs?.firstRegistration?.slice(0, 4)} />
+      <VehiclePhotos vehicle={v} />
       <div className="flex-col gap-2">
         <strong>{v.model}</strong>
-        <p>{v.plate} · {drivers.find((d) => d.id === v.driver)?.name || "Disponible"}</p>
+        <p>{v.plate} · {drivers.find((d) => d.id === v.driver)?.name || (usable(v) ? "Disponible" : "Pas encore disponible")}</p>
+        <VehicleStatus vehicle={v} />
         {v.specs?.energy
           ? <p className="small muted">{[v.specs.energy, v.specs.seats && `${v.specs.seats} places`, v.specs.firstRegistration && `depuis le ${new Date(v.specs.firstRegistration).toLocaleDateString("fr-FR", { timeZone: "UTC" })}`].filter(Boolean).join(" · ")}</p>
           : <p className="small fleet-warn">Caractéristiques à compléter</p>}
@@ -91,7 +102,7 @@ export default function FleetVehicles({ cars, drivers, busy, act, toolbar }) {
         {editing === v.id
           ? <VehicleForm vehicle={v} busy={busy} onCancel={() => setEditing(null)} onSave={async (data) => { const ok = await act("vehicle_update", { ...data, id: v.id }); if (ok) setEditing(null); return ok; }} />
           : <div className="flex wrap gap-2">
-            <button className="btn btn-secondary" disabled={busy} onClick={() => setEditing(v.id)}>Modifier</button>
+            {!v.taken && <button className="btn btn-secondary" disabled={busy} onClick={() => setEditing(v.id)}>Modifier</button>}
             {v.taken
               ? <button className="btn btn-secondary" disabled={busy} onClick={() => act("release", { id: v.id, driver: v.driver })}>Libérer le véhicule</button>
               : <button className="btn btn-secondary fleet-warn" disabled={busy} onClick={() => { if (window.confirm(`Supprimer ${v.model} (${v.plate}) ?`)) act("vehicle_delete", { id: v.id }); }}>Supprimer</button>}

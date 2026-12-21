@@ -604,6 +604,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     await watch.checkRegulations(admin);
     return watch.listRegulations(admin);
   }
+  if (p === "/api/admin/vehicles") {
+    const review = await import("./vehicle-review.server");
+    if (method === "GET") return review.listVehicleReviews(admin);
+    if (method !== "POST") throw new Error("Méthode non autorisée");
+    return review.reviewVehicle(admin, body);
+  }
   if (p === "/api/fleet" && method === "POST") return (await import("./fleet.server")).fleetRequest(context, body);
   if (p === "/api/admin/debts") {
     const { adminDebts } = await import("./rider-debts.server");

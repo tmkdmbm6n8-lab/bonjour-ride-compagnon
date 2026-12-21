@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { pushUsers } from "./vtc-push.server";
-import { sendMail } from "./mail.server";
+import { notifyAdmins } from "./admin-notify.server";
 
 /** Pages officielles suivies : réglementation VTC, puis règles des boutiques d’applications. */
 export const SOURCES = [
@@ -65,22 +64,14 @@ export async function checkRegulations(admin) {
   const results = await Promise.all(SOURCES.map((s) => checkSource(admin, s, known.get(s.id))));
   const changed = results.filter((r) => r.changed), failed = results.filter((r) => !r.ok);
   if (changed.length || failed.length) {
-    const roles = await admin.from("user_roles").select("user_id").eq("role", "admin");
-    if (roles.error) throw new Error("Administrateurs introuvables");
-    const ids = [...new Set(roles.data.map((r) => r.user_id))];
     const title = changed.length ? "Réglementation VTC : changement détecté" : "Veille réglementaire incomplète";
     const lines = [...changed.map((r) => `Modifié : ${r.title}\n${r.url}`), ...failed.map((r) => `À vérifier à la main (page illisible) : ${r.title}\n${r.url}`)];
-    await pushUsers(admin, ids, {
-      notification: { title, body: (changed.length ? changed : failed).map((r) => r.title).join(", ").slice(0, 180) },
-      data: { type: "vtc_regulation", path: "/admin/regulations" },
-    }).catch((e) => console.error("Veille, notification :", e?.message || e));
-    const users = await Promise.all(ids.map((id) => admin.auth.admin.getUserById(id)));
-    const to = [...new Set(users.map((u) => u.data?.user?.email).filter(Boolean))];
-    await sendMail({
-      to, subject: `StrasDrive — ${title}`,
-      text: `${lines.join("\n\n")}\n\nDétail : https://strasdrive.fr/admin/regulations`,
+    await notifyAdmins(admin, {
+      type: "vtc_regulation", path: "/admin/regulations", title,
+      body: (changed.length ? changed : failed).map((r) => r.title).join(", ").slice(0, 180),
+      text: lines.join("\n\n"),
       key: `vtc-regulation-${createHash("sha256").update(lines.join() + new Date().toISOString().slice(0, 10)).digest("hex").slice(0, 40)}`,
-    }).catch((e) => console.error("Veille, e-mail :", e?.message || e));
+    });
   }
   return { checked: results.length, changed: changed.length, failed: failed.length };
 }

@@ -3,6 +3,7 @@ import { UserCircle, LayoutDashboard, Mail, FileText, Users, Car, ChartColumn, W
 import MapView from "@/components/maps/MapView";
 import { supabase } from "@/integrations/supabase/client";
 import { signOut } from "@/lib/archive-auth";
+import { usable } from "@/lib/vehicle-review";
 import FleetVehicles from "@/components/FleetVehicles";
 import AdminShell from "@/components/admin/AdminShell";
 import AdminPage from "@/components/admin/AdminPage";
@@ -66,7 +67,7 @@ export default function FleetManager({fleet,act,busy,submit,notice,failure}) {
   const match=s=>s.toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr"));
   const toolbar=(placeholder,options)=> <div className="fleet-tools"><input className="input" aria-label={placeholder} placeholder={placeholder} value={query} onChange={e=>setQuery(e.target.value)}/><select className="input" aria-label="Filtrer" value={filter} onChange={e=>setFilter(e.target.value)}>{options.map(o=><option key={o}>{o}</option>)}</select></div>;
   const list=drivers.filter(d=>match(d.name+" "+(assigned(d.id)?.plate||"")) && (filter==="Tous" || (filter==="Invitations"&&!d.accepted)||(filter==="En ligne"&&d.online)||(filter==="Hors ligne"&&d.accepted&&!d.online)||(filter==="Sans véhicule"&&d.accepted&&!assigned(d.id))));
-  const cars=vehicles.filter(v=>match(v.model+" "+v.plate) && (filter==="Tous" || (filter==="Disponibles"?!v.taken:v.taken)));
+  const cars=vehicles.filter(v=>match(v.model+" "+v.plate) && (filter==="Tous" || (filter==="Disponibles"?!v.taken&&usable(v):filter==="En vérification"?v.status==="pending"||v.status==="refused":v.taken)));
   const markers=online.filter(d=>d.location && match(d.name+" "+(assigned(d.id)?.plate||"")));
   const soon=inDays(30);
   const docState=d=>!d?"À déposer":d.review==="Refusé"?"Refusé":d.expiry&&d.expiry<today()?"Expiré":d.expiry&&d.expiry<=soon?"Expire bientôt":d.review||"En attente";
@@ -92,7 +93,7 @@ export default function FleetManager({fleet,act,busy,submit,notice,failure}) {
       {label:"Revenus chauffeurs aujourd’hui",value:money(fleet.today.net),icon:Wallet,tone:"gold",hint:`${fleet.today.count} course${fleet.today.count>1?"s":""} terminée${fleet.today.count>1?"s":""}`,onClick:()=>go("Revenus")},
       {label:"En ligne",value:online.length,icon:Radio,tone:"green",hint:"Chauffeurs disponibles",onClick:()=>go("Chauffeurs","En ligne")},
       {label:"Hors ligne",value:drivers.filter(d=>d.accepted&&!d.online).length,icon:Moon,tone:"violet",hint:"Chauffeurs de la flotte",onClick:()=>go("Chauffeurs","Hors ligne")},
-      {label:"Véhicules libres",value:vehicles.filter(v=>!v.taken).length,icon:KeyRound,tone:"cyan",hint:`Sur ${vehicles.length} véhicule${vehicles.length>1?"s":""}`,onClick:()=>go("Véhicules","Disponibles")},
+      {label:"Véhicules libres",value:vehicles.filter(v=>!v.taken&&usable(v)).length,icon:KeyRound,tone:"cyan",hint:`Sur ${vehicles.length} véhicule${vehicles.length>1?"s":""}`,onClick:()=>go("Véhicules","Disponibles")},
     ],
     "Chauffeurs":[
       {label:"Chauffeurs",value:drivers.filter(d=>d.accepted).length,icon:Users,tone:"cyan",hint:"Membres de la flotte",onClick:()=>setFilter("Tous")},
@@ -102,7 +103,7 @@ export default function FleetManager({fleet,act,busy,submit,notice,failure}) {
     ],
     "Véhicules":[
       {label:"Véhicules",value:vehicles.length,icon:CarFront,tone:"cyan",hint:"Dans votre parc",onClick:()=>setFilter("Tous")},
-      {label:"Disponibles",value:vehicles.filter(v=>!v.taken).length,icon:KeyRound,tone:"green",hint:"Libres pour un chauffeur",onClick:()=>setFilter("Disponibles")},
+      {label:"Disponibles",value:vehicles.filter(v=>!v.taken&&usable(v)).length,icon:KeyRound,tone:"green",hint:"Libres pour un chauffeur",onClick:()=>setFilter("Disponibles")},
       {label:"Attribués",value:vehicles.filter(v=>v.taken).length,icon:Car,tone:"gold",hint:"En service",onClick:()=>setFilter("Attribués")},
     ],
     "Revenus":rows&&[
@@ -128,7 +129,7 @@ export default function FleetManager({fleet,act,busy,submit,notice,failure}) {
     {page==="Chauffeurs"&&<><details className="card card-pad"><summary>Inviter un chauffeur</summary><form className="flex-col gap-2 mt-3" onSubmit={submit("invite")}><input className="input" aria-label="E-mail chauffeur" type="email" name="email" required/><button disabled={busy} className="btn btn-primary">Envoyer l’invitation</button></form></details>
       {toolbar("Nom ou immatriculation",["Tous","En ligne","Hors ligne","Sans véhicule","Invitations"])}
       {list.map(d=><details className="card card-pad" key={d.id}><summary>{d.name} · {d.accepted?(d.online?"En ligne":"Hors ligne"):"Invitation en attente"}</summary><p>{assigned(d.id)?.plate||"Aucun véhicule attribué"}</p><div className="flex wrap gap-2">{!d.accepted&&<button className="btn btn-primary" disabled={busy} onClick={()=>act("remind",{driver:d.id})}>Renvoyer l’invitation</button>}<button className="btn btn-secondary" disabled={busy} onClick={()=>act("remove",{driver:d.id})}>{d.accepted?"Retirer de la flotte":"Annuler l’invitation"}</button></div></details>)}{!list.length&&<p>Aucun chauffeur correspondant.</p>}</>}
-    {page==="Véhicules"&&<FleetVehicles cars={cars} drivers={drivers} busy={busy} act={act} toolbar={toolbar("Plaque ou modèle",["Tous","Disponibles","Attribués"])}/>}
+    {page==="Véhicules"&&<FleetVehicles cars={cars} drivers={drivers} busy={busy} act={act} toolbar={toolbar("Plaque ou modèle",["Tous","Disponibles","Attribués","En vérification"])}/>}
     {page==="Carte en direct"&&<><input className="input" aria-label="Rechercher sur la carte" placeholder="Nom du chauffeur ou plaque" value={query} onChange={e=>setQuery(e.target.value)}/><MapView center={center} drivers={markers} style={{height:"55dvh",borderRadius:20}}/><p>{markers.length} chauffeur(s) localisé(s)</p>{markers.map(d=><p key={d.id}>{d.name} · {assigned(d.id)?.plate||"Sans véhicule"}</p>)}</>}
     {page==="Documents"&&<><p className="small muted">Une alerte apparaît 30 jours avant l’échéance. Pensez à indiquer la date de fin de validité.</p><a className="btn btn-secondary" href="/terms">Consulter les conditions générales</a>{docTypes.map(kind=>{const d=info?.files.find(f=>f.kind===kind);return <details className="card card-pad" key={kind}><summary><span>{kind}</span><span style={{marginLeft:"auto"}} className={["Refusé","Expiré","À déposer","Expire bientôt"].includes(docState(d))?"fleet-warn":"fleet-ok"}>{docState(d)}</span></summary><p>{d?d.name+" · "+d.review:"À déposer"}{d?.reason&&" · "+d.reason}{d?.expiry&&" · Échéance "+d.expiry}</p>{d&&<button className="btn btn-secondary" onClick={()=>execute(()=>download(kind))}>Télécharger</button>}<form onSubmit={e=>upload(e,kind)} className="flex-col gap-2 mt-3"><label>PDF · 2 Mo maximum<input type="file" name="file" accept="application/pdf" required className="input"/></label><label>Échéance facultative<input className="input" type="date" name="expiry" defaultValue={d?.expiry||""}/></label><button className="btn btn-primary">{d?"Remplacer":"Déposer"}</button></form></details>;})}</>}
     {page==="Messagerie"&&<><select className="input" aria-label="Messages à afficher" value={filter} onChange={e=>setFilter(e.target.value)}><option>Tous</option><option>Non lus</option></select>{news.map(n=><article className="card card-pad" key={n.id}><strong>{n.message}</strong><p className="small muted">{new Date(n.created_at).toLocaleString("fr-FR")}</p>{!n.read_at&&<button className="btn btn-secondary btn-sm" onClick={()=>execute(()=>desk("read",{id:n.id}))}>Marquer comme lu</button>}</article>)}{info&&!news.length&&<p>Aucun message à afficher.</p>}</>}

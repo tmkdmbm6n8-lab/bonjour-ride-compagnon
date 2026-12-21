@@ -1,18 +1,16 @@
 package fr.strasdrive.app.nativeui
 
-import android.annotation.SuppressLint
 import android.app.DatePickerDialog
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +45,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -183,32 +180,19 @@ private fun DayField(label: String, value: String, min: String? = null, max: Str
     }, label, if (value.isEmpty()) "Choisir une date" else frenchDay(value), value.isEmpty())
 }
 
-/** Vue 3D du véhicule : la même que sur le site. */
-@SuppressLint("SetJavaScriptEnabled")
+/** Seul un véhicule validé par StrasDrive peut être choisi. Sans statut : base pas encore mise à jour. */
+private fun usable(v: Json) = v.s("status").let { it.isEmpty() || it == "approved" }
+
+/** Photos ajoutées par StrasDrive à la validation. */
 @Composable
-fun Vehicle3D(model: String, specs: Json) {
-    val url = Uri.parse("https://strasdrive.fr/vehicle-3d.html").buildUpon()
-        .appendQueryParameter("model", model).appendQueryParameter("color", specs.s("color", "Noir"))
-        .apply { specs.s("firstRegistration").take(4).takeIf { it.isNotEmpty() }?.let { appendQueryParameter("year", it) } }.build().toString()
-    AndroidView(
-        modifier = Modifier.fillMaxWidth().height(180.dp),
-        factory = { ctx ->
-            WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                settings.javaScriptEnabled = true
-                isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
-                contentDescription = "Vue 3D : $model"
-                // Page absente ou hors réseau : la zone reste vide, jamais une page d'erreur du site.
-                webViewClient = object : WebViewClient() {
-                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { view.visibility = android.view.View.VISIBLE }
-                    override fun onReceivedHttpError(view: WebView, request: android.webkit.WebResourceRequest, response: android.webkit.WebResourceResponse) { if (request.isForMainFrame) view.visibility = android.view.View.INVISIBLE }
-                    override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) { if (request.isForMainFrame) view.visibility = android.view.View.INVISIBLE }
-                }
-            }
-        },
-        update = { if (it.tag != url) { it.tag = url; it.loadUrl(url) } },
-        onRelease = { it.destroy() },
-    )
+private fun VehiclePhotos(v: Json) {
+    val urls = if (v.s("status") == "approved") v.strings("photos") else emptyList()
+    if (urls.isEmpty()) Box(Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) { Note("Photos ajoutées à la validation") }
+    else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (url in urls) key(url) {
+            Box(Modifier.size(280.dp, 180.dp).clip(RoundedCornerShape(14.dp)).background(Theme.line)) { RemoteImage(url, Modifier.fillMaxSize(), crop = true) }
+        }
+    }
 }
 
 // MARK: Coque : en-tête, page, barre d'onglets et menu complet
@@ -333,7 +317,7 @@ private fun HomePage(f: Json, desk: Json?, go: (FleetPage, String) -> Unit) {
         Kpi("Revenus chauffeurs aujourd’hui", euro(day.d("net")), "${day.i("count")} course(s) terminée(s)") { go(FleetPage.REVENUE, "Tous") },
         Kpi("En ligne", "${drivers.count { it.b("online") }}", "Chauffeurs disponibles") { go(FleetPage.DRIVERS, "En ligne") },
         Kpi("Hors ligne", "${drivers.count { it.b("accepted") && !it.b("online") }}", "Chauffeurs de la flotte") { go(FleetPage.DRIVERS, "Hors ligne") },
-        Kpi("Véhicules libres", "${vehicles.count { !it.b("taken") }}", "Sur ${vehicles.size} véhicule(s)") { go(FleetPage.VEHICLES, "Disponibles") },
+        Kpi("Véhicules libres", "${vehicles.count { !it.b("taken") && usable(it) }}", "Sur ${vehicles.size} véhicule(s)") { go(FleetPage.VEHICLES, "Disponibles") },
     )
     @Composable
     fun follow(title: String, value: String, tap: () -> Unit) = Box(Modifier.fillMaxWidth().clickable(onClick = tap).padding(vertical = 11.dp)) { InfoRow(title, value) }
@@ -426,37 +410,40 @@ private fun VehiclesPage(f: Json, busy: Boolean, filter: String, setFilter: (Str
     val drivers = f.a("drivers"); val all = f.a("vehicles")
     Kpis(
         Kpi("Véhicules", "${all.size}", "Dans votre parc") { setFilter("Tous") },
-        Kpi("Disponibles", "${all.count { !it.b("taken") }}", "Libres pour un chauffeur") { setFilter("Disponibles") },
+        Kpi("Disponibles", "${all.count { !it.b("taken") && usable(it) }}", "Libres pour un chauffeur") { setFilter("Disponibles") },
         Kpi("Attribués", "${all.count { it.b("taken") }}", "En service") { setFilter("Attribués") },
     )
     if (adding) SdCard { VehicleForm(null, busy, { adding = false }) { act("vehicle", it) { adding = false } } }
     else GoldButton("Ajouter un véhicule") { adding = true }
     Field("Plaque ou modèle", query, { query = it })
-    Choice("", listOf("Tous", "Disponibles", "Attribués"), filter, setFilter)
-    val shown = all.filter { matches("${it.s("model")} ${it.s("plate")}", query) && (filter == "Tous" || (filter == "Attribués") == it.b("taken")) }
+    Choice("", listOf("Tous", "Disponibles", "Attribués", "En vérification"), filter, setFilter)
+    val shown = all.filter { matches("${it.s("model")} ${it.s("plate")}", query) && when (filter) { "Disponibles" -> !it.b("taken") && usable(it); "Attribués" -> it.b("taken"); "En vérification" -> !usable(it); else -> true } }
     if (shown.isEmpty()) Note("Aucun véhicule correspondant.")
     for (v in shown) key(v.s("id")) {
         val specs = v.o("specs")
         SdCard {
-            Vehicle3D(v.s("model"), specs)
+            VehiclePhotos(v)
             Gap(8)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(v.s("model"), style = txt(16f, FontWeight.SemiBold))
                     Note(v.s("plate"))
                 }
-                Pill(if (v.b("taken")) drivers.firstOrNull { it.s("id") == v.s("driver") }?.s("name") ?: "Attribué" else "Disponible", if (v.b("taken")) Theme.gold else Theme.ok)
+                Pill(if (v.b("taken")) drivers.firstOrNull { it.s("id") == v.s("driver") }?.s("name") ?: "Attribué" else if (usable(v)) "Disponible" else if (v.s("status") == "refused") "Refusé" else "En vérification", if (v.b("taken")) Theme.gold else if (usable(v)) Theme.ok else Theme.warning)
             }
+            if (v.s("status") == "refused") { Gap(6); Note("Motif : ${v.s("reason")}. Modifiez la fiche pour la renvoyer.", Theme.warning) }
             Gap(6)
             if (specs.s("energy").isEmpty()) Note("Caractéristiques à compléter", Theme.warning)
             else Note("${specs.s("energy")} · ${specs.i("seats")} places · depuis le ${frenchDay(specs.s("firstRegistration"))}")
             Gap(10)
             if (editing == v.s("id")) VehicleForm(v, busy, { editing = "" }) { act("vehicle_update", it.with("id", v.s("id"))) { editing = "" } }
             else {
-                GoldButton("Modifier", filled = false, enabled = !busy) { editing = v.s("id") }
-                Gap(8)
                 if (v.b("taken")) GoldButton("Libérer le véhicule", filled = false, enabled = !busy) { act("release", json("id" to v.s("id"), "driver" to v.s("driver"))) {} }
-                else GoldButton("Supprimer", filled = false, danger = true, enabled = !busy) { confirm = v }
+                else {
+                    GoldButton("Modifier", filled = false, enabled = !busy) { editing = v.s("id") }
+                    Gap(8)
+                    GoldButton("Supprimer", filled = false, danger = true, enabled = !busy) { confirm = v }
+                }
             }
         }
     }
@@ -497,14 +484,10 @@ private fun VehicleForm(vehicle: Json?, busy: Boolean, cancel: () -> Unit, save:
             search = "Fiche remplie avec la plaque. Vérifiez-la, puis enregistrez."
         } catch (e: CancellationException) { throw e } catch (e: Exception) { search = e.userMessage() }
     }
-    // La photo suit le modèle, une fois la saisie terminée.
-    var preview by remember { mutableStateOf("") }
-    LaunchedEffect(model) { if (vehicle == null) { delay(900); preview = model.trim().takeIf { ' ' in it }.orEmpty() } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Heading(if (vehicle == null) "Ajouter un véhicule" else "Modifier le véhicule")
         Field("Immatriculation (AB-123-CD)", plate, { plate = it.uppercase() })
         if (search.isNotEmpty()) Note(search)
-        if (preview.isNotEmpty()) Vehicle3D(preview, json("color" to color))
         Field("Marque et modèle", model, { model = it })
         Choice("Énergie", FLEET_ENERGIES, energy) { energy = it }
         DayField("1re immatriculation", date, max = today()) { date = it }
@@ -516,8 +499,8 @@ private fun VehicleForm(vehicle: Json?, busy: Boolean, cancel: () -> Unit, save:
             Field("Largeur (m)", width, { width = it }, keyboard = KeyboardType.Decimal)
             Field("Puissance (kW, case P.2)", power, { power = it }, keyboard = KeyboardType.Number)
         }
-        Note("Un véhicule qui ne respecte pas les normes VTC est refusé.")
-        GoldButton("Enregistrer", enabled = model.isNotBlank() && plate.length >= 2 && energy.isNotEmpty() && seats.isNotEmpty() && date.isNotEmpty(), loading = busy) {
+        Note("Un véhicule hors normes VTC est refusé. Les autres sont vérifiés par StrasDrive avant de pouvoir rouler.")
+        GoldButton("Envoyer en vérification", enabled = model.isNotBlank() && plate.length >= 2 && energy.isNotEmpty() && seats.isNotEmpty() && date.isNotEmpty(), loading = busy) {
             save(json("model" to model.trim(), "plate" to plate.trim(), "energy" to energy, "color" to color, "firstRegistration" to date, "seats" to seats, "doors" to doors, "length" to length, "width" to width, "power" to power))
         }
         GoldButton("Annuler", filled = false, onClick = cancel)
@@ -761,14 +744,14 @@ fun FleetMemberView() {
                 for (v in all) key(v.s("id")) {
                     val own = v.s("driver") == me
                     SdCard {
-                        Vehicle3D(v.s("model"), v.o("specs"))
+                        VehiclePhotos(v)
                         Gap(8)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text(v.s("model"), style = txt(16f, FontWeight.SemiBold)); Note(v.s("plate")) }
-                            Pill(if (own) "Votre véhicule" else if (v.b("taken")) "Occupé" else "Disponible", if (own) Theme.gold else if (v.b("taken")) Theme.muted else Theme.ok)
+                            Pill(if (own) "Votre véhicule" else if (v.b("taken")) "Occupé" else if (usable(v)) "Disponible" else "En vérification", if (own) Theme.gold else if (v.b("taken") || !usable(v)) Theme.muted else Theme.ok)
                         }
                         if (own) { Gap(10); GoldButton("Libérer", filled = false, enabled = !busy) { act("release", json("id" to v.s("id"), "driver" to me)) } }
-                        else if (!mine && !v.b("taken")) { Gap(10); GoldButton("Choisir", enabled = !busy) { act("claim", json("id" to v.s("id"))) } }
+                        else if (!mine && !v.b("taken") && usable(v)) { Gap(10); GoldButton("Choisir", enabled = !busy) { act("claim", json("id" to v.s("id"))) } }
                     }
                 }
             }

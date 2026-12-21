@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { signOut, useSession } from "@/lib/archive-auth";
 import { apiFetch } from "@/lib/archive-fetch";
+import { VehiclePhotos } from "@/components/FleetVehicles";
+import { usable } from "@/lib/vehicle-review";
 import MapView from "@/components/maps/MapView";
 import { recallRead, rememberRead } from "@/lib/offline-cache";
 import { warmOfflinePages } from "@/lib/offline-shell";
@@ -129,9 +131,10 @@ function FleetAccount() {
     {joined && <section className="card card-pad flex-col gap-3"><h2>Véhicules</h2>
       {!vehicles.length && <p>Aucun véhicule enregistré.</p>}
       {vehicles.map(v => <div key={v.id} className="flex wrap justify-between items-center gap-2">
-        <div><strong>{v.model}</strong><p className="small muted">{v.plate} · {v.taken ? drivers.find(d => d.id === v.driver)?.name || "Occupé" : "Disponible"}</p></div>
+        {v.status === "approved" && v.photos?.length > 0 && <VehiclePhotos vehicle={v} />}
+        <div><strong>{v.model}</strong><p className="small muted">{v.plate} · {!v.taken && !usable(v) ? "En vérification" : v.taken ? drivers.find(d => d.id === v.driver)?.name || "Occupé" : "Disponible"}</p></div>
         {v.taken && (manager || v.driver === fleet.me) && <button disabled={busy} className="btn btn-secondary" onClick={() => act("release",{id:v.id,driver:v.driver})}>Libérer</button>}
-        {!manager && !mine && !v.taken && <button disabled={busy} className="btn btn-primary" onClick={() => act("claim",{id:v.id})}>Choisir</button>}
+        {!manager && !mine && !v.taken && usable(v) && <button disabled={busy} className="btn btn-primary" onClick={() => act("claim",{id:v.id})}>Choisir</button>}
       </div>)}
       {manager && <form className="flex-col gap-2" onSubmit={submit("vehicle")}>
         <label className="field">Marque et modèle<input className="input" name="model" required maxLength={100} /></label>

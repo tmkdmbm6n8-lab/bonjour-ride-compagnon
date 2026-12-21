@@ -2,11 +2,12 @@ import { assertVtcVehicle } from "./vtc-vehicle-rules";
 import { pushUsers } from "./vtc-push.server";
 import { sendMail } from "./mail.server";
 import { lookupPlate } from "./plate-lookup.server";
+import { notifyAdmins } from "./admin-notify.server";
 
 const FLEET = ["view", "owner", "accept", "decline", "invite", "remind", "vehicle", "vehicle_update", "vehicle_delete", "plate", "remove", "claim", "release"];
 const DESK = ["view", "report", "cash", "read", "download", "upload"];
 const FLEET_PAGE = "/contact?topic=fleet";
-const siteUrl = () => `https://strasdrive.fr${FLEET_PAGE}`;
+export const fleetUrl = () => `https://strasdrive.fr${FLEET_PAGE}`;
 
 async function rpc(context, name, args) {
   const { data, error } = await context.supabase.rpc(name, args);
@@ -15,7 +16,7 @@ async function rpc(context, name, args) {
 }
 
 /** Notification et e-mail partent ensemble ; un échec n’annule jamais l’action déjà enregistrée. */
-async function tell(admin, userId, { title, body, subject, text, key, type }) {
+export async function tell(admin, userId, { title, body, subject, text, key, type }) {
   const push = pushUsers(admin, [userId], {
     notification: { title, body },
     data: { type, path: FLEET_PAGE },
@@ -35,7 +36,7 @@ const invitation = (admin, fleet, driverId) => tell(admin, driverId, {
   title: "Invitation à rejoindre une flotte",
   body: `${fleet.name} vous invite à rejoindre sa flotte.`,
   subject: `StrasDrive — ${fleet.name} vous invite dans sa flotte`,
-  text: `Bonjour,\n\n${fleet.name} vous invite à rejoindre sa flotte sur StrasDrive.\n\nPour accepter ou refuser, ouvrez l’application StrasDrive, puis Menu > Ma flotte et mon véhicule, ou suivez ce lien :\n${siteUrl()}\n\nSi vous ne connaissez pas cette société, refusez l’invitation.\n\nStrasDrive`,
+  text: `Bonjour,\n\n${fleet.name} vous invite à rejoindre sa flotte sur StrasDrive.\n\nPour accepter ou refuser, ouvrez l’application StrasDrive, puis Menu > Ma flotte et mon véhicule, ou suivez ce lien :\n${fleetUrl()}\n\nSi vous ne connaissez pas cette société, refusez l’invitation.\n\nStrasDrive`,
   // Même clé pendant la journée : un gérant ne peut pas envoyer le même e-mail en boucle.
   key: `fleet-invite-${fleet.id}-${driverId}-${new Date().toISOString().slice(0, 10)}`,
 });
@@ -55,10 +56,17 @@ function vehicleIdentity(payload) {
   return { model, plate };
 }
 
-/** La colonne « specs » est ajoutée par docs/lovable/fleet-vehicules-reglementation.md ; avant cela, rien n’est perdu d’autre. */
-async function saveSpecs(admin, fleetId, plate, specs) {
-  const { error } = await admin.from("sd_fleet_vehicles").update({ specs }).eq("fleet_id", fleetId).eq("plate", plate);
-  if (error) console.error("Caractéristiques du véhicule non enregistrées :", error.message);
+/** Un véhicule ajouté ou modifié repasse « en vérification » (déclencheur SQL) : les administrateurs sont prévenus. */
+async function submitted(admin, fleet, result, plate, verb) {
+  const vehicle = result.vehicles.find((v) => v.plate === plate);
+  if (vehicle?.status !== "pending") return { ...result, notice: `Véhicule ${verb}.` };
+  await notifyAdmins(admin, {
+    type: "vehicle_review", path: "/admin/vehicles", title: "Véhicule à valider",
+    body: `${fleet.name} : ${vehicle.model} (${plate})`,
+    text: `${fleet.name} a ${verb} un véhicule : ${vehicle.model} (${plate}).\n\nVérifiez la fiche, ajoutez les photos, puis validez ou refusez.`,
+    key: `vehicle-review-${vehicle.id}-${Date.now()}`,
+  }).catch((e) => console.error("Véhicule à valider :", e?.message || e));
+  return { ...result, notice: `Véhicule ${verb} et envoyé en vérification. Vous serez prévenu dès qu’il est validé.` };
 }
 
 /** Espace flotte du site et des applications. Les droits restent vérifiés par les fonctions SQL ou par le propriétaire de la flotte. */
@@ -83,7 +91,7 @@ export async function fleetRequest(context, body = {}) {
       const sentence = `${person?.name || "Un chauffeur"} a ${action === "accept" ? "accepté" : "refusé"} votre invitation.`;
       if (fleet?.owner_id) await tell(admin, fleet.owner_id, {
         type: "fleet_answer", title: action === "accept" ? "Invitation acceptée" : "Invitation refusée", body: sentence,
-        subject: `StrasDrive — ${sentence}`, text: `Bonjour,\n\n${sentence}\n\nVotre espace flotte : ${siteUrl()}\n\nStrasDrive`,
+        subject: `StrasDrive — ${sentence}`, text: `Bonjour,\n\n${sentence}\n\nVotre espace flotte : ${fleetUrl()}\n\nStrasDrive`,
         key: `fleet-answer-${member.fleet_id}-${context.userId}-${action}-${new Date().toISOString().slice(0, 10)}`,
       });
     }
@@ -115,21 +123,26 @@ export async function fleetRequest(context, body = {}) {
   if (action === "vehicle") {
     const identity = vehicleIdentity(payload), specs = assertVtcVehicle(payload);
     await rpc(context, "sd_fleet", { action, payload: identity });
-    await saveSpecs(admin, fleet.id, identity.plate, specs);
-    return { ...await view(), notice: "Véhicule conforme aux normes VTC et ajouté." };
+    const { error: failure } = await admin.from("sd_fleet_vehicles").update({ specs }).eq("fleet_id", fleet.id).eq("plate", identity.plate);
+    if (failure) {
+      console.error("Caractéristiques du véhicule non enregistrées :", failure.message);
+      throw new Error("Véhicule ajouté, mais sa fiche est incomplète : ouvrez « Modifier » pour la terminer.");
+    }
+    return submitted(admin, fleet, await view(), identity.plate, "ajouté");
   }
   const id = String(payload.id || "");
   if (action === "vehicle_update") {
     const identity = vehicleIdentity(payload), specs = assertVtcVehicle(payload);
-    const { data, error: failure } = await admin.from("sd_fleet_vehicles").update(identity).eq("id", id).eq("fleet_id", fleet.id).select("id");
+    const { data, error: failure } = await admin.from("sd_fleet_vehicles").update({ ...identity, specs }).eq("id", id).eq("fleet_id", fleet.id).is("driver_id", null).select("id");
     if (failure) throw new Error(failure.code === "23505" ? "Cette immatriculation est déjà enregistrée." : "Modification impossible, réessayez");
-    if (!data.length) throw new Error("Véhicule introuvable");
-    await saveSpecs(admin, fleet.id, identity.plate, specs);
-    return { ...await view(), notice: "Véhicule modifié." };
+    if (!data.length) throw new Error("Libérez d’abord ce véhicule : un chauffeur l’utilise.");
+    return submitted(admin, fleet, await view(), identity.plate, "modifié");
   }
   // vehicle_delete : un véhicule en service doit d’abord être libéré. Les relevés passés gardent son nom.
   const { data, error: failure } = await admin.from("sd_fleet_vehicles").delete().eq("id", id).eq("fleet_id", fleet.id).is("driver_id", null).select("id");
   if (failure) throw new Error("Suppression impossible, réessayez");
   if (!data.length) throw new Error("Libérez d’abord ce véhicule : un chauffeur l’utilise.");
+  const { clearVehiclePhotos } = await import("./vehicle-review.server");
+  await clearVehiclePhotos(admin, id).catch((e) => console.error("Photos du véhicule :", e?.message || e));
   return { ...await view(), notice: "Véhicule supprimé." };
 }

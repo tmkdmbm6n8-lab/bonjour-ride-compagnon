@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   Repeat2,
   Scale,
+  CarFront,
 } from "lucide-react";
 
 import { useEffect } from "react";
@@ -33,6 +34,7 @@ const GROUPS = [
     { href: "/admin/rides", label: "Courses", icon: Route },
     { href: "/admin/chained-rides", label: "Courses enchaînées", icon: Repeat2 },
     { href: "/admin/drivers", label: "Chauffeurs", icon: Car },
+    { href: "/admin/vehicles", label: "Véhicules à valider", short: "Véhicules", icon: CarFront },
     { href: "/admin/users", label: "Utilisateurs", icon: Users },
   ] },
   { title: "Argent", items: [

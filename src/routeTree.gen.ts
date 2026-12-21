@@ -43,6 +43,7 @@ import { Route as AuthenticatedAdminRidesRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminSecurityRouteImport } from './routes/_authenticated.admin.security'
 import { Route as AuthenticatedAdminSupportRouteImport } from './routes/_authenticated.admin.support'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated.admin.users'
+import { Route as AuthenticatedAdminVehiclesRouteImport } from './routes/_authenticated.admin.vehicles'
 import { Route as AuthenticatedDriverDashboardRouteImport } from './routes/_authenticated.driver.dashboard'
 import { Route as AuthenticatedDriverDiscoverRouteImport } from './routes/_authenticated.driver.discover'
 import { Route as AuthenticatedDriverEarningsRouteImport } from './routes/_authenticated.driver.earnings'
@@ -250,6 +251,12 @@ const AuthenticatedAdminUsersRoute = AuthenticatedAdminUsersRouteImport.update({
   path: '/admin/users',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAdminVehiclesRoute =
+  AuthenticatedAdminVehiclesRouteImport.update({
+    id: '/admin/vehicles',
+    path: '/admin/vehicles',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDriverDashboardRoute =
   AuthenticatedDriverDashboardRouteImport.update({
     id: '/driver/dashboard',
@@ -426,6 +433,7 @@ export interface FileRoutesByFullPath {
   '/admin/security': typeof AuthenticatedAdminSecurityRoute
   '/admin/support': typeof AuthenticatedAdminSupportRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/admin/vehicles': typeof AuthenticatedAdminVehiclesRoute
   '/driver/dashboard': typeof AuthenticatedDriverDashboardRoute
   '/driver/discover': typeof AuthenticatedDriverDiscoverRoute
   '/driver/earnings': typeof AuthenticatedDriverEarningsRoute
@@ -485,6 +493,7 @@ export interface FileRoutesByTo {
   '/admin/security': typeof AuthenticatedAdminSecurityRoute
   '/admin/support': typeof AuthenticatedAdminSupportRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/admin/vehicles': typeof AuthenticatedAdminVehiclesRoute
   '/driver/dashboard': typeof AuthenticatedDriverDashboardRoute
   '/driver/discover': typeof AuthenticatedDriverDiscoverRoute
   '/driver/earnings': typeof AuthenticatedDriverEarningsRoute
@@ -546,6 +555,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/security': typeof AuthenticatedAdminSecurityRoute
   '/_authenticated/admin/support': typeof AuthenticatedAdminSupportRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/_authenticated/admin/vehicles': typeof AuthenticatedAdminVehiclesRoute
   '/_authenticated/driver/dashboard': typeof AuthenticatedDriverDashboardRoute
   '/_authenticated/driver/discover': typeof AuthenticatedDriverDiscoverRoute
   '/_authenticated/driver/earnings': typeof AuthenticatedDriverEarningsRoute
@@ -607,6 +617,7 @@ export interface FileRouteTypes {
     | '/admin/security'
     | '/admin/support'
     | '/admin/users'
+    | '/admin/vehicles'
     | '/driver/dashboard'
     | '/driver/discover'
     | '/driver/earnings'
@@ -666,6 +677,7 @@ export interface FileRouteTypes {
     | '/admin/security'
     | '/admin/support'
     | '/admin/users'
+    | '/admin/vehicles'
     | '/driver/dashboard'
     | '/driver/discover'
     | '/driver/earnings'
@@ -726,6 +738,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/security'
     | '/_authenticated/admin/support'
     | '/_authenticated/admin/users'
+    | '/_authenticated/admin/vehicles'
     | '/_authenticated/driver/dashboard'
     | '/_authenticated/driver/discover'
     | '/_authenticated/driver/earnings'
@@ -1017,6 +1030,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminUsersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin/vehicles': {
+      id: '/_authenticated/admin/vehicles'
+      path: '/admin/vehicles'
+      fullPath: '/admin/vehicles'
+      preLoaderRoute: typeof AuthenticatedAdminVehiclesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/driver/dashboard': {
       id: '/_authenticated/driver/dashboard'
       path: '/driver/dashboard'
@@ -1224,6 +1244,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminSecurityRoute: typeof AuthenticatedAdminSecurityRoute
   AuthenticatedAdminSupportRoute: typeof AuthenticatedAdminSupportRoute
   AuthenticatedAdminUsersRoute: typeof AuthenticatedAdminUsersRoute
+  AuthenticatedAdminVehiclesRoute: typeof AuthenticatedAdminVehiclesRoute
   AuthenticatedDriverDashboardRoute: typeof AuthenticatedDriverDashboardRoute
   AuthenticatedDriverDiscoverRoute: typeof AuthenticatedDriverDiscoverRoute
   AuthenticatedDriverEarningsRoute: typeof AuthenticatedDriverEarningsRoute
@@ -1262,6 +1283,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminSecurityRoute: AuthenticatedAdminSecurityRoute,
   AuthenticatedAdminSupportRoute: AuthenticatedAdminSupportRoute,
   AuthenticatedAdminUsersRoute: AuthenticatedAdminUsersRoute,
+  AuthenticatedAdminVehiclesRoute: AuthenticatedAdminVehiclesRoute,
   AuthenticatedDriverDashboardRoute: AuthenticatedDriverDashboardRoute,
   AuthenticatedDriverDiscoverRoute: AuthenticatedDriverDiscoverRoute,
   AuthenticatedDriverEarningsRoute: AuthenticatedDriverEarningsRoute,
