@@ -344,6 +344,13 @@
       "when": 1797464644049,
       "tag": "0048_request_and_driver_card_contexts",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797855866054,
+      "tag": "0049_no_show_closes_cash_and_test_rides",
+      "breakpoints": true
     }
   ]
 }
