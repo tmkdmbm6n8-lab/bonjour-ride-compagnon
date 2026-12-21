@@ -49,11 +49,8 @@ function CardSetupForm({ onSuccess, onCancel }) {
   </form>;
 }
 
-const stripePromise = typeof window !== 'undefined' ? (() => {
-  try { return getStripe(); } catch { return null; }
-})() : null;
-
 export default function RiderCardsSection({ onSelectCard, selectedCardId }) {
+  const [stripePromise, setStripePromise] = useState(null);
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -82,7 +79,9 @@ export default function RiderCardsSection({ onSelectCard, selectedCardId }) {
     setLoadingSetup(true);
     setModalOpen(true);
     try {
-      if (!stripePromise) throw new Error('Stripe n’est pas configuré');
+      const configuredStripe = await getStripe();
+      if (!configuredStripe) throw new Error('Stripe n’est pas configuré');
+      setStripePromise(Promise.resolve(configuredStripe));
       const res = await apiFetch('/api/rider/cards/setup', { method: 'POST' });
       const data = await res.json();
       if (!res.ok || !data.clientSecret) throw new Error(data.error || 'Erreur d’initialisation');

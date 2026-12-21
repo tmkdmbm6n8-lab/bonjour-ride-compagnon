@@ -1,8 +1,9 @@
+import { paymentEnvironment } from "./payment-mode.server";
 import { createStripeClient } from './stripe.server';
 import { resolveOrCreateCustomer } from './vtc-checkout.server';
 
-function stripeClient() {
-  const env = process.env.PAYMENTS_STRIPE_ENV || process.env.GOLD_STRIPE_ENV || 'sandbox';
+async function stripeClient() {
+  const env = await paymentEnvironment();
   return createStripeClient(env);
 }
 function cents(value) {
@@ -40,7 +41,7 @@ function requiredId(value, name) {
 /** Prépare l'enregistrement d'une carte sans prélèvement. Le client doit confirmer le SetupIntent côté Stripe. */
 export async function createCardSetupIntent(admin, { userId, email }) {
   requiredId(userId, 'Utilisateur');
-  const stripe = stripeClient();
+  const stripe = await stripeClient();
   const customerId = await resolveOrCreateCustomer(stripe, { userId, email });
   const intent = await stripe.setupIntents.create({
     customer: customerId, payment_method_types: ['card'], usage: 'off_session',
@@ -52,7 +53,7 @@ export async function createCardSetupIntent(admin, { userId, email }) {
 /** App native : enregistrement de carte via la page Stripe hébergée (sans SDK dans l'app). */
 export async function createCardSetupSession(admin, { userId, email, returnUrl }) {
   requiredId(userId, 'Utilisateur');
-  const stripe = stripeClient();
+  const stripe = await stripeClient();
   const customerId = await resolveOrCreateCustomer(stripe, { userId, email });
   const session = await stripe.checkout.sessions.create({
     mode: 'setup', customer: customerId, payment_method_types: ['card'], currency: 'eur',
@@ -67,7 +68,7 @@ export async function createCardSetupSession(admin, { userId, email, returnUrl }
 export async function completeCardSetupSession(admin, { userId, sessionId }) {
   requiredId(userId, 'Utilisateur');
   if (typeof sessionId !== 'string' || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) throw new Error('Session invalide');
-  const stripe = stripeClient();
+  const stripe = await stripeClient();
   const customerId = await resolveOrCreateCustomer(stripe, { userId });
   const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['setup_intent'] });
   if (session.customer !== customerId || session.metadata?.userId !== userId || session.metadata?.kind !== 'card_setup')
@@ -83,7 +84,7 @@ export async function completeCardSetupSession(admin, { userId, sessionId }) {
 export async function saveRiderCard(admin, { userId, paymentMethodId, isDefault = false }) {
   requiredId(userId, 'Utilisateur');
   requiredId(paymentMethodId, 'Moyen de paiement');
-  const stripe = stripeClient();
+  const stripe = await stripeClient();
   const customerId = await resolveOrCreateCustomer(stripe, { userId });
   const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
   if (pm.type !== 'card' || pm.customer !== customerId) throw new Error('Cette carte ne correspond pas au client');
@@ -92,7 +93,7 @@ export async function saveRiderCard(admin, { userId, paymentMethodId, isDefault 
     throw new Error('Carte non confirmée pour les paiements futurs');
   // Default flag changes must be atomic in the database to avoid two default cards.
   const { data, error } = await admin.from('rider_payment_methods').upsert({
-    user_id: userId, stripe_payment_method_id: pm.id,
+    user_id: userId, stripe_payment_method_id: pm.id, environment: await paymentEnvironment(),
     brand: pm.card.brand, last4: pm.card.last4,
     exp_month: pm.card.exp_month, exp_year: pm.card.exp_year,
     is_default: Boolean(isDefault),
@@ -106,7 +107,7 @@ export async function holdRideFare(admin, { userId, rideId, fareEuros, paymentMe
   requiredId(userId, 'Utilisateur');
   requiredId(rideId, 'Course');
   requiredId(paymentMethodId, 'Moyen de paiement');
-  const stripe = stripeClient();
+  const stripe = await stripeClient();
   const customerId = await resolveOrCreateCustomer(stripe, { userId });
   const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
   if (pm.customer !== customerId || pm.type !== 'card') throw new Error('Carte non autorisée');
@@ -133,7 +134,7 @@ export async function holdRideFare(admin, { userId, rideId, fareEuros, paymentMe
 /** Encaisse au maximum le montant encore autorisé. Appel réservé au serveur après contrôle de la course. */
 export async function captureRideFare(admin, { paymentIntentId, finalFareEuros }) {
   requiredId(paymentIntentId, 'Empreinte');
-  const stripe = stripeClient();
+  const stripe = await stripeClient();
   const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
   const captureAmount = cents(finalFareEuros);
   if (intent.status !== 'requires_capture') throw new Error('Empreinte non capturable');
@@ -147,7 +148,7 @@ export async function captureRideFare(admin, { paymentIntentId, finalFareEuros }
 /** Annule l'empreinte ; le délai de libération des fonds dépend de la banque. */
 export async function cancelRideHold(admin, { paymentIntentId }) {
   requiredId(paymentIntentId, 'Empreinte');
-  const stripe = stripeClient();
+  const stripe = await stripeClient();
   const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
   if (intent.status === 'canceled') return { intentId: intent.id, status: intent.status };
   if (intent.status !== 'requires_capture') throw new Error('Empreinte non annulable');
@@ -162,7 +163,7 @@ export async function listRiderCards(admin, userId) {
   requiredId(userId, 'Utilisateur');
   const { data, error } = await admin.from('rider_payment_methods')
     .select('id, brand, last4, exp_month, exp_year, is_default, created_at')
-    .eq('user_id', userId)
+    .eq('user_id', userId).eq('environment', await paymentEnvironment())
     .order('is_default', { ascending: false })
     .order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
@@ -176,7 +177,7 @@ export async function deleteRiderCard(admin, { userId, cardId }) {
   const { data: card, error: fetchErr } = await admin.from('rider_payment_methods')
     .select('id, stripe_payment_method_id').eq('id', cardId).eq('user_id', userId).single();
   if (fetchErr || !card) throw new Error('Carte introuvable');
-  const stripe = stripeClient();
+  const stripe = await stripeClient();
   const customerId = await resolveOrCreateCustomer(stripe, { userId });
   const pm = await stripe.paymentMethods.retrieve(card.stripe_payment_method_id);
   if (pm.customer && pm.customer !== customerId) throw new Error('Carte associée à un autre client Stripe');

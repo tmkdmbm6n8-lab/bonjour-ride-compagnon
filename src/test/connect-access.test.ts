@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("../lib/stripe.server", () => ({ createStripeClient: vi.fn().mockReturnValue({}) }));
+vi.mock('../lib/payment-mode.server', () => ({ paymentEnvironment: async () => 'live', withPaymentLease: async (run: () => Promise<unknown>) => run() }));
 import { handlePayments, runWeeklyPayouts } from "../lib/vtc-payments.server";
 
 afterEach(() => vi.unstubAllEnvs());

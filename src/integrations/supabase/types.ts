@@ -1210,6 +1210,72 @@ export type Database = {
         }
         Relationships: []
       }
+      payment_checkout_operations: {
+        Row: {
+          created_at: string
+          environment: string
+          id: string
+          session_id: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          environment: string
+          id: string
+          session_id?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          environment?: string
+          id?: string
+          session_id?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      payment_environment_leases: {
+        Row: {
+          created_at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      payment_environment_settings: {
+        Row: {
+          environment: string
+          id: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          environment: string
+          id: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          environment?: string
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       payouts: {
         Row: {
           amount: number
@@ -1738,6 +1804,7 @@ export type Database = {
         Row: {
           brand: string
           created_at: string
+          environment: string | null
           exp_month: number
           exp_year: number
           id: string
@@ -1750,6 +1817,7 @@ export type Database = {
         Insert: {
           brand: string
           created_at?: string
+          environment?: string | null
           exp_month: number
           exp_year: number
           id?: string
@@ -1761,6 +1829,7 @@ export type Database = {
         Update: {
           brand?: string
           created_at?: string
+          environment?: string | null
           exp_month?: number
           exp_year?: number
           id?: string
@@ -2448,6 +2517,10 @@ export type Database = {
         Args: { p_admin_id: string; p_user_id: string }
         Returns: undefined
       }
+      acquire_payment_environment: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       admin_delete_account: { Args: { _user: string }; Returns: Json }
       admin_ride_archive: {
         Args: { _actor: string; _ride: string }
@@ -2865,6 +2938,10 @@ export type Database = {
       set_driver_destination: {
         Args: { p_action: string; p_driver: string; p_target?: Json }
         Returns: Json
+      }
+      set_payment_environment: {
+        Args: { _admin: string; _environment: string; _expected: string }
+        Returns: string
       }
       settle_authorized_card_ride: {
         Args: { _actor: string; _bank_result: Json; _id: string }

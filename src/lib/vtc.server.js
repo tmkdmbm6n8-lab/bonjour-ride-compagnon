@@ -1,3 +1,4 @@
+import { paymentEnvironment, paymentConfiguration, changePaymentEnvironment, withPaymentLease } from "./payment-mode.server";
 import {
   cancellationPolicy,
   cancellationSettings,
@@ -460,6 +461,12 @@ function traceSummary(trace, started) {
   return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), avg: Math.round(dbLoad.avg), busy: serverBusy(), top: sorted.slice(0, 6) };
 }
 export async function handleVtc(input, context) {
+  const path = String(input.path || '').split('?')[0];
+  const money = /^(\/api\/(rides|rider\/cards|wallet|riders\/me\/debts|drivers\/me\/payouts|admin\/withdrawals|drivers\/me\/status|riders\/me\/scheduled-requests))($|\/)/.test(path) && ((input.method || 'GET') !== 'GET' || /checkout|card-confirm|payouts/.test(path));
+  const run = () => handleVtcWithMode(input, context);
+  return money ? withPaymentLease(run) : run();
+}
+async function handleVtcWithMode(input, context) {
   if (!isLoadTestEmail(context.claims?.email)) return announceAfter(input, context, () => handleVtcRequest(input, context, false));
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (!(await isLoadTestAccount(supabaseAdmin, context.userId)))
@@ -561,7 +568,19 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   // RLS has verified the role; privileged operations below use only the verified caller identity.
   const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
   // Load-test accounts (verified e-mail domain, then the service-role list) stay in their own world.
+  if (p === '/api/admin/payment-mode') {
+    if (method === 'GET') return paymentConfiguration();
+    if (method === 'POST') return changePaymentEnvironment(admin, uid, body);
+    throw new Error('Méthode non autorisée');
+  }
   const sandbox = loadTestRequest === true;
+  if (!sandbox && (method !== 'GET' || /checkout|card-confirm/.test(p)) && /^(\/api\/(rides|rider\/cards|wallet|riders\/me\/debts|drivers\/me\/payouts|drivers\/me\/status|riders\/me\/scheduled-requests))($|\/)/.test(p)) {
+    const mode = await paymentEnvironment();
+    const testAccount = /@sandbox\.strasdrive\.fr$/i.test(context.claims?.email || '');
+    if (mode === 'live' && testAccount) throw new Error('Compte de test : paiements et courses réels interdits');
+    if (mode === 'sandbox' && !testAccount) throw new Error('Le site est en mode test. Les courses sont réservées aux comptes de test');
+  }
+
   if (sandbox) {
     const blocked = loadTestBlocked(p, method);
     if (blocked) throw new Error(blocked);
@@ -2004,7 +2023,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         await admin
           .from("rider_payment_methods")
           .select("id, stripe_payment_method_id, brand, last4")
-          .eq("user_id", uid)
+          .eq("user_id", uid).eq("environment", await paymentEnvironment())
           .order("is_default", { ascending: false })
           .order("created_at", { ascending: false })
           .limit(1),
@@ -2330,7 +2349,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       !(action === "cancel" && r.driver_id === uid && body.reason !== ADVANCE_REFUSAL)
     ) {
       const settings = await cancellationSettings(admin);
-      if (settings.finance_enabled && (process.env["PAYMENTS_STRIPE_ENV"] === "sandbox" || settings.live_authorized)) {
+      if (settings.finance_enabled && ((await paymentEnvironment()) === "sandbox" || settings.live_authorized)) {
         const reason =
           action === "cancel_no_show" ? "no_show" : body.reason === ADVANCE_REFUSAL ? "advance_refused" : "cancel";
         const operation = await cancelRideV2(admin, r, uid, reason, pushUsers, body.expectedCancellationCents ?? null);
@@ -2577,7 +2596,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         const newFinance = action === "arrive" ? await cancellationSettings(admin) : null;
         const useNewFinance =
           newFinance?.finance_enabled &&
-          (process.env["PAYMENTS_STRIPE_ENV"] === "sandbox" || newFinance.live_authorized);
+          ((await paymentEnvironment()) === "sandbox" || newFinance.live_authorized);
         if (
           action === "arrive" &&
           !r.is_test &&
@@ -2616,7 +2635,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           const settings = r.payment?.intent_id ? await cancellationSettings(admin) : null;
           if (
             settings?.finance_enabled &&
-            (process.env["PAYMENTS_STRIPE_ENV"] === "sandbox" || settings.live_authorized)
+            ((await paymentEnvironment()) === "sandbox" || settings.live_authorized)
           ) {
             // With unpaid balances on, a refused waiting supplement no longer blocks closing the ride.
             const bank = await captureCompensatedCompletion(

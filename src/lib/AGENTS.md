@@ -27,3 +27,5 @@
 - `/api/drivers/offers` first checks, once per second per server copy, whether any ride is searching; none → `{offer:null}` with no other read.
 - Waves are advanced by the order, a refusal and the rider app calling back at `nextAt`. A driver poll only rescues one ride more than `RESCUE_LATE_MS` (5 s) past its step. No timers in the Worker (Lovable hosting has no Durable Objects).
 - The live "offer" wake-up carries `rideId`; apps pass `?ride=<id>` so the read is one row. Without it, the old lookup still works.
+
+- Payment mode is read from payment_environment_settings through payment-mode.server.ts, never from a browser parameter or process env. Financial requests hold durable payment_environment_leases, and switches reject active work; this keeps server instances on the same banking mode. Gold subscriptions retain their own environment.

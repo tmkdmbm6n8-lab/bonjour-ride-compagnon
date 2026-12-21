@@ -1,23 +1,9 @@
-const clientToken = import.meta.env.VITE_PAYMENTS_CLIENT_TOKEN;
-
-/** Shown only in test mode (or when production card payments are not configured yet). */
+import { useEffect, useState } from 'react';
+import { getStripeEnvironment } from '@/lib/stripe';
 export default function PaymentTestModeBanner() {
-  if (!clientToken) {
-    return (
-      <div className="pay-banner pay-banner-danger">
-        Le paiement par carte n’est pas encore configuré en production. Terminez l’activation Stripe pour accepter de vrais paiements.
-      </div>
-    );
-  }
-  if (clientToken.startsWith("pk_test_")) {
-    return (
-      <div className="pay-banner">
-        Paiements par carte en mode test : aucun argent réel n’est débité.{" "}
-        <a href="https://docs.lovable.dev/features/payments#test-and-live-environments" target="_blank" rel="noopener noreferrer">
-          En savoir plus
-        </a>
-      </div>
-    );
-  }
+  const [mode, setMode] = useState(null);
+  useEffect(() => { getStripeEnvironment().then(setMode).catch(() => setMode('unavailable')); }, []);
+  if (mode === 'sandbox') return <div className="pay-banner">Mode test : aucun argent réel n’est débité. Courses réservées aux comptes de test.</div>;
+  if (mode === 'unavailable') return <div className="pay-banner pay-banner-danger">Le mode de paiement est temporairement indisponible.</div>;
   return null;
 }

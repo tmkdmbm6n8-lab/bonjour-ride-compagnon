@@ -154,3 +154,8 @@
 - [x] Isoler les 600 comptes test (dispatch séparé, carte simulée, OpenStreetMap), 75 favoris, 20 prioritaires ; parcours complet vérifié avec deux couples client/chauffeur test.
 - [ ] Publier pour que l’isolation soit active sur le site et les applis — avant tout test simultané.
 - [ ] Effacer les 600 comptes et leurs données (`bun scripts/cleanup-load-test.mjs --confirm`) — attend la demande explicite de l’utilisateur après ses tests.
+
+## Bascule Stripe — 21 décembre 2026
+- [x] Ajouter le mode partagé Test / Live, sa confirmation admin et les protections des opérations en cours.
+- [x] Remettre le mode réel et fermer les sessions abandonnées confirmées expirées par Stripe sans supprimer les comptes.
+- [x] Vérifier 37 tests ciblés et les boutons admin sur une session temporaire ; compilation OK. Contrôle tarifaire en échec préexistant sur la tranche estimates, inchangée par cette demande.

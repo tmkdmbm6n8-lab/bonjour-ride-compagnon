@@ -1,3 +1,4 @@
+import { paymentEnvironment } from "./payment-mode.server";
 import { supplementOutcome } from "./rider-debts";
 import { createStripeClient } from "./stripe.server";
 import {
@@ -37,7 +38,7 @@ export async function cancellationPolicy(db, ride, actor) {
   const now = Date.now();
   const enabled =
     settings.finance_enabled &&
-    (process.env["PAYMENTS_STRIPE_ENV"] === "sandbox" || settings.live_authorized);
+    ((await paymentEnvironment()) === "sandbox" || settings.live_authorized);
   if (!enabled)
     return {
       enabled: false,
@@ -69,7 +70,7 @@ export async function availableCompensation(db, riderId) {
   if (
     !settings.compensation_enabled ||
     !settings.finance_enabled ||
-    (process.env["PAYMENTS_STRIPE_ENV"] === "live" && !settings.live_authorized)
+    ((await paymentEnvironment()) === "live" && !settings.live_authorized)
   )
     return null;
   return required(
@@ -222,7 +223,7 @@ export async function settleCancellationWithStripe(op, suppliedStripe) {
   return { status: "succeeded", amountCents: 0 };
 }
 export async function cancelRideV2(db, ride, userId, reason, send, expected = null) {
-  const env = process.env["PAYMENTS_STRIPE_ENV"];
+  const env = (await paymentEnvironment());
   if (!["sandbox", "live"].includes(env)) throw new Error("Environnement bancaire non configuré");
   if (expected !== null && (!Number.isSafeInteger(expected) || expected < 0))
     throw new Error("Frais confirmés invalides");
@@ -465,7 +466,7 @@ export async function fraudAdmin(db, uid, method, body, query) {
 
 export async function captureCompensatedCompletion(ride, { allowAdvance = false } = {}) {
   if (!ride.payment?.intent_id) return {};
-  const env = process.env["PAYMENTS_STRIPE_ENV"];
+  const env = (await paymentEnvironment());
   if (!["sandbox", "live"].includes(env)) throw new Error("Environnement bancaire indisponible");
   const stripe = createStripeClient(env);
   const pi = await stripe.paymentIntents.retrieve(ride.payment.intent_id);

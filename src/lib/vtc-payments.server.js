@@ -1,16 +1,11 @@
+import { paymentEnvironment, withPaymentLease } from "./payment-mode.server";
 import { withdrawalState, requestWithdrawal, adminWithdrawalAction } from "./withdrawals.server";
 import { createStripeClient } from "./stripe.server";
 import { payoutAuthority, sendBankPayout, bankOverview } from "./connect-payouts.server";
 import { createDriverAccount, driverOnboardingLink } from "./connect-onboarding.server";
-function paymentEnvironment() {
-  const env = process.env.PAYMENTS_STRIPE_ENV;
-  if (env !== "live" && env !== "sandbox")
-    throw new Error("Environnement des versements Stripe non configuré");
-  return env;
-}
-function getStripe() {
+async function getStripe() {
   try {
-    return createStripeClient(paymentEnvironment());
+    return createStripeClient((await paymentEnvironment()));
   } catch {
     return null;
   }
@@ -57,15 +52,18 @@ async function payoutSummary(admin, uid, profile) {
 
 /** Sends one recorded payout to the driver's Stripe account; a refusal puts the money back in the wallet. */
 async function sendTransfer(admin, stripe, payout, accountId) {
-  return sendBankPayout(admin, stripe, payout, accountId, paymentEnvironment(), "standard");
+  return sendBankPayout(admin, stripe, payout, accountId, (await paymentEnvironment()), "standard");
 }
 /** Weekly run (Monday 00:00 Paris): pays each driver's whole positive balance, no fee. Idempotent per week. */
 export async function runWeeklyPayouts(admin, now = new Date()) {
+  return withPaymentLease(() => runWeeklyPayoutsLocked(admin, now));
+}
+async function runWeeklyPayoutsLocked(admin, now) {
   const week = payoutWeekKey(now);
-  const stripe = getStripe();
+  const stripe = await getStripe();
   if (!stripe) return { week, paid: 0, skipped: "stripe_not_connected" };
   try {
-    await payoutAuthority(admin, paymentEnvironment());
+    await payoutAuthority(admin, (await paymentEnvironment()));
   } catch {
     return { week, paid: 0, skipped: "live_payouts_not_authorized" };
   }
@@ -153,19 +151,19 @@ export async function handlePayments({ admin, profile, uid, role, p, q, method, 
       };
     }
     if (method !== "POST") throw new Error("Méthode non autorisée");
-    const stripe = getStripe();
-    if (body.action === "approve") await payoutAuthority(admin, paymentEnvironment());
+    const stripe = await getStripe();
+    if (body.action === "approve") await payoutAuthority(admin, (await paymentEnvironment()));
     return adminWithdrawalAction(admin, {
       uid,
       body,
       stripe,
       sendTransfer: sendApprovedTransfer,
-      environment: paymentEnvironment(),
+      environment: (await paymentEnvironment()),
     });
   }
   if (p !== "/api/drivers/me/payouts" || !["GET", "POST"].includes(method))
     throw new Error("Méthode non autorisée");
-  const stripe = getStripe();
+  const stripe = await getStripe();
   if (p === "/api/drivers/me/payouts" && method === "GET" && !stripe)
     return { ...(await payoutSummary(admin, uid, profile)), configured: false, canCashOut: false };
   if (!stripe)
@@ -180,7 +178,7 @@ export async function handlePayments({ admin, profile, uid, role, p, q, method, 
   if (method === "GET") {
     let authorized = true;
     try {
-      await payoutAuthority(admin, paymentEnvironment());
+      await payoutAuthority(admin, (await paymentEnvironment()));
     } catch {
       authorized = false;
     }
@@ -202,7 +200,7 @@ export async function handlePayments({ admin, profile, uid, role, p, q, method, 
       const created = await createDriverAccount(stripe, {
         email: identity.data.user?.email,
         userId: uid,
-        environment: paymentEnvironment(),
+        environment: (await paymentEnvironment()),
       });
       const saved = await admin
         .from("drivers")
@@ -211,7 +209,7 @@ export async function handlePayments({ admin, profile, uid, role, p, q, method, 
             ...d.payout,
             stripeAccountId: created.id,
             accountApiVersion: 2,
-            stripeEnvironment: paymentEnvironment(),
+            stripeEnvironment: (await paymentEnvironment()),
           },
         })
         .eq("user_id", uid)
@@ -226,18 +224,18 @@ export async function handlePayments({ admin, profile, uid, role, p, q, method, 
     return { url: link.url };
   }
   if (body.action === "request" || body.action === "cashout") {
-    await payoutAuthority(admin, paymentEnvironment());
+    await payoutAuthority(admin, (await paymentEnvironment()));
     if (!account?.payouts_enabled) throw new Error("Configurez d’abord vos coordonnées bancaires");
     return requestWithdrawal(admin, {
       uid,
       profile,
       value: body.amount,
-      environment: paymentEnvironment(),
+      environment: (await paymentEnvironment()),
     });
   }
   throw new Error("Action de versement inconnue");
 }
 
 async function sendApprovedTransfer(admin, stripe, payout, accountId) {
-  return sendBankPayout(admin, stripe, payout, accountId, paymentEnvironment(), "instant");
+  return sendBankPayout(admin, stripe, payout, accountId, (await paymentEnvironment()), "instant");
 }

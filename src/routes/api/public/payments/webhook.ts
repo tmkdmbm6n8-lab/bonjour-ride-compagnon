@@ -1,3 +1,4 @@
+import { paymentEnvironment, finishTrackedCheckout } from "@/lib/payment-mode.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { type StripeEnv, verifyWebhook, createStripeClient } from "@/lib/stripe.server";
 
@@ -46,12 +47,16 @@ async function handleWebhook(req: Request, env: StripeEnv) {
     case "checkout.session.expired":
     case "checkout.session.async_payment_failed": {
       const session = event.data.object;
+      if (session.status === 'expired') {
+        const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+        await finishTrackedCheckout(supabaseAdmin, session, 'expired');
+      }
       if (
         session.metadata?.["kind"] === "ride" &&
         session.metadata?.["bookingId"] &&
         session.payment_status !== "paid" &&
         session.livemode === (env === "live") &&
-        process.env["PAYMENTS_STRIPE_ENV"] === env
+        (await paymentEnvironment()) === env
       ) {
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { releaseAbandonedCompensation } = await import("@/lib/vtc-checkout.server");

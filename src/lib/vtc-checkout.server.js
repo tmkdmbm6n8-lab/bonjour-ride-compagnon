@@ -1,3 +1,4 @@
+import { paymentEnvironment, trackedCheckout, finishTrackedCheckout } from "./payment-mode.server";
 import { createStripeClient, getStripeErrorMessage } from "./stripe.server";
 import { topupAmountProblem, toCents, isStripeEnv, cardBookingExpired, safeOrigin } from "./vtc-checkout";
 const VEHICLE_CLASS_LABELS = { economy: "Go", comfort: "Comfort", pet: "Pet", xl: "XL" };
@@ -31,7 +32,9 @@ export async function resolveOrCreateCustomer(stripe, options) {
 export async function creditPaidSession(admin, session) {
   if (session?.metadata?.kind === "debt") {
     const { applyDebtSession } = await import("./rider-debts.server");
-    return applyDebtSession(admin, session);
+    const applied = await applyDebtSession(admin, session);
+    if (applied) await finishTrackedCheckout(admin, session, "completed");
+    return applied;
   }
   const userId = session?.metadata?.userId;
   if (!userId || session.payment_status !== "paid") return false;
@@ -40,7 +43,7 @@ export async function creditPaidSession(admin, session) {
       session.client_reference_id !== userId) {
     throw new Error("Session de paiement invalide : crédit refusé");
   }
-  const configuredEnv = process.env.PAYMENTS_STRIPE_ENV;
+  const configuredEnv = (await paymentEnvironment());
   if (!isStripeEnv(configuredEnv) || session.livemode !== (configuredEnv === "live") ||
       session.currency?.toLowerCase() !== "eur" || session.mode !== "payment") {
     throw new Error("Environnement ou devise de paiement non autorisé");
@@ -52,6 +55,7 @@ export async function creditPaidSession(admin, session) {
     _provider: session.id,
   });
   if (error) throw new Error("Le paiement a été reçu mais doit être réconcilié — contactez le support");
+  await finishTrackedCheckout(admin, session, "completed");
   return true;
 }
 
@@ -72,8 +76,8 @@ export async function releaseAbandonedCompensation(admin, bookingId, sessionId) 
   return true;
 }
 
-function embeddedSession(stripe, { uid, customer, amount, name, returnUrl, metadata }) {
-  return stripe.checkout.sessions.create({
+function embeddedSession(admin, stripe, { uid, customer, amount, name, returnUrl, metadata }) {
+  return trackedCheckout(admin, stripe, {
     mode: "payment",
     ui_mode: "embedded_page",
     redirect_on_completion: "if_required",
@@ -93,10 +97,10 @@ function embeddedSession(stripe, { uid, customer, amount, name, returnUrl, metad
 export async function handleCheckout({ admin, uid, role, email, p, q, method, body, createRide, quoteRide, resolveFavorite, serializeRide, cardBookingProblem, preparePassenger }) {
   // L'app native n'a pas le jeton Stripe du navigateur : elle demande « hosted » et le serveur impose son propre environnement.
   const hosted = method === "GET" ? q.get("hosted") === "1" : body.hosted === true;
-  const env = (method === "GET" ? q.get("env") : body.environment) || (hosted ? process.env.PAYMENTS_STRIPE_ENV : undefined);
+  const env = (method === "GET" ? q.get("env") : body.environment) || (hosted ? (await paymentEnvironment()) : undefined);
   // Never let a request select the Stripe account whose payments fund the real wallet.
   // Configure PAYMENTS_STRIPE_ENV (sandbox/live) on the server; no implicit sandbox fallback.
-  const configuredEnv = process.env.PAYMENTS_STRIPE_ENV;
+  const configuredEnv = (await paymentEnvironment());
   if (!isStripeEnv(configuredEnv) || env !== configuredEnv) {
     throw new Error("Environnement de paiement indisponible ou non autorisé");
   }
@@ -117,7 +121,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       if (hosted) {
         const base = process.env.APP_URL || "https://strasdrive.fr";
         const name = "Recharge du portefeuille StrasDrive";
-        const page = await stripe.checkout.sessions.create({
+        const page = await trackedCheckout(admin, stripe, {
           mode: "payment",
           customer,
           client_reference_id: uid,
@@ -129,7 +133,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
         });
         return { url: page.url, sessionId: page.id };
       }
-      const session = await embeddedSession(stripe, {
+      const session = await embeddedSession(admin, stripe, {
         uid, customer, amount: Number(body.amount), metadata,
         name: "Recharge du portefeuille StrasDrive",
         returnUrl: `${origin}${body.view === "rider" ? "" : role === "driver" ? "/driver" : ""}/wallet?session_id={CHECKOUT_SESSION_ID}`,
@@ -157,7 +161,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
         const base = process.env.APP_URL || "https://strasdrive.fr";
         const name = "Régularisation du solde StrasDrive";
         const metadata = { userId: uid, kind: "debt", debtId: debt.id };
-        const page = await stripe.checkout.sessions.create({
+        const page = await trackedCheckout(admin, stripe, {
           mode: "payment",
           customer,
           client_reference_id: uid,
@@ -169,7 +173,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
         });
         return { url: page.url, sessionId: page.id };
       }
-      const session = await embeddedSession(stripe, {
+      const session = await embeddedSession(admin, stripe, {
         uid, customer, amount: debt.dueCents / 100, metadata: { userId: uid, kind: "debt", debtId: debt.id },
         name: "Régularisation du solde StrasDrive",
         returnUrl: `${origin}/dashboard?debt_session={CHECKOUT_SESSION_ID}`,
@@ -180,8 +184,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       const session = await stripe.checkout.sessions.retrieve(String(q.get("session_id") || ""));
       if (session.metadata?.userId !== uid || session.metadata?.kind !== "debt") return { error: "Paiement inaccessible" };
       if (session.payment_status !== "paid") return { paid: false };
-      const { applyDebtSession } = await import("./rider-debts.server");
-      return { paid: await applyDebtSession(admin, session) };
+      return { paid: await creditPaidSession(admin, session) };
     }
     if (p === "/api/rides/card-checkout") {
       await preparePassenger();
@@ -208,7 +211,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       }
       const customer = await resolveOrCreateCustomer(stripe, { email, userId: uid });
       const metadata = { userId: uid, kind: "ride", bookingId: booking.id };
-      const session = await embeddedSession(stripe, {
+      const session = await embeddedSession(admin, stripe, {
         uid, customer, amount: fare.total, metadata,
         name: `Course StrasDrive ${VEHICLE_CLASS_LABELS[vehicleType] || ""}`.trim(),
         returnUrl: `${origin}/dashboard?card_session={CHECKOUT_SESSION_ID}`,

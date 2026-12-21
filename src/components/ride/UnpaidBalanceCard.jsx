@@ -15,15 +15,13 @@ export default function UnpaidBalanceCard() {
   useEffect(() => {
     const sessionId = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("debt_session");
     if (!sessionId) return load();
-    let env;
-    try { env = getStripeEnvironment(); } catch { return load(); }
-    apiFetch(`/api/riders/me/debts/checkout?session_id=${encodeURIComponent(sessionId)}&env=${env}`).finally(load);
+    getStripeEnvironment().then(env => apiFetch(`/api/riders/me/debts/checkout?session_id=${encodeURIComponent(sessionId)}&env=${env}`)).catch(() => {}).finally(load);
   }, [load]);
   if (!view?.blocked) return null;
   const fetchClientSecret = async () => {
     const r = await apiFetch("/api/riders/me/debts/checkout", {
       method: "POST",
-      body: JSON.stringify({ environment: getStripeEnvironment(), origin: window.location.origin }),
+      body: JSON.stringify({ environment: await getStripeEnvironment(), origin: window.location.origin }),
     });
     const d = await r.json();
     if (d.error || !d.clientSecret) throw new Error(d.error || "Paiement indisponible");

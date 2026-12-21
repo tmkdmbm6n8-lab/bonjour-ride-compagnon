@@ -1,0 +1,18 @@
+CREATE TABLE public.payment_environment_settings(id integer PRIMARY KEY CHECK(id=1), environment text NOT NULL CHECK(environment IN ('sandbox','live')), updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid);
+GRANT SELECT,UPDATE ON public.payment_environment_settings TO service_role;
+ALTER TABLE public.payment_environment_settings ENABLE ROW LEVEL SECURITY;
+INSERT INTO public.payment_environment_settings(id,environment) VALUES(1,'sandbox');
+CREATE TABLE public.payment_environment_leases(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), created_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT,INSERT,DELETE ON public.payment_environment_leases TO service_role;
+ALTER TABLE public.payment_environment_leases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rider_payment_methods ADD COLUMN environment text CHECK(environment IN ('sandbox','live'));
+CREATE FUNCTION public.acquire_payment_environment() RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE token uuid; BEGIN PERFORM id FROM public.payment_environment_settings WHERE id=1 FOR UPDATE; INSERT INTO public.payment_environment_leases DEFAULT VALUES RETURNING id INTO token; RETURN token; END $$;
+CREATE FUNCTION public.set_payment_environment(_environment text,_admin uuid,_expected text) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE current_mode text; BEGIN IF _environment NOT IN ('sandbox','live') OR NOT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_admin AND role='admin') THEN RAISE EXCEPTION 'Accès administrateur requis'; END IF;
+SELECT environment INTO current_mode FROM public.payment_environment_settings WHERE id=1 FOR UPDATE;
+IF current_mode IS DISTINCT FROM _expected THEN RAISE EXCEPTION 'Le mode a changé. Actualisez puis confirmez à nouveau.'; END IF;
+IF current_mode=_environment THEN RETURN current_mode; END IF;
+IF EXISTS(SELECT 1 FROM public.payment_environment_leases) OR EXISTS(SELECT 1 FROM public.rides WHERE status IN ('searching','accepted','arrived','in_progress','queued')) OR EXISTS(SELECT 1 FROM public.drivers WHERE is_online) OR EXISTS(SELECT 1 FROM public.card_bookings WHERE status IN ('pending','processing')) OR EXISTS(SELECT 1 FROM public.cancellation_operations WHERE status<>'succeeded') OR EXISTS(SELECT 1 FROM public.payouts WHERE status IN ('pending','processing')) OR EXISTS(SELECT 1 FROM public.withdrawal_requests WHERE status IN ('pending','processing')) THEN RAISE EXCEPTION 'Bascule impossible : mettez les chauffeurs hors ligne et terminez les courses, paiements et retraits en cours.'; END IF;
+UPDATE public.payment_environment_settings SET environment=_environment,updated_by=_admin,updated_at=clock_timestamp() WHERE id=1; RETURN _environment; END $$;
+REVOKE ALL ON FUNCTION public.acquire_payment_environment() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.set_payment_environment(text,uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.acquire_payment_environment(),public.set_payment_environment(text,uuid,text) TO service_role;

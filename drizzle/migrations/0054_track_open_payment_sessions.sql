@@ -1,0 +1,12 @@
+CREATE TABLE public.payment_checkout_operations(id uuid PRIMARY KEY, user_id uuid NOT NULL, environment text NOT NULL CHECK(environment IN ('sandbox','live')), session_id text UNIQUE, status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','completed','expired')), created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX payment_checkout_operations_pending_idx ON public.payment_checkout_operations(status) WHERE status='pending';
+GRANT SELECT,INSERT,UPDATE ON public.payment_checkout_operations TO service_role;
+ALTER TABLE public.payment_checkout_operations ENABLE ROW LEVEL SECURITY;
+CREATE OR REPLACE FUNCTION public.set_payment_environment(_environment text,_admin uuid,_expected text) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE current_mode text; BEGIN IF _environment NOT IN ('sandbox','live') OR NOT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_admin AND role='admin') THEN RAISE EXCEPTION 'Accès administrateur requis'; END IF;
+SELECT environment INTO current_mode FROM public.payment_environment_settings WHERE id=1 FOR UPDATE;
+IF current_mode IS DISTINCT FROM _expected THEN RAISE EXCEPTION 'Le mode a changé. Actualisez puis confirmez à nouveau.'; END IF;
+IF current_mode=_environment THEN RETURN current_mode; END IF;
+IF EXISTS(SELECT 1 FROM public.payment_environment_leases) OR EXISTS(SELECT 1 FROM public.payment_checkout_operations WHERE status='pending') OR EXISTS(SELECT 1 FROM public.rides WHERE status IN ('searching','accepted','arrived','in_progress','queued')) OR EXISTS(SELECT 1 FROM public.drivers WHERE is_online) OR EXISTS(SELECT 1 FROM public.card_bookings WHERE status IN ('pending','processing','booking')) OR EXISTS(SELECT 1 FROM public.cancellation_operations WHERE status<>'succeeded') OR EXISTS(SELECT 1 FROM public.payouts WHERE status IN ('pending','processing')) OR EXISTS(SELECT 1 FROM public.withdrawal_requests WHERE status IN ('pending','processing')) THEN RAISE EXCEPTION 'Bascule impossible : mettez les chauffeurs hors ligne et terminez les courses, paiements et retraits en cours.'; END IF;
+UPDATE public.payment_environment_settings SET environment=_environment,updated_by=_admin,updated_at=clock_timestamp() WHERE id=1; RETURN _environment; END $$;
+REVOKE ALL ON FUNCTION public.set_payment_environment(text,uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.set_payment_environment(text,uuid,text) TO service_role;

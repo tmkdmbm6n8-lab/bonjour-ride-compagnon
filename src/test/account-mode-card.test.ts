@@ -12,6 +12,15 @@ vi.mock("@/lib/stripe.server", () => ({
   }),
   getStripeErrorMessage: () => "Erreur test",
 }));
+vi.mock('@/lib/payment-mode.server', () => ({
+  paymentEnvironment: async () => 'sandbox',
+  trackedCheckout: async (admin, stripe, params) => {
+    const saved = await admin.from('payment_checkout_operations').insert({ user_id: params.client_reference_id });
+    if (saved?.error) throw new Error('suivi indisponible');
+    return stripe.checkout.sessions.create(params);
+  },
+  finishTrackedCheckout: async () => {},
+}));
 import { handleCheckout, creditPaidSession } from "@/lib/vtc-checkout.server";
 beforeEach(() => {
   vi.clearAllMocks();
