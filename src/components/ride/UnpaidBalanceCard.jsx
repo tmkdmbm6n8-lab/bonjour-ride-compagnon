@@ -35,6 +35,7 @@ export default function UnpaidBalanceCard() {
       <dl className="mt-2 text-sm">
         {view.waitingCents > 0 && <div className="flex justify-between"><dt>Frais d’attente impayés</dt><dd className="mono-nums">{money(view.waitingCents / 100)}</dd></div>}
         {view.noShowCents > 0 && <div className="flex justify-between"><dt>Frais d’absence (passager absent)</dt><dd className="mono-nums">{money(view.noShowCents / 100)}</dd></div>}
+        {view.cancellationCents > 0 && <div className="flex justify-between"><dt>Frais d’annulation</dt><dd className="mono-nums">{money(view.cancellationCents / 100)}</dd></div>}
         {view.feeCents > 0 && <div className="flex justify-between"><dt>Frais de régularisation</dt><dd className="mono-nums">{money(view.feeCents / 100)}</dd></div>}
         <div className="flex justify-between font-semibold"><dt>Total à régulariser</dt><dd className="mono-nums">{money(view.totalCents / 100)}</dd></div>
       </dl>

@@ -75,8 +75,8 @@ function TermsPage() {
         <li>
           Si le passager est absent sept minutes après l’arrivée du chauffeur, celui-ci peut annuler la course. Pour les
           courses payées par carte, des frais d’absence sont alors retenus sur le montant payé. Pour les courses en
-          espèces, StrasDrive verse le dédommagement au chauffeur et les mêmes frais d’absence sont inscrits au solde
-          impayé du passager, à régler par carte avant toute nouvelle commande.
+          espèces, StrasDrive verse le dédommagement au chauffeur et les mêmes frais (d’absence ou d’annulation après
+          arrivée) sont inscrits au solde impayé du passager, à régler par carte avant toute nouvelle commande.
         </li>
         <li>
           Pour une course payée par carte, les frais d’annulation passent à la moitié du prix prévu si le trajet prévu
@@ -114,8 +114,9 @@ function TermsPage() {
         <li>
           Vous pouvez aussi choisir de payer en espèces au moment de la réservation : vous remettez alors le prix
           annoncé directement au chauffeur à la fin de la course. La commission StrasDrive est alors déduite du
-          portefeuille du chauffeur. Aucun frais d’annulation n’est prélevé sur une course payée en espèces, sauf en
-          cas d’absence du passager (voir ci-dessus).
+          portefeuille du chauffeur. Pour une course payée en espèces, en cas d’absence du passager ou d’annulation par
+          le passager après l’arrivée du chauffeur, StrasDrive verse le dédommagement au chauffeur et les frais
+          correspondants sont inscrits au solde impayé du passager, à régler par carte avant toute nouvelle commande.
         </li>
       </ul>
 
