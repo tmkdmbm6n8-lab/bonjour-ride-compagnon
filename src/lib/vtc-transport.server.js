@@ -85,9 +85,6 @@ export function returnHintForRide(ride, approachSeconds, routeBetween) {
 
 export async function goldReturnHintForRide(ride, approachSeconds, routeBetween) {
   const options = { timeout: 2500, estimateLocalTravel: true };
-  const hints = await Promise.all([
-    returnHintNear(ride, approachSeconds, routeBetween, AIRPORT, flightsForDay, airportReturnHint, options),
-    returnHintNear(ride, approachSeconds, routeBetween, STATION, trainsForDay, stationReturnHint, options),
-  ]);
-  return hints.filter(Boolean).sort((a, b) => Date.parse(a.arrivalAt) - Date.parse(b.arrivalAt))[0] || null;
+  // Airport only: the return-potential hint no longer covers the train station (owner's choice, Dec 2026).
+  return returnHintNear(ride, approachSeconds, routeBetween, AIRPORT, flightsForDay, airportReturnHint, options);
 }

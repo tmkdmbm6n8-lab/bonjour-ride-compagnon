@@ -2237,7 +2237,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     }
     return {
       offer: {
-        airportReturn: r.route.goldReturn || null,
+        // Shown only to Gold/priority drivers: it is a Gold perk, not a sign the ride is reserved to them.
+        airportReturn: me?.is_priority || me?.gold_active ? r.route.goldReturn || null : null,
         rideId: r.id,
         pickup: r.pickup,
         dropoff: r.dropoff,
@@ -2378,8 +2379,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         )
           throw new Error("Cette demande n’est plus disponible");
       } else {
-        const available = sameWorld(r.load_test, await dispatchPool(admin));
-        const pool = r.route?.goldReturn ? await goldDispatchPool(admin, available) : available;
+        // Return-potential rides dispatch to everyone now, so acceptance checks against the normal pool.
+        const pool = sameWorld(r.load_test, await dispatchPool(admin));
         const candidate = pool.find((d) => d.user_id === uid) || null;
         const me =
           r.dispatch_phase === "private" && !r.route?.goldReturn ? await withDriverGold(admin, candidate) : candidate;
@@ -3729,7 +3730,6 @@ async function assignOffer(db, r, pool, skipDestination = false) {
     const goldReturn = await goldReturnHintForRide(r, approachSeconds, routeBetween);
     if (goldReturn) route = { ...route, goldReturn };
   }
-  if (route?.goldReturn) drivers = await goldDispatchPool(db, drivers);
   const targetId = r.dispatch_phase === "private" ? r.offer_driver_id : !r.dispatch_phase ? r.favorite_driver_id : null;
   const target = targetId && drivers.find((driver) => driver.user_id === targetId);
   if (target && !route?.goldReturn) {

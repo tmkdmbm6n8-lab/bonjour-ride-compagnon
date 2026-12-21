@@ -73,8 +73,10 @@ function allowsGoldRide(ride, driver) {
 
 export function availableFor(ride, drivers) {
   const declined = ride.declined || [];
+  // A "return potential" (airport) ride is dispatched to everyone, like any ride; the return hint is an
+  // information shown only to Gold drivers, it never reserves the ride to them (owner's choice, Dec 2026).
   const pool = drivers.filter(
-    (d) => compensationDriverAllowed(ride, d.user_id) && allowsGoldRide(ride, d) && d.user_id !== ride.rider_id && canServe(d, ride.vehicle_type) && !declined.includes(d.user_id) && tripPrefsAllow(d, ride),
+    (d) => compensationDriverAllowed(ride, d.user_id) && d.user_id !== ride.rider_id && canServe(d, ride.vehicle_type) && !declined.includes(d.user_id) && tripPrefsAllow(d, ride),
   );
   const fair = pool.filter((d) => !isThrottled(d, pool));
   return fair.length ? fair : pool;
@@ -149,9 +151,6 @@ export function planDispatch(ride, drivers, now = Date.now(), destinationMatches
         offer_expires_at: iso(now + DESTINATION_OFFER_SECONDS * 1000),
       };
     }
-  }
-  if (ride.route?.goldReturn && !pool.length) {
-    return { status: "no_drivers", dispatch_phase: null, offer_driver_id: null, offer_expires_at: null };
   }
   if (ride.dispatch_windows?.version === 2) {
     // One driver at a time, best first (see dispatch-windows.js and dispatchOrder).

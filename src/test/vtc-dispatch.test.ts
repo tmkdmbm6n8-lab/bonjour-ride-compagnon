@@ -55,17 +55,15 @@ describe('attribution des courses', () => {
     expect(planDispatch(offered, pool, NOW)?.dispatch_phase).toBe('priority');
   });
 
-  it('réserve les courses à potentiel de retour à Gold, y compris en diffusion générale', () => {
+  it('une course à potentiel de retour part vers tout le monde, le Gold n’a pas la priorité dessus', () => {
     const gold = { ...other, gold_active: true };
-    const exclusive = ride({ route: { goldReturn: { kind: 'train' } } });
-    const pool = [near, gold];
-    const initial = planDispatch(exclusive, pool, NOW);
-    expect(initial?.offer_driver_id).toBe(gold.user_id);
-    const broadcast = apply(exclusive, { ...initial, dispatch_phase: 'broadcast' });
-    expect(canSeeOffer(broadcast, near, NOW, pool)).toBe(false);
-    expect(canSeeOffer(broadcast, gold, NOW, pool)).toBe(true);
-    expect(canSeeOffer(broadcast, far, NOW, [...pool, far])).toBe(true);
-    expect(planDispatch(exclusive, [near], NOW)?.status).toBe('no_drivers');
+    const r = ride({ route: { goldReturn: { kind: 'flight' } } });
+    // Le plus proche (ordinaire) reçoit la course comme n’importe quelle course.
+    expect(planDispatch(r, [near, gold], NOW)?.offer_driver_id).toBe(near.user_id);
+    // Un chauffeur ordinaire seul la reçoit aussi : plus de réservation Gold ni d’échec.
+    const solo = planDispatch(r, [near], NOW);
+    expect(solo?.offer_driver_id).toBe(near.user_id);
+    expect(solo?.status).not.toBe('no_drivers');
   });
 
   it('sans choix du favori, le favori reste dans le dispatch normal comme les autres', () => {
