@@ -761,9 +761,11 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
-            center.add(UNNotificationRequest(identifier: "offer-result-\(rideId)", content: content, trigger: nil))
-            completionHandler()
-            UIApplication.shared.endBackgroundTask(task)
+            try? await center.add(UNNotificationRequest(identifier: "offer-result-\(rideId)", content: content, trigger: nil))
+            await MainActor.run {
+                completionHandler()
+                UIApplication.shared.endBackgroundTask(task)
+            }
         }
     }
 }
