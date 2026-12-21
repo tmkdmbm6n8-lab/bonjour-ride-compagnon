@@ -247,7 +247,8 @@ async function serialize(db, r, actor, raw = false) {
       vehicle: { ...d.vehicle, type: driverClass(d) },
       // A queued rider gets an ETA, never the previous passenger's detailed live trip.
       location: r.status === "queued" ? null : d.location,
-      isPriority: isPriorityDriver,
+      // Priority is secret: only the driver viewing his own ride sees it, never the rider.
+      isPriority: actor === r.driver_id ? isPriorityDriver : undefined,
     };
   }
 
