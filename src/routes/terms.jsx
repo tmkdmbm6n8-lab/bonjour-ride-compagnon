@@ -74,8 +74,9 @@ function TermsPage() {
         </li>
         <li>
           Si le passager est absent sept minutes après l’arrivée du chauffeur, celui-ci peut annuler la course. Pour les
-          courses payées par carte, des frais d’absence sont alors retenus sur le montant payé. Les courses en espèces
-          ne donnent pas lieu à cette compensation.
+          courses payées par carte, des frais d’absence sont alors retenus sur le montant payé. Pour les courses en
+          espèces, StrasDrive verse le dédommagement au chauffeur et les mêmes frais d’absence sont inscrits au solde
+          impayé du passager, à régler par carte avant toute nouvelle commande.
         </li>
         <li>
           Pour une course payée par carte, les frais d’annulation passent à la moitié du prix prévu si le trajet prévu
@@ -113,7 +114,8 @@ function TermsPage() {
         <li>
           Vous pouvez aussi choisir de payer en espèces au moment de la réservation : vous remettez alors le prix
           annoncé directement au chauffeur à la fin de la course. La commission StrasDrive est alors déduite du
-          portefeuille du chauffeur. Aucun frais d’annulation n’est prélevé sur une course payée en espèces.
+          portefeuille du chauffeur. Aucun frais d’annulation n’est prélevé sur une course payée en espèces, sauf en
+          cas d’absence du passager (voir ci-dessus).
         </li>
       </ul>
 
@@ -252,7 +254,8 @@ function TermsPage() {
           Les sommes dues pour une course carte sont traitées par le prestataire bancaire : capture du montant
           admissible ou remboursement partiel d’un paiement déjà encaissé. Aucun solde fictif débiteur du passager ne
           remplace ce traitement. Pour une course espèces, le dédommagement admissible est financé par StrasDrive et non
-          présenté comme encaissé auprès du client.
+          présenté comme encaissé auprès du client ; en cas d’absence du passager, ce montant devient un solde impayé du
+          passager, qui bloque les nouvelles commandes jusqu’à son règlement par carte.
         </li>
         <li>
           Pour une course espèces d’au moins 10 km, le chauffeur arrivé peut demander le paiement intégral avant

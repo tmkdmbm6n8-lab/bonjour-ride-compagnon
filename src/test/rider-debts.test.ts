@@ -22,6 +22,10 @@ describe("Dette passager", () => {
     expect(s).toMatchObject({ blocked: true, waitingCents: 300, feeCents: 30, totalCents: 330 });
   });
   it("des frais inconnus ne bloquent pas le remboursement du principal", () => expect(debtDueCents(debt())).toBe(300));
+  it("une absence en espèces est comptée à part et bloque aussi", () => {
+    const s = debtSummary([debt({}), debt({ id: "n", kind: "no_show", advanced_cents: 727 })]);
+    expect(s).toMatchObject({ blocked: true, waitingCents: 300, noShowCents: 727, totalCents: 1027 });
+  });
   it("un remboursement partiel maintient le blocage", () => expect(debtSummary([debt({ repaid_cents: 100 })]).blocked).toBe(true));
   it("dette soldée : réservation à nouveau possible", () => expect(debtSummary([debt({ repaid_cents: 300 })]).blocked).toBe(false));
   it("une dette contestée n’est pas exigible", () => expect(debtDueCents(debt({ status: "disputed" }))).toBe(0));

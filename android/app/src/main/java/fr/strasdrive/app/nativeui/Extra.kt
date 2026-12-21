@@ -365,6 +365,7 @@ fun DebtsView() {
         if (debts.isEmpty() && !loading) Text("Aucun montant à régulariser.", style = txt(15f, color = Theme.muted))
         for (d in debts) {
             SdCard {
+                if (d.s("label").isNotEmpty()) { InfoRow("Motif", d.s("label")); Gap(6) }
                 InfoRow("Reste à payer", euro(d.d("dueCents") / 100)); Gap(6)
                 InfoRow("Date", shortDate(d.s("createdAt")))
             }

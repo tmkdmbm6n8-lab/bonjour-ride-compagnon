@@ -325,6 +325,7 @@ struct DebtsView: View {
             ForEach(Array(debts.enumerated()), id: \.offset) { _, d in
                 Card {
                     VStack(alignment: .leading, spacing: 6) {
+                        if !d.s("label").isEmpty { Row(title: "Motif", value: d.s("label")) }
                         Row(title: "Reste à payer", value: euro(d.d("dueCents") / 100))
                         Row(title: "Date", value: shortDate(d.s("createdAt")))
                     }

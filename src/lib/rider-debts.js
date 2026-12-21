@@ -1,4 +1,9 @@
-// Pure rules for rider unpaid balances (waiting supplement advanced by StrasDrive). All amounts in cents.
+// Pure rules for rider unpaid balances advanced by StrasDrive: refused waiting supplement, or the absence fee of
+// a cash ride whose rider never came (kind `no_show`, StrasDrive pays the driver). All amounts in cents.
+export const DEBT_KIND_LABELS = { waiting_supplement: "Frais d’attente impayés", no_show: "Frais d’absence (passager absent)" };
+export function debtKind(debt) {
+  return debt?.kind === "no_show" ? "no_show" : "waiting_supplement";
+}
 export const DEBT_BOOKING_MESSAGE = "Vous avez un solde impayé. Veuillez régulariser votre situation pour pouvoir commander une nouvelle course.";
 export const DEVICE_RESTRICTED_MESSAGE = "Cet appareil est associé à un compte présentant un solde impayé. Veuillez régulariser votre situation ou contacter l’assistance.";
 export const MIN_STRIPE_CHARGE_CENTS = 50;
@@ -13,9 +18,11 @@ export function debtDueCents(debt) {
 /** Server-side summary shown to the rider; never trusts a client amount. */
 export function debtSummary(debts) {
   const open = (debts || []).filter((d) => debtDueCents(d) > 0);
-  const principal = open.reduce((s, d) => s + Math.max(0, d.advanced_cents - Math.min(d.repaid_cents, d.advanced_cents)), 0);
+  const owed = (d) => Math.max(0, d.advanced_cents - Math.min(d.repaid_cents, d.advanced_cents));
+  const principal = open.reduce((s, d) => s + owed(d), 0);
+  const noShow = open.filter((d) => debtKind(d) === "no_show").reduce((s, d) => s + owed(d), 0);
   const total = open.reduce((s, d) => s + debtDueCents(d), 0);
-  return { blocked: open.length > 0, waitingCents: principal, feeCents: total - principal, totalCents: total, debtIds: open.map((d) => d.id) };
+  return { blocked: open.length > 0, waitingCents: principal - noShow, noShowCents: noShow, feeCents: total - principal, totalCents: total, debtIds: open.map((d) => d.id) };
 }
 
 /** Repayment checkout amount: what is due, but Stripe cannot charge less than 0.50 €. */

@@ -1,4 +1,4 @@
-import { DEBT_BOOKING_MESSAGE, DEVICE_RESTRICTED_MESSAGE, debtSummary, debtDueCents } from "./rider-debts";
+import { DEBT_BOOKING_MESSAGE, DEVICE_RESTRICTED_MESSAGE, debtSummary, debtDueCents, debtKind, DEBT_KIND_LABELS } from "./rider-debts";
 
 const required = ({ data, error }) => {
   if (error) throw new Error(error.message);
@@ -44,6 +44,7 @@ export async function riderDebtView(admin, uid) {
     ...debtSummary(debts),
     debts: debts.map((d) => ({
       id: d.id, rideId: d.ride_id, status: d.status, createdAt: d.created_at, settledAt: d.settled_at,
+      kind: debtKind(d), label: DEBT_KIND_LABELS[debtKind(d)],
       advancedCents: d.advanced_cents, feeCents: d.regularization_fee_cents, repaidCents: d.repaid_cents, dueCents: debtDueCents(d),
     })),
   };

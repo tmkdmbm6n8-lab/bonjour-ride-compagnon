@@ -33,7 +33,8 @@ export default function UnpaidBalanceCard() {
     <section className="card mb-3 p-4" role="alert" aria-labelledby="unpaid-title">
       <h2 id="unpaid-title" className="font-semibold">Solde impayé</h2>
       <dl className="mt-2 text-sm">
-        <div className="flex justify-between"><dt>Frais d’attente impayés</dt><dd className="mono-nums">{money(view.waitingCents / 100)}</dd></div>
+        {view.waitingCents > 0 && <div className="flex justify-between"><dt>Frais d’attente impayés</dt><dd className="mono-nums">{money(view.waitingCents / 100)}</dd></div>}
+        {view.noShowCents > 0 && <div className="flex justify-between"><dt>Frais d’absence (passager absent)</dt><dd className="mono-nums">{money(view.noShowCents / 100)}</dd></div>}
         {view.feeCents > 0 && <div className="flex justify-between"><dt>Frais de régularisation</dt><dd className="mono-nums">{money(view.feeCents / 100)}</dd></div>}
         <div className="flex justify-between font-semibold"><dt>Total à régulariser</dt><dd className="mono-nums">{money(view.totalCents / 100)}</dd></div>
       </dl>

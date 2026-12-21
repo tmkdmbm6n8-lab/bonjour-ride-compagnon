@@ -71,7 +71,7 @@ function DebtsPage() {
         {data?.debts.map((d) => (
           <article key={d.id} className="card card-pad text-sm">
             <div className="flex flex-wrap justify-between gap-2">
-              <strong>{statusLabels[d.status]} · reste {euros(d.due_cents)}</strong>
+              <strong>{statusLabels[d.status]} · {d.kind === "no_show" ? "passager absent (espèces)" : "supplément d’attente"} · reste {euros(d.due_cents)}</strong>
               <span className="text-muted-foreground">{new Date(d.created_at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}</span>
             </div>
             <p className="mt-1 break-all text-muted-foreground">Passager {d.rider_id} · course {d.ride_id}</p>
