@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Véhicule en 3D</title>
-<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}</style></head>
+<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}#photo{position:fixed;inset:0;display:flex;flex-direction:column;font:11px system-ui,sans-serif;color:#aebaca}#photo img{flex:1;min-height:0;width:100%;object-fit:cover;border-radius:14px}#photo p{margin:4px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#photo a{color:inherit}#photo button{position:absolute;top:8px;right:8px;min-width:44px;min-height:36px;border:1px solid #ffffff40;border-radius:18px;background:#0b0d12cc;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer}</style></head>
 <body><canvas id="c" role="img" aria-label="Véhicule en 3D"></canvas>
 <script>
 // Vrai modèle : clé client IMAGIN.studio (visible dans l’adresse des images, donc publique ; à limiter à strasdrive.fr chez eux).
@@ -80,8 +80,29 @@ cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListene
 init();draw();addEventListener('resize',draw);
 new IntersectionObserver(e=>{const v=e[0].isIntersecting;if(v&&!visible){visible=true;requestAnimationFrame(loop)}else visible=v}).observe(cv);requestAnimationFrame(loop);
 }
+// Photo gratuite : image libre de l’article Wikipédia du modèle, toujours affichée avec son auteur et sa licence.
+const plain=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\(.*?\)/g,' ').replace(/[^a-z0-9.]+/g,' ').trim().split(' ');
+async function api(host,params){const r=await fetch('https://'+host+'/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',...params}),{signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined});if(!r.ok)throw Error(r.status);return(await r.json()).query}
+async function freePhoto(model){
+ const w=plain(model),brand={mercedes:'mercedes',vw:'volkswagen'}[w[0]]||w[0],rest=w.slice(1).filter(x=>x!=='benz');if(!rest.length)return null;
+ // « Classe E », « Série 5 », « Model Y » : le mot suivant est indispensable pour ne pas montrer une autre voiture.
+ const need=[brand,...rest.slice(0,/^(classe|class|serie|model|id\.?)$/.test(rest[0])?2:1)];
+ const found=await api('fr.wikipedia.org',{generator:'search',gsrsearch:need.join(' ')+' automobile',gsrlimit:'8',prop:'pageimages',piprop:'name|thumbnail',pithumbsize:'800'});
+ const page=(found?.pages||[]).filter(p=>p.thumbnail&&/\.(jpe?g|png|webp)$/i.test(p.pageimage||'')&&need.every(x=>plain(p.title).includes(x))).sort((a,b)=>plain(a.title).length-plain(b.title).length||a.index-b.index)[0];
+ if(!page)return null;
+ const file=await api('commons.wikimedia.org',{titles:'File:'+page.pageimage,prop:'imageinfo',iiprop:'url|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl'}),info=file?.pages?.[0]?.imageinfo?.[0],m=info?.extmetadata;
+ if(!m?.LicenseShortName?.value)return null;
+ const author=(new DOMParser().parseFromString(m.Artist?.value||'','text/html').body.textContent||'').replace(/\s+/g,' ').trim().slice(0,80)||'auteur inconnu';
+ return{src:page.thumbnail.source,author,license:m.LicenseShortName.value,licenseUrl:m.LicenseUrl?.value,page:info.descriptionurl};
+}
+function showPhoto(p,model){const cv=document.getElementById('c'),box=document.createElement('div'),im=new Image(),credit=document.createElement('p'),b=document.createElement('button');
+ box.id='photo';im.alt='Photo d’illustration : '+model;
+ const link=(text,href)=>{if(!/^https?:/.test(href||''))return document.createTextNode(text);const a=document.createElement('a');a.textContent=text;a.href=href;a.target='_blank';a.rel='noreferrer';return a};
+ credit.append('Photo d’illustration : ',link(p.author,p.page),' · ',link(p.license,p.licenseUrl),' · Wikimedia');b.textContent='3D';b.setAttribute('aria-label','Voir en 3D');
+ const leave=()=>{box.remove();cv.style.display='';generic()};b.onclick=leave;im.onerror=leave;im.onload=()=>{cv.style.display='none';document.body.append(box)};box.append(im,credit,b);im.src=p.src}
 (()=>{
-const q=new URLSearchParams(location.search);if(!IMAGIN_KEY)return generic();
+const q=new URLSearchParams(location.search);
+if(!IMAGIN_KEY){const model=q.get('model')||'';if(q.has('3d')||!model)return generic();return void freePhoto(model).then(p=>p?showPhoto(p,model):generic(),generic)}
 const words=(q.get('model')||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().split(/\s+/),alias={mercedes:'mercedes-benz','mercedes-benz':'mercedes-benz',vw:'volkswagen',land:'land-rover',alfa:'alfa-romeo',ds:'ds'};
 const make=alias[words[0]]||words[0];let rest=words.slice(words[0]==='land'||words[0]==='alfa'?2:1);
 if(make==='mercedes-benz'&&(rest[0]==='classe'||rest[0]==='class'))rest=[rest[1]+'-class'];

@@ -492,10 +492,14 @@ private fun VehicleForm(vehicle: Json?, busy: Boolean, cancel: () -> Unit, save:
             search = "Fiche remplie avec la plaque. Vérifiez-la, puis enregistrez."
         } catch (e: CancellationException) { throw e } catch (e: Exception) { search = e.userMessage() }
     }
+    // La photo suit le modèle, une fois la saisie terminée.
+    var preview by remember { mutableStateOf("") }
+    LaunchedEffect(model) { if (vehicle == null) { delay(900); preview = model.trim().takeIf { ' ' in it }.orEmpty() } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Heading(if (vehicle == null) "Ajouter un véhicule" else "Modifier le véhicule")
         Field("Immatriculation (AB-123-CD)", plate, { plate = it.uppercase() })
         if (search.isNotEmpty()) Note(search)
+        if (preview.isNotEmpty()) Vehicle3D(preview, json("color" to color))
         Field("Marque et modèle", model, { model = it })
         Choice("Énergie", FLEET_ENERGIES, energy) { energy = it }
         DayField("1re immatriculation", date, max = today()) { date = it }

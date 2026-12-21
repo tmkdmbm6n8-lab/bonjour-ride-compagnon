@@ -596,6 +596,7 @@ private struct FleetVehicleForm: View {
     @State private var ready = false
     @State private var asked = ""
     @State private var search = ""
+    @State private var preview = ""
 
     private static func clean(_ text: String) -> String { text.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) } }
 
@@ -622,7 +623,15 @@ private struct FleetVehicleForm: View {
             FleetHeading(text: vehicle == nil ? "Ajouter un véhicule" : "Modifier le véhicule")
             Field(title: "Immatriculation (AB-123-CD)", text: Binding(get: { plate }, set: { plate = $0; lookup($0) }))
             if !search.isEmpty { FleetNote(text: search) }
+            if !preview.isEmpty { Vehicle3DView(model: preview, color: color).frame(height: 200) }
             Field(title: "Marque et modèle", text: $model)
+                .task(id: model) {
+                    // La photo suit le modèle, une fois la saisie terminée.
+                    guard vehicle == nil else { return }
+                    do { try await Task.sleep(nanoseconds: 900_000_000) } catch { return }
+                    let name = model.trimmingCharacters(in: .whitespaces)
+                    preview = name.contains(" ") ? name : ""
+                }
             FleetChoice(title: "Énergie", options: fleetEnergies, value: $energy)
             DatePicker("1re immatriculation", selection: Binding(get: { date }, set: { date = $0; dated = true }), in: ...Date(), displayedComponents: .date)
                 .foregroundColor(Theme.text).environment(\.locale, Locale(identifier: "fr_FR"))

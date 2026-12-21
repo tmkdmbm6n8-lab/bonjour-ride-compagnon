@@ -21,6 +21,7 @@ function VehicleForm({ vehicle, busy, onSave, onCancel }) {
   });
   const [refusals, setRefusals] = useState([]);
   const [search, setSearch] = useState("");
+  const [preview, setPreview] = useState("");
   const asked = useRef(cleanPlate(vehicle?.plate || ""));
   const exempt = EXEMPT.includes(f.energy);
   async function lookup(plate) {
@@ -32,6 +33,7 @@ function VehicleForm({ vehicle, busy, onSave, onCancel }) {
       if (asked.current !== plate) return;
       if (!response.ok) throw new Error(found.error);
       setF((old) => ({ ...old, ...Object.fromEntries(Object.entries(found).filter(([, v]) => v)) }));
+      setPreview(found.model || "");
       setSearch("Fiche remplie avec la plaque. Vérifiez-la, puis enregistrez.");
     } catch (e) { if (asked.current === plate) setSearch(e.message || "Recherche indisponible : remplissez la fiche à la main."); }
   }
@@ -46,14 +48,15 @@ function VehicleForm({ vehicle, busy, onSave, onCancel }) {
     const problems = vtcRefusals(f);
     setRefusals(problems);
     if (problems.length) return;
-    if (await onSave(f) && !vehicle) { setF(EMPTY); setSearch(""); asked.current = ""; }
+    if (await onSave(f) && !vehicle) { setF(EMPTY); setSearch(""); setPreview(""); asked.current = ""; }
   }
   const input = (name, label, props) => <label className="field">{label}<input className="input" name={name} aria-label={label} value={f[name]} onChange={(e) => change(name, e.target.value)} {...props} /></label>;
   return <form className="flex-col gap-2 mt-3" onSubmit={send}>
     {input("plate", "Immatriculation", { required: true, maxLength: 15, placeholder: "AB-123-CD", autoCapitalize: "characters", autoComplete: "off" })}
     {search && <p role="status" className="small muted">{search}</p>}
+    {preview && <Vehicle3D model={preview} color={f.color} year={f.firstRegistration?.slice(0, 4)} height={220} />}
     <div className="fleet-tools">
-      {input("model", "Marque et modèle", { required: true, maxLength: 100, placeholder: "Mercedes Classe E" })}
+      {input("model", "Marque et modèle", { required: true, maxLength: 100, placeholder: "Mercedes Classe E", onBlur: () => { if (!vehicle) setPreview(f.model.trim()); } })}
       <label className="field">Énergie<select className="input" name="energy" required value={f.energy} onChange={(e) => change("energy", e.target.value)}><option value="">Choisir</option>{ENERGIES.map((x) => <option key={x}>{x}</option>)}</select></label>
       {input("firstRegistration", "1re immatriculation", { type: "date", required: true })}
       {input("seats", "Places (conducteur compris)", { type: "number", required: true, min: 1, max: 60 })}
