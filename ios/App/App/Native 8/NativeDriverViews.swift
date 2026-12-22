@@ -510,6 +510,10 @@ struct OfferView: View {
                 .background(best ? Color(sd: 0x1A1A1D) : priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(best ? Color(sd: 0x3FBF87) : priceBorder, lineWidth: best ? 2 : 1))
                 .padding(.top, best ? 8 : 22)
+                if !offer.s("scheduledAt").isEmpty {
+                    Label("Réservé pour \(webFormatIso(offer.s("scheduledAt"), "HH:mm"))", systemImage: "calendar.badge.clock")
+                        .font(.system(size: 17, weight: .bold)).foregroundColor(.white).padding(.top, 14)
+                }
                 Text("Prise en charge à \(max(1, offer.i("etaMinutes"))) min · \(kmLabel(offer.d("distanceToPickupMeters")))")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 16).padding(.bottom, 12)
                 OfferMiniMap(offer: offer)

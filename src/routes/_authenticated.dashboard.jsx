@@ -11,23 +11,18 @@ import { apiFetch as fetch } from "@/lib/archive-fetch";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Clock,
-  UserRound,
-  MapPin,
-  Circle,
+  Wallet,
   Car,
   PawPrint,
   Users,
   Banknote,
   CreditCard,
-  LocateFixed,
-  Loader2,
   Star,
   ChevronRight,
 } from "lucide-react";
-import Link from "@/lib/archive-navigation";
+import Link, { useRouter, useSearchParams } from "@/lib/archive-navigation";
 import MapView from "@/components/ArchiveMap";
-import PlaceSearch from "@/components/maps/PlaceSearch";
+import { NearbyBadge, TripPage, VoyagerPanel, useRiderPlaces } from "@/components/rider/Voyager";
 import ChatSheet from "@/components/ride/ChatSheet";
 import MessageAlert from "@/components/ride/MessageAlert";
 import { whenChatMessageReady } from "@/lib/chat-media-cache";
@@ -46,7 +41,7 @@ import { useLiveRoute } from "@/hooks/useLiveRoute";
 import { riderTripActivity } from "@/lib/live-activity";
 import { syncLiveActivity, stopLiveActivity } from "@/lib/live-activity-native";
 import { routeQualityLabel } from "@/lib/vtc-routing";
-import { readRideDraft, clearRideDraft } from "@/lib/ride-draft";
+import { readRideDraft, clearRideDraft, saveRideDraft } from "@/lib/ride-draft";
 import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
 import { vibrate, setAppBadge } from "@/lib/native-device";
 import {
@@ -77,6 +72,11 @@ function RiderDashboard() {
   const geo = locatedPosition || gpsPosition;
   const locationRequestRef = useRef(0);
 
+  const router = useRouter();
+  const wantsFavorite = useSearchParams().get("favorite") === "1";
+  const { places, save: savePlace } = useRiderPlaces();
+  const [planning, setPlanning] = useState(false);
+  const [settingPlace, setSettingPlace] = useState(null);
   // Booking form state
   const [pickup, setPickup] = useState(null); // {address, lat, lng}
   const [dropoff, setDropoff] = useState(null);
@@ -195,23 +195,21 @@ function RiderDashboard() {
 
   // Pickup location is requested only by the explicit location button.
   const [locating, setLocating] = useState(false);
-  function handleLocateMe() {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      toast("La localisation n’est pas disponible sur cet appareil", "error");
-      return;
-    }
+  // Le départ est la position du client ; il peut toujours la changer.
+  function startFromHere() {
+    if (pickup) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
     const requestId = ++locationRequestRef.current;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
+      async ({ coords }) => {
         if (requestId !== locationRequestRef.current) return;
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
+        const lat = coords.latitude;
+        const lng = coords.longitude;
         let address = "Position actuelle";
         try {
           const res = await fetch(`/api/geo/search?reverse=1&lat=${lat}&lng=${lng}`);
-          const data = await res.json();
-          address = data.results?.[0]?.address || address;
+          address = (await res.json()).results?.[0]?.address || address;
         } catch {
           /* adresse générique */
         }
@@ -224,15 +222,30 @@ function RiderDashboard() {
       () => {
         if (requestId !== locationRequestRef.current) return;
         setLocating(false);
-        toast("Impossible d’obtenir votre position — autorisez la localisation", "error", 5000);
+        // Sans position, le client écrit son départ.
+        setPlanning(true);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
     );
+  }
+  function goTo(place) {
+    setDropoff({ address: place.address, lat: place.lat, lng: place.lng });
+    setDropoffText(place.address);
+    startFromHere();
+  }
+  function openTrip() {
+    setPlanning(true);
+    startFromHere();
+  }
+  function bookLater() {
+    saveRideDraft({ pickup, dropoff, pickupText, dropoffText });
+    router.push("/transport");
   }
 
   // ── Nearby drivers (idle only, 10s poll) ──
   useEffect(() => {
-    if (phase !== "idle" || !pickup) {
+    const around = pickup || geo;
+    if (phase !== "idle" || !around) {
       setNearby([]);
       setAvailability(null);
       return undefined;
@@ -241,7 +254,7 @@ function RiderDashboard() {
     let stopped = false;
     async function load() {
       try {
-        const res = await fetch(`/api/drivers/nearby?lat=${pickup.lat}&lng=${pickup.lng}`);
+        const res = await fetch(`/api/drivers/nearby?lat=${around.lat}&lng=${around.lng}`);
         if (res.ok) {
           const data = await res.json();
           if (!stopped) {
@@ -259,7 +272,7 @@ function RiderDashboard() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [phase, pickup?.lat, pickup?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, pickup?.lat, pickup?.lng, geo?.lat, geo?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Fare estimate when both points set ──
   useEffect(() => {
@@ -283,7 +296,10 @@ function RiderDashboard() {
         if (ignore) return;
         if (res.ok && data?.estimates) {
           setEstimate(data);
-          if (data.favorite?.status !== "available" || !data.favorite?.fare) setFavoriteSelected(false);
+          setPlanning(false);
+          const free = data.favorite?.status === "available" && Boolean(data.favorite?.fare);
+          if (!free) setFavoriteSelected(false);
+          else if (wantsFavorite) setFavoriteSelected(true);
         } else {
           setEstimate(null);
           toast(data?.error || "Impossible d’estimer le tarif — réessayez dans un instant", "error");
@@ -396,6 +412,26 @@ function RiderDashboard() {
   const selectedFare = favoriteChosen ? estimate.favorite.fare : estimate?.estimates?.[vehicleType];
   const [callRequest, setCallRequest] = useState(0);
   const [payOpen, setPayOpen] = useState(false);
+  // L'état du favori change pendant que le client choisit : libre, en course ou hors ligne, et ses minutes.
+  const favoriteId = estimate?.favorite?.id;
+  useEffect(() => {
+    if (!favoriteId || phase !== "idle" || !pickup) return undefined;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(`/api/riders/me/favorite/location?lat=${pickup.lat}&lng=${pickup.lng}`);
+        const live = await res.json();
+        if (stopped || !res.ok || live.driverId !== favoriteId) return;
+        setEstimate((current) => current?.favorite?.id === favoriteId
+          ? { ...current, favorite: { ...current.favorite, status: live.availability || "offline", etaMinutes: live.etaMinutes ?? (live.availability === "available" ? current.favorite.etaMinutes : null) } } : current);
+        if (live.availability !== "available") setFavoriteSelected(false);
+      } catch {
+        /* réseau coupé : dernier état gardé */
+      }
+    }, 8000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [favoriteId, phase, pickup?.lat, pickup?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
   const choosing = phase === "idle" && Boolean(estimate) && !estimating && !searchFocused;
   const surge = selectedFare?.surgeMultiplier > 1;
   const selectedAvailability = availability?.[vehicleType];
@@ -474,6 +510,7 @@ function RiderDashboard() {
     setEstimate(null);
     setEstimating(false);
     setFavoriteSelected(false);
+    setPlanning(true);
   };
 
   const center = geo || { lat: 48.5734, lng: 7.7521 };
@@ -483,6 +520,24 @@ function RiderDashboard() {
       <div className="map-fill">
         <MapView center={center} zoom={13} {...mapProps} />
       </div>
+      {phase === "idle" && !choosing && !loadingActive && <NearbyBadge count={nearby.length} known={availability !== null} />}
+      {phase === "idle" && planning && !loadingActive && (
+        <TripPage
+          from={{ text: pickupText, point: pickup }}
+          to={{ text: dropoffText, point: dropoff }}
+          onFrom={({ text, point }) => { locationRequestRef.current += 1; setLocating(false); setPickupText(text); setPickup(point); }}
+          onTo={({ text, point }) => { setDropoffText(text); setDropoff(point); }}
+          onClose={() => { setPlanning(false); setDropoff(null); setDropoffText(""); }}
+          onLater={bookLater}
+          places={places}
+          onSavePlace={savePlace}
+          setting={settingPlace}
+          onSetting={setSettingPlace}
+          geo={geo}
+          estimating={estimating || (locating && Boolean(dropoff))}
+          notify={(message) => toast(message, "error", 5000)}
+        />
+      )}
       {choosing && <TripCard pickup={pickupText} dropoff={dropoffText} onEdit={editTrip} onClose={closeEstimate} disabled={booking} />}
       {(phase === "searching" || phase === "active") && ride && <TripCard pickup={ride.pickup?.address} dropoff={ride.dropoff?.address} />}
 
@@ -510,7 +565,16 @@ function RiderDashboard() {
       >
         {phase === "idle" && <UnpaidBalanceCard />}
         {/* ── IDLE: booking form ── */}
-        {phase === "idle" && !loadingActive && (
+        {phase === "idle" && !loadingActive && !choosing && (
+          <VoyagerPanel
+            places={places}
+            busy={Boolean(dropoff) && (locating || estimating)}
+            onSearch={openTrip}
+            onGo={goTo}
+            onSetPlace={(key) => { setSettingPlace(key); openTrip(); }}
+          />
+        )}
+        {phase === "idle" && !loadingActive && (choosing || pendingClaim) && (
           <div className="card card-pad animate-in rider-booking-card">
             {pendingClaim && (
               <Link href="/join" className="booking-notice tiny mb-3" style={{ display: "block", fontWeight: 600 }}>
@@ -518,103 +582,6 @@ function RiderDashboard() {
                 favori
               </Link>
             )}
-            {!choosing && <div className="rider-booking-heading">
-              <h2 style={{ fontSize: "1.25rem", marginBottom: 0 }}>
-                <span className="rider-mobile-heading">Où allez-vous ?</span>
-                <span className="rider-desktop-heading">Votre prochain trajet</span>
-              </h2>
-            </div>}
-
-            {!choosing && <p className="rider-desktop-intro">
-              Indiquez votre départ et votre destination pour découvrir votre trajet.
-            </p>}
-
-            {!(estimate && !searchFocused) && (
-              <>
-                <div className="flex-col gap-3">
-                  <div className="rider-pickup-row">
-                    <div className="rider-pickup-field">
-                      <PlaceSearch
-                        value={pickupText}
-                        onChangeText={(t) => {
-                          locationRequestRef.current += 1;
-                          setLocating(false);
-                          setPickupText(t);
-                          if (pickup) setPickup(null);
-                        }}
-                        onSelect={(r) => {
-                          locationRequestRef.current += 1;
-                          setLocating(false);
-                          setPickup(r);
-                          setPickupText(r.address);
-                          // Focus destination uniquement après un choix explicite du départ
-                          // (jamais au remontage de l'onglet, sinon le champ remonte en haut).
-                          const inputs = bookingPanelRef.current?.querySelectorAll("input");
-                          inputs?.[1]?.focus();
-                        }}
-                        committedValue={pickup?.address}
-                        placeholder="Lieu de prise en charge"
-                        onFocusChange={onSearchFocus}
-                        icon={Circle}
-                        bias={geo || undefined}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className="rider-locate-btn"
-                      onClick={handleLocateMe}
-                      disabled={locating}
-                      aria-label="Me localiser"
-                      title="Utiliser ma position actuelle"
-                    >
-                      {locating ? <Loader2 size={18} className="spin" /> : <LocateFixed size={18} />}
-                    </button>
-                  </div>
-                  <PlaceSearch
-                    value={dropoffText}
-                    onChangeText={(t) => {
-                      setDropoffText(t);
-                      if (dropoff) setDropoff(null);
-                    }}
-                    onSelect={(r) => {
-                      setDropoff(r);
-                      setDropoffText(r.address);
-                    }}
-                    committedValue={dropoff?.address}
-                    placeholder="Quelle est votre destination ?"
-                    onFocusChange={onSearchFocus}
-                    icon={MapPin}
-                    bias={geo || undefined}
-                  />
-                </div>
-                <div className="rider-booking-context">
-                  <div className="rider-pickup-time">
-                    <Clock size={18} />
-                    <span>Prise en charge immédiate</span>
-                  </div>
-                  <div className="rider-passenger">
-                    <UserRound size={15} /> Pour moi
-                  </div>
-                  {!estimate && (
-                    <button
-                      className="btn rider-search-button"
-                      onClick={() => {
-                        const inputs = bookingPanelRef.current?.querySelectorAll("input");
-                        inputs?.[pickup ? 1 : 0]?.focus();
-                      }}
-                    >
-                      {estimating ? "Recherche…" : "Rechercher"}
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-            {estimating && (
-              <div className="flex items-center gap-2 mt-4 muted small">
-                <span className="spinner" /> Calcul des tarifs…{" "}
-              </div>
-            )}
-
             {choosing && (
               <>
                 <div className="rider-choice-scroll">
@@ -682,8 +649,8 @@ function RiderDashboard() {
 
                 {/* Paiement sur une ligne ; un appui montre carte et espèces. */}
                 <button type="button" className="rider-pay-line" aria-expanded={payOpen} onClick={() => setPayOpen((open) => !open)}>
-                  {paymentMethod === "cash" ? <Banknote size={20} color="#3fbf87" /> : <CreditCard size={20} color="#20c6ff" />}
-                  <span>{paymentMethod === "cash" ? "Espèces, au chauffeur" : "Carte bancaire"}</span>
+                  {paymentMethod === "cash" ? <Banknote size={20} color="#3fbf87" /> : paymentMethod === "wallet" ? <Wallet size={20} /> : <CreditCard size={20} color="#20c6ff" />}
+                  <span>{paymentMethod === "cash" ? "Espèces, au chauffeur" : paymentMethod === "wallet" ? "Solde" : "Carte bancaire"}</span>
                   <ChevronRight size={18} className={payOpen ? "is-open" : ""} aria-hidden="true" />
                 </button>
                 {payOpen && (
@@ -691,6 +658,8 @@ function RiderDashboard() {
                     {[
                       { id: "card", icon: CreditCard, label: "Carte bancaire", detail: "Apple Pay · Google Pay" },
                       { id: "cash", icon: Banknote, label: "Espèces", detail: "Règlement au chauffeur" },
+                      // Reste d'une ancienne recharge, proposé seulement s'il couvre la course.
+                      ...(estimate.remaining >= (selectedFare?.total || Infinity) ? [{ id: "wallet", icon: Wallet, label: "Solde", detail: `Il vous reste ${money(estimate.remaining)}` }] : []),
                     ].map(({ id, icon: Icon, label, detail }) => (
                       <button
                         key={id}

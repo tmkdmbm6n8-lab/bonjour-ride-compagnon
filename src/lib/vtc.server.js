@@ -1058,7 +1058,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const priorityDriver = canDrive
       ? required(await admin.from("drivers").select("is_priority").eq("user_id", uid).maybeSingle())
       : null;
-    return { ...quote, favorite, showPriorityPriceSource: priorityDriver?.is_priority === true };
+    return { ...quote, favorite, remaining: !canDrive && Number(profile.balance) > 0 ? Number(profile.balance) : 0, showPriorityPriceSource: priorityDriver?.is_priority === true };
   }
   if (p === "/api/drivers/me/accepted-reservations" && method === "GET") {
     if (!canDrive) throw new Error("Accès chauffeur requis");
@@ -1278,6 +1278,16 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   if (p === "/api/riders/me/favorite/location" && method === "GET") {
     const { favoriteLiveLocation } = await import("./private-clients.server");
     return favoriteLiveLocation(admin, uid, Date.now(), { near: q.get("lat") ? { lat: Number(q.get("lat")), lng: Number(q.get("lng")) } : null, routeBetween, briefly });
+  }
+  if (p === "/api/riders/me/places") {
+    const places = await import("./rider-places.server");
+    if (method === "GET") return places.riderPlaces(admin, uid);
+    if (method === "POST") return places.savePlace(admin, uid, body);
+    throw new Error("Méthode non autorisée");
+  }
+  if (p === "/api/riders/me/payments" && method === "GET") {
+    const { riderPayments } = await import("./rider-places.server");
+    return riderPayments(admin, uid, canDrive ? 0 : profile.balance);
   }
   if (p === "/api/riders/me/recent-drivers" && method === "GET") {
     const { recentDrivers } = await import("./private-clients.server");
@@ -2327,6 +2337,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         testPin: r.is_test ? r.pin : undefined,
         paymentMethod: paymentMethodOf(r.payment?.method),
         total: r.fare.total,
+        scheduledAt: r.route?.scheduledFor || undefined,
         phase: r.dispatch_phase,
         isPriority: Boolean(me.is_priority),
         isNearest: r.offer_driver_id === me.user_id || !r.offer_driver_id,
@@ -3240,10 +3251,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       const part = ids.slice(i, i + 200);
       const [docs, ps] = await Promise.all([
         admin.from("driver_documents").select("user_id,doc_type,status,valid_until").in("user_id", part),
-        admin.from("profiles").select("id,name,username,avatar").in("id", part),
+        admin.from("profiles").select("id,name,username,avatar,balance").in("id", part),
       ]);
       allDocs.push(...required(docs));
-      for (const row of required(ps)) profiles.set(row.id, { name: row.name, username: row.username, avatar: row.avatar });
+      for (const row of required(ps)) profiles.set(row.id, { name: row.name, username: row.username, avatar: row.avatar, balance: Number(row.balance) || 0 });
     }
     const docsOf = new Map();
     for (const row of allDocs) docsOf.set(row.user_id, [...(docsOf.get(row.user_id) || []), row]);
@@ -3752,7 +3763,7 @@ export async function advanceIndividualDispatch(db, rideId, expectedAt) {
   return { advanced: fresh !== ride, status: fresh.status, nextAt: nextDispatchDeadline(fresh) };
 }
 
-/** Crée la vraie course d'une réservation, un quart d'heure avant l'heure prévue. Son identifiant fixe empêche tout doublon. */
+/** Crée la vraie course d'une réservation, 10 minutes avant l'heure prévue. Son identifiant fixe empêche tout doublon. */
 export async function launchScheduledRide(db, { rideId, request, pickup, dropoff, vehicleType }) {
   const uid = request.rider_id;
   const profile = required(await db.from("profiles").select("id,balance").eq("id", uid).maybeSingle());

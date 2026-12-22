@@ -4,27 +4,36 @@ import { Car, Clock, CreditCard, FileText, HelpCircle, Info, LogOut, ReceiptText
 import RiderLayout from "@/components/RiderLayout";
 import DriverReturnBar from "@/components/shell/DriverReturnBar";
 import MenuCard from "@/components/shell/MenuCard";
-import ProfileCard, { PersonalDataCard } from "@/components/profile/ProfileCard";
-import PersonalSupport from "@/components/profile/PersonalSupport";
+import ProfileCard from "@/components/profile/ProfileCard";
+import HelpDesk from "@/components/rider/HelpDesk";
+import MyData from "@/components/rider/MyData";
+import DebtSteps from "@/components/rider/DebtSteps";
+import RiderPayments from "@/components/rider/RiderPayments";
 import RiderCardsSection from "@/components/wallet/RiderCardsSection";
-import UnpaidBalanceCard from "@/components/ride/UnpaidBalanceCard";
 import Modal from "@/components/ui/Modal";
-import { Avatar } from "@/components/ui/bits";
+import { Avatar, money } from "@/components/ui/bits";
 import { apiFetch } from "@/lib/archive-fetch";
 import { signOut, useSession } from "@/lib/archive-auth";
 
 const PANELS = {
   profile: ["Mon profil", () => <ProfileCard only />],
-  cards: ["Cartes bancaires", () => <RiderCardsSection />],
-  debts: ["Solde à régulariser", () => <UnpaidBalanceCard showEmpty />],
-  support: ["Assistance StrasDrive", () => <PersonalSupport alwaysOpen />],
-  data: ["Mes données personnelles", () => <PersonalDataCard support={false} />],
+  cards: ["Portefeuille", () => <><RiderCardsSection /><RiderPayments /></>],
+  debts: ["Solde à régulariser", ({ open }) => <DebtSteps onContest={(debt) => open("support", { topic: "Un paiement", about: `${debt.label}, ${new Date(debt.createdAt).toLocaleDateString("fr-FR")}`, text: "Ce montant me paraît faux : " })} />],
+  support: ["Assistance", ({ start }) => <HelpDesk start={start} />],
+  data: ["Mes données", ({ open }) => <MyData onPanel={open} />],
 };
 
 function RiderProfilePage() {
   const { data: session } = useSession();
   const [loaded, setLoaded] = useState(null);
   const [panel, setPanel] = useState(null);
+  const [start, setStart] = useState(null);
+  const [due, setDue] = useState(0);
+  const open = (name, from = null) => { setStart(from); setPanel(name); };
+  useEffect(() => {
+    if (panel) return;
+    apiFetch("/api/riders/me/debts").then((res) => res.json()).then((data) => setDue((data.debts || []).reduce((sum, debt) => sum + debt.dueCents, 0))).catch(() => {});
+  }, [panel]);
   // Relu à chaque retour sur le menu : nom, photo et note à jour.
   useEffect(() => {
     if (panel) return undefined;
@@ -59,10 +68,10 @@ function RiderProfilePage() {
           <MenuCard icon={Car} title="Devenir chauffeur" text="Rejoindre StrasDrive" href="/become-driver" highlighted />
         )}
         <MenuCard icon={Clock} title="Mes courses" text="Historique et reçus" href="/rides" />
-        <MenuCard icon={CreditCard} title="Cartes bancaires" text="Ajouter ou supprimer une carte" onClick={() => setPanel("cards")} />
-        <MenuCard icon={ReceiptText} title="Solde à régulariser" text="Frais en attente de paiement" onClick={() => setPanel("debts")} />
-        <MenuCard icon={HelpCircle} title="Assistance StrasDrive" text="Mes demandes et réclamations" onClick={() => setPanel("support")} />
-        <MenuCard icon={ShieldCheck} title="Mes données personnelles" text="Télécharger ou supprimer mon compte" onClick={() => setPanel("data")} />
+        <MenuCard icon={CreditCard} title="Portefeuille" text="Cartes et paiements" onClick={() => open("cards")} />
+        {due > 0 && <MenuCard icon={ReceiptText} title="Solde à régulariser" text={<span style={{ color: "#ff5c5c", fontWeight: 600 }}>{money(due / 100)} à payer</span>} onClick={() => open("debts")} />}
+        <MenuCard icon={HelpCircle} title="Assistance" text="Une question, un problème" onClick={() => open("support")} />
+        <MenuCard icon={ShieldCheck} title="Mes données" text="Autorisations, téléchargement, suppression" onClick={() => open("data")} />
         <MenuCard icon={FileText} title="Conditions d’utilisation" text="Règles, prix et annulation" href="/terms" />
         <MenuCard icon={Info} title="Mentions légales" text="Informations sur StrasDrive" href="/mentions-legales" />
       </nav>
@@ -70,7 +79,7 @@ function RiderProfilePage() {
         <LogOut size={16} aria-hidden="true" /> Se déconnecter
       </button>
       <Modal open={Boolean(panel)} onClose={() => setPanel(null)} title={title} maxWidth={560}>
-        {Content ? <Content /> : null}
+        {Content ? <Content key={panel} open={open} start={start} /> : null}
       </Modal>
     </div>
   );

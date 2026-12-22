@@ -4,7 +4,7 @@ export const DAY_NAMES = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "ve
 /** Transport number of a week's ride created from a recurring trip. */
 export const RECURRING_NUMBER = "RECURRENT";
 /** The search for a driver starts this long before the pickup time… */
-export const LAUNCH_BEFORE_MS = 15 * 60 * 1000;
+export const LAUNCH_BEFORE_MS = 10 * 60 * 1000;
 /** …and goes on until this long after it. */
 export const SEARCH_AFTER_MS = 5 * 60 * 1000;
 /** The confirmed driver is reminded this long before. */

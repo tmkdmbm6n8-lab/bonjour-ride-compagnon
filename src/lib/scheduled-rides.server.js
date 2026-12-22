@@ -215,7 +215,7 @@ async function located(address, coordinates) {
 let lastRun = 0;
 /**
  * Chaque minute : prépare la semaine des trajets récurrents, rappelle le chauffeur confirmé,
- * puis lance la recherche un quart d'heure avant l'heure réservée.
+ * puis lance la recherche 10 minutes avant l'heure réservée.
  * `launch` crée la vraie course (voir launchScheduledRide dans vtc.server.js).
  */
 export async function runScheduledRides(admin, launch, now = Date.now()) {
@@ -237,7 +237,7 @@ export async function runScheduledRides(admin, launch, now = Date.now()) {
     const step = reservationStep(row, now);
     try {
       if (step === "remind" && (await once(admin, "remind", row.id)))
-        await notify(admin, row.favorite_driver_id, `Réservation à ${hour(row.scheduled_at)}`, "Restez en ligne et sans course : elle vous sera proposée 15 minutes avant.", "reservation_reminder", "/driver/reservations");
+        await notify(admin, row.favorite_driver_id, `Réservation à ${hour(row.scheduled_at)}`, "Restez en ligne et sans course : elle vous sera proposée 10 minutes avant.", "reservation_reminder", "/driver/reservations");
       if (step !== "launch") continue;
       const rideId = stableId("ride", row.id);
       if (required(await admin.from("rides").select("id").eq("id", rideId).limit(1)).length) continue;

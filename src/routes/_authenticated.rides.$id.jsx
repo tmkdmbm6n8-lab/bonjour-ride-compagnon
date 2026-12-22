@@ -1,163 +1,71 @@
-import RideDispute from '@/components/ride/RideDispute';
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { ChevronRight, Heart, MessageCircle, ReceiptText, Repeat2 } from "lucide-react";
+import RideDispute from "@/components/ride/RideDispute";
+import RideSafety from "@/components/ride/RideSafety";
+import Receipt from "@/components/rider/Receipt";
 import CloseControl from "@/components/ui/CloseControl";
-import InvoiceRequest from '@/components/ride/InvoiceRequest';
-import ReceiptDownload from '@/components/ride/ReceiptDownload';
-import RideSafety from '@/components/ride/RideSafety';
-import Link from '@/lib/archive-navigation';
-import {createFileRoute} from '@tanstack/react-router';
-import { drawableRoute } from '@/lib/utils/route-display';
-import RiderLayout from '@/components/RiderLayout';
-import {apiFetch as fetch} from '@/lib/archive-fetch';
-'use client';
+import RiderLayout from "@/components/RiderLayout";
+import MapView from "@/components/ArchiveMap";
+import { Avatar, money } from "@/components/ui/bits";
+import { useToast } from "@/components/ui/Toast";
+import Link, { useParams, useRouter } from "@/lib/archive-navigation";
+import { apiFetch as fetch } from "@/lib/archive-fetch";
+import { drawableRoute } from "@/lib/utils/route-display";
+import { saveRideDraft } from "@/lib/ride-draft";
+import "@/styles/rider-pages.css";
 
-import { useEffect, useState } from 'react';
-import { useParams, useRouter } from '@/lib/archive-navigation';
-import { Circle, MapPin } from 'lucide-react';
-import MapView from '@/components/ArchiveMap';
-import { RideStatusBadge, Avatar, Stars, Loading, VEHICLE_LABELS, money } from '@/components/ui/bits';
-import { formatDate, formatDistance, formatDuration } from '@/lib/utils/geo';
-import { paymentMethodLabel } from '@/lib/vtc-pricing';
+const hour = (at) => at ? new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
 
 function RideDetailPage() {
   const { id } = useParams();
   const router = useRouter();
-  const [data, setData] = useState(null);
+  const toast = useToast();
+  const [ride, setRide] = useState(null);
   const [notFound, setNotFound] = useState(false);
-
+  const [receipt, setReceipt] = useState(false);
+  const [favorite, setFavorite] = useState(null); // { current, canAdd }
   useEffect(() => {
     let ignore = false;
-    (async () => {
-      try {
-        const res = await fetch(`/api/rides/${id}`);
-        if (!res.ok) { if (!ignore) setNotFound(true); return; }
-        const payload = await res.json();
-        if (!ignore) setData(payload);
-      } catch {
-        if (!ignore) setNotFound(true);
-      }
-    })();
+    fetch(`/api/rides/${id}`).then(async (res) => { if (!res.ok) throw new Error(); const data = await res.json(); if (!ignore) setRide(data.ride); }).catch(() => { if (!ignore) setNotFound(true); });
+    // Le cœur n'apparaît que pour un chauffeur qui peut devenir favori.
+    Promise.all([fetch("/api/riders/me/favorite").then((r) => r.json()), fetch("/api/riders/me/recent-drivers").then((r) => r.json())])
+      .then(([mine, recent]) => { if (!ignore) setFavorite({ current: mine.driver?.id || null, ids: (recent.drivers || []).map((d) => d.id) }); }).catch(() => {});
     return () => { ignore = true; };
   }, [id]);
-
-  if (notFound) {
-    return (
-      <div className="content-pad">
-        <p className="muted">Course introuvable.</p>
-      </div>
-    );
+  if (notFound) return <div className="rp"><p className="rp-empty">Course introuvable.</p></div>;
+  if (!ride) return <div className="rp"><p className="rp-empty">Chargement…</p></div>;
+  const done = ride.status === "completed";
+  const paid = done || ride.fare?.cancellationFee > 0;
+  const mine = favorite?.current && favorite.current === ride.driver?.id;
+  async function addFavorite() {
+    if (favorite.current && !window.confirm(`Remplacer votre chauffeur favori par ${ride.driver.name} ?`)) return;
+    const res = await fetch("/api/riders/me/favorite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ driverId: ride.driver.id, confirmReplacement: Boolean(favorite.current), expectedDriverId: favorite.current }) });
+    const data = await res.json();
+    if (!res.ok || data.error || data.requiresConfirmation) return toast(data.error || "Impossible d’ajouter ce chauffeur", "error");
+    setFavorite({ ...favorite, current: ride.driver.id });
+    toast(`${ride.driver.name} est votre chauffeur favori`, "success");
   }
-
-  if (!data) return <div className="content-pad"><Loading /></div>;
-
-  const { ride } = data;
-
-  return (
-    <div className="content-pad" style={{ maxWidth: 760 }}>
-      <CloseControl className="mb-4" onClick={() => router.back()} label="Retour aux courses" />
-
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h1 className="page-title">{VEHICLE_LABELS[ride.vehicleType]}</h1>
-          <p className="page-sub">{formatDate(ride.createdAt)}</p>
-        </div>
-        <RideStatusBadge status={ride.status} />
-      </div>
-
-      <div className="card" style={{ height: 260, overflow: 'hidden', position: 'relative' }}>
-        <MapView
-          center={{ lat: ride.pickup.lat, lng: ride.pickup.lng }}
-          pickup={{ lat: ride.pickup.lat, lng: ride.pickup.lng }}
-          dropoff={{ lat: ride.dropoff.lat, lng: ride.dropoff.lng }}
-          routeGeometry={drawableRoute(ride.route?.geometry)}
-          fit
-        />
-      </div>
-
-      <div className="card card-pad mt-4">
-        <div className="flex-col gap-2 small">
-          <div className="flex gap-2">
-            <Circle size={14} style={{ marginTop: 3, color: 'var(--ink-950)', flexShrink: 0 }} />
-            <span>{ride.pickup.address}</span>
-          </div>
-          <div className="flex gap-2">
-            <MapPin size={14} style={{ marginTop: 3, color: 'var(--gold-600)', flexShrink: 0 }} />
-            <span>{ride.dropoff.address}</span>
-          </div>
-        </div>
-        <div className="flex gap-4 mt-3 tiny muted">
-          <span>{formatDistance(ride.route?.distanceMeters || 0)}</span>
-          <span>{formatDuration(ride.route?.durationSeconds || 0)}</span>
-        </div>
-      </div>
-
-      {ride.driver && (
-        <div className="card card-pad mt-4 flex items-center gap-3">
-          <Avatar name={ride.driver.name} src={ride.driver.avatar} />
-          <div className="flex-1">
-            <div style={{ fontWeight: 700 }}>{ride.driver.name}</div>
-            <Stars value={ride.driver.rating} />
-          </div>
-          <div className="text-right small muted">
-            {ride.driver.vehicle?.color} {ride.driver.vehicle?.make} {ride.driver.vehicle?.model}
-            <div className="badge badge-neutral mt-1">{ride.driver.vehicle?.plate}</div>
-          </div>
-        </div>
-      )}
-
-      {(ride.status === 'completed' || ride.fare?.cancellationFee > 0) && (
-        <div className="card card-pad mt-4">
-          <h3 className="small mb-3" style={{ fontWeight: 700 }}>Reçu</h3>
-          <div className="flex-col gap-1 small">
-            {ride.status === 'completed' ? (
-              <>
-                <Row label="Prise en charge" value={money(ride.fare.baseFare)} />
-                <Row label="Distance" value={money(ride.fare.distanceFare)} />
-                <Row label="Durée" value={money(ride.fare.timeFare)} />
-                {ride.fare.minimumFareSupplement > 0 && <Row label="Application du prix minimum" value={money(ride.fare.minimumFareSupplement)} />}
-                {ride.fare.supplement > 0 && <Row label="Supplément" value={money(ride.fare.supplement)} />}
-                {ride.fare.surgeFare > 0 && <Row label={`Majoration ${ride.fare.surgeMultiplier}×`} value={money(ride.fare.surgeFare)} />}
-                <Row label="Frais de réservation" value={money(ride.fare.bookingFee)} />
-                {ride.fare.driverFloorSupplement > 0 && <Row label="Complément rémunération minimale chauffeur" value={money(ride.fare.driverFloorSupplement)} />}
-                {ride.fare.pickupWaiting?.amount > 0 && <Row label="Attente à la prise en charge" value={money(ride.fare.pickupWaiting.amount)} />}
-                {ride.fare.discount > 0 && <Row label="Remise" value={`−${money(ride.fare.discount)}`} />}
-                <div style={{ borderTop: '1px solid var(--border)', marginTop: 8, paddingTop: 8 }}>
-                  <Row label={<b>Total ({paymentMethodLabel(ride.payment?.method)})</b>} value={<b>{money(ride.fare.total)}</b>} />
-                </div>
-              </>
-            ) : (
-              <Row label="Frais d’annulation" value={money(ride.fare.cancellationFee)} />
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="card card-pad mt-4 flex-col gap-3">
-        <RideDispute key={`dispute-${ride.id}`} ride={ride} />
-        <ReceiptDownload ride={ride}/>
-        <InvoiceRequest key={ride.id} ride={ride}/>
-        <RideSafety ride={ride}/>
-        <Link href={`/contact?topic=ride_issue&ride=${encodeURIComponent(ride.id)}`} className="btn btn-ghost btn-sm">Réclamation ou objet oublié</Link>
-        <Link href={`/contact?topic=payments&ride=${encodeURIComponent(ride.id)}`} className="btn btn-ghost btn-sm">Question sur ce paiement ou demande de facture</Link>
-      </div>
-
-      {ride.rating?.byRider && (
-        <div className="card card-pad mt-4">
-          <h3 className="small mb-2" style={{ fontWeight: 700 }}>Votre note</h3>
-          <Stars value={ride.rating.byRider} />
-          {ride.rating.riderComment && <p className="small muted mt-2">“{ride.rating.riderComment}”</p>}
-        </div>
-      )}
+  function again() {
+    saveRideDraft({ pickup: ride.pickup, dropoff: ride.dropoff, pickupText: ride.pickup?.address || "", dropoffText: ride.dropoff?.address || "" });
+    router.push("/dashboard");
+  }
+  return <div className="rp">
+    <div className="rp-head"><h1>Votre course</h1><CloseControl onClick={() => router.back()} label="Retour aux courses" /></div>
+    <div className="rp-ride"><div className="rp-mapbox"><MapView center={ride.pickup} pickup={ride.pickup} dropoff={ride.dropoff} routeGeometry={drawableRoute(ride.route?.geometry)} fit /></div>
+      <div className="rp-ride-body"><span className="rp-grow"><small>{new Date(ride.completedAt || ride.createdAt).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</small><b>{money((done ? ride.fare?.total : ride.fare?.cancellationFee) || 0)}</b></span><small className={done ? "rp-ok" : ride.status === "cancelled" ? "rp-bad" : ""} style={{ fontWeight: 600 }}>{done ? "Terminée" : ride.status === "cancelled" ? "Annulée" : "En cours"}</small></div></div>
+    <div className="rp-box" style={{ marginTop: 11 }}><div className="rp-row"><span className="rp-grow"><small>Départ</small><b>{ride.pickup?.address}</b></span><small>{hour(ride.started_at)}</small></div><div className="rp-row"><span className="rp-grow"><small>Arrivée</small><b>{ride.dropoff?.address}</b></span><small>{hour(ride.completedAt)}</small></div></div>
+    {ride.driver && <div className="rp-box"><div className="rp-row"><Avatar name={ride.driver.name} src={ride.driver.avatar} /><span className="rp-grow"><b>{ride.driver.name}</b><small>{[[ride.driver.vehicle?.make, ride.driver.vehicle?.model].filter(Boolean).join(" "), ride.rating?.byRider ? `votre note ${ride.rating.byRider} ★` : ""].filter(Boolean).join(" · ")}</small></span>
+      {done && (mine || favorite?.ids.includes(ride.driver.id)) && <button type="button" className="rp-round" disabled={mine} onClick={addFavorite} aria-label={mine ? "Votre chauffeur favori" : "Ajouter en favori"}><Heart size={19} fill={mine ? "currentColor" : "none"} /></button>}</div></div>}
+    <div className="rp-box">
+      {paid && <button type="button" className="rp-row" onClick={() => setReceipt(true)}><ReceiptText size={20} /><span className="rp-grow"><b>Reçu et facture</b></span><ChevronRight size={18} /></button>}
+      <Link href={`/contact?topic=ride_issue&ride=${encodeURIComponent(ride.id)}`} className="rp-row"><MessageCircle size={20} /><span className="rp-grow"><b>Objet oublié ou question</b></span><ChevronRight size={18} /></Link>
     </div>
-  );
-}
-
-function Row({ label, value }) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="muted">{label}</span>
-      <span className="mono-nums">{value}</span>
-    </div>
-  );
+    {done && <div style={{ marginTop: 11 }}><RideDispute key={`dispute-${ride.id}`} ride={ride} /></div>}
+    <div style={{ marginTop: 11 }}><RideSafety ride={ride} /></div>
+    <button type="button" className="rp-btn white" onClick={again}><Repeat2 size={18} />Refaire ce trajet</button>
+    <Receipt ride={receipt ? ride : null} onClose={() => setReceipt(false)} />
+  </div>;
 }
 
 export const Route=createFileRoute('/_authenticated/rides/$id')({head:()=>({meta:[{title:"Détail de course · StrasDrive"},{name:'description',content:"StrasDrive — détail de course, service de mise en relation VTC et tarifs en euros."},{property:'og:title',content:"Détail de course · StrasDrive"},{property:'og:description',content:"StrasDrive — détail de course, service de mise en relation VTC et tarifs en euros."},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:() => <RiderLayout><RideDetailPage/></RiderLayout>});

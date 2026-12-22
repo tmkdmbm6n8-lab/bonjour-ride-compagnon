@@ -552,6 +552,8 @@ fun OfferView(model: DriverModel, offer: Json) {
             Spacer(Modifier.weight(1f))
             PriceText(price)
         }
+        if (offer.s("scheduledAt").isNotEmpty())
+            Text("Réservé pour ${parseIso(offer.s("scheduledAt"))?.let { formatDate(it, "HH:mm") } ?: ""}", style = txt(17f, FontWeight.Bold), modifier = Modifier.padding(top = 14.dp))
         Text("Prise en charge à ${maxOf(1, offer.i("etaMinutes"))} min · ${kmLabel(offer.d("distanceToPickupMeters"))}",
             style = txt(14f, color = soft), modifier = Modifier.padding(top = 16.dp, bottom = 12.dp))
         OfferMiniMap(offer, Modifier.weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)))

@@ -330,6 +330,7 @@ function DriversAdmin() {
                     ) : (
                       <span className="badge badge-warning badge-dot">En attente</span>
                     )}
+                    {!d.isApproved && d.userId?.balance > 0 && <small style={{ display: 'block', marginTop: 4 }}>{d.userId.balance.toFixed(2).replace('.', ',')} € à verser lundi</small>}
                   </td>
                   <td>
                     <button

@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowUp, Car, ChevronRight, CreditCard, MessageCircle, ShoppingBag, UserRound } from "lucide-react";
+import { money } from "@/components/ui/bits";
+import { apiFetch } from "@/lib/archive-fetch";
+import "@/styles/rider-pages.css";
+
+const TOPICS = [["Une course", "Trajet, chauffeur, retard", Car, true], ["Un paiement", "Prix, reçu, carte", CreditCard, true], ["Objet oublié", "Dans la voiture", ShoppingBag, true], ["Mon compte", "Profil, connexion", UserRound, false]];
+const short = (address) => String(address || "Course").split(",")[0];
+const total = (ride) => money((ride.status === "completed" ? ride.fare?.total : ride.fare?.cancellationFee) || 0);
+const stamp = (at) => at ? new Date(at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+const rideText = (ride) => `${short(ride.dropoff?.address)}, ${new Date(ride.completedAt || ride.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`;
+
+function RideLine({ ride, hint, onClick }) {
+  const at = new Date(ride.completedAt || ride.createdAt);
+  return <button type="button" className="rp-row" onClick={onClick}><span className="rp-date"><b>{at.getDate()}</b><span>{at.toLocaleDateString("fr-FR", { month: "short" })}</span></span><span className="rp-grow">{hint && <small>{hint}</small>}<b>{short(ride.dropoff?.address)} · {total(ride)}</b>{!hint && <small>{at.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}{ride.driver?.name ? ` · avec ${ride.driver.name}` : ""}</small>}</span><ChevronRight size={18} /></button>;
+}
+
+/** Assistance : choisir son problème, la course concernée, puis écrire. `start` ouvre directement une demande. */
+export default function HelpDesk({ start = null }) {
+  const [rows, setRows] = useState(null);
+  const [rides, setRides] = useState([]);
+  const [step, setStep] = useState(start ? { topic: start.topic, about: start.about, text: start.text } : null); // {topic, needsRide} puis {topic, about}
+  const [openId, setOpenId] = useState("");
+  const [text, setText] = useState(start?.text || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const end = useRef(null);
+  const load = useCallback(async () => {
+    try { const res = await apiFetch("/api/users/me/support?page=0"); const data = await res.json(); if (!res.ok) throw new Error(data.error); setRows(data.requests || []); }
+    catch (e) { setError(e.message || "Vos messages ne se chargent pas."); setRows((old) => old || []); }
+  }, []);
+  useEffect(() => {
+    load();
+    apiFetch("/api/rides?page=1&limit=10&view=rider").then((res) => res.json()).then((data) => setRides((data.rides || []).filter((ride) => ["completed", "cancelled"].includes(ride.status)))).catch(() => {});
+  }, [load]);
+  useEffect(() => { if (!openId) return undefined; const timer = setInterval(load, 15000); return () => clearInterval(timer); }, [openId, load]);
+  const open = rows?.find((row) => row.id === openId);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [openId, open?.messages?.length]);
+  async function send(event) {
+    event.preventDefault();
+    if (busy || !text.trim()) return;
+    setBusy(true); setError("");
+    try {
+      const res = await apiFetch("/api/users/me/support", { method: "POST", body: JSON.stringify(open ? { id: open.id, text } : { subject: step.about ? `${step.topic} — ${step.about}` : step.topic, text }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Envoi impossible. Réessayez.");
+      setText(""); setStep(null); await load();
+      if (data.thread?.id) setOpenId(data.thread.id);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  const back = () => { setStep(null); setOpenId(""); setText(""); setError(""); };
+  const title = (name) => <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}><button type="button" className="rp-round" onClick={back} aria-label="Retour"><ArrowLeft size={20} /></button><b style={{ fontSize: 17 }}>{name}</b></div>;
+  const write = <form className="rp-write" onSubmit={send}><textarea rows={1} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Votre message" aria-label="Votre message" /><button type="submit" className="rp-round white" disabled={busy || !text.trim()} aria-label="Envoyer"><ArrowUp size={20} /></button></form>;
+  if (open) return <div className="rp-modal">{title(open.subject)}
+    {(open.messages || []).map((m, i) => <div key={m.id || i} className={`rp-bubble ${m.from === "admin" ? "" : "me"}`}>{m.text}<small>{m.from === "admin" ? "Assistance · " : ""}{stamp(m.createdAt)}</small></div>)}
+    <span ref={end} />{error && <p role="alert" className="rp-error">{error}</p>}{write}</div>;
+  if (step?.needsRide) return <div className="rp-modal">{title(step.topic)}<h2 className="rp-title">Quelle course ?</h2><div className="rp-box">{rides.map((ride) => <RideLine key={ride.id} ride={ride} onClick={() => setStep({ topic: step.topic, about: rideText(ride) })} />)}<button type="button" className="rp-row" onClick={() => setStep({ topic: step.topic })}><span className="rp-grow"><b>Une autre course, ou aucune</b></span><ChevronRight size={18} /></button></div></div>;
+  if (step) return <div className="rp-modal">{title(step.topic)}{step.about && <p className="rp-note" style={{ margin: "0 4px 8px" }}><Car size={18} />{step.about}</p>}<div className="rp-bubble">{step.topic === "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. Nous demandons à votre chauffeur." : "Expliquez-nous ce qui s’est passé. Nous vous répondons ici."}<small>Assistance StrasDrive</small></div>{error && <p role="alert" className="rp-error">{error}</p>}{write}</div>;
+  return <div className="rp-modal">
+    {rides[0] && <div className="rp-box"><RideLine ride={rides[0]} hint="Un souci avec cette course ?" onClick={() => setStep({ topic: "Une course", about: rideText(rides[0]) })} /></div>}
+    <h2 className="rp-title">Comment peut-on vous aider ?</h2>
+    <div className="rp-tiles">{TOPICS.map(([name, hint, Icon, needsRide]) => <button key={name} type="button" className="rp-tile" onClick={() => setStep({ topic: name, needsRide: needsRide && rides.length > 0 })}><Icon size={25} /><span><b>{name}</b><small>{hint}</small></span></button>)}</div>
+    <h2 className="rp-title">Mes messages</h2>
+    <div className="rp-box">{rows === null ? <p className="rp-empty">Chargement…</p> : !rows.length ? <p className="rp-empty">Aucun message pour le moment.</p> : rows.map((row) => { const last = row.messages?.[row.messages.length - 1]; const answered = last?.from === "admin"; return <button key={row.id} type="button" className="rp-row" onClick={() => setOpenId(row.id)}><span className="rp-ic"><MessageCircle size={19} /></span><span className="rp-grow"><b style={{ display: "block", whiteSpace: "nowrap" }}>{row.subject}</b><small style={{ whiteSpace: "nowrap" }}>{answered ? "Assistance" : "Vous"} : {last?.text}</small></span><small className={row.status === "resolved" ? "" : answered ? "rp-ok" : "rp-warn"} style={{ fontWeight: 600 }}>{row.status === "resolved" ? "Terminé" : answered ? "Répondu" : "En attente"}</small></button>; })}</div>
+    <p className="rp-note">Pour une urgence, appelez le 17, le 15 ou le 112.</p>
+    {error && <p role="alert" className="rp-error">{error}</p>}
+  </div>;
+}
