@@ -563,7 +563,7 @@ struct ChatView: View {
             .navigationBarItems(
                 leading: Button { CallCenter.shared.start(ride: rideId, me: me) } label: { Label("Appeler", systemImage: "phone.fill").labelStyle(.titleAndIcon) }
                     .foregroundColor(Theme.accent).disabled(calls.active),
-                trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.accent)
+                trailing: Button { presentation.wrappedValue.dismiss() } label: { Image(systemName: "xmark") }.foregroundColor(.white).accessibilityLabel("Fermer")
             )
         }
         .accentColor(Theme.accent)

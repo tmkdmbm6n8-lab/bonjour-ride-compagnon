@@ -531,18 +531,60 @@ struct Row: View {
     }
 }
 
+/// Bouton X rond, le même sur toutes les pages : ferme ou revient en arrière.
+struct CloseX: View {
+    let action: () -> Void
+    init(_ action: @escaping () -> Void) { self.action = action }
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                .frame(width: 44, height: 44).background(Circle().fill(Theme.raised)).overlay(Circle().stroke(Theme.line, lineWidth: 1))
+        }.buttonStyle(PlainButtonStyle()).accessibilityLabel("Fermer")
+    }
+}
+
+/// Titre et X sur la même ligne, collés sous la barre d'état.
+struct PageHeader: View {
+    let title: String
+    var close: (() -> Void)?
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(title).font(.system(size: 28, weight: .bold)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
+            if let close = close { CloseX(close) }
+        }
+        .frame(minHeight: 44).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+    }
+}
+
+/// Page : le titre et le X restent en haut, seul le contenu défile. Le X apparaît dès que la page a été ouverte depuis une autre.
 struct Screen<Content: View>: View {
     let title: String
+    let onClose: (() -> Void)?
     let content: Content
-    init(_ title: String, @ViewBuilder _ content: () -> Content) { self.title = title; self.content = content() }
+    @Environment(\.presentationMode) private var presentation
+    init(_ title: String, onClose: (() -> Void)? = nil, @ViewBuilder _ content: () -> Content) { self.title = title; self.onClose = onClose; self.content = content() }
+
+    private var close: (() -> Void)? {
+        if let onClose = onClose { return onClose }
+        return presentation.wrappedValue.isPresented ? { presentation.wrappedValue.dismiss() } : nil
+    }
+
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) { content }.padding(16)
+            VStack(spacing: 0) {
+                PageHeader(title: title, close: close)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) { content }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+                }
             }
         }
-        .navigationBarTitle(title, displayMode: .large)
+        .navigationBarHidden(true)
+        // Glisser depuis le bord gauche revient aussi en arrière, comme avec la barre d'Apple.
+        .simultaneousGesture(DragGesture(minimumDistance: 25).onEnded { g in
+            if g.startLocation.x < 28, g.translation.width > 80, abs(g.translation.height) < 60 { close?() }
+        })
     }
 }
 
@@ -696,7 +738,7 @@ struct PlaceSearchView: View {
                 }.padding(16)
             }
             .navigationBarTitle(title, displayMode: .inline)
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.accent))
+            .navigationBarItems(trailing: Button { presentation.wrappedValue.dismiss() } label: { Image(systemName: "xmark") }.foregroundColor(.white).accessibilityLabel("Fermer"))
         }
         .accentColor(Theme.accent)
     }

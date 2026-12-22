@@ -314,7 +314,7 @@ struct FleetSpaceView: View {
                 HStack {
                     Text(name).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
                     Spacer()
-                    Button("Fermer") { menu = false }.foregroundColor(Theme.accent)
+                    CloseX { menu = false }
                 }.padding(.bottom, 8)
                 ForEach(["Pilotage", "Équipe", "Argent", "Société"], id: \.self) { section in
                     Text(section).font(.system(size: 13)).foregroundColor(Theme.muted).padding(.top, 10)
@@ -1035,7 +1035,7 @@ private struct FleetDriverDocs: View {
 
     var body: some View {
         NavigationView {
-            Screen(driver.s("name", "Chauffeur")) {
+            Screen(driver.s("name", "Chauffeur"), onClose: { presentation.wrappedValue.dismiss() }) {
                 ErrorText(message: error)
                 if loading { FleetLoading() }
                 ForEach(Array(documents.enumerated()), id: \.offset) { _, d in
@@ -1062,7 +1062,6 @@ private struct FleetDriverDocs: View {
                     }
                 }
             }
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.accent))
         }
         .accentColor(Theme.accent)
         .task {

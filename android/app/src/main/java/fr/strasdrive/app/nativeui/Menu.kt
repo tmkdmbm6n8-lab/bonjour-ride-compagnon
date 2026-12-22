@@ -195,7 +195,7 @@ private fun FoldGroup(title: String, items: List<Fold>) = Block(title) {
 
 /** « Assistance StrasDrive » : réponses immédiates, puis discussion avec l'équipe, sans passer par l'Inbox. */
 @Composable
-fun DriverSupportView(showBack: Boolean = true) {
+fun DriverSupportView(onClose: (() -> Unit)? = null) {
     var threads by remember { mutableStateOf(listOf<Json>()) }
     var error by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
@@ -204,7 +204,7 @@ fun DriverSupportView(showBack: Boolean = true) {
     LaunchedEffect(tick) {
         try { threads = NativeAPI.call("GET", "/drivers/me/inbox?page=1").a("threads"); error = "" } catch (e: Exception) { error = e.userMessage() }
     }
-    Screen("Assistance", showBack) {
+    Screen("Assistance", onClose = onClose) {
         GoldButton("Écrire à l’équipe", icon = Lucide.MessagesSquare) { compose = true }
         ErrorText(error)
         if (threads.isNotEmpty()) Block("Vos discussions") {

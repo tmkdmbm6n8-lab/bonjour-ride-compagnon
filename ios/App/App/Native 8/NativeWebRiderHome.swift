@@ -816,7 +816,11 @@ private struct CancelSheet: View {
             panelBg.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Annuler cette course ?").font(.system(size: 20, weight: .bold)).foregroundColor(.white).padding(.bottom, 4)
+                    HStack {
+                        Text("Annuler cette course ?").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                        Spacer(minLength: 8)
+                        CloseX { presentation.wrappedValue.dismiss() }
+                    }.padding(.bottom, 4)
                     if let p = policy {
                         if p.b("enabled") && p.d("fee") > 0 { Text("Des frais d’annulation de \(euro(p.d("fee"))) s’appliquent.").foregroundColor(.white) }
                         else if ride.s("status") == "arrived" { Text("Des frais d’annulation tardive peuvent s’appliquer : 3,00 € selon les conditions de la course.").foregroundColor(.white) }
@@ -875,7 +879,11 @@ private struct CompletedSheet: View {
             panelBg.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Course terminée").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    HStack {
+                        Text("Course terminée").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                        Spacer(minLength: 8)
+                        CloseX(onDone)
+                    }
                     VStack(spacing: 4) {
                         line("Prise en charge + distance + durée", fare.d("baseFare") + fare.d("distanceFare") + fare.d("timeFare"))
                         if fare.d("minimumFareSupplement") > 0 { line("Application du prix minimum", fare.d("minimumFareSupplement")) }

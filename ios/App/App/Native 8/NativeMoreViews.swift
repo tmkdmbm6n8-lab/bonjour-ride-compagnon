@@ -266,7 +266,7 @@ struct DocumentUploadView: View {
 
     var body: some View {
         NavigationView {
-            Screen(spec.label) {
+            Screen(spec.label, onClose: { presentation.wrappedValue.dismiss() }) {
                 Button { picking = true } label: { Label(file == nil ? "Choisir un fichier (PDF ou photo)" : file!.lastPathComponent, systemImage: "doc.fill") }
                     .buttonStyle(GoldButtonStyle(filled: false))
                 if let kind = spec.date {
@@ -277,7 +277,6 @@ struct DocumentUploadView: View {
                 Button { send() } label: { if sending { ProgressView() } else { Text("Envoyer le document") } }
                     .buttonStyle(GoldButtonStyle()).disabled(sending || file == nil)
             }
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.accent))
         }
         .accentColor(Theme.accent)
         .sheet(isPresented: $picking) { DocumentPicker { file = $0 } }

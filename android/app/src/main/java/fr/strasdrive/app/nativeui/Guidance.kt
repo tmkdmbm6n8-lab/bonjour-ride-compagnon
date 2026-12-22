@@ -935,7 +935,7 @@ private fun PinSheet(model: GuidanceModel, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     FullSheet(onDismiss) {
         Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("PIN du passager", style = txt(20f, FontWeight.Bold, Color.White))
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("PIN du passager", style = txt(20f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f)); CloseCircle(onDismiss, 44.dp) }
             Text("Demandez au passager son PIN à 4 chiffres.", style = txt(14f, color = soft))
             BasicTextField(
                 value = model.pin, onValueChange = { v -> model.pin = v.filter { it.isDigit() }.take(4) }, singleLine = true,
@@ -952,7 +952,6 @@ private fun PinSheet(model: GuidanceModel, onDismiss: () -> Unit) {
                     if (model.error.isEmpty()) onDismiss()
                 }
             }
-            Text("Fermer", style = txt(16f, color = soft), modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp))
         }
     }
 }
@@ -964,7 +963,7 @@ private fun FinishSheet(model: GuidanceModel, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { model.error = "" }
     FullSheet(onDismiss) {
         Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Terminer cette course ?", style = txt(22f, FontWeight.Bold, Color.White))
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Terminer cette course ?", style = txt(22f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f)); CloseCircle(onDismiss, 44.dp) }
             Text("Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination prévue.", style = txt(15f, color = soft))
             if (model.error.isNotEmpty()) Text(model.error, style = txt(14f, color = Theme.danger))
             Box(

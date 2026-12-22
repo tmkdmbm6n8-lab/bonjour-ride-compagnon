@@ -657,7 +657,11 @@ struct GuidanceOverlayView: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
-                Text("Terminer cette course ?").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                HStack {
+                    Text("Terminer cette course ?").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Spacer(minLength: 8)
+                    CloseX { confirmFinish = false }
+                }
                 Text("Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination prévue.")
                     .font(.system(size: 15)).foregroundColor(soft).fixedSize(horizontal: false, vertical: true)
                 if !model.error.isEmpty { Text(model.error).font(.system(size: 14)).foregroundColor(Theme.danger) }
@@ -694,7 +698,11 @@ struct GuidanceOverlayView: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 16) {
-                Text("PIN du passager").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                HStack {
+                    Text("PIN du passager").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    Spacer(minLength: 8)
+                    CloseX { pinOpen = false }
+                }
                 Text("Demandez au passager son PIN à 4 chiffres.").font(.system(size: 14)).foregroundColor(soft)
                 TextField("••••", text: $model.pin)
                     .keyboardType(.numberPad).multilineTextAlignment(.center)
@@ -712,7 +720,6 @@ struct GuidanceOverlayView: View {
                     }
                 } label: { Text("Démarrer la course") }
                     .buttonStyle(GoldButtonStyle()).disabled(model.busy || model.pin.count != 4)
-                Button("Fermer") { pinOpen = false }.foregroundColor(soft)
             }
             .padding(22)
         }

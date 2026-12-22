@@ -392,7 +392,7 @@ fun DriverIdleView(model: DriverModel) {
             "sos" -> SOSView { modal = null }
         }
     }
-    if (supportOpen) FullSheet({ supportOpen = false }, title = "") { val n = remember { NavStack() }; NavHost(n) { DriverSupportView(showBack = false) } }
+    if (supportOpen) FullSheet({ supportOpen = false }) { DriverSupportView(onClose = { supportOpen = false }) }
 }
 
 /** Règle serveur : à −20 € de solde ou moins, plus de courses en espèces ; sous −25 €, plus de passage en ligne. */

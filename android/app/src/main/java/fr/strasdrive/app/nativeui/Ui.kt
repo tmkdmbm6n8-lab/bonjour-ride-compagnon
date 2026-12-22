@@ -341,28 +341,26 @@ fun NavHost(stack: NavStack, root: @Composable () -> Unit) {
     }
 }
 
-/** Écran avec grand titre, bouton retour s'il est empilé, contenu défilant. */
+/** Titre et X sur la même ligne, collés sous la barre d'état. */
 @Composable
-fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun PageHeader(title: String, onClose: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = txt(if (title.length > 24) 22f else 28f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f).padding(end = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (onClose != null) CloseCircle(onClose, 44.dp)
+    }
+}
+
+/** Page : le titre et le X restent en haut, seul le contenu défile. Le X apparaît dès que la page a été ouverte depuis une autre. */
+@Composable
+fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, onClose: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val nav = LocalNav.current
-    Column(Modifier.fillMaxSize().background(Theme.bg)) {
-        if (showBack && nav.entries.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.clip(CircleShape).clickable { nav.pop() }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = Theme.accent, modifier = Modifier.size(22.dp))
-                }
-            }
-        }
+    Column(Modifier.fillMaxSize().background(Theme.bg).windowInsetsPadding(WindowInsets.statusBars)) {
+        PageHeader(title, onClose ?: if (showBack && nav.entries.isNotEmpty()) { { nav.pop() } } else null)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = if (Theme.driver) 18.dp else 16.dp).padding(top = if (Theme.driver) 28.dp else 24.dp, bottom = 16.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Titre de page du site : 30 px chauffeur (-0,9), 25,6 px passager (-0,64), sous-titre 15,2 px #94A3B8.
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = if (subtitle != null) 8.dp else 0.dp)) {
-                Text(title, style = txt(if (Theme.driver) 30f else 25.6f, FontWeight.Bold, Color.White).copy(letterSpacing = if (Theme.driver) (-0.9).sp else (-0.64).sp))
-                if (subtitle != null) Text(subtitle, style = txt(15.2f, color = rgb(0xA4A9B4)))
-            }
+            if (subtitle != null) Text(subtitle, style = txt(15.2f, color = rgb(0xA4A9B4)))
             content()
             Spacer(Modifier.height(24.dp))
         }
@@ -371,18 +369,13 @@ fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, co
 
 /** Fenêtre plein écran (équivalent de .sheet iOS). */
 @Composable
-fun FullSheet(onDismiss: () -> Unit, title: String? = null, closeLabel: String = "Fermer", content: @Composable ColumnScope.() -> Unit) {
+fun FullSheet(onDismiss: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(
             Modifier.fillMaxSize().background(Theme.bg)
                 .windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars).imePadding(),
         ) {
-            if (title != null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = txt(17f, FontWeight.Bold), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(closeLabel, style = txt(16f, FontWeight.SemiBold, Theme.accent), modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDismiss).padding(8.dp))
-                }
-            }
+            if (title != null) PageHeader(title, onDismiss)
             content()
         }
     }

@@ -8,6 +8,7 @@ import { RideStatusBadge, Loading, money } from "@/components/ui/bits";
 import MapView from "@/components/ArchiveMap";
 import { drawableRoute } from "@/lib/utils/route-display";
 import Modal from "@/components/ui/Modal";
+import CloseControl from "@/components/ui/CloseControl";
 
 const ACTIVE = ["searching", "queued", "accepted", "arrived", "in_progress"];
 
@@ -157,7 +158,7 @@ function RidesPage() {
       </aside>
       <div className="activity-main">
         <section aria-labelledby="activity-upcoming-title">
-          <h1 id="activity-upcoming-title">À venir</h1>
+          <div className="driver-account-heading"><h1 id="activity-upcoming-title">À venir</h1><CloseControl href="/profile" label="Fermer et revenir au menu" /></div>
           {activeLoading ? (
             <Loading label="Chargement de votre course…" />
           ) : activeError ? (

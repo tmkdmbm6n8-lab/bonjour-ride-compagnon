@@ -1,5 +1,6 @@
 import {createFileRoute} from '@tanstack/react-router';
 import DriverLayout from '@/components/DriverLayout';
+import DriverPageClose from '@/components/driver/DriverPageClose';
 import {apiFetch as fetch} from '@/lib/archive-fetch';
 'use client';
 
@@ -33,7 +34,7 @@ function DriverTripsPage() {
 
   return (
     <div className="content-pad" style={{ maxWidth: 760 }}>
-      <h1 className="page-title">Courses</h1>
+      <div className="driver-account-heading"><h1 className="page-title">Courses</h1><DriverPageClose label="Fermer l’historique" /></div>
       <p className="page-sub mb-6">Votre historique de courses</p>
 
       {rides === null && <Loading label="Chargement des courses…" />}

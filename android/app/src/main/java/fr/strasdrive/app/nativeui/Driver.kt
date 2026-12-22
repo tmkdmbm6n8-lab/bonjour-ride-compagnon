@@ -1114,7 +1114,6 @@ fun DriverMenuView() {
     var titleTaps by remember { mutableIntStateOf(0) }
     var lastTitleTap by remember { mutableLongStateOf(0L) }
     var logsOpen by remember { mutableStateOf(false) }
-    var waybillOpen by remember { mutableStateOf(false) }
     var fleetRole by remember { mutableStateOf("") }
     // Relu à chaque retour sur le menu, puis toutes les 20 s.
     LaunchedEffect(nav.entries.isEmpty()) {
@@ -1170,7 +1169,7 @@ fun DriverMenuView() {
             MenuCard(Lucide.SlidersHorizontal, "Préférences de course", "Espèces, note min, GPS") { nav.push { DriverPrefsView() } }
             MenuCard(Lucide.Car, "Véhicule & Documents", "Agrément et assurance") { nav.push { DocumentsView() } }
             if (fleetRole == "driver") MenuCard(Lucide.Users, "Gérer la flotte", "Véhicules, documents et gérant") { nav.push { FleetMemberView() } }
-            MenuCard(Lucide.FileText, "Feuille de route VTC", "Registre officiel de la journée") { waybillOpen = true }
+            MenuCard(Lucide.FileText, "Feuille de route VTC", "Registre officiel de la journée") { nav.push { WaybillView() } }
             MenuCard(Lucide.CircleHelp, "Assistance StrasDrive", "Questions fréquentes et messages") { nav.push { DriverSupportView() } }
             MenuCard(Lucide.ShieldCheck, "Sécurité & Charte", "Urgences, conseils et règles VTC") { nav.push { SafetyView() } }
         }
@@ -1189,7 +1188,6 @@ fun DriverMenuView() {
         Gap(28)
     }
     if (logsOpen) AppLogSheet { logsOpen = false }
-    if (waybillOpen) FullSheet({ waybillOpen = false }, title = "Feuille de route") { val n = remember { NavStack() }; NavHost(n) { WaybillView() } }
     if (confirmSignOut) ConfirmDialog("Se déconnecter ?", null, "Se déconnecter", onConfirm = { Session.signOut() }, onDismiss = { confirmSignOut = false })
 }
 

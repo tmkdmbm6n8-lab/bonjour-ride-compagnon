@@ -1,3 +1,4 @@
+import DriverPageClose from "@/components/driver/DriverPageClose";
 import FleetMember from "./FleetMember";
 import FleetManager, { FleetReviews } from "./FleetManager";
 import "@/styles/fleet-desk.css";
@@ -119,10 +120,9 @@ function FleetAccount() {
   const vehicles = fleet?.vehicles || [];
   if (manager) return <><FleetManager notice={notice} failure={error} fleet={fleet} act={act} busy={busy} submit={submit}/></>;
   return <>
-    <h1>{fleet?.role === "driver" ? "Gérer la flotte" : fleet?.role === "invited" ? "Invitation de flotte" : "Flotte"}</h1>
+    <div className="driver-account-heading"><h1>{fleet?.role === "driver" ? "Gérer la flotte" : fleet?.role === "invited" ? "Invitation de flotte" : "Flotte"}</h1><DriverPageClose /></div>
     {error && <p role="alert" className="input-error-msg">{error}</p>}
     {!fleet && !error && <p>Chargement…</p>}
     {fleet && <FleetMember fleet={{ ...fleet, vehicles }} act={act} busy={busy} />}
-    <a className="btn btn-secondary" href="/driver/menu">Retour au menu chauffeur</a>
   </>;
 }

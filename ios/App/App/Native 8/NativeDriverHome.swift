@@ -494,7 +494,7 @@ struct DriverIdleView: View {
             overlayModal
         }
         .navigationBarHidden(true)
-        .sheet(isPresented: $supportOpen) { NavigationView { DriverSupportView() }.accentColor(Theme.accent) }
+        .sheet(isPresented: $supportOpen) { NavigationView { DriverSupportView(onClose: { supportOpen = false }) }.accentColor(Theme.accent) }
         .onAppear { loadGold(); statusOpen = false }
         .onChange(of: model.online) { on in
             if on { statusOpen = false; return }

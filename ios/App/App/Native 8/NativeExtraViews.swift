@@ -102,7 +102,7 @@ struct NewScheduledView: View {
 
     var body: some View {
         NavigationView {
-            Screen(kind == "transport" ? "Vol ou train" : "Course récurrente") {
+            Screen(kind == "transport" ? "Vol ou train" : "Course récurrente", onClose: { presentation.wrappedValue.dismiss() }) {
                 addressRow("Départ", pickup) { picking = "pickup" }
                 addressRow("Destination", dropoff) { picking = "dropoff" }
                 if kind == "transport" {
@@ -122,7 +122,6 @@ struct NewScheduledView: View {
                 Button { send() } label: { if sending { ProgressView() } else { Text("Réserver") } }
                     .buttonStyle(GoldButtonStyle()).disabled(sending)
             }
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.accent))
         }
         .accentColor(Theme.accent)
         .sheet(item: Binding(get: { picking.map { PickID(id: $0) } }, set: { picking = $0?.id })) { k in
@@ -459,12 +458,13 @@ private struct ThreadPick: Identifiable { let id: String; let thread: JSON? }
 
 /// « Assistance StrasDrive » : réponses immédiates, puis discussion avec l'équipe, sans passer par l'Inbox.
 struct DriverSupportView: View {
+    var onClose: (() -> Void)? = nil
     @State private var threads: [JSON] = []
     @State private var error = ""
     @State private var opened: ThreadPick?
 
     var body: some View {
-        Screen("Assistance") {
+        Screen("Assistance", onClose: onClose) {
             Button { opened = ThreadPick(id: "new", thread: nil) } label: { Label("Écrire à l’équipe", systemImage: "bubble.left.and.bubble.right") }
                 .buttonStyle(GoldButtonStyle())
             ErrorText(message: error)

@@ -206,14 +206,17 @@ struct WebInputBox: View {
 /// Page défilante des onglets (fond du site, marges 18 px).
 struct WebScreen<Content: View>: View {
     var rider = false
+    /// Liens de navigation invisibles : hors de la colonne, sinon chacun laisse un vide en haut de la page.
+    let links: AnyView?
     let content: Content
-    init(rider: Bool = false, @ViewBuilder _ content: () -> Content) { self.rider = rider; self.content = content() }
+    init(rider: Bool = false, links: AnyView? = nil, @ViewBuilder _ content: () -> Content) { self.rider = rider; self.links = links; self.content = content() }
     var body: some View {
         ZStack {
             (rider ? WebTheme.riderPage : WebTheme.page).ignoresSafeArea()
+            if let links = links { ZStack { links }.frame(width: 0, height: 0) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) { content }
-                    .padding(.horizontal, rider ? 16 : 18).padding(.top, 24).padding(.bottom, 28)
+                    .padding(.horizontal, rider ? 16 : 18).padding(.top, 12).padding(.bottom, 28)
             }
         }
         .navigationBarHidden(true)
@@ -293,7 +296,7 @@ struct WebDriverMenuView: View {
     @State private var logsOpen = false
 
     var body: some View {
-        WebScreen {
+        WebScreen(links: AnyView(Group {
             NavigationLink(destination: RatingsView(), tag: "ratings", selection: $push) { EmptyView() }
             NavigationLink(destination: GoldView(), tag: "gold", selection: $push) { EmptyView() }
             NavigationLink(destination: DocumentsView(), tag: "docs", selection: $push) { EmptyView() }
@@ -303,7 +306,7 @@ struct WebDriverMenuView: View {
             NavigationLink(destination: WaybillView(), tag: "waybill", selection: $push) { EmptyView() }
             NavigationLink(destination: DriverSupportView(), tag: "support", selection: $push) { EmptyView() }
             NavigationLink(destination: SafetyView(), tag: "safety", selection: $push) { EmptyView() }
-
+        })) {
             Button { push = "ratings" } label: {
                 HStack(spacing: 14) {
                     WebAvatar(name: session.name, url: session.user.s("avatar"))
@@ -427,9 +430,10 @@ struct WebEarningsView: View {
     static func work(_ seconds: Double) -> String { let m = Int(max(0, seconds) / 60); return "\(m / 60) h \(String(format: "%02d", m % 60))" }
 
     var body: some View {
-        WebScreen {
+        WebScreen(links: AnyView(Group {
             NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: RatingsView(), tag: "ratings", selection: $push) { EmptyView() }
+        })) {
             WebTitle(text: "Revenus")
             if let d = data {
                 content(d)
@@ -817,7 +821,7 @@ struct WebConversationView: View {
                 }
             }
             .navigationBarTitle(compose ? "Nouvel échange avec l'administration" : (thread?.s("subject") ?? ""), displayMode: .inline)
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(WebTheme.accent))
+            .navigationBarItems(trailing: Button { presentation.wrappedValue.dismiss() } label: { Image(systemName: "xmark") }.foregroundColor(.white).accessibilityLabel("Fermer"))
         }
     }
 
@@ -1065,6 +1069,7 @@ struct WebPrivateClientsView: View {
                 }
             }
             .onTapGesture { preview = false }
+            .overlay(CloseX { preview = false }.padding(16), alignment: .topTrailing)
             .onAppear {
                 let before = UIScreen.main.brightness
                 UIScreen.main.brightness = 1
@@ -1150,8 +1155,9 @@ struct WebTrafficView: View {
     private var savedKey: String { "sd-saved-transports:\(session.user.s("id", "account"))" }
 
     var body: some View {
-        WebScreen {
+        WebScreen(links: AnyView(Group {
             NavigationLink(destination: GoldView(), isActive: $showGold) { EmptyView() }
+        })) {
             if !goldError.isEmpty {
                 WebTitle(text: "Trafic"); ErrorText(message: goldError)
                 WebButton(title: "Réessayer", full: false) { Task { await loadGold() } }
@@ -1312,7 +1318,11 @@ struct WebTrafficView: View {
             ("Dernière mise à jour", clock(sel.s("updatedAt"))),
         ].filter { !$0.1.isEmpty }
         return WebScreen {
-            Text("\(sel.s("number")) · \(sel.s("city"))").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+            HStack {
+                Text("\(sel.s("number")) · \(sel.s("city"))").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                Spacer(minLength: 8)
+                CloseX { selected = nil }
+            }
             ForEach(rows, id: \.0) { label, value in
                 HStack { Text(label).foregroundColor(Theme.muted); Spacer(); Text(value).fontWeight(.semibold).foregroundColor(.white) }.font(.system(size: 14))
             }
@@ -1338,8 +1348,9 @@ struct WebFavoriteView: View {
     @State private var position: (Double, Double)?
 
     var body: some View {
-        WebScreen(rider: true) {
+        WebScreen(rider: true, links: AnyView(Group {
             NavigationLink(destination: ScanFavoriteView(), isActive: $scan) { EmptyView() }
+        })) {
             WebTitle(text: "Chauffeur favori", rider: true)
             Text("Votre chauffeur favori apparaît en tête de vos recherches avec son temps d’arrivée. Si vous le choisissez, la course lui est proposée en premier ; sinon le choix d’une gamme se fait comme d’habitude.")
                 .font(.system(size: 13.6)).foregroundColor(WebTheme.slate)
@@ -1878,14 +1889,14 @@ struct WebRiderMenuView: View {
     @State private var logsOpen = false
 
     var body: some View {
-        WebScreen(rider: true) {
+        WebScreen(rider: true, links: AnyView(Group {
             NavigationLink(destination: BecomeDriverView(), tag: "become", selection: $push) { EmptyView() }
             NavigationLink(destination: SupportView(), tag: "support", selection: $push) { EmptyView() }
             NavigationLink(destination: PrivacyView(), tag: "privacy", selection: $push) { EmptyView() }
             NavigationLink(destination: RidesListView(view: "rider"), tag: "rides", selection: $push) { EmptyView() }
             NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: DebtsView(), tag: "debts", selection: $push) { EmptyView() }
-
+        })) {
             VStack(alignment: .leading, spacing: 4) {
                 // 5 appuis rapides sur « Menu » : journal de l'app.
                 WebTitle(text: "Menu", rider: true)
