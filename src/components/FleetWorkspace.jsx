@@ -1,3 +1,4 @@
+import FleetMember from "./FleetMember";
 import FleetManager, { FleetReviews } from "./FleetManager";
 import "@/styles/fleet-desk.css";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -115,27 +116,13 @@ function FleetAccount() {
     };
   }
   const manager = fleet?.role === "manager";
-  const joined = manager || fleet?.role === "driver";
   const vehicles = fleet?.vehicles || [];
-  const drivers = fleet?.drivers || [];
-  const mine = vehicles.find(v => v.driver === fleet?.me);
   if (manager) return <><FleetManager notice={notice} failure={error} fleet={fleet} act={act} busy={busy} submit={submit}/></>;
   return <>
-    <h1>{fleet?.name || "Ma flotte"}</h1>
+    <h1>{fleet?.role === "driver" ? "Gérer la flotte" : fleet?.role === "invited" ? "Invitation de flotte" : "Flotte"}</h1>
     {error && <p role="alert" className="input-error-msg">{error}</p>}
     {!fleet && !error && <p>Chargement…</p>}
-    {fleet?.role === "none" && <p>Aucun rattachement pour ce compte. Votre gérant peut vous inviter avec votre adresse e-mail chauffeur.</p>}
-    {fleet?.role === "invited" && <section className="card card-pad"><h2>Invitation à rejoindre {fleet.name}</h2>
-      <div className="flex wrap gap-2"><button disabled={busy} className="btn btn-primary" onClick={() => act("accept")}>Accepter</button>
-      <button disabled={busy} className="btn btn-secondary" onClick={() => act("decline")}>Refuser</button></div></section>}
-    {joined && <section className="card card-pad flex-col gap-3"><h2>Véhicules</h2>
-      {!vehicles.length && <p>Aucun véhicule enregistré.</p>}
-      {vehicles.map(v => <div key={v.id} className="flex wrap justify-between items-center gap-2">
-        {v.status === "approved" && v.photos?.length > 0 && <VehiclePhotos vehicle={v} />}
-        <div><strong>{v.model || v.plate}</strong><p className="small muted">{v.plate} · {!v.taken && !usable(v) ? "En vérification" : v.taken ? drivers.find(d => d.id === v.driver)?.name || "Occupé" : "Disponible"}</p></div>
-        {v.taken && (manager || v.driver === fleet.me) && <button disabled={busy} className="btn btn-secondary" onClick={() => act("release",{id:v.id,driver:v.driver})}>Libérer</button>}
-        {!manager && !mine && !v.taken && usable(v) && <button disabled={busy} className="btn btn-primary" onClick={() => act("claim",{id:v.id})}>Choisir</button>}
-      </div>)}</section>}
-    {manager ? <button className="btn btn-secondary" onClick={() => signOut({callbackUrl:"/login"})}>Se déconnecter</button> : <a className="btn btn-secondary" href="/driver/menu">Retour au menu chauffeur</a>}
+    {fleet && <FleetMember fleet={{ ...fleet, vehicles }} act={act} busy={busy} />}
+    <a className="btn btn-secondary" href="/driver/menu">Retour au menu chauffeur</a>
   </>;
 }

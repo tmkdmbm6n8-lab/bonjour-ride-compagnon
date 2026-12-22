@@ -70,7 +70,7 @@ export default function WalletPanel({ headingAction = null }) {
                 fontSize: '2.2rem',
                 fontWeight: 700,
                 letterSpacing: '-0.02em',
-                color: owes ? '#fca5a5' : undefined,
+                color: owes ? '#ff5c5c' : undefined,
               }}
               className="mono-nums"
             >
@@ -81,7 +81,7 @@ export default function WalletPanel({ headingAction = null }) {
         </div>
 
         {owes && (
-          <p className="small mt-3" style={{ color: '#fca5a5' }}>
+          <p className="small mt-3" style={{ color: '#ff5c5c' }}>
             Vous devez {money(Math.abs(wallet.balance))} suite à une annulation tardive.
           </p>
         )}
@@ -127,19 +127,19 @@ export default function WalletPanel({ headingAction = null }) {
           return (
             <div key={t._id} style={{
               padding: '17px 18px', borderBottom: i < transactions.length - 1
-                ? '1px solid rgba(148,163,184,0.22)' : 'none',
+                ? '1px solid rgba(164, 169, 180, 0.22)' : 'none',
             }}>
               <div className="flex items-center justify-between gap-3" style={{ minWidth: 0 }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ color: 'var(--text-invert)', fontWeight: 700, fontSize: '0.98rem', lineHeight: 1.35 }}>
                     {commission ? 'Course en espèces' : TXN_LABEL[t.type] || t.type}
                   </div>
-                  <div style={{ color: '#AAB5C5', fontSize: '0.8rem', marginTop: 5 }}>{dateLabel}</div>
+                  <div style={{ color: '#a4a9b4', fontSize: '0.8rem', marginTop: 5 }}>{dateLabel}</div>
                 </div>
                 <span style={{
                   flexShrink: 0, fontWeight: 750, fontSize: '1rem',
                   fontVariantNumeric: 'tabular-nums',
-                  color: credit ? '#86EFAC' : '#FDA4AF',
+                  color: credit ? '#3fbf87' : '#ff5c5c',
                 }}>
                   {credit ? '+' : '−'}{money(Math.abs(t.amount))}
                 </span>
@@ -148,23 +148,23 @@ export default function WalletPanel({ headingAction = null }) {
                 <div style={{
                   display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 12px',
                   marginTop: 14, padding: '12px 14px', borderRadius: 12,
-                  background: 'rgba(148,163,184,0.09)', fontSize: '0.85rem',
+                  background: 'rgba(164, 169, 180, 0.09)', fontSize: '0.85rem',
                 }}>
-                  <span style={{ color: '#AAB5C5' }}>Prix de la course</span>
-                  <strong style={{ color: '#F3F4F6', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ color: '#a4a9b4' }}>Prix de la course</span>
+                  <strong style={{ color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
                     {hasFare ? money(fare) : 'Non disponible'}
                   </strong>
-                  <span style={{ color: '#AAB5C5' }}>Commission</span>
-                  <strong style={{ color: '#FDA4AF', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ color: '#a4a9b4' }}>Commission</span>
+                  <strong style={{ color: '#ff5c5c', fontVariantNumeric: 'tabular-nums' }}>
                     {money(Math.abs(t.amount))}
                   </strong>
                 </div>
               ) : t.ride && hasFare ? (
-                <div style={{ marginTop: 9, fontSize: '0.82rem', color: '#AAB5C5' }}>
-                  Prix de la course : <span style={{ color: '#F3F4F6' }}>{money(fare)}</span>
+                <div style={{ marginTop: 9, fontSize: '0.82rem', color: '#a4a9b4' }}>
+                  Prix de la course : <span style={{ color: '#ffffff' }}>{money(fare)}</span>
                 </div>
               ) : null}
-              <div style={{ marginTop: 10, color: '#AAB5C5', fontSize: '0.78rem' }}>
+              <div style={{ marginTop: 10, color: '#a4a9b4', fontSize: '0.78rem' }}>
                 Solde après opération : {money(t.balanceAfter)}
               </div>
             </div>

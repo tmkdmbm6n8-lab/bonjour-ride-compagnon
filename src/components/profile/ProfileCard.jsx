@@ -164,7 +164,7 @@ export default function ProfileCard({ children, mode = 'rider' }) {
             <h2 style={{ fontSize: '1.2rem' }}>{user.name}</h2>
             <div className="flex items-center gap-3 mt-1">
               <span className="tiny muted">@{user.username}</span>
-              {user.rating?.count > 0 ? <><Stars value={user.rating.average} /><span className="tiny muted">{user.rating.count} avis</span></> : <span className="tiny muted">0 avis</span>}
+              <Stars value={user.rating?.average ?? 5} /><span className="tiny muted">{user.rating?.count > 0 ? `${user.rating.count} avis` : "Nouveau"}</span>
             </div>
           </div>
           {!editing ? (

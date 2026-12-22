@@ -54,7 +54,7 @@ export default function AppShell({ nav, children, variant = "default" }) {
       ref={shellRef}
       className={`shell ${variant === "rider" ? "shell-rider" : variant === "admin" ? "shell-admin" : variant === "driver" ? "shell-driver" : ""} shell-dark`}
     >
-      <style>{`.nav-item[data-nav="reservations"].active, .nav-item[data-nav="reservations"].active svg { color: #60a5fa !important; stroke: #60a5fa !important; } .nav-item[data-nav="reservations"].active::before { background: #60a5fa !important; } .drv-res-theme { --gold-500: #60a5fa; --gold-600: #60a5fa; --gold-700: #3b82f6; } .drv-res-theme .btn-primary { background: #3b82f6; border-color: #3b82f6; color: #fff; }`}</style>
+      <style>{`.nav-item[data-nav="reservations"].active, .nav-item[data-nav="reservations"].active svg { color: #ffffff !important; stroke: #ffffff !important; } .nav-item[data-nav="reservations"].active::before { background: #ffffff !important; }`}</style>
       <aside ref={sidebarRef} className="sidebar">
         <div className="sidebar-brand">
           <Link href={homeHref} aria-label="Accueil StrasDrive">
@@ -70,7 +70,7 @@ export default function AppShell({ nav, children, variant = "default" }) {
                 key={href}
                 href={href}
                 data-nav={href === "/driver/reservations" && active ? "reservations" : undefined}
-                style={href === "/driver/reservations" && active ? { color: "#60a5fa" } : undefined}
+                style={href === "/driver/reservations" && active ? { color: "#ffffff" } : undefined}
                 className={`nav-item ${active ? "active" : ""}`}
                 activeProps={{}}
                 activeOptions={{ exact: true, includeSearch: true }}
@@ -81,7 +81,7 @@ export default function AppShell({ nav, children, variant = "default" }) {
                   <Icon
                     size={19}
                     strokeWidth={2}
-                    {...(href === "/driver/reservations" && active ? { color: "#60a5fa" } : {})}
+                    {...(href === "/driver/reservations" && active ? { color: "#ffffff" } : {})}
                   />
                   {Number(badge) > 0 && (
                     <span
@@ -89,14 +89,14 @@ export default function AppShell({ nav, children, variant = "default" }) {
                         position: "absolute",
                         top: -7,
                         right: -10,
-                        background: "#ff335c",
+                        background: "#ff5c5c",
                         color: "#fff",
                         borderRadius: 999,
                         padding: "1px 5px",
                         fontSize: 10,
                         fontWeight: 800,
                         lineHeight: 1.2,
-                        boxShadow: "0 0 6px rgba(255,51,92,.8)",
+                        boxShadow: "0 0 6px rgba(255, 92, 92, .8)",
                       }}
                     >
                       {badge}

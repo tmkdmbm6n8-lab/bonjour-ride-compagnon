@@ -1,23 +1,12 @@
 
-import DriverGoldCard from "@/components/private-clients/DriverGoldCard";
+import GoldAccount from "@/components/driver/GoldAccount";
+import { DriverSafety, DriverSupport } from "@/components/driver/DriverHelp";
+import { supabase } from "@/integrations/supabase/client";
 import DriverProfileOverview from "@/components/driver/DriverProfileOverview";
 import AccountModeSwitch from '@/components/shell/AccountModeSwitch';
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import {
-  ShieldCheck,
-  Crown,
-  SlidersHorizontal,
-  Car,
-  FileText,
-  CreditCard,
-  ChevronRight,
-  Star,
-  ArrowUpRight,
-  HelpCircle,
-  FileCheck,
-  LogOut,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { Car, ChevronRight, CreditCard, Crown, FileText, HelpCircle, LogOut, Mail, ShieldCheck, SlidersHorizontal, Star, Users } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import Link, { useSearchParams } from "@/lib/archive-navigation";
 import { signOut, useSession } from "@/lib/archive-auth";
@@ -26,16 +15,33 @@ import { Avatar } from "@/components/ui/bits";
 import Modal from "@/components/ui/Modal";
 import Waybill from "@/components/driver/Waybill";
 
+function MenuCard({ icon: Icon, title, text, href, onClick, highlighted }) {
+  const body = <><span className="drv-menu-icon"><Icon size={20} aria-hidden="true" /></span><span><strong>{title}</strong><small>{text}</small></span><ChevronRight size={18} aria-hidden="true" /></>;
+  const className = `drv-menu-card${highlighted ? " highlighted" : ""}`;
+  return href ? <Link href={href} className={className}>{body}</Link> : <button type="button" className={className} onClick={onClick}>{body}</button>;
+}
+
 function DriverMenuPage() {
   const { data: session } = useSession();
   const { data } = useDriverData("/api/users/me?view=driver", 0);
   const { data: driverData } = useDriverData("/api/drivers/me", 0);
   const goldReturn = useSearchParams().get("gold");
-  const waitingForStripe = goldReturn === "return";
-  const { data: goldData, error: goldError, reload: reloadGold } =
-    useDriverData("/api/drivers/me/gold", waitingForStripe ? 5000 : 15000);
-  const [goldOpen, setGoldOpen] = useState(null);
-  const [panel, setPanel] = useState(null);
+  // Ancien retour de Stripe (?gold=…) : l'abonnement s'ouvre directement.
+  const [panel, setPanel] = useState(goldReturn ? "gold" : null);
+  const [fleetRole, setFleetRole] = useState("");
+  // Le bouton flotte n'existe que pour un chauffeur invité ou déjà membre.
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      try {
+        const { data: view, error } = await supabase.rpc("sd_fleet", { action: "view", payload: {} });
+        if (live && !error) setFleetRole(view?.role || "");
+      } catch { /* Hors réseau : le dernier état connu reste affiché. */ }
+    };
+    void load();
+    const timer = setInterval(load, 20000);
+    return () => { live = false; clearInterval(timer); };
+  }, []);
   const [waybill, setWaybill] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
 
@@ -57,81 +63,24 @@ function DriverMenuPage() {
         </div>
         <div className="drv-hero-rating">
           <Star size={14} fill="currentColor" />
-          <span>{user.rating?.count ? Number(user.rating.average).toFixed(2) : "—"}</span>
+          <span>{Number(user.rating?.average || 5).toFixed(2).replace(".", ",")}</span>
         </div>
       </button>
 
       <AccountModeSwitch mode="rider"/>
 
-      {/* ── Grille 2x2 des outils essentiels ── */}
-      <h2 className="drv-grid-title">Espace de conduite</h2>
-      <Link href="/contact?topic=fleet" className="btn btn-secondary mb-4">Ma flotte et mon véhicule</Link>
-      <div className="drv-tiles-grid">
-        <button type="button" className="drv-tile" onClick={() => setGoldOpen(true)}>
-          <div className="drv-tile-icon"><Crown size={22} /></div>
-          <strong>StrasDrive Gold</strong>
-          <span>Gérer mon abonnement</span>
-          <ChevronRight size={16} className="drv-tile-arrow" />
-        </button>
-        <Link href="/driver/profile" className="drv-tile">
-          <div className="drv-tile-icon">
-            <Car size={22} />
-          </div>
-          <strong>Véhicule & Documents</strong>
-          <span>Gérer l'agrément et l'assurance</span>
-          <ChevronRight size={16} className="drv-tile-arrow" />
-        </Link>
-
-        <Link href="/driver/wallet" className="drv-tile">
-          <div className="drv-tile-icon">
-            <CreditCard size={22} />
-          </div>
-          <strong>Portefeuille & Virements</strong>
-          <span>Solde et retraits automatiques</span>
-          <ChevronRight size={16} className="drv-tile-arrow" />
-        </Link>
-
-        <Link href="/driver/preferences" className="drv-tile">
-          <div className="drv-tile-icon">
-            <SlidersHorizontal size={22} />
-          </div>
-          <strong>Préférences de course</strong>
-          <span>Espèces, note min, GPS</span>
-          <ChevronRight size={16} className="drv-tile-arrow" />
-        </Link>
-
-        <button onClick={() => setWaybill(true)} className="drv-tile">
-          <div className="drv-tile-icon">
-            <FileCheck size={22} />
-          </div>
-          <strong>Feuille de route VTC</strong>
-          <span>Registre officiel de la journée</span>
-          <ArrowUpRight size={16} className="drv-tile-arrow" />
-        </button>
-      </div>
-
-      {/* ── Raccourcis complémentaires ── */}
-      <h2 className="drv-grid-title">Assistance & Légal</h2>
-      <div className="drv-group">
-        <Link href="/driver/inbox" className="driver-menu-row">
-          <span className="drv-ico">
-            <HelpCircle size={18} />
-          </span>
-          <span>
-            Assistance StrasDrive<small>Discuter avec l'équipe de régulation</small>
-          </span>
-          <ChevronRight size={18} />
-        </Link>
-        <button onClick={() => setPanel("safety")} className="driver-menu-row">
-          <span className="drv-ico">
-            <ShieldCheck size={18} />
-          </span>
-          <span>
-            Sécurité & Charte<small>Conseils et respect de la législation</small>
-          </span>
-          <ChevronRight size={18} />
-        </button>
-      </div>
+      {/* Une option par ligne, comme dans les apps. */}
+      <nav className="drv-menu-cards" aria-label="Menu chauffeur">
+        {fleetRole === "invited" && <MenuCard icon={Mail} title="Vous avez reçu une invitation de flotte" text="Appuyez pour rejoindre ou refuser" href="/contact?topic=fleet" highlighted />}
+        <MenuCard icon={Crown} title="StrasDrive Gold" text="Gérer mon abonnement" onClick={() => setPanel("gold")} />
+        <MenuCard icon={CreditCard} title="Portefeuille & Virements" text="Solde et retraits automatiques" href="/driver/wallet" />
+        <MenuCard icon={SlidersHorizontal} title="Préférences de course" text="Espèces, note min, GPS" href="/driver/preferences" />
+        <MenuCard icon={Car} title="Véhicule & Documents" text="Agrément et assurance" href="/driver/profile" />
+        {fleetRole === "driver" && <MenuCard icon={Users} title="Gérer la flotte" text="Véhicules, documents et gérant" href="/contact?topic=fleet" />}
+        <MenuCard icon={FileText} title="Feuille de route VTC" text="Registre officiel de la journée" onClick={() => setWaybill(true)} />
+        <MenuCard icon={HelpCircle} title="Assistance StrasDrive" text="Questions fréquentes et messages" onClick={() => setPanel("support")} />
+        <MenuCard icon={ShieldCheck} title="Sécurité & Charte" text="Urgences, conseils et règles VTC" onClick={() => setPanel("safety")} />
+      </nav>
 
       {/* ── Déconnexion ── */}
       <div className="drv-logout-wrap">
@@ -141,34 +90,12 @@ function DriverMenuPage() {
       </div>
 
       <DriverProfileOverview open={overviewOpen} onClose={() => setOverviewOpen(false)} />
-      <Modal
-        open={goldOpen ?? (waitingForStripe || goldReturn === "manage")}
-        onClose={() => setGoldOpen(false)}
-        title="StrasDrive Gold"
-        portal
-        sheetOnMobile={false}
-        maxWidth={620}
-      >
-        {goldError ? (
-          <div role="alert">
-            <p>Impossible de charger votre abonnement.</p>
-            <button type="button" className="btn btn-secondary mt-2" onClick={reloadGold}>Réessayer</button>
-          </div>
-        ) : goldData?.gold ? (
-          <DriverGoldCard gold={goldData.gold} waitingForStripe={waitingForStripe} />
-        ) : <p role="status">Chargement de votre abonnement…</p>}
+      <Modal open={panel !== null} onClose={() => setPanel(null)} title={{ gold: "StrasDrive Gold", support: "Assistance", safety: "Sécurité & Charte" }[panel]} portal sheetOnMobile={false} maxWidth={620}>
+        {panel === "gold" && <GoldAccount />}
+        {panel === "support" && <DriverSupport />}
+        {panel === "safety" && <DriverSafety onReport={() => setPanel("support")} />}
       </Modal>
       <Waybill open={waybill} onClose={() => setWaybill(false)} />
-      <Modal open={panel !== null} onClose={() => setPanel(null)} title="Sécurité & Assistance">
-        <div className="flex-col gap-3">
-          <p>
-            Retrouvez vos documents professionnels, la discussion avec le client et les informations de votre course
-            dans l’application.
-          </p>
-          <Link href="/driver/profile#driver-documents">Mes documents</Link>
-          <Link href="/driver/inbox">Contacter l’administration</Link>
-        </div>
-      </Modal>
     </div>
   );
 }

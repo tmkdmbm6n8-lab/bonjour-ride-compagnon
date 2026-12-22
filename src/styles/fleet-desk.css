@@ -8,12 +8,12 @@
 .adm-content .fleet-desk .fleet-head h1{margin:0}
 .adm-content .fleet-desk .fleet-head p{color:#9aa3b2;margin-top:6px}
 .adm-content .fleet-hero{border:1px solid rgba(234,179,8,.25);border-radius:20px;padding:24px;background:radial-gradient(120% 140% at 100% 0%,rgba(234,179,8,.16),transparent 55%),linear-gradient(180deg,#151923,#10131b)}
-.adm-content .fleet-hero small{color:#eab308;font-weight:600}
+.adm-content .fleet-hero small{color:#fff;font-weight:600}
 .adm-content .fleet-hero strong{font-size:2.4rem;letter-spacing:-.03em}
 .adm-content .fleet-hero button{color:#d6d3d1;cursor:pointer}
 .adm-content .fleet-metrics button{background:linear-gradient(180deg,#151923,#10131b);border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:16px;color:#d6d3d1;cursor:pointer;transition:border-color .15s}
 .adm-content .fleet-metrics button:hover{border-color:rgba(234,179,8,.4)}
-.adm-content .fleet-metrics b{font-size:1.8rem;color:#eab308}
+.adm-content .fleet-metrics b{font-size:1.8rem;color:#fff}
 .adm-content .fleet-row{border-bottom:1px solid rgba(255,255,255,.06);padding:12px 0;margin:0}
 .adm-content .fleet-row:last-child{border-bottom:0}
 .adm-content .fleet-row:is(button){cursor:pointer;padding:12px 0}
@@ -29,7 +29,7 @@
 .fleet-photo-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px dashed currentColor;opacity:.55}
 .fleet-thumbs{display:flex;gap:8px;overflow-x:auto}
 .fleet-thumbs button{flex:none;padding:0;border:2px solid transparent;border-radius:10px;background:none;cursor:pointer;line-height:0}
-.fleet-thumbs button[aria-pressed=true]{border-color:#eab308}
+.fleet-thumbs button[aria-pressed=true]{border-color:#fff}
 .fleet-thumbs img{width:64px;height:44px;border-radius:8px;object-fit:cover}
 .review-photos{display:flex;flex-wrap:wrap;gap:10px}
 .review-photo{position:relative}

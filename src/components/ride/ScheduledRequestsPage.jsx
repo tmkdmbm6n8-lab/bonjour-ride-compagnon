@@ -50,7 +50,7 @@ export default function ScheduledRequestsPage({ kind }) {
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
-  const field = { display: "block", width: "100%", boxSizing: "border-box", padding: 12, borderRadius: 10, border: "1px solid #9ca3af", background: "transparent", color: "inherit" };
+  const field = { display: "block", width: "100%", boxSizing: "border-box", padding: 12, borderRadius: 10, border: "1px solid #a4a9b4", background: "transparent", color: "inherit" };
   return <RiderLayout><main style={{ padding: "22px 16px", maxWidth: 620, margin: "0 auto" }}>
     <h1>{transport ? "Vols et trains" : "Trajets récurrents"}</h1>
     <p>{transport ? "Préparez un transfert depuis une gare ou un aéroport." : "Préparez un trajet hebdomadaire accessible à tous les chauffeurs disponibles, avec ou sans abonnement."}</p>
@@ -70,7 +70,7 @@ export default function ScheduledRequestsPage({ kind }) {
     </form>
     <h2 style={{ marginTop: 32 }}>Mes demandes</h2>
     {!items.length && <p>Aucune demande enregistrée.</p>}
-    {items.map((item) => <article key={item.id} style={{ padding: 14, marginTop: 12, border: "1px solid #9ca3af", borderRadius: 12 }}>
+    {items.map((item) => <article key={item.id} style={{ padding: 14, marginTop: 12, border: "1px solid #a4a9b4", borderRadius: 12 }}>
       <strong>{item.pickup_address} → {item.dropoff_address}</strong>
       <p>{transport ? `${item.transport_type === "flight" ? "Vol" : "Train"} ${item.transport_number} · ${new Date(item.scheduled_at).toLocaleString("fr-FR")}` : `${DAYS[item.weekday]} à ${String(item.local_time).slice(0,5)}`}</p>
       <p>Statut : {item.status === "pending" ? "En attente" : item.status === "canceled" ? "Annulée" : "Confirmée"}</p>

@@ -41,7 +41,7 @@ export default function SiteHeader() {
                 {" "}
                 S’inscrire{" "}
               </Link>
-              <Link href="/login" className="btn btn-gold btn-sm" style={{ color: '#0b0c10' }}>
+              <Link href="/login" className="btn btn-gold btn-sm" style={{ color: '#000000' }}>
                 {" "}
                 Se connecter{" "}
               </Link>

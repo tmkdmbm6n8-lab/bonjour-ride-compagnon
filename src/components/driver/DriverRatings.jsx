@@ -10,9 +10,9 @@ function FillingStar({ fraction, onClick, bursting, filling, fast }) {
   return <button type="button" className={`rating-star-button ${bursting ? 'is-bursting' : ''} ${filling ? 'is-filling' : ''} ${fast ? 'is-fast' : ''}`} onClick={onClick} aria-label="Étoile de progression des avis" style={{ '--star-level': `${Math.max(0, Math.min(1, fraction)) * 100}%` }}>
     <svg className="rating-fill-star" viewBox="0 0 24 24" aria-hidden="true">
       <defs><clipPath id={clip}><polygon points={STAR_POINTS} /></clipPath></defs>
-      <polygon points={STAR_POINTS} fill="rgba(232,187,60,.04)" />
-      <g clipPath={`url(#${clip})`}><rect className="rating-star-liquid" x="0" y="0" width="24" height="24" fill="#e8bb3c" /></g>
-      <polygon points={STAR_POINTS} fill="none" stroke="#e8bb3c" strokeWidth=".65" strokeLinejoin="round" />
+      <polygon points={STAR_POINTS} fill="rgba(255, 255, 255, .04)" />
+      <g clipPath={`url(#${clip})`}><rect className="rating-star-liquid" x="0" y="0" width="24" height="24" fill="#ffffff" /></g>
+      <polygon points={STAR_POINTS} fill="none" stroke="#ffffff" strokeWidth=".65" strokeLinejoin="round" />
     </svg>
     <span className="rating-star-halo" aria-hidden="true" />
     {Array.from({length:20},(_,index) => <i className="rating-star-spark" key={index} aria-hidden="true" style={{'--spark-angle': `${index * 18}deg`, '--spark-distance': `${72 + index % 4 * 20}px`, '--spark-delay': `${index % 3 * 25}ms`}} />)}

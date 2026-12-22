@@ -247,17 +247,17 @@ fun SafetyView() {
         FoldGroup("Que faire si…", listOf(
             Fold("J’ai un accident", "1. Arrêtez-vous, allumez les feux de détresse et mettez tout le monde à l’abri.\n2. S’il y a un blessé, appelez le 112 et ne le déplacez pas.\n3. Remplissez un constat et prenez des photos.\n4. Prévenez votre assureur, puis écrivez-nous avec « Signaler ».", Lucide.Car),
             Fold("Un client est agressif", "Ne répondez pas à la provocation. Arrêtez-vous dans un endroit éclairé et fréquenté, puis demandez-lui de descendre. En cas de menace, sortez du véhicule si vous le pouvez et appelez le 17. Signalez-nous ensuite la course.", Lucide.TriangleAlert),
-            Fold("Un objet a été oublié", "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous mettons le client en relation avec vous. N’utilisez jamais le téléphone ou les papiers trouvés.", Lucide.Tag),
+            Fold("Un objet a été oublié", "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous ferons le lien avec le client. N’utilisez jamais le téléphone ou les papiers trouvés.", Lucide.Tag),
             Fold("Je me sens fatigué", "Passez hors ligne et faites une pause. Sur un long trajet, arrêtez-vous au moins toutes les 2 heures. Une course refusée ne vous pénalise pas.", Lucide.Clock),
         ))
         FoldGroup("Les bons réflexes", listOf(
             Fold("Avant la course", "Vérifiez le prénom du client avant qu’il monte. Contrôlez les ceintures, les pneus et la propreté du véhicule. Réglez le GPS à l’arrêt.", Lucide.ShieldCheck),
-            Fold("Pendant la course", "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière dans un siège adapté à leur taille.", Lucide.Navigation),
+            Fold("Pendant la course", "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière, si possible dans un siège adapté à leur taille.", Lucide.Navigation),
             Fold("Après la course", "Déposez le client dans un endroit sûr, côté trottoir. Regardez la banquette arrière avant de repartir et terminez la course dans l’app.", Lucide.CircleCheck),
         ))
         FoldGroup("Charte du chauffeur", listOf(
             Fold("Respect et accueil", "Aucune discrimination : origine, religion, handicap, genre ou destination. Un chien guide ou d’assistance est toujours accepté. Le numéro et l’adresse d’un client ne servent qu’à la course.", Lucide.Users),
-            Fold("Tolérance zéro", "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : le compte est suspendu.", Lucide.Ban),
+            Fold("Tolérance zéro", "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : votre compte peut être suspendu.", Lucide.Ban),
             Fold("Règles VTC", "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Votre feuille de route est dans le menu.", Lucide.FileText),
         ))
         Text("Lire les conditions d’utilisation", style = txt(14.5f, FontWeight.SemiBold, Theme.muted), modifier = Modifier.align(Alignment.CenterHorizontally).clickable { Browser.open("https://strasdrive.fr/terms") }.padding(8.dp))

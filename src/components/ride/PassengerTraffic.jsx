@@ -315,7 +315,7 @@ export default function PassengerTraffic() {
         {/* Titre & Rafraîchissement */}
         <div className="driver-tab-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <h1 style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 24, fontWeight: 700 }}>
-            <CalendarClock size={26} color="#e9bd50" />
+            <CalendarClock size={26} color="#e9a23b" />
             Réservation
           </h1>
           <button className="driver-icon-button" onClick={reload} aria-label="Actualiser">
@@ -336,9 +336,9 @@ export default function PassengerTraffic() {
             gap: 9,
             marginBottom: 20,
             padding: "12px 16px",
-            background: showMyReservations ? "rgba(233,189,80,0.15)" : "var(--drv-surface)",
-            border: showMyReservations ? "1px solid #e9bd50" : "1px solid var(--drv-line)",
-            color: showMyReservations ? "#e9bd50" : "#fff",
+            background: showMyReservations ? "rgba(233, 162, 59, 0.15)" : "var(--drv-surface)",
+            border: showMyReservations ? "1px solid #e9a23b" : "1px solid var(--drv-line)",
+            color: showMyReservations ? "#e9a23b" : "#fff",
             borderRadius: 14,
             fontWeight: 600,
             cursor: "pointer"
@@ -359,12 +359,12 @@ export default function PassengerTraffic() {
               </p>
             )}
             {scheduledRequests.map(req => (
-              <article key={req.id} style={{ padding: 18, border: "1px solid rgba(212,160,23,.3)", background: "var(--drv-surface)", color: "#fff", borderRadius: 16 }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", color: "#facc15", fontWeight: 700 }}>
+              <article key={req.id} style={{ padding: 18, border: "1px solid rgba(233, 162, 59, .3)", background: "var(--drv-surface)", color: "#fff", borderRadius: 16 }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", color: "#e9a23b", fontWeight: 700 }}>
                   {req.kind === "recurring" ? <Repeat2 size={19} /> : req.transport_type === "flight" ? <Plane size={19} /> : <TrainFront size={19} />}
                   <span>{req.kind === "recurring" ? "Trajet Récurrent" : `Réservation ${req.transport_number || ""}`}</span>
                   {req.estimated_price != null && (
-                    <span style={{ marginLeft: "auto", color: "#39ff88", fontWeight: 700 }}>{money(req.estimated_price)}</span>
+                    <span style={{ marginLeft: "auto", color: "#3fbf87", fontWeight: 700 }}>{money(req.estimated_price)}</span>
                   )}
                 </div>
 
@@ -375,15 +375,15 @@ export default function PassengerTraffic() {
                 </p>
 
                 <p style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14 }}>
-                  <MapPin size={17} color="#39ff88" style={{ flexShrink: 0, marginTop: 2 }} />
+                  <MapPin size={17} color="#3fbf87" style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>{req.pickup_address}</span>
                 </p>
                 <p style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 6, fontSize: 14 }}>
-                  <Flag size={17} color="#ff657c" style={{ flexShrink: 0, marginTop: 2 }} />
+                  <Flag size={17} color="#ff5c5c" style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>{req.dropoff_address}</span>
                 </p>
 
-                <p style={{ fontSize: 13, color: req.status === "confirmed" ? "#39ff88" : req.status === "modified_pending" ? "#eab308" : "#e9bd50", margin: "14px 0 10px" }}>
+                <p style={{ fontSize: 13, color: req.status === "confirmed" ? "#3fbf87" : req.status === "modified_pending" ? "#e9a23b" : "#e9a23b", margin: "14px 0 10px" }}>
                   {req.status === "confirmed" ? "✓ Chauffeur confirmé" : req.status === "modified_pending" ? "⚠️ Modification en attente" : "⏳ En attente d'un chauffeur"}
                 </p>
 
@@ -391,7 +391,7 @@ export default function PassengerTraffic() {
                   <button className="btn btn-secondary" style={{ padding: "8px 12px", fontSize: 13 }} type="button" onClick={() => openEdit(req)}>
                     Modifier
                   </button>
-                  <button className="btn btn-secondary" style={{ padding: "8px 12px", fontSize: 13, borderColor: "#ef4444", color: "#f87171" }} type="button" onClick={() => cancelScheduled(req.id)}>
+                  <button className="btn btn-secondary" style={{ padding: "8px 12px", fontSize: 13, borderColor: "#ff5c5c", color: "#ff5c5c" }} type="button" onClick={() => cancelScheduled(req.id)}>
                     Annuler
                   </button>
                 </div>
@@ -404,11 +404,11 @@ export default function PassengerTraffic() {
         <div style={{
           padding: "16px 20px",
           borderRadius: 16,
-          background: "linear-gradient(135deg, rgba(233,189,80,0.12) 0%, rgba(20,24,33,0.85) 100%)",
-          border: "1px solid rgba(233,189,80,0.25)",
+          background: "linear-gradient(135deg, rgba(233, 162, 59, 0.12) 0%, rgba(20, 20, 22, 0.85) 100%)",
+          border: "1px solid rgba(233, 162, 59, 0.25)",
           marginBottom: 20
         }}>
-          <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#e9bd50", lineHeight: 1.4 }}>
+          <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#e9a23b", lineHeight: 1.4 }}>
             ✈️ Vous avez un vol ou un train à prendre ?
           </p>
           <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--drv-text-2)", lineHeight: 1.4 }}>
@@ -439,10 +439,10 @@ export default function PassengerTraffic() {
               }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <Plane size={20} color="#e9bd50" />
+                <Plane size={20} color="#e9a23b" />
                 Vols · Aéroport d'Entzheim
               </span>
-              {openAccordion === "flight" ? <ChevronUp size={20} color="#e9bd50" /> : <ChevronDown size={20} color="var(--drv-text-3)" />}
+              {openAccordion === "flight" ? <ChevronUp size={20} color="#e9a23b" /> : <ChevronDown size={20} color="var(--drv-text-3)" />}
             </button>
 
             {openAccordion === "flight" && (
@@ -464,7 +464,7 @@ export default function PassengerTraffic() {
 
                 <div className="discover-events" style={{ display: "grid", gap: 8 }}>
                   {flightItems.map(item => (
-                    <article key={item.id} className="drv-traffic-card" style={{ cursor: "pointer", border: selectedTransport?.id === item.id ? "1px solid #e9bd50" : undefined }}>
+                    <article key={item.id} className="drv-traffic-card" style={{ cursor: "pointer", border: selectedTransport?.id === item.id ? "1px solid #e9a23b" : undefined }}>
                       <button className="drv-traffic-main" type="button" onClick={() => selectTransportItem(item)}>
                         <div className="drv-traffic-icon-box"><Plane size={20} /></div>
                         <div className="drv-traffic-info">
@@ -506,10 +506,10 @@ export default function PassengerTraffic() {
               }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <TrainFront size={20} color="#e9bd50" />
+                <TrainFront size={20} color="#e9a23b" />
                 Trains · Gare Centrale
               </span>
-              {openAccordion === "train" ? <ChevronUp size={20} color="#e9bd50" /> : <ChevronDown size={20} color="var(--drv-text-3)" />}
+              {openAccordion === "train" ? <ChevronUp size={20} color="#e9a23b" /> : <ChevronDown size={20} color="var(--drv-text-3)" />}
             </button>
 
             {openAccordion === "train" && (
@@ -531,7 +531,7 @@ export default function PassengerTraffic() {
 
                 <div className="discover-events" style={{ display: "grid", gap: 8 }}>
                   {trainItems.map(item => (
-                    <article key={item.id} className="drv-traffic-card" style={{ cursor: "pointer", border: selectedTransport?.id === item.id ? "1px solid #e9bd50" : undefined }}>
+                    <article key={item.id} className="drv-traffic-card" style={{ cursor: "pointer", border: selectedTransport?.id === item.id ? "1px solid #e9a23b" : undefined }}>
                       <button className="drv-traffic-main" type="button" onClick={() => selectTransportItem(item)}>
                         <div className="drv-traffic-icon-box"><TrainFront size={20} /></div>
                         <div className="drv-traffic-info">
@@ -699,7 +699,7 @@ export default function PassengerTraffic() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
                 <label style={{ fontSize: 13, fontWeight: 600, color: "var(--drv-text-2)" }}>Catégorie de véhicule</label>
                 {Number.isFinite(Number(estimates?.economy?.total)) && (
-                  <span style={{ fontSize: 13, color: "#39ff88", fontWeight: 700 }}>
+                  <span style={{ fontSize: 13, color: "#3fbf87", fontWeight: 700 }}>
                     À partir de {money(estimates.economy.total)}
                   </span>
                 )}
@@ -746,13 +746,13 @@ export default function PassengerTraffic() {
             </div>
 
             {errorMessage && (
-              <p role="alert" style={{ color: "#ef4444", fontSize: 13, background: "rgba(239,68,68,0.1)", padding: 10, borderRadius: 8, margin: 0 }}>
+              <p role="alert" style={{ color: "#ff5c5c", fontSize: 13, background: "rgba(255, 92, 92, 0.1)", padding: 10, borderRadius: 8, margin: 0 }}>
                 {errorMessage}
               </p>
             )}
 
             {success && (
-              <p role="status" style={{ color: "#39ff88", fontSize: 13, background: "rgba(57,255,136,0.1)", padding: 10, borderRadius: 8, margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
+              <p role="status" style={{ color: "#3fbf87", fontSize: 13, background: "rgba(63, 191, 135, 0.1)", padding: 10, borderRadius: 8, margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
                 <CheckCircle2 size={16} />
                 {success}
               </p>

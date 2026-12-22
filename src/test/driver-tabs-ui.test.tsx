@@ -246,8 +246,8 @@ describe("onglets chauffeur", () => {
     const Component = MenuRoute.options.component as any;
     render(<Component />);
     expect(screen.getByText("Tigran")).toBeTruthy();
-    for (const title of ["Espace de conduite", "Assistance & Légal"])
-      expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    for (const title of [/StrasDrive Gold/, /Assistance StrasDrive/, /Sécurité & Charte/])
+      expect(screen.getByRole("button", { name: title })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Se déconnecter/ })).toBeTruthy();
   });
 });

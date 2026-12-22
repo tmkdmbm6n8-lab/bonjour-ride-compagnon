@@ -59,8 +59,8 @@ export default function RidePauseButton({ rideId, compact = false, style = undef
         style={{
           ...style,
           opacity: used ? 0.5 : 1,
-          borderColor: seconds ? "#f5b800" : undefined,
-          color: seconds ? "#f5b800" : style?.color,
+          borderColor: seconds ? "#ffffff" : undefined,
+          color: seconds ? "#ffffff" : style?.color,
           fontSize: 11,
           fontWeight: 700,
         }}

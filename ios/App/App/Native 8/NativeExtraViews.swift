@@ -530,21 +530,21 @@ struct SafetyView: View {
                 Divider().background(Theme.line)
                 Fold(title: "Un client est agressif", text: "Ne répondez pas à la provocation. Arrêtez-vous dans un endroit éclairé et fréquenté, puis demandez-lui de descendre. En cas de menace, sortez du véhicule si vous le pouvez et appelez le 17. Signalez-nous ensuite la course.", icon: "exclamationmark.triangle")
                 Divider().background(Theme.line)
-                Fold(title: "Un objet a été oublié", text: "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous mettons le client en relation avec vous. N’utilisez jamais le téléphone ou les papiers trouvés.", icon: "bag")
+                Fold(title: "Un objet a été oublié", text: "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous ferons le lien avec le client. N’utilisez jamais le téléphone ou les papiers trouvés.", icon: "bag")
                 Divider().background(Theme.line)
                 Fold(title: "Je me sens fatigué", text: "Passez hors ligne et faites une pause. Sur un long trajet, arrêtez-vous au moins toutes les 2 heures. Une course refusée ne vous pénalise pas.", icon: "moon")
             }
             FoldGroup("Les bons réflexes") {
                 Fold(title: "Avant la course", text: "Vérifiez le prénom du client avant qu’il monte. Contrôlez les ceintures, les pneus et la propreté du véhicule. Réglez le GPS à l’arrêt.", icon: "1.circle")
                 Divider().background(Theme.line)
-                Fold(title: "Pendant la course", text: "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière dans un siège adapté à leur taille.", icon: "2.circle")
+                Fold(title: "Pendant la course", text: "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière, si possible dans un siège adapté à leur taille.", icon: "2.circle")
                 Divider().background(Theme.line)
                 Fold(title: "Après la course", text: "Déposez le client dans un endroit sûr, côté trottoir. Regardez la banquette arrière avant de repartir et terminez la course dans l’app.", icon: "3.circle")
             }
             FoldGroup("Charte du chauffeur") {
                 Fold(title: "Respect et accueil", text: "Aucune discrimination : origine, religion, handicap, genre ou destination. Un chien guide ou d’assistance est toujours accepté. Le numéro et l’adresse d’un client ne servent qu’à la course.", icon: "person.2")
                 Divider().background(Theme.line)
-                Fold(title: "Tolérance zéro", text: "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : le compte est suspendu.", icon: "xmark.shield")
+                Fold(title: "Tolérance zéro", text: "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : votre compte peut être suspendu.", icon: "xmark.shield")
                 Divider().background(Theme.line)
                 Fold(title: "Règles VTC", text: "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Votre feuille de route est dans le menu.", icon: "doc.text")
             }
@@ -591,7 +591,7 @@ struct GoldView: View {
         .alert("Résilier StrasDrive Gold ?", isPresented: $confirmCancel) {
             Button("Résilier", role: .destructive) { act("cancel") }
             Button("Garder Gold", role: .cancel) {}
-        } message: { Text("Vous gardez Gold jusqu’au \(day(account.s("endsAt"))). Rien ne sera prélevé ensuite.") }
+        } message: { Text("Vous gardez Gold jusqu’à la fin de la période en cours. Rien ne sera prélevé ensuite.") }
         .task { await load(["action": "refresh"], quiet: true) }
     }
 

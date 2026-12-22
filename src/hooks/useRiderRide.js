@@ -211,11 +211,11 @@ export default function useRiderRide({ onEvent } = {}) {
     return data.ride;
   }, []);
 
-  const rate = useCallback(async (rideId, rating, comment) => {
+  const rate = useCallback(async (rideId, rating, comment, outside) => {
     const res = await fetch(`/api/rides/${rideId}/rate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rating, comment }),
+      body: JSON.stringify({ rating, comment, outside: Boolean(outside) && rating < 5 }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));

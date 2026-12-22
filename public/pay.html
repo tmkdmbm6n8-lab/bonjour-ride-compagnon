@@ -23,7 +23,8 @@ body{font:400 15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;col
   const post = (message) => {
     const text = JSON.stringify(message);
     if (window.webkit?.messageHandlers?.pay) window.webkit.messageHandlers.pay.postMessage(text);
-    else window.StrasDrivePay?.post(text);
+    else if (window.StrasDrivePay) window.StrasDrivePay.post(text);
+    else if (parent !== window) parent.postMessage({ strasdrivePay: message }, location.origin);
   };
   const fail = (text) => { $("error").textContent = text || "Paiement impossible. Réessayez."; busy(false); post({ type: "ready" }); };
   const busy = (on) => { go.disabled = on; go.textContent = on ? "Vérification…" : go.dataset.label; };

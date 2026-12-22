@@ -27,7 +27,7 @@ export function Stars({ value = 5, size = 14 }) {
     <span className="flex items-center gap-1" style={{ color: "var(--gold-600)" }}>
       <Star size={size} fill="currentColor" strokeWidth={0} />
       <span className="stars-value small mono-nums" style={{ color: "var(--text)", fontWeight: 600 }}>
-        {Number(value).toFixed(1)}
+        {Number(value).toFixed(2).replace(".", ",")}
       </span>
     </span>
   );

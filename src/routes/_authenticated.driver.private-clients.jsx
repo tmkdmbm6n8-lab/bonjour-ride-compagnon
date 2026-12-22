@@ -75,7 +75,7 @@ function PrivateClientsPage() {
           type: "svg",
           margin: 4,
           errorCorrectionLevel: "M",
-          color: { dark: "#0b0b0f", light: "#ffffff" },
+          color: { dark: "#000000", light: "#ffffff" },
         });
         if (!controller.signal.aborted) setSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
       } catch (err) {

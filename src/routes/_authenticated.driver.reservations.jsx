@@ -88,14 +88,14 @@ function DriverReservations() {
         <section
           className="card card-pad"
           style={{
-            background: "linear-gradient(145deg,#191a20,#101319)",
-            border: "1px solid #60a5fa40",
+            background: "linear-gradient(145deg,#1a1a1d,#141416)",
+            border: "1px solid #ffffff40",
             padding: 18,
             marginBottom: 18,
           }}
           aria-label="Résumé des réservations"
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#60a5fa" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#ffffff" }}>
             <CalendarDays size={20} />
             <strong>Votre planning</strong>
           </div>
@@ -108,7 +108,7 @@ function DriverReservations() {
                 key={label}
                 style={{ padding: 12, borderRadius: 14, background: "#ffffff06", border: "1px solid #ffffff12" }}
               >
-                <Icon size={18} color="#60a5fa" />
+                <Icon size={18} color="#ffffff" />
                 <div style={{ fontSize: 28, fontWeight: 750, margin: "6px 0" }}>{loading || error ? "—" : count}</div>
                 <span className="small muted">{label}</span>
               </div>
@@ -124,7 +124,7 @@ function DriverReservations() {
               borderTop: "1px solid #ffffff12",
             }}
           >
-            <Clock size={19} color="#60a5fa" style={{ flexShrink: 0 }} />
+            <Clock size={19} color="#ffffff" style={{ flexShrink: 0 }} />
             <div>
               <div className="small muted">Prochaine prise en charge</div>
               <strong style={{ fontSize: 14 }}>
@@ -159,9 +159,9 @@ function DriverReservations() {
                   flex: 1,
                   padding: "10px 8px",
                   borderRadius: 12,
-                  border: "1px solid " + (filter === value ? "#60a5fa" : "#ffffff20"),
-                  background: filter === value ? "#60a5fa18" : "#15171c",
-                  color: filter === value ? "#60a5fa" : "#cbd5e1",
+                  border: "1px solid " + (filter === value ? "#ffffff" : "#ffffff20"),
+                  background: filter === value ? "#ffffff18" : "#141416",
+                  color: filter === value ? "#ffffff" : "#e4e6ea",
                   fontWeight: 600,
                 }}
               >
@@ -178,7 +178,7 @@ function DriverReservations() {
             </p>
           )}
           {error && (
-            <p role="alert" style={{ color: "#ff6581" }}>
+            <p role="alert" style={{ color: "#ff5c5c" }}>
               {error}
             </p>
           )}
@@ -191,8 +191,8 @@ function DriverReservations() {
                   width: 56,
                   height: 56,
                   borderRadius: 18,
-                  background: "#60a5fa12",
-                  color: "#60a5fa",
+                  background: "#ffffff12",
+                  color: "#ffffff",
                   margin: "0 auto 14px",
                 }}
               >
@@ -209,9 +209,9 @@ function DriverReservations() {
           <div className="flex-col gap-3 mt-4">
             {visible.map((item) => (
               <article key={item.id} className="card card-pad">
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#60a5fa", fontWeight: 700 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#ffffff", fontWeight: 700 }}>
                   {item.transport_type === "flight" ? <Plane size={19} /> : <TrainFront size={19} />} Réservation{" "}
-                  <span style={{ marginLeft: "auto", fontSize: 12, color: "#a8b2c3" }}>{item.transport_number}</span>
+                  <span style={{ marginLeft: "auto", fontSize: 12, color: "#a4a9b4" }}>{item.transport_number}</span>
                 </div>
                 <p style={{ fontWeight: 700, margin: "12px 0" }}>
                   {new Date(item.scheduled_at).toLocaleString("fr-FR", {
@@ -224,24 +224,24 @@ function DriverReservations() {
                   })}
                 </p>
                 <p style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                  <MapPin size={17} color="#39ff88" />
+                  <MapPin size={17} color="#3fbf87" />
                   {item.pickup_address}
                 </p>
                 <p style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8 }}>
-                  <Flag size={17} color="#ff657c" />
+                  <Flag size={17} color="#ff5c5c" />
                   {item.dropoff_address}
                 </p>
                 {item.status === "modified_pending" ? (
                   <div
                     style={{
-                      background: "rgba(96,165,250,0.12)",
-                      border: "1px solid #60a5fa",
+                      background: "rgba(255, 255, 255, 0.12)",
+                      border: "1px solid #ffffff",
                       borderRadius: 12,
                       padding: 12,
                       margin: "12px 0",
                     }}
                   >
-                    <p style={{ color: "#60a5fa", fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
+                    <p style={{ color: "#ffffff", fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
                       ⚠️ Le client a modifié les horaires ou adresses
                     </p>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -254,7 +254,7 @@ function DriverReservations() {
                     </div>
                   </div>
                 ) : (
-                  <p style={{ fontSize: 12, color: "#39ff88", margin: "12px 0" }}>
+                  <p style={{ fontSize: 12, color: "#3fbf87", margin: "12px 0" }}>
                     Acceptée
                     {item.estimated_price != null
                       ? " · " + Number(item.estimated_price).toFixed(2).replace(".", ",") + " €"
@@ -272,7 +272,7 @@ function DriverReservations() {
         </section>
         <section className="card card-pad" style={{ padding: 16, marginTop: 18 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 14 }}>
-            <Info size={19} color="#60a5fa" />
+            <Info size={19} color="#ffffff" />
             <strong>Bien préparer vos réservations</strong>
           </div>
           {[
@@ -293,7 +293,7 @@ function DriverReservations() {
             ],
           ].map(([Icon, title, description]) => (
             <div key={title} style={{ display: "flex", gap: 12, alignItems: "flex-start", marginTop: 14 }}>
-              <Icon size={18} color="#60a5fa" style={{ flexShrink: 0, marginTop: 2 }} />
+              <Icon size={18} color="#ffffff" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
                 <strong style={{ fontSize: 13 }}>{title}</strong>
                 <p className="small muted" style={{ marginTop: 4, lineHeight: 1.5 }}>

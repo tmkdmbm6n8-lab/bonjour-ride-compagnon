@@ -145,20 +145,20 @@ export default function DriverIncomingOffer() {
   const Icon = CalendarClock;
   const reservationDate = scheduledAt ? new Date(scheduledAt) : null;
   return <Modal open portal fullScreen={!incoming.isChained} closable={false} onClose={dismiss} className={`driver-incoming-modal${incoming.isChained ? ' is-chained-offer' : ''}`}>
-    <section className={`driver-incoming-card${isReservation ? " is-reservation-offer" : isDestination ? " is-destination-offer" : ""}`} style={isReservation ? {borderColor:"#4388e8",background:"linear-gradient(180deg,#111b2b,#0c1018)"} : undefined} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
-      <header className="driver-incoming-heading" style={isReservation ? {color:"#60a5fa"} : undefined}>
+    <section className={`driver-incoming-card${isReservation ? " is-reservation-offer" : isDestination ? " is-destination-offer" : ""}`} style={isReservation ? {borderColor:"#ffffff",background:"linear-gradient(180deg,#1a1a1d,#141416)"} : undefined} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
+      <header className="driver-incoming-heading" style={isReservation ? {color:"#ffffff"} : undefined}>
         <span><Icon size={20} />{isReservation ? 'COURSE PLANIFIÉE' : incoming.isChained ? 'Prochaine course' : incoming.airportReturn ? 'Retour aéroport possible' : VEHICLE_LABELS[incoming.rideClass] || 'Nouvelle course'}</span>
         <span className={`driver-incoming-payment ${payment === 'cash' ? 'is-cash' : ''}`} aria-label={payment === 'cash' ? 'Paiement en espèces' : payment === 'card' ? 'Paiement par carte' : 'Paiement portefeuille'}>
           {payment === 'cash' ? <Banknote size={25} /> : <CreditCard size={25} />}
         </span>
         <CloseControl silent onClick={dismiss} disabled={busy} label="Fermer la demande" />
       </header>
-      {isReservation && <div style={{background:"#14243d",border:"1px solid #60a5fa40",borderRadius:16,padding:16,textAlign:"center",margin:"0 0 12px"}}>
-        <div style={{color:"#93c5fd",fontSize:11,fontWeight:700,letterSpacing:1}}>PRISE EN CHARGE PRÉVUE</div>
+      {isReservation && <div style={{background:"#2f2f33",border:"1px solid #ffffff40",borderRadius:16,padding:16,textAlign:"center",margin:"0 0 12px"}}>
+        <div style={{color:"#ffffff",fontSize:11,fontWeight:700,letterSpacing:1}}>PRISE EN CHARGE PRÉVUE</div>
         <div style={{color:"#fff",fontSize:19,fontWeight:700,marginTop:8}}>{reservationDate && Number.isFinite(reservationDate.getTime()) ? reservationDate.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Paris"}) : "Date indisponible"}</div>
-        {reservationDate && Number.isFinite(reservationDate.getTime()) && <><div style={{color:"#60a5fa",fontSize:34,fontWeight:800,lineHeight:1.2}}>{reservationDate.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})}</div></>}
+        {reservationDate && Number.isFinite(reservationDate.getTime()) && <><div style={{color:"#ffffff",fontSize:34,fontWeight:800,lineHeight:1.2}}>{reservationDate.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})}</div></>}
       </div>}
-      <div className="driver-incoming-price"><span>{isReservation ? 'Tarif estimé' : 'Net chauffeur'}</span><strong style={isDestination ? {color:"#C9A227"} : undefined}>{price != null && Number.isFinite(Number(price)) ? money(Number(price)) : 'Non disponible'}</strong></div>
+      <div className="driver-incoming-price"><span>{isReservation ? 'Tarif estimé' : 'Net chauffeur'}</span><strong style={isDestination ? {color:"#ffffff"} : undefined}>{price != null && Number.isFinite(Number(price)) ? money(Number(price)) : 'Non disponible'}</strong></div>
       {!isReservation && scheduledAt && <p className="driver-incoming-date">{new Date(scheduledAt).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})}</p>}
       {!isReservation && <p className="driver-incoming-approach">Prise en charge à {incoming.etaMinutes ?? '—'} min · {formatDistance(incoming.distanceToPickupMeters)}</p>}
       {incoming.nextRide && <p className="driver-incoming-approach" role="note">
@@ -169,8 +169,8 @@ export default function DriverIncomingOffer() {
       {!isReservation && <p className="driver-incoming-distance">{formatDistance(incoming.distanceMeters)} · {formatDuration(incoming.durationSeconds)}</p>}
       <div className="driver-incoming-actions">
         <button type="button" className="driver-incoming-refuse" onClick={dismiss} disabled={busy}>Refuser</button>
-        <button type="button" className="driver-incoming-accept" style={isReservation ? {borderColor:"#60a5fa",background:"#14243d"} : isDestination ? {borderColor:"#C9A227",background:"#302710"} : undefined} onClick={acceptIncoming} disabled={busy || seconds === 0}>
-          <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`, ...(isReservation ? {background:"linear-gradient(90deg,#1d4ed8,#3b82f6)"} : isDestination ? {background:"linear-gradient(90deg,#A78018,#C9A227)"} : {})}} />
+        <button type="button" className="driver-incoming-accept" style={isReservation ? {borderColor:"#ffffff",background:"#2f2f33"} : isDestination ? {borderColor:"#ffffff",background:"#1a1a1d"} : undefined} onClick={acceptIncoming} disabled={busy || seconds === 0}>
+          <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`, ...(isReservation ? {background:"#43454b"} : isDestination ? {background:"#43454b"} : {})}} />
           <span>{busy ? 'Validation…' : `${isReservation ? "Réserver" : "Accepter"} · ${seconds} s`}</span>
         </button>
       </div>

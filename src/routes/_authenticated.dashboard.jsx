@@ -108,6 +108,7 @@ function RiderDashboard() {
   const [cancelPolicy, setCancelPolicy] = useState(null);
   const [rating, setRating] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
+  const [ratingOutside, setRatingOutside] = useState(false);
   const [submittingRating, setSubmittingRating] = useState(false);
   const [unread, setUnread] = useState(0);
   useEffect(() => { setAppBadge(unread); }, [unread]); // pastille sur l'icône = messages non lus
@@ -352,7 +353,7 @@ function RiderDashboard() {
     if (!completedRide || !rating || submittingRating) return;
     setSubmittingRating(true);
     try {
-      await rate(completedRide.id, rating, ratingComment);
+      await rate(completedRide.id, rating, ratingComment, ratingOutside);
       toast("Merci pour votre avis !", "success");
     } catch (err) {
       toast(err.message, "error");
@@ -944,7 +945,7 @@ function RiderDashboard() {
             </div>
             {liveTrip && (
               <div className="flex items-center justify-between mb-2 tiny" style={{ gap: 8 }}>
-                <span style={{ color: liveTrip.approximate ? "#fcd34d" : "#e2e8f0" }}>{liveTrip.quality}</span>
+                <span style={{ color: liveTrip.approximate ? "#e9a23b" : "#e4e6ea" }}>{liveTrip.quality}</span>
                 <span className="mono-nums" style={{ fontWeight: 700 }}>
                   {liveTrip.toDestination ? "Arrivée à destination" : "Chauffeur là"} vers{" "}
                   {arrivalClock(liveTrip.seconds)}
@@ -992,7 +993,7 @@ function RiderDashboard() {
                     {ride.driver.name}
                   </div>
                   <div className="flex items-center gap-2">
-                    <Stars value={ride.driver.rating} />
+                    <Stars value={ride.driver.rating} />{ride.driver.ratingCount === 0 && <span className="tiny">Nouveau</span>}
                     <span className="tiny muted">{ride.driver.totalTrips} courses</span>
                   </div>
                 </div>
@@ -1219,6 +1220,12 @@ function RiderDashboard() {
                 <div className="mt-3 flex justify-center">
                   <FavoriteRideChoice driver={completedRide.driver} onSave={saveFavorite} />
                 </div>
+              )}
+              {rating > 0 && rating < 5 && (
+                <label className="flex items-center gap-3 mt-3 text-left">
+                  <input type="checkbox" checked={ratingOutside} onChange={(e) => setRatingOutside(e.target.checked)} style={{ width: 20, height: 20, accentColor: "#3fbf87" }} />
+                  <span><strong className="small">Pas la faute du chauffeur</strong><br /><span className="tiny muted">Bouchons, météo, prix… : sa note ne baissera pas.</span></span>
+                </label>
               )}
               {rating > 0 && (
                 <textarea

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import MapView from "@/components/ArchiveMap";
 import Modal from "@/components/ui/Modal";
+import { DriverFaq, DriverSupport } from "@/components/driver/DriverHelp";
 import { money } from "@/components/ui/bits";
 import useGeolocation from "@/hooks/useGeolocation";
 import DriverFeedback from "./DriverFeedback";
@@ -81,6 +82,7 @@ export default function DriverHome({
   };
 
   const [helpOpen, setHelpOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const availabilityTouch = useRef(0);
   const radarStatusRef = useRef(null);
@@ -130,25 +132,25 @@ export default function DriverHome({
         @media (max-width: 900px) {
           .shell-driver:has(.drv-cockpit-bottom-bar > .sd-online-signature) > .sidebar { border-top: 0 !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
           .drv-cockpit-bottom-bar:has(> .sd-online-signature) { bottom: calc(var(--shell-nav-height, calc(84px + env(safe-area-inset-bottom, 0px))) - 2px); left: 0; right: 0; gap: 0; }
-          .drv-cockpit-bottom-bar > .drv-online-status.sd-online-signature { width: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; background: #0c0d12; box-shadow: none; padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); }
+          .drv-cockpit-bottom-bar > .drv-online-status.sd-online-signature { width: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; background: #000000; box-shadow: none; padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); }
         }
         .drv-online-status.sd-online-signature::before { content: none; animation: none; }
         .drv-online-status.sd-online-signature::after { content: none; animation: none; }
-        .sd-online-signature .sd-signature-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--gold-500, #eab308); color: var(--gold-500, #eab308); }
+        .sd-online-signature .sd-signature-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--gold-500, #ffffff); color: var(--gold-500, #ffffff); }
         .sd-online-signature .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .drv-online-copy strong { font-weight: 550; font-size: 14px; }
         .sd-online-signature .drv-online-copy small { font-size: 11px; }
         .drv-online-status.sd-online-signature.is-searching { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; height: auto; min-height: 64px; padding-block: 6px; }
         .sd-online-signature.is-searching .drv-online-copy { flex: 1; text-align: left; }
         .sd-online-signature .sd-availability-indicator { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; flex: 0 0 32px; }
-        .sd-search-radar { display: block; width: 30px; height: 30px; flex: 0 0 30px; color: #ffd329; filter: drop-shadow(0 0 2px rgba(255, 211, 41, .32)); pointer-events: none; }
+        .sd-search-radar { display: block; width: 30px; height: 30px; flex: 0 0 30px; color: #ffffff; filter: drop-shadow(0 0 2px rgba(255, 255, 255, .32)); pointer-events: none; }
         .drv-online-status.sd-online-signature.is-searching::after {
           content: "";
           position: absolute;
           inset: 0;
           pointer-events: none;
           z-index: -1;
-          background: linear-gradient(90deg, transparent, rgba(255, 211, 41, .16) 50%, transparent);
+          background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .16) 50%, transparent);
           transform: translateX(var(--sd-wave-x, 100%));
           opacity: var(--sd-wave-opacity, 0);
         }
@@ -157,26 +159,26 @@ export default function DriverHome({
         }
 
         /* Signature availability sheet: same surface and typography as the online strip. */
-        .modal-portal-root .drv-online-sheet { background: #0c0d12 !important; border: 0 !important; box-shadow: none !important; color: #f1f7f5; border-radius: 12px 12px 0 0; }
+        .modal-portal-root .drv-online-sheet { background: #000000 !important; border: 0 !important; box-shadow: none !important; color: #ffffff; border-radius: 12px 12px 0 0; }
         .modal-portal-root .drv-online-sheet .modal-header { border: 0; box-shadow: none; padding: 16px 20px; }
-        .modal-portal-root .drv-online-sheet .modal-header h3 { font-size: 14px !important; font-weight: 550; color: #f1f7f5; }
+        .modal-portal-root .drv-online-sheet .modal-header h3 { font-size: 14px !important; font-weight: 550; color: #ffffff; }
         .modal-portal-root .drv-online-sheet .modal-body { min-height: 0; overflow-y: auto; gap: 16px; }
         .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting { padding: 12px 0 16px; }
-        .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting .sd-signature-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #f1f7f5; margin: 0 auto 16px; }
-        .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting h4 { font-size: 15px; font-weight: 550; color: #f1f7f5; }
-        .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting p { color: #94a3b8; font-size: 12px; line-height: 1.6; max-width: 320px; margin-inline: auto; }
+        .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting .sd-signature-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #ffffff; margin: 0 auto 16px; }
+        .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting h4 { font-size: 15px; font-weight: 550; color: #ffffff; }
+        .modal-portal-root .drv-online-sheet .drv-online-sheet-waiting p { color: #a4a9b4; font-size: 12px; line-height: 1.6; max-width: 320px; margin-inline: auto; }
         @media (max-width: 900px) {
           .modal-portal-root .drv-online-sheet { width: 100%; max-width: 100% !important; border-radius: 0 !important; }
         }
 
-        .drv-cockpit-bottom-bar:has(> .sd-online-signature) { flex-direction: column; background: #0c0d12; pointer-events: auto; }
-        .sd-availability-panel { width: 100%; display: grid; grid-template-rows: 0fr; transition: grid-template-rows 450ms cubic-bezier(.22,.61,.36,1); background: #0c0d12; }
+        .drv-cockpit-bottom-bar:has(> .sd-online-signature) { flex-direction: column; background: #000000; pointer-events: auto; }
+        .sd-availability-panel { width: 100%; display: grid; grid-template-rows: 0fr; transition: grid-template-rows 450ms cubic-bezier(.22,.61,.36,1); background: #000000; }
         .sd-availability-content { min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
         .sd-availability-open .sd-availability-panel { grid-template-rows: 1fr; }
         .sd-availability-content .drv-online-sheet-waiting { margin: 0; padding: 24px 24px 0; }
-        .sd-availability-content .drv-online-sheet-waiting p { max-width: 320px; margin-inline: auto; color: #94a3b8; font-size: 12px; }
-        .sd-availability-content .drv-online-sheet-waiting h4 { font-size: 15px; font-weight: 550; color: #f1f7f5; }
-        .sd-availability-content .sd-signature-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold-500, #eab308); color: var(--gold-500, #eab308); margin: 0 auto 16px; }
+        .sd-availability-content .drv-online-sheet-waiting p { max-width: 320px; margin-inline: auto; color: #a4a9b4; font-size: 12px; }
+        .sd-availability-content .drv-online-sheet-waiting h4 { font-size: 15px; font-weight: 550; color: #ffffff; }
+        .sd-availability-content .sd-signature-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold-500, #ffffff); color: var(--gold-500, #ffffff); margin: 0 auto 16px; }
         .sd-availability-content .drv-online-stop { margin: 0 auto 32px; }
         .sd-availability-chevron { transition: transform 450ms ease; }
         .sd-availability-open .sd-availability-chevron { transform: rotate(180deg); }
@@ -438,46 +440,11 @@ export default function DriverHome({
       </Modal>
 
       {/* ── Modal Aide & Questions/Réponses ── */}
-      <Modal open={helpOpen} onClose={() => setHelpOpen(false)} title="Assistance Chauffeur & FAQ">
-        <div className="drv-faq-list">
-          <div className="drv-faq-item">
-            <h4>Comment fonctionne l'attribution des courses ?</h4>
-            <p>
-              Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres
-              chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Vous pouvez accepter
-              directement depuis la notification, ou refuser sans aucune pénalité. Pour que chacun ait sa part, un chauffeur
-              qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Votre position doit
-              être à jour pour recevoir des courses. Si une attribution vous semble injuste, demandez à l'assistance : une
-              personne la réexamine.
-            </p>
-          </div>
-          <div className="drv-faq-item">
-            <h4>Puis-je refuser les paiements en espèces ?</h4>
-            <p>
-              Oui, utilisez le bouton Billet en haut à droite pour désactiver ou réactiver les courses en espèces à tout
-              moment.
-            </p>
-          </div>
-          <div className="drv-faq-item">
-            <h4>Où trouver ma feuille de route ?</h4>
-            <p>
-              Dès qu'une course est acceptée, le bouton "Feuille de route" s'affiche directement sur votre écran de
-              navigation pour justification légale immédiate.
-            </p>
-          </div>
-          <div className="drv-faq-item">
-            <h4>Quand sont versés mes gains ?</h4>
-            <p>Les virements automatiques sont émis chaque lundi à minuit directement sur votre compte bancaire.</p>
-          </div>
-          <div className="mt-4 flex gap-2">
-            <Link href="/driver/inbox" className="btn btn-secondary flex-1" onClick={() => setHelpOpen(false)}>
-              Contacter le support
-            </Link>
-            <button className="btn btn-primary flex-1" onClick={() => setHelpOpen(false)}>
-              Compris
-            </button>
-          </div>
-        </div>
+      <Modal open={helpOpen} onClose={() => setHelpOpen(false)} title="Assistance & FAQ" portal sheetOnMobile={false}>
+        <DriverFaq onSupport={() => { setHelpOpen(false); setSupportOpen(true); }} />
+      </Modal>
+      <Modal open={supportOpen} onClose={() => setSupportOpen(false)} title="Assistance" portal sheetOnMobile={false} maxWidth={620}>
+        <DriverSupport />
       </Modal>
     </div>
   );

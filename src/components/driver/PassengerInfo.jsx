@@ -14,7 +14,7 @@ export default function PassengerInfo({ ride, open: controlledOpen = undefined, 
   };
   const rider = ride.rider || {};
   const name = passengerDisplayName(rider.name);
-  const rating = Number.isFinite(rider.rating) ? rider.rating.toFixed(1) : "—";
+  const rating = `${(Number.isFinite(rider.rating) ? rider.rating : 5).toFixed(2).replace(".", ",")}${rider.ratingCount === 0 ? " · Nouveau" : ""}`;
   return (
     <>
       {!hideButton && (

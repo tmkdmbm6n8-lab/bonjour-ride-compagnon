@@ -22,7 +22,7 @@ export default function PickupWaitingTimer({ arrivedAt, rate = 0, payColor = "#3
   const elapsedClock = `${String(Math.floor(wait.seconds / 60)).padStart(2, "0")}:${String(wait.seconds % 60).padStart(2, "0")}`;
   return (
     <div className="pickup-wait-timer" style={{ border: "none", padding: 0, background: "transparent" }}>
-      <details style={{ background: "transparent", color: "#f8fafc", borderRadius: 0, padding: "4px 0", minWidth: 0 }}>
+      <details style={{ background: "transparent", color: "#ffffff", borderRadius: 0, padding: "4px 0", minWidth: 0 }}>
         <summary style={{ display: "grid", gap: 8, cursor: "pointer", listStyle: "none" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
             <strong style={{ flex: 1, fontSize: 14, lineHeight: 1.2 }}>
@@ -49,7 +49,7 @@ export default function PickupWaitingTimer({ arrivedAt, rate = 0, payColor = "#3
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(progress * 100)}
-                  style={{ height: 4, borderRadius: 99, background: "#393b42", overflow: "hidden" }}
+                  style={{ height: 4, borderRadius: 99, background: "#43454b", overflow: "hidden" }}
                 >
                   <div style={{ height: "100%", width: `${progress * 100}%`, background: color, borderRadius: 99 }} />
                 </div>
