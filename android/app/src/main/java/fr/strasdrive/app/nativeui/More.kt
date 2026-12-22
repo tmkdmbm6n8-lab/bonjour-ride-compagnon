@@ -349,7 +349,7 @@ fun PrivateClientsView() {
         Row(verticalAlignment = Alignment.Top) {
             Text("Votre clientèle privée", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f).padding(top = 4.dp))
             Box(
-                Modifier.size(44.dp).alpha(if (canPreview) 1f else 0.5f).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, CircleShape)
+                Modifier.size(44.dp).alpha(if (canPreview) 1f else 0.5f).clip(CircleShape).background(rgb(0x000000)).border(1.dp, Theme.cardLine, CircleShape)
                     .clickable(enabled = canPreview) { preview = true },
                 contentAlignment = Alignment.Center,
             ) { Icon(Lucide.QrCode, "Afficher mon QR code", tint = rgb(0xFFFFFF), modifier = Modifier.size(22.dp)) }
@@ -364,7 +364,7 @@ fun PrivateClientsView() {
                     clients.isEmpty() -> Text("Vous n’avez pas encore de client privé.", style = txt(13.6f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
                     else -> Column(Modifier.padding(top = 16.dp).alpha(if (goldActive) 1f else 0.55f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (c in clients) {
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.03f)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.03f)).border(1.dp, Theme.line, RoundedCornerShape(16.dp)).padding(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Avatar(c.s("name"), c.s("avatar"), 36)
                                     Text("${c.s("name").ifEmpty { "Client StrasDrive" }}${if (c.b("blocked")) " · Bloqué" else ""}", style = txt(14.5f, FontWeight.Bold), modifier = Modifier.weight(1f))
@@ -462,7 +462,7 @@ private fun statusColor(item: Json) = when { item.s("status") == "cancelled" -> 
 /** Train : départ et arrivée, chacun avec sa voie. Strasbourg en blanc. */
 @Composable
 private fun TrainCard(item: Json, clock: (String) -> String, notes: List<String>, isSaved: Boolean, onSave: () -> Unit, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x141416)).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x000000)).border(1.dp, rgb(0x3A3A3F), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
                 Icon(Lucide.TrainFront, null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -474,7 +474,7 @@ private fun TrainCard(item: Json, clock: (String) -> String, notes: List<String>
                 Icon(Lucide.Bookmark, if (isSaved) "Retirer" else "Enregistrer", tint = if (isSaved) Color.White else rgb(0xA4A9B4), modifier = Modifier.size(16.dp))
             }
         }
-        Box(Modifier.padding(top = 12.dp, bottom = 6.dp).fillMaxWidth().height(1.dp).background(rgb(0x242428)))
+        Box(Modifier.padding(top = 12.dp, bottom = 6.dp).fillMaxWidth().height(1.dp).background(Theme.line))
         Box {
             Box(Modifier.matchParentSize().padding(start = 4.dp, top = 28.dp, bottom = 28.dp)) { Box(Modifier.width(2.dp).fillMaxHeight().background(rgb(0x3A3A40))) }
             Column { TrainEnd(item, clock, true); TrainEnd(item, clock, false) }
@@ -502,7 +502,7 @@ private fun TrainEnd(item: Json, clock: (String) -> String, from: Boolean) {
             }
         }
         Column(
-            Modifier.widthIn(min = 52.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color.White else if (voie.isEmpty()) rgb(0x1A1A1D) else rgb(0x242428)).padding(horizontal = 6.dp, vertical = 4.dp),
+            Modifier.widthIn(min = 52.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color.White else Color.Black).border(1.dp, if (on) Color.White else Theme.line, RoundedCornerShape(12.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             Text("Voie", style = txt(10f, color = if (on) rgb(0x55585F) else rgb(0xA4A9B4)))
@@ -555,16 +555,16 @@ private fun TrafficPage(page: Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f))
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).clickable { tick++ },
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x000000)).border(1.dp, Theme.line, RoundedCornerShape(14.dp)).clickable { tick++ },
                 contentAlignment = Alignment.Center,
             ) { Icon(Lucide.RefreshCw, "Actualiser les flux", tint = Color.White, modifier = Modifier.size(20.dp)) }
         }
         // Aéroport / Gare (.drv-traffic-tabs).
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).padding(5.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(rgb(0x000000)).border(1.dp, Theme.line, RoundedCornerShape(24.dp)).padding(5.dp)) {
             for ((k, label, icon) in listOf(Triple("flight", "Aéroport d'Entzheim", Lucide.Plane), Triple("train", "Gare Centrale", Lucide.TrainFront))) {
                 val on = kind == k
                 Row(
-                    Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(20.dp)).background(if (on) rgb(0x242428) else Color.Transparent).clickable { kind = k }
+                    Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(20.dp)).background(if (on) rgb(0xFFFFFF, 0.14f) else Color.Transparent).clickable { kind = k }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
@@ -574,7 +574,7 @@ private fun TrafficPage(page: Modifier) {
             }
         }
         Row(
-            Modifier.clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.clip(CircleShape).background(rgb(0x000000)).border(1.dp, Theme.line, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Icon(Lucide.Clock, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(14.dp))
@@ -584,8 +584,8 @@ private fun TrafficPage(page: Modifier) {
             for ((d, label) in listOf("arrival" to "Arrivées", "departure" to "Départs")) {
                 val on = direction == d
                 Box(
-                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp)).background(if (on) rgb(0x1A1A1D) else rgb(0x1A1A1D))
-                        .border(1.dp, if (on) gold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)).clickable { direction = d },
+                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp)).background(if (on) rgb(0x000000) else rgb(0x000000))
+                        .border(1.dp, if (on) gold.copy(alpha = 0.45f) else Theme.line, RoundedCornerShape(14.dp)).clickable { direction = d },
                     contentAlignment = Alignment.Center,
                 ) { Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) Color.White else rgb(0x6F737C))) }
             }
@@ -594,7 +594,7 @@ private fun TrafficPage(page: Modifier) {
         if (data == null && error.isEmpty()) LoadingBox()
         if (data != null && items.isEmpty()) {
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 28.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x000000)).border(1.dp, Theme.line, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 28.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("Aucun flux ${if (direction == "arrival") "d'arrivée" else "de départ"} répertorié pour le moment.", style = txt(15f, color = rgb(0xA4A9B4)), textAlign = TextAlign.Center) }
         }
@@ -608,7 +608,7 @@ private fun TrafficPage(page: Modifier) {
                 continue
             }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp)),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x000000)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(Modifier.weight(1f).clickable { selected = item }.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

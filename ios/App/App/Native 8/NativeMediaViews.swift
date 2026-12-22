@@ -31,6 +31,7 @@ struct ChatMediaView: View {
         .padding(10)
         .background(mine ? Theme.accent : Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(mine ? Color.clear : Theme.line, lineWidth: 1))
         .onAppear { load() }
     }
 

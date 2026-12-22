@@ -157,7 +157,7 @@ private fun Choice(label: String, options: List<String>, value: String, onChange
     var open by remember { mutableStateOf(false) }
     Box {
         Box48({ open = true }, label, value.ifEmpty { "Choisir" }, value.isEmpty())
-        DropdownMenu(open, { open = false }, containerColor = Theme.raised) {
+        DropdownMenu(open, { open = false }, containerColor = Theme.raised, border = androidx.compose.foundation.BorderStroke(1.dp, Theme.line)) {
             for (o in options) DropdownMenuItem(text = { Text(o, style = txt(16f)) }, onClick = { open = false; onChange(o) })
         }
     }

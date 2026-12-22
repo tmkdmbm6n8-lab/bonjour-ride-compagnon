@@ -55,7 +55,7 @@ function FinalPayout() {
     } catch (e) { setProblem(e.message); setBusy(false); }
   }
   return (
-    <div style={{ margin: "0 0 18px", padding: 16, borderRadius: 18, border: "1px solid #2f2f33", background: "#1a1a1d", color: "#fff", textAlign: "left" }}>
+    <div style={{ margin: "0 0 18px", padding: 16, borderRadius: 18, border: "1px solid #3a3a3f", background: "#000", color: "#fff", textAlign: "left" }}>
       <small style={{ color: "#a4a9b4" }}>Il vous reste à recevoir</small>
       <p style={{ margin: "2px 0 6px", fontSize: 30, fontWeight: 700 }}>{balance.toFixed(2).replace(".", ",")} €</p>
       {balance > 0 ? (data.payoutsEnabled === false || data.connected === false

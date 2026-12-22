@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,7 +100,7 @@ fun PlaceSearchSheet(title: String, onDismiss: () -> Unit, onPick: (Place) -> Un
                 value = query, onValueChange = { query = it; schedule(it) }, singleLine = true,
                 textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.accent),
                 decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.card).padding(14.dp)) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(12.dp)).padding(14.dp)) {
                         if (query.isEmpty()) Text("Rechercher une adresse", style = txt(16f, color = Theme.muted))
                         inner()
                     }

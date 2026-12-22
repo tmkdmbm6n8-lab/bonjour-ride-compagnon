@@ -97,8 +97,8 @@ import kotlin.math.cos
 
 // MARK: Fenêtres du site (même habillage)
 
-private val modalBg = rgb(0x141416)
-private val modalField = rgb(0x1A1A1D)
+private val modalBg = rgb(0x000000)
+private val modalField = rgb(0x000000)
 private val modalLabel = rgb(0xA4A9B4)
 private val ringLine = rgb(0xFFFFFF)
 
@@ -114,7 +114,7 @@ fun WebModal(title: String, onClose: () -> Unit, content: @Composable ColumnScop
                 Text(title, style = txt(if (title.length > 16) 20f else 24f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
                 CloseCircle(onClose)
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
             Column(Modifier.heightIn(max = (screenH * 0.62f).dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
         }
     }
@@ -144,7 +144,7 @@ fun FeedbackModal(kind: String, onClose: () -> Unit) {
         BasicTextField(
             message, { message = it }, textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.accent),
             modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)).background(modalField)
-                .border(1.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)).padding(12.dp),
+                .border(1.5.dp, Theme.line, RoundedCornerShape(18.dp)).padding(12.dp),
         )
         ErrorText(error)
         if (sent) Text(if (kind == "idea") "Idée envoyée" else "Signalement envoyé", style = txt(15f, color = Theme.ok))
@@ -169,7 +169,7 @@ fun FeedbackModal(kind: String, onClose: () -> Unit) {
 fun FaqModal(onClose: () -> Unit, onSupport: () -> Unit) = WebModal("Assistance & FAQ", onClose) {
     for ((q, a) in driverFaq) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(modalField).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(modalField).border(1.dp, Theme.line, RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -248,8 +248,8 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(
-                            Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) Theme.accent.copy(alpha = 0.12f) else rgb(0x1A1A1D))
-                                .border(1.4.dp, if (selected) Theme.accent else Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                            Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) Theme.accent.copy(alpha = 0.12f) else rgb(0x000000))
+                                .border(1.4.dp, if (selected) Theme.accent else Theme.line, RoundedCornerShape(16.dp)),
                             contentAlignment = Alignment.Center,
                         ) { Icon(s.icon, s.label, tint = if (selected) Theme.accent else Color(0.85f, 0.85f, 0.85f), modifier = Modifier.size(22.dp)) }
                         Text(s.label, style = txt(12.5f, color = Color(0.85f, 0.85f, 0.85f)), maxLines = 1)
@@ -264,7 +264,7 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
             } else if (remaining > 0) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(22.dp)).background(modalField)
-                        .border(1.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp)).clickable { editing = null; picking = true }
+                        .border(1.5.dp, Theme.line, RoundedCornerShape(22.dp)).clickable { editing = null; picking = true }
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -336,7 +336,7 @@ fun DriverIdleView(model: DriverModel) {
                     IslandButton(Lucide.Banknote, "Espèces", cashActive, model.toggling == "cash") { model.toggleCash() }
                     IslandButton(Lucide.Pin, "Mode destination", destinationActive, false) { modal = "destination" }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
                 // Gains : appui pour basculer entre « Aujourd'hui » et « Dernière course » (fondu comme le site).
                 Column(Modifier.fillMaxWidth().tap { showLast = !showLast }, horizontalAlignment = Alignment.CenterHorizontally) {
                     androidx.compose.animation.Crossfade(showLast, label = "earn") { last ->
@@ -417,7 +417,7 @@ private fun DebtBanner(model: DriverModel) {
 private fun IslandButton(icon: ImageVector, label: String, active: Boolean, busy: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(34.dp).alpha(if (busy) 0.6f else 1f).clip(CircleShape).background(Color.Black)
-            .border(1.5.dp, if (active) Color.White else rgb(0x2F2F33), CircleShape).clickable(enabled = !busy, onClick = onClick),
+            .border(1.5.dp, if (active) Color.White else rgb(0x3A3A3F), CircleShape).clickable(enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = if (active) Color.White else rgb(0xA4A9B4), modifier = Modifier.size(18.dp)) }
 }
@@ -458,7 +458,7 @@ private fun OnlineStrip(model: DriverModel, open: Boolean, toggle: () -> Unit) {
     val screenH = LocalConfiguration.current.screenHeightDp
     val panelH = maxOf(210f, screenH * 0.5f - 150f).dp
     Column(
-        Modifier.fillMaxWidth().background(rgb(0x141416)).pointerInput(open) {
+        Modifier.fillMaxWidth().background(rgb(0x000000)).pointerInput(open) {
             var total = 0f
             detectVerticalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
                 if (total < -45 && !open) toggle() else if (total > 45 && open) toggle()
@@ -539,7 +539,7 @@ fun PowerOrbit() {
     val t = rememberInfiniteTransition(label = "orbit")
     val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Restart), label = "p")
     Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(rgb(0x2A0B0E), rgb(0x141416)))).border(1.5.dp, red.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(rgb(0x2A0B0E), rgb(0x000000)))).border(1.5.dp, red.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.PowerSettingsNew, "Passer hors ligne", tint = red, modifier = Modifier.size(32.dp))
         }
         val eased = 0.5f - 0.5f * cos(phase * 2 * Math.PI).toFloat()

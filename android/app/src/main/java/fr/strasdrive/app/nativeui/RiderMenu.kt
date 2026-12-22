@@ -91,7 +91,7 @@ fun RiderMenuView() {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 94.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416, 0.7f))
+            Modifier.fillMaxWidth().heightIn(min = 94.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x000000))
                 .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { RiderAccountView() } }.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -100,7 +100,7 @@ fun RiderMenuView() {
                 Text(u.s("name").ifEmpty { "Mon compte" }, style = txt(18f, FontWeight.Bold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text("Voir et modifier mon profil", style = txt(13f, color = Theme.muted), maxLines = 1)
             }
-            Row(Modifier.clip(CircleShape).background(rgb(0xFFFFFF, 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.clip(CircleShape).background(Color.Black).border(1.dp, Theme.line, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Lucide.Star, null, tint = Color.White, modifier = Modifier.size(14.dp))
                 Text(starsText(u.o("rating")), style = txt(13f, FontWeight.Bold))
             }

@@ -599,8 +599,8 @@ private val sheetBg = rgb(0x000000)
 private val priceColor = rgb(0xFFFFFF)
 private val mainBg = rgb(0xFFFFFF)
 private val mainText = rgb(0x000000)
-private val surface = rgb(0x1A1A1D)
-private val lineColor = rgb(0x2F2F33)
+private val surface = rgb(0x000000)
+private val lineColor = rgb(0x3A3A3F)
 private val plain = rgb(0xFFFFFF)
 private val payGreen = rgb(0x3FBF87)
 private val cancelRed = rgb(0xFF5C5C)
@@ -727,7 +727,7 @@ fun GuidanceScreen(model: GuidanceModel) {
 @Composable
 private fun RoundNavButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, highlight: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(49.dp).clip(CircleShape).background(rgb(0x000000)).border(1.5.dp, if (highlight) priceColor else rgb(0x2F2F33), CircleShape).clickable(onClick = onClick),
+        Modifier.size(49.dp).clip(CircleShape).background(rgb(0x000000)).border(1.5.dp, if (highlight) priceColor else rgb(0x3A3A3F), CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }
@@ -742,7 +742,7 @@ private fun stageOf(status: String) = when (status) {
 private fun RiderAvatar(model: GuidanceModel, size: androidx.compose.ui.unit.Dp) {
     val rider = model.ride.o("rider")
     val initial = rider.s("name", "Passager").trim().take(1).uppercase()
-    Box(Modifier.size(size).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.5.dp, rgb(0x2F2F33), CircleShape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(rgb(0x000000)).border(1.5.dp, rgb(0x3A3A3F), CircleShape), contentAlignment = Alignment.Center) {
         Text(initial.ifEmpty { "?" }, style = txt(size.value * 0.42f, FontWeight.Bold, Color.White))
         if (rider.s("avatar").isNotEmpty()) RemoteImage(rider.s("avatar"), Modifier.fillMaxSize(), crop = true)
     }
@@ -766,7 +766,7 @@ private fun GuidanceBanner(model: GuidanceModel, modifier: Modifier, onChat: () 
             Text(model.street.ifEmpty { stageOf(model.status) }, style = txt(20f, FontWeight.Black, Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (model.distance.isNotEmpty()) Text(model.distance, style = txt(17f, FontWeight.Black, priceColor))
         }
-        Box(Modifier.size(46.dp).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.5.dp, rgb(0x2F2F33), CircleShape).clickable(onClick = onChat), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(rgb(0x000000)).border(1.5.dp, rgb(0x3A3A3F), CircleShape).clickable(onClick = onChat), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Outlined.Chat, "Chat avec le passager", tint = Color.White, modifier = Modifier.size(21.dp))
         }
         Box(Modifier.clip(CircleShape).clickable(onClick = onProfile)) { RiderAvatar(model, 46.dp) }
@@ -782,7 +782,7 @@ private fun GuidanceSheet(
     val cash = model.ride.o("payment").s("method") == "cash"
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(sheetBg)
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+            .border(1.dp, Theme.line, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -824,7 +824,7 @@ private fun GuidanceSheet(
             WaitingBars(elapsed, Theme.payment(cash))
             if (elapsed >= 420) {
                 Box(
-                    Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1A1D)).border(1.5.dp, rgb(0x2F2F33), RoundedCornerShape(16.dp))
+                    Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x000000)).border(1.5.dp, rgb(0x3A3A3F), RoundedCornerShape(16.dp))
                         .clickable(enabled = !model.busy, onClick = onNoShow),
                     contentAlignment = Alignment.Center,
                 ) { Text("Annuler et recevoir la compensation", style = txt(16f, FontWeight.Bold, Color.White), maxLines = 1) }
@@ -967,7 +967,7 @@ private fun FinishSheet(model: GuidanceModel, onDismiss: () -> Unit) {
             Text("Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination prévue.", style = txt(15f, color = soft))
             if (model.error.isNotEmpty()) Text(model.error, style = txt(14f, color = Theme.danger))
             Box(
-                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1A1D)).border(1.5.dp, rgb(0x2F2F33), RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x000000)).border(1.5.dp, rgb(0x3A3A3F), RoundedCornerShape(16.dp))
                     .clickable(enabled = !model.busy, onClick = onDismiss),
                 contentAlignment = Alignment.Center,
             ) { Text("Non, continuer la course", style = txt(17f, FontWeight.Bold, Color.White)) }
@@ -1064,7 +1064,7 @@ private fun DangerButton(title: String, onClick: () -> Unit) {
 @Composable
 private fun PlainButton(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x1A1A1D)).border(1.5.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).clickable(onClick = onClick),
+        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x000000)).border(1.5.dp, rgb(0x3A3A3F), RoundedCornerShape(18.dp)).clickable(onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))

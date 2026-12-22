@@ -53,9 +53,9 @@ import java.util.Locale
 // Pages du client : briques communes (mêmes dessins que le site et l'iPhone).
 
 val PARIS: ZoneId = ZoneId.of("Europe/Paris")
-val frameLine = rgb(0x2F2F33)
-private val rowLine = rgb(0x242428)
-private val panelBrush = Brush.verticalGradient(listOf(rgb(0x1F1F23), rgb(0x141416)))
+val frameLine = rgb(0x3A3A3F)
+private val rowLine = rgb(0x3A3A3F)
+private val panelBrush = Color.Black
 val AIRPORT_PLACE = Place("Aéroport de Strasbourg · SXB", "Aéroport de Strasbourg · SXB", 48.5385, 7.6282)
 val STATION_PLACE = Place("Gare de Strasbourg", "Gare de Strasbourg", 48.5851, 7.7346)
 
@@ -107,12 +107,12 @@ fun RpTitle(text: String, side: String = "") = Row(Modifier.fillMaxWidth().paddi
 }
 
 @Composable
-fun RpIcon(icon: ImageVector, danger: Boolean = false) = Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(if (danger) Theme.danger.copy(alpha = 0.12f) else rowLine), contentAlignment = Alignment.Center) {
+fun RpIcon(icon: ImageVector, danger: Boolean = false) = Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(if (danger) Theme.danger.copy(alpha = 0.12f) else Color.Black).border(1.dp, if (danger) Color.Transparent else rowLine, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
     Icon(icon, null, tint = if (danger) Theme.danger else Color.White, modifier = Modifier.size(20.dp))
 }
 
 @Composable
-fun RpDate(iso: String) = Column(Modifier.size(46.dp, 50.dp).clip(RoundedCornerShape(14.dp)).background(rowLine), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+fun RpDate(iso: String) = Column(Modifier.size(46.dp, 50.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black).border(1.dp, rowLine, RoundedCornerShape(14.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     Text(isoFormat(iso, "d"), style = txt(18f, FontWeight.Bold))
     Text(isoFormat(iso, "MMM").uppercase(Locale.FRANCE), style = txt(10f, FontWeight.SemiBold, Theme.muted), maxLines = 1)
 }
@@ -148,7 +148,7 @@ fun RpButton(title: String, modifier: Modifier = Modifier.fillMaxWidth(), icon: 
 
 @Composable
 fun RpSmall(title: String, white: Boolean = false, tint: Color = Color.White, enabled: Boolean = true, onClick: () -> Unit) = Box(
-    Modifier.heightIn(min = 38.dp).alpha(if (enabled) 1f else 0.5f).clip(CircleShape).background(if (white) Color.White else Color.White.copy(alpha = 0.08f)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 15.dp),
+    Modifier.heightIn(min = 38.dp).alpha(if (enabled) 1f else 0.5f).clip(CircleShape).background(if (white) Color.White else Color.Black).border(1.dp, if (white) Color.White else frameLine, CircleShape).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 15.dp),
     contentAlignment = Alignment.Center,
 ) { Text(title, style = txt(13.5f, FontWeight.Bold, if (white) Color.Black else tint)) }
 
@@ -233,7 +233,7 @@ fun RpHour(time: LocalTime, onChange: (LocalTime) -> Unit) = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, frameLine, RoundedCornerShape(18.dp)).padding(9.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     @Composable
-    fun step(icon: ImageVector, minutes: Int) = Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f)).clickable {
+    fun step(icon: ImageVector, minutes: Int) = Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black).border(1.dp, frameLine, RoundedCornerShape(14.dp)).clickable {
         val total = time.hour * 60 + time.minute + minutes
         if (total in 0..1439) onChange(LocalTime.of(total / 60, total % 60))
     }, contentAlignment = Alignment.Center) { Icon(icon, if (minutes < 0) "5 minutes plus tôt" else "5 minutes plus tard", tint = Color.White, modifier = Modifier.size(20.dp)) }

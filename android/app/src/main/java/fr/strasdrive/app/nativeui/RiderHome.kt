@@ -72,11 +72,11 @@ import java.util.Locale
 // recherche du chauffeur, course en cours, fin de course avec note).
 
 private val panelBg = rgb(0x000000)
-private val inputBg = rgb(0x1A1A1D)
-private val inputLine = Color.White.copy(alpha = 0.12f)
+private val inputBg = rgb(0x000000)
+private val inputLine = Theme.line
 private val accentIcon = rgb(0xFFFFFF)
 private val slate = rgb(0xA4A9B4)
-private val chipBg = rgb(0x242428)
+private val chipBg = rgb(0x000000)
 
 private val VEHICLES = listOf(
     Triple("economy", "Go", "Des courses au quotidien à prix avantageux"),
@@ -214,7 +214,7 @@ class BookingState {
 private fun RiderPanel(inset: androidx.compose.ui.unit.Dp = 20.dp, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(panelBg)
-            .border(1.dp, rgb(0x2F2F33), RoundedCornerShape(22.dp)).blockTouches(),
+            .border(1.dp, rgb(0x3A3A3F), RoundedCornerShape(22.dp)).blockTouches(),
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(inset), content = content)
         if (footer != null) Column(Modifier.fillMaxWidth().padding(start = inset, end = inset, bottom = inset), content = footer)
@@ -233,7 +233,7 @@ private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = 
         Text(text, style = txt(14.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panelBg).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).blockTouches()
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panelBg).border(1.dp, rgb(0x3A3A3F), RoundedCornerShape(18.dp)).blockTouches()
             .padding(start = 14.dp, end = if (onClose == null) 14.dp else 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -415,7 +415,7 @@ private fun FavoriteRow(favorite: Json, selected: Boolean, onClick: () -> Unit) 
     val free = favorite.s("status") == "available" && favorite.present("fare")
     Row(
         Modifier.fillMaxWidth().alpha(if (free) 1f else 0.6f).clip(RoundedCornerShape(14.dp)).background(if (selected) rgb(0xFFFFFF, 0.10f) else Color.White.copy(alpha = 0.03f))
-            .border(1.5.dp, if (selected) accentIcon else Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).clickable(enabled = free, onClick = onClick)
+            .border(1.5.dp, if (selected) accentIcon else Theme.line, RoundedCornerShape(14.dp)).clickable(enabled = free, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
@@ -439,7 +439,7 @@ private fun VehicleRow(item: Triple<String, String, String>, fare: Json, avail: 
     val sub = if (avail == null) blurb else if (!free) "Aucun chauffeur disponible" else if (avail.i("etaMinutes") > 0) "${avail.i("etaMinutes")} min" else "Disponible"
     val grow by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 380f), label = "choix")
     Row(
-        Modifier.fillMaxWidth().heightIn(min = (58f + 18f * grow).dp).alpha(if (free || selected) 1f else 0.55f).clip(RoundedCornerShape(16.dp)).background(if (selected) rgb(0x242428) else Color.Transparent)
+        Modifier.fillMaxWidth().heightIn(min = (58f + 18f * grow).dp).alpha(if (free || selected) 1f else 0.55f).clip(RoundedCornerShape(16.dp)).background(if (selected) rgb(0x000000) else Color.Transparent)
             .border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -460,7 +460,7 @@ private fun VehicleRow(item: Triple<String, String, String>, fare: Json, avail: 
 private fun PaymentLine(method: String, card: String?, left: Double?, open: Boolean, onToggle: () -> Unit, onPick: (String) -> Unit) {
     val cash = method == "cash"; val wallet = method == "wallet"
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x141416)).clickable(onClick = onToggle).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black).border(1.dp, Theme.line, RoundedCornerShape(14.dp)).clickable(onClick = onToggle).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(if (cash) Lucide.Banknote else if (wallet) Lucide.Wallet else Lucide.CreditCard, null, tint = if (cash) Theme.ok else if (wallet) Color.White else Theme.cardBlue, modifier = Modifier.size(20.dp))
@@ -480,7 +480,7 @@ private fun PaymentOption(icon: ImageVector, title: String, detail: String, sele
     Column(
         modifier.heightIn(min = 58.dp).clip(RoundedCornerShape(14.dp))
             .background(if (selected) rgb(0xFFFFFF, 0.10f) else chipBg)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) accentIcon else rgb(0x2F2F33), RoundedCornerShape(14.dp))
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) accentIcon else rgb(0x3A3A3F), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
@@ -522,7 +522,7 @@ private fun SearchingPanel(onCancel: () -> Unit) {
     val t by move.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "t")
     RiderPanel(12.dp) {
         // Place du chauffeur : sa photo, son nom et sa voiture arrivent ici dès qu'il accepte.
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x141416)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.Black).border(1.dp, Theme.line, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             Box(Modifier.size(56.dp).clip(CircleShape).shimmer(t))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.width(120.dp).height(12.dp).clip(CircleShape).shimmer(t))
@@ -555,7 +555,7 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
         val total = maxOf(1.0, if (step == 3) ride.o("route").d("distanceMeters") else 3000.0)
         val part by animateFloatAsState(if (hasLive) (1 - live.d("distanceMeters") / total).coerceIn(0.08, 0.96).toFloat() else 0.08f, tween(900), label = "trajet")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (i in 0..3) Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(rgb(0x2F2F33))) {
+            for (i in 0..3) Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(rgb(0x3A3A3F))) {
                 val w = if (i < step) 1f else if (i > step) 0f else if (step == 1 || step == 3) part else 1f
                 Box(Modifier.fillMaxHeight().fillMaxWidth(w).clip(CircleShape).background(Color.White))
             }
@@ -579,7 +579,7 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
             val pin = ride.s("pin")
             val hasPin = (status == "accepted" || status == "arrived") && pin.isNotEmpty()
             Row(
-                Modifier.weight(1f).height(48.dp).clip(CircleShape).background(rgb(0x141416)).clickable {
+                Modifier.weight(1f).height(48.dp).clip(CircleShape).background(Color.Black).border(1.dp, Theme.line, CircleShape).clickable {
                     if (hasPin) Host.app.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("PIN", pin))
                     else safety = true
                 },
@@ -643,14 +643,14 @@ private fun DriverRow(driver: Json) {
 @Composable
 private fun RoundAction(icon: ImageVector, label: String, on: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp).alpha(if (enabled) 1f else 0.45f).clip(CircleShape).background(if (on) Color.White else rgb(0x1A1A1D)).border(1.dp, rgb(0x2F2F33), CircleShape).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(48.dp).alpha(if (enabled) 1f else 0.45f).clip(CircleShape).background(if (on) Color.White else rgb(0x000000)).border(1.dp, rgb(0x3A3A3F), CircleShape).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable
 private fun DetailLine(icon: ImageVector, label: String, value: String = "", color: Color = Color.White, onClick: (() -> Unit)? = null) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(rgb(0x242428)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
     Row(
         Modifier.fillMaxWidth().heightIn(min = 46.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -676,7 +676,7 @@ fun DotBadge(text: String, color: Color) {
 @Composable
 fun Avatar(name: String, url: String, size: Int) {
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, rgb(0xFFFFFF, 0.36f), CircleShape),
+        Modifier.size(size.dp).clip(CircleShape).background(rgb(0x000000)).border(1.dp, rgb(0xFFFFFF, 0.36f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(name.trim().take(1).uppercase().ifEmpty { "?" }, style = txt(size * 0.4f, FontWeight.Bold, Color.White))
@@ -699,7 +699,7 @@ private fun MessageAlert(model: RiderModel, ride: Json, onOpen: () -> Unit) {
     val msg = model.lastMessage ?: return
     Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x141416)).border(1.dp, Theme.cardLine, RoundedCornerShape(16.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x000000)).border(1.dp, Theme.cardLine, RoundedCornerShape(16.dp))
                 .clickable(onClick = onOpen).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -757,7 +757,7 @@ private fun CancelSheet(model: RiderModel, ride: Json, onDismiss: () -> Unit) {
             for (r in CANCEL_REASONS) {
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.03f))
-                        .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).clickable(enabled = !cancelling && p != null) { cancel(r) }
+                        .border(1.dp, Theme.line, RoundedCornerShape(14.dp)).clickable(enabled = !cancelling && p != null) { cancel(r) }
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                 ) { Text(r, style = txt(13.6f)) }
             }
@@ -790,7 +790,7 @@ private fun CompletedSheet(ride: Json, onDone: () -> Unit) {
                 FareLine("Frais de réservation", fare.d("bookingFee"))
                 if (fare.o("pickupWaiting").d("amount") > 0) FareLine("Attente à la prise en charge", fare.o("pickupWaiting").d("amount"))
                 if (fare.d("discount") > 0) FareLine(if (fare.d("priceEndingDiscount") > 0) "Ajustement du prix" else "Remise (${Math.round(fare.d("discountRate") * 100)} %)", -fare.d("discount"))
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.dp).background(Theme.line))
                 Row(Modifier.padding(top = 4.dp)) {
                     Text("Total (${paymentLabel(ride.o("payment").s("method"))})", style = txt(15f, FontWeight.Bold), modifier = Modifier.weight(1f))
                     Text(euro(fare.d("total")), style = txt(15f, FontWeight.Bold))

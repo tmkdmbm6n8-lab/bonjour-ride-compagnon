@@ -1,8 +1,8 @@
 /* Espace client mobile : mêmes surfaces et accents que l'espace chauffeur. */
 @media (max-width: 900px) {
   .shell-rider.shell-dark {
-    --rider-surface: #141416;
-    --rider-raised: #1a1a1d;
+    --rider-surface: var(--sd-block);
+    --rider-raised: var(--sd-raised);
     --rider-border: rgba(255, 255, 255, .22);
     --rider-gold: #ffffff;
     background: #000000;
@@ -17,7 +17,7 @@
   }
 
   .shell-rider.shell-dark .sidebar {
-    background: #141416;
+    background: var(--sd-block);
     border-top: 1px solid rgba(255, 255, 255, .22);
     box-shadow: 0 -8px 28px rgba(0, 0, 0, .24);
   }
@@ -73,7 +73,7 @@
   .shell-rider .activity-past { margin-top: 32px; }
   .shell-rider .activity-upcoming-body { padding: 18px; }
   .shell-rider .activity-ride-card { gap: 14px; padding: 12px; }
-  .shell-rider .activity-map { background: #1a1a1d; color: var(--rider-gold); border-radius: 13px; }
+  .shell-rider .activity-map { background: var(--sd-raised); color: var(--rider-gold); border-radius: 13px; box-shadow: inset 0 0 0 1px var(--sd-line); }
   .shell-rider .activity-destination { color: #ffffff; }
   .shell-rider .activity-empty p,
   .shell-rider .activity-ride-info p { color: #a4a9b4; }
@@ -151,6 +151,6 @@
   min-height: 0;
   padding: 1px;
   border-radius: 3px;
-  background: #141416;
+  background: var(--sd-block);
   color: inherit;
 }

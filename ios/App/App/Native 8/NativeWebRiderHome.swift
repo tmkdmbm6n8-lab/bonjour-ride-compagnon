@@ -126,10 +126,10 @@ private let vehicles: [(String, String, String)] = [
 ]
 private let cancelReasons = ["Le chauffeur met trop de temps", "Réservation faite par erreur", "Mes plans ont changé", "J’ai trouvé un autre moyen de transport"]
 private let panelBg = Color(sd: 0x000000)
-private let inputBg = Color(sd: 0x1A1A1D)
+private let inputBg = Color(sd: 0x000000)
 private let accentIcon = Color(sd: 0xFFFFFF)
 private let slate = Color(sd: 0xA4A9B4)
-private let chipBg = Color(sd: 0x242428)
+private let chipBg = Color(sd: 0x000000)
 
 private func paymentLabel(_ m: String) -> String { m == "cash" ? "espèces" : (m == "card" ? "carte" : "portefeuille") }
 private func clockIn(_ seconds: Double) -> String { webFormat(Date().addingTimeInterval(seconds), "HH:mm") }
@@ -174,7 +174,7 @@ private struct RiderPanel<Content: View, Footer: View>: View {
         }
         .background(panelBg)
         .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
     }
 }
 
@@ -199,7 +199,7 @@ private struct TripCard: View {
         }
         .padding(.leading, 14).padding(.trailing, onClose == nil ? 14 : 8).padding(.vertical, 6)
         .background(panelBg).clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
     }
     private func line<Dot: View>(_ dot: Dot, _ text: String, _ action: (() -> Void)?) -> some View {
         Button { action?() } label: {
@@ -405,7 +405,7 @@ private struct BookingPanel: View {
                 }
             }
             .padding(.horizontal, 12).frame(minHeight: on ? 76 : 58)
-            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(sd: 0x242428) : Color.clear))
+            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(sd: 0x000000) : Color.clear))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color.white : Color.clear, lineWidth: 2).padding(1))
             .opacity(known && !free && !on ? 0.55 : 1)
             .contentShape(Rectangle())
@@ -435,7 +435,7 @@ private struct BookingPanel: View {
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(slate).rotationEffect(.degrees(payOpen ? 90 : 0))
                 }
                 .padding(.horizontal, 14).frame(minHeight: 46)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color(sd: 0x141416))).contentShape(Rectangle())
+                .background(RoundedRectangle(cornerRadius: 14).fill(Color.black)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1)).contentShape(Rectangle())
             }.buttonStyle(TapStyle())
             if payOpen {
                 HStack(spacing: 10) {
@@ -467,7 +467,7 @@ private struct BookingPanel: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 14).fill(chosen ? Color(sd: 0xFFFFFF, alpha: 0.10) : Color.white.opacity(0.03)))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? accentIcon : Color.white.opacity(0.06), lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? accentIcon : Theme.line, lineWidth: 1.5))
             .opacity(free ? 1 : 0.6)
         }.buttonStyle(TapStyle()).disabled(!free)
     }
@@ -484,7 +484,7 @@ private struct BookingPanel: View {
             }
             .frame(maxWidth: .infinity, minHeight: 58)
             .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0xFFFFFF, alpha: 0.10) : chipBg))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? accentIcon : Color(sd: 0x2F2F33), lineWidth: on ? 1.5 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? accentIcon : Color(sd: 0x3A3A3F), lineWidth: on ? 1.5 : 1))
         }.buttonStyle(TapStyle())
     }
 
@@ -663,7 +663,7 @@ private struct VoyagerPanel: View {
             ErrorText(message: error)
         }
         .padding(16).background(panelBg).clipShape(RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
     }
 
     private func saved(_ key: String, _ name: String, _ icon: String) -> some View {
@@ -679,8 +679,8 @@ private struct VoyagerPanel: View {
                 Text(detail).font(.system(size: 12)).foregroundColor(slate).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            .background(LinearGradient(colors: [Color(sd: 0x000000), Color(sd: 0x000000)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
         }.buttonStyle(TapStyle()).disabled(busy)
     }
 }
@@ -693,7 +693,7 @@ private struct NearbyBadge: View {
             Circle().fill(count > 0 ? Theme.ok : slate).frame(width: 8, height: 8)
             Text(count > 0 ? "Chauffeurs à proximité" : "Aucun chauffeur pour le moment").font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white)
         }
-        .padding(.horizontal, 15).padding(.vertical, 9).background(Capsule().fill(Color.black.opacity(0.85))).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        .padding(.horizontal, 15).padding(.vertical, 9).background(Capsule().fill(Color.black.opacity(0.85))).overlay(Capsule().stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
     }
 }
 
@@ -720,7 +720,7 @@ private struct TripPage: View {
                     Spacer()
                     Button { later() } label: {
                         Label("Plus tard", systemImage: "clock").font(.system(size: 14, weight: .bold)).foregroundColor(.white).padding(.horizontal, 14).frame(minHeight: 42)
-                            .background(Capsule().fill(Theme.raised)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+                            .background(Capsule().fill(Theme.raised)).overlay(Capsule().stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
                     }.buttonStyle(TapStyle())
                 }.padding(.horizontal, 16).padding(.vertical, 10)
                 ScrollView { list.padding(.horizontal, 16).padding(.bottom, 24) }
@@ -808,7 +808,7 @@ private struct SearchingPanel: View {
                 Spacer()
                 ShimmerFill().frame(width: 62, height: 28).clipShape(RoundedRectangle(cornerRadius: 8))
             }
-            .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x141416))).accessibilityHidden(true)
+            .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color.black)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1)).accessibilityHidden(true)
             Text("Recherche en cours").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(maxWidth: .infinity).padding(.top, 16)
             Button(action: onCancel) {
                 Text("Annuler").font(.system(size: 15.5, weight: .semibold)).foregroundColor(slate).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
@@ -889,7 +889,7 @@ private struct ActivePanel: View {
             ForEach(0..<4, id: \.self) { i in
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color(sd: 0x2F2F33))
+                        Capsule().fill(Color(sd: 0x3A3A3F))
                         Capsule().fill(Color.white).frame(width: geo.size.width * CGFloat(i < step ? 1 : (i > step ? 0 : (step == 1 || step == 3 ? part : 1))))
                     }
                 }.frame(height: 5)
@@ -926,12 +926,12 @@ private struct ActivePanel: View {
                     HStack(spacing: 10) {
                         Text(copied ? "Copié" : "Code").font(.system(size: 14)).foregroundColor(slate)
                         Text(ride.s("pin")).font(.system(size: 20, weight: .heavy)).tracking(4).foregroundColor(.white)
-                    }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Color(sd: 0x141416))).contentShape(Capsule())
+                    }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Color.black)).overlay(Capsule().stroke(Theme.line, lineWidth: 1)).contentShape(Capsule())
                 }.buttonStyle(TapStyle()).accessibilityLabel("Code \(ride.s("pin")), appuyer pour copier")
             } else {
                 Button { safety = true } label: {
                     HStack(spacing: 8) { Image(systemName: "checkmark.shield").font(.system(size: 16)); Text("Sécurité").font(.system(size: 15, weight: .semibold)) }
-                        .foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Color(sd: 0x141416))).contentShape(Capsule())
+                        .foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Color.black)).overlay(Capsule().stroke(Theme.line, lineWidth: 1)).contentShape(Capsule())
                 }.buttonStyle(TapStyle())
             }
             if status != "queued" {
@@ -951,7 +951,7 @@ private struct ActivePanel: View {
 
     private func round(_ icon: String, on: Bool = false) -> some View {
         Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundColor(on ? .black : .white).frame(width: 48, height: 48)
-            .background(Circle().fill(on ? Color.white : Color(sd: 0x1A1A1D))).overlay(Circle().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            .background(Circle().fill(on ? Color.white : Color(sd: 0x000000))).overlay(Circle().stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
     }
 
     /// Le reste, derrière la flèche.
@@ -976,7 +976,7 @@ private struct ActivePanel: View {
             Text(value).font(.system(size: 14)).foregroundColor(slate).lineLimit(1)
         }
         .foregroundColor(color).frame(minHeight: 46).contentShape(Rectangle())
-        .overlay(Rectangle().fill(Color(sd: 0x242428)).frame(height: 1), alignment: .top)
+        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
     }
 
 }
@@ -1060,7 +1060,7 @@ private struct CancelSheet: View {
                         Button { cancel(reason) } label: {
                             Text(reason).font(.system(size: 13.6)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.03)))
-                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.06), lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
                         }.buttonStyle(TapStyle()).disabled(cancelling || policy == nil)
                     }
                     ErrorText(message: error)
@@ -1122,7 +1122,7 @@ private struct CompletedSheet: View {
                         line("Frais de réservation", fare.d("bookingFee"))
                         if fare.o("pickupWaiting").d("amount") > 0 { line("Attente à la prise en charge", fare.o("pickupWaiting").d("amount")) }
                         if fare.d("discount") > 0 { line(fare.d("priceEndingDiscount") > 0 ? "Ajustement du prix" : "Remise (\(Int((fare.d("discountRate") * 100).rounded())) %)", -fare.d("discount")) }
-                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 6)
+                        Rectangle().fill(Theme.line).frame(height: 1).padding(.top, 6)
                         HStack {
                             Text("Total (\(paymentLabel(ride.o("payment").s("method"))))").fontWeight(.bold)
                             Spacer()
@@ -1147,7 +1147,7 @@ private struct CompletedSheet: View {
                             TextField("Laisser un commentaire (facultatif)", text: $comment)
                                 .foregroundColor(.white).padding(14).frame(minHeight: 72, alignment: .top)
                                 .background(RoundedRectangle(cornerRadius: 12).fill(inputBg))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
                         }
                     }.frame(maxWidth: .infinity)
                     ErrorText(message: error)

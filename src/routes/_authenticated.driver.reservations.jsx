@@ -88,8 +88,8 @@ function DriverReservations() {
         <section
           className="card card-pad"
           style={{
-            background: "linear-gradient(145deg,#1a1a1d,#141416)",
-            border: "1px solid #ffffff40",
+            background: "#000",
+            border: "1px solid #3a3a3f",
             padding: 18,
             marginBottom: 18,
           }}
@@ -106,7 +106,7 @@ function DriverReservations() {
             ].map(([label, count, Icon]) => (
               <div
                 key={label}
-                style={{ padding: 12, borderRadius: 14, background: "#ffffff06", border: "1px solid #ffffff12" }}
+                style={{ padding: 12, borderRadius: 14, background: "#000", border: "1px solid #3a3a3f" }}
               >
                 <Icon size={18} color="#ffffff" />
                 <div style={{ fontSize: 28, fontWeight: 750, margin: "6px 0" }}>{loading || error ? "—" : count}</div>
@@ -121,7 +121,7 @@ function DriverReservations() {
               alignItems: "center",
               marginTop: 16,
               paddingTop: 14,
-              borderTop: "1px solid #ffffff12",
+              borderTop: "1px solid #3a3a3f",
             }}
           >
             <Clock size={19} color="#ffffff" style={{ flexShrink: 0 }} />
@@ -159,8 +159,8 @@ function DriverReservations() {
                   flex: 1,
                   padding: "10px 8px",
                   borderRadius: 12,
-                  border: "1px solid " + (filter === value ? "#ffffff" : "#ffffff20"),
-                  background: filter === value ? "#ffffff18" : "#141416",
+                  border: "1px solid " + (filter === value ? "#ffffff" : "#3a3a3f"),
+                  background: "#000",
                   color: filter === value ? "#ffffff" : "#e4e6ea",
                   fontWeight: 600,
                 }}

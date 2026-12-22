@@ -145,7 +145,7 @@ export default function DriverIncomingOffer() {
   const Icon = CalendarClock;
   const reservationDate = scheduledAt ? new Date(scheduledAt) : null;
   return <Modal open portal fullScreen={!incoming.isChained} closable={false} onClose={dismiss} className={`driver-incoming-modal${incoming.isChained ? ' is-chained-offer' : ''}`}>
-    <section className={`driver-incoming-card${isReservation ? " is-reservation-offer" : isDestination ? " is-destination-offer" : ""}`} style={isReservation ? {borderColor:"#ffffff",background:"linear-gradient(180deg,#1a1a1d,#141416)"} : undefined} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
+    <section className={`driver-incoming-card${isReservation ? " is-reservation-offer" : isDestination ? " is-destination-offer" : ""}`} style={isReservation ? {borderColor:"#ffffff",background:"#000"} : undefined} aria-label={isReservation ? 'Nouvelle réservation' : 'Nouvelle course'}>
       <header className="driver-incoming-heading" style={isReservation ? {color:"#ffffff"} : undefined}>
         <span><Icon size={20} />{isReservation ? 'COURSE PLANIFIÉE' : incoming.isChained ? 'Prochaine course' : incoming.airportReturn ? 'Retour aéroport possible' : VEHICLE_LABELS[incoming.rideClass] || 'Nouvelle course'}</span>
         <span className={`driver-incoming-payment ${payment === 'cash' ? 'is-cash' : ''}`} aria-label={payment === 'cash' ? 'Paiement en espèces' : payment === 'card' ? 'Paiement par carte' : 'Paiement portefeuille'}>
@@ -169,7 +169,7 @@ export default function DriverIncomingOffer() {
       {!isReservation && <p className="driver-incoming-distance">{formatDistance(incoming.distanceMeters)} · {formatDuration(incoming.durationSeconds)}</p>}
       <div className="driver-incoming-actions">
         <button type="button" className="driver-incoming-refuse" onClick={dismiss} disabled={busy}>Refuser</button>
-        <button type="button" className="driver-incoming-accept" style={isReservation ? {borderColor:"#ffffff",background:"#2f2f33"} : isDestination ? {borderColor:"#ffffff",background:"#1a1a1d"} : undefined} onClick={acceptIncoming} disabled={busy || seconds === 0}>
+        <button type="button" className="driver-incoming-accept" style={isReservation ? {borderColor:"#ffffff",background:"#000"} : isDestination ? {borderColor:"#ffffff",background:"#000"} : undefined} onClick={acceptIncoming} disabled={busy || seconds === 0}>
           <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`, ...(isReservation ? {background:"#43454b"} : isDestination ? {background:"#43454b"} : {})}} />
           <span>{busy ? 'Validation…' : `${isReservation ? "Réserver" : "Accepter"} · ${seconds} s`}</span>
         </button>

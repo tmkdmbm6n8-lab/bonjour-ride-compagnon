@@ -1,6 +1,7 @@
 package fr.strasdrive.app.nativeui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -142,7 +143,7 @@ fun SignupView() {
 @Composable
 private fun RoleButton(title: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) Theme.accent else Theme.card).clickable(onClick = onClick).padding(vertical = 14.dp),
+        modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) Theme.accent else Theme.card).border(1.dp, if (selected) Theme.accent else Theme.line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(title, style = txt(16f, FontWeight.SemiBold, if (selected) Color.Black else Color.White)) }
 }

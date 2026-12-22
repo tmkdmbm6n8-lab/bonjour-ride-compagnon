@@ -109,7 +109,7 @@ struct WebButton: View {
             )
             .clipShape(primary ? SDShape(Capsule()) : SDShape(RoundedRectangle(cornerRadius: 12)))
             .overlay(Group {
-                if !primary { RoundedRectangle(cornerRadius: 12).stroke(danger ? Color(sd: 0xFF5C5C, alpha: 0.4) : Color.white.opacity(0.12), lineWidth: 1) }
+                if !primary { RoundedRectangle(cornerRadius: 12).stroke(danger ? Color(sd: 0xFF5C5C, alpha: 0.4) : Theme.line, lineWidth: 1) }
             })
         }
         .buttonStyle(TapStyle())
@@ -135,7 +135,7 @@ struct WebSquareIcon: View {
                 .frame(width: 44, height: 44)
                 .background(WebTheme.stone)
                 .clipShape(circle ? SDShape(Circle()) : SDShape(RoundedRectangle(cornerRadius: 14)))
-                .overlay((circle ? SDShape(Circle()) : SDShape(RoundedRectangle(cornerRadius: 14))).stroke(circle ? WebTheme.cardLine : Color.white.opacity(0.1), lineWidth: 1))
+                .overlay((circle ? SDShape(Circle()) : SDShape(RoundedRectangle(cornerRadius: 14))).stroke(circle ? WebTheme.cardLine : Theme.line, lineWidth: 1))
         }.buttonStyle(TapStyle())
     }
 }
@@ -146,7 +146,7 @@ struct WebAvatar: View {
     var size: CGFloat = 56
     var body: some View {
         ZStack {
-            Circle().fill(Color(sd: 0x1A1A1D))
+            Circle().fill(Color(sd: 0x000000))
             Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                 .font(.system(size: size * 0.4, weight: .bold)).foregroundColor(.white)
             if let u = URL(string: url), !url.isEmpty {
@@ -175,9 +175,9 @@ struct WebSelect: View {
             }
             .font(.system(size: 15))
             .padding(.horizontal, 14).frame(height: 48)
-            .background(Color(sd: 0x1A1A1D))
+            .background(Color(sd: 0x000000))
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
         }
     }
 }
@@ -196,9 +196,9 @@ struct WebInputBox: View {
             }
             .font(.system(size: 15))
             .padding(.horizontal, 14).frame(height: 48)
-            .background(Color(sd: 0x1A1A1D))
+            .background(Color(sd: 0x000000))
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
         }.buttonStyle(TapStyle())
     }
 }
@@ -256,7 +256,7 @@ struct SDTabBar: View {
             }
         }
         .padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 4)
-        .background(Color(sd: 0x141416).ignoresSafeArea(edges: .bottom))
+        .background(Color(sd: 0x000000).ignoresSafeArea(edges: .bottom))
         .overlay(Rectangle().fill(rider ? Color(sd: 0xFFFFFF, alpha: 0.12) : Color(sd: 0xFFFFFF, alpha: 0.07)).frame(height: 1), alignment: .top)
     }
 }
@@ -322,10 +322,10 @@ struct WebDriverMenuView: View {
                     }
                     .foregroundColor(WebTheme.accent)
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Capsule().fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
+                    .background(Capsule().fill(Color.black)).overlay(Capsule().stroke(Theme.line, lineWidth: 1))
                 }
                 .padding(16).frame(minHeight: 94)
-                .background(Color(sd: 0x141416, alpha: 0.7))
+                .background(Color(sd: 0x000000, alpha: 0.7))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
             }.buttonStyle(TapStyle())
@@ -396,7 +396,8 @@ struct MenuCard: View {
             HStack(spacing: 14) {
                 Image(systemName: icon).font(.system(size: 17)).foregroundColor(highlighted ? .black : .white)
                     .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(highlighted ? Color.white : Color.white.opacity(0.11)))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(highlighted ? Color.white : Color.black))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(highlighted ? Color.clear : Theme.line, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.leading)
                     Text(subtitle).font(.system(size: 13, weight: danger ? .semibold : .regular)).foregroundColor(danger ? Theme.danger : WebTheme.grey).multilineTextAlignment(.leading)
@@ -474,7 +475,7 @@ struct WebEarningsView: View {
         }
         .padding(.horizontal, 7).frame(height: 52)
         .background(Capsule().fill(WebTheme.stone))
-        .overlay(Capsule().stroke(Color(sd: 0xFFFFFF, alpha: 0.07), lineWidth: 1))
+        .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
 
         VStack(alignment: .leading, spacing: 4) {
             Text((selected.map { WebEarningsView.label($0.s("_id")) } ?? "Cette semaine").uppercased()).font(.system(size: 12, weight: .semibold)).tracking(1).foregroundColor(faint)
@@ -502,7 +503,7 @@ struct WebEarningsView: View {
         }
         .padding(.horizontal, 21).padding(.vertical, 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(sd: 0x2F2F33), WebTheme.stone], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .background(WebTheme.stone)
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(WebTheme.cardLine, lineWidth: 1))
 
@@ -540,7 +541,7 @@ struct WebEarningsView: View {
                     Image(systemName: "mappin.circle").font(.system(size: 11)).foregroundColor(WebTheme.accent)
                     Text("Dépose à \(r.o("dropoff").s("city", r.o("dropoff").s("address", "Destination")))").font(.system(size: 13.6)).foregroundColor(.white)
                 }.padding(.top, 4)
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 12)
+                Rectangle().fill(Theme.line).frame(height: 1).padding(.top, 12)
                 HStack {
                     Text("Vous avez gagné").font(.system(size: 12)).foregroundColor(Theme.muted)
                     Spacer()
@@ -573,7 +574,7 @@ struct WebEarningsView: View {
     private func circle(_ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(Color(sd: 0xFFFFFF))
-                .frame(width: 38, height: 38).background(Circle().fill(Color(sd: 0x242428)))
+                .frame(width: 38, height: 38).background(Circle().fill(Color.black)).overlay(Circle().stroke(Theme.line, lineWidth: 1))
         }.buttonStyle(TapStyle())
     }
 
@@ -643,7 +644,7 @@ struct WebInboxView: View {
                         Spacer()
                         Image(systemName: "chevron.right").foregroundColor(Theme.warning)
                     }
-                    .padding(16).background(Color(sd: 0x1A1A1D)).clipShape(RoundedRectangle(cornerRadius: 18))
+                    .padding(16).background(Color(sd: 0x000000)).clipShape(RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.warning.opacity(0.45), lineWidth: 1))
                 }.buttonStyle(TapStyle())
             }
@@ -738,7 +739,7 @@ struct WebInboxView: View {
                 }
                 Text(t.s("subject")).font(.system(size: 15, weight: .bold)).foregroundColor(.white).lineLimit(1).padding(.top, 12)
                 Text(msgs.last?.s("text").isEmpty == false ? msgs.last!.s("text") : "Nouvelle discussion ouverte").font(.system(size: 13.5)).foregroundColor(Color(sd: 0xA4A9B4)).lineLimit(1).padding(.top, 6)
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 12)
+                Rectangle().fill(Theme.line).frame(height: 1).padding(.top, 12)
                 HStack {
                     let n = max(1, msgs.count)
                     Text("\(n) message\(n > 1 ? "s" : "")").font(.system(size: 11.5)).foregroundColor(WebTheme.grey)
@@ -747,7 +748,7 @@ struct WebInboxView: View {
                 }.padding(.top, 10)
             }
             .padding(.horizontal, 17).padding(.vertical, 16)
-            .background(unread ? Color(sd: 0x1A1A1D) : WebTheme.stone)
+            .background(unread ? Color(sd: 0x000000) : WebTheme.stone)
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .overlay(RoundedRectangle(cornerRadius: 24).stroke(unread ? Color(sd: 0xFFFFFF, alpha: 0.35) : WebTheme.cardLine, lineWidth: 1))
         }.buttonStyle(TapStyle())
@@ -798,7 +799,7 @@ struct WebConversationView: View {
                                             }
                                             .padding(12)
                                             .background(RoundedRectangle(cornerRadius: 16).fill(mine ? Color(sd: 0xFFFFFF, alpha: 0.16) : WebTheme.stone))
-                                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(mine ? Color(sd: 0xFFFFFF, alpha: 0.35) : Color.white.opacity(0.08), lineWidth: 1))
+                                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(mine ? Color(sd: 0xFFFFFF, alpha: 0.35) : Theme.line, lineWidth: 1))
                                             if !mine { Spacer(minLength: 40) }
                                         }.id(i)
                                     }
@@ -812,7 +813,7 @@ struct WebConversationView: View {
                         TextField("Écrivez votre message…", text: $text)
                             .foregroundColor(.white).padding(14).frame(minHeight: 52)
                             .background(RoundedRectangle(cornerRadius: 14).fill(WebTheme.stone))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
                         Button { send() } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "paperplane.fill").font(.system(size: 14))
@@ -874,7 +875,7 @@ struct WebDriverReservationsView: View {
                     plan("calendar", "\(items.count)", "À venir")
                     plan("exclamationmark.circle", "\(pending)", "À confirmer")
                 }.padding(.top, 16)
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, 16)
+                Rectangle().fill(Theme.line).frame(height: 1).padding(.vertical, 16)
                 HStack(spacing: 12) {
                     Image(systemName: "clock").foregroundColor(plain)
                     VStack(alignment: .leading, spacing: 2) {
@@ -889,8 +890,8 @@ struct WebDriverReservationsView: View {
                     Button { filter = key } label: {
                         Text(label).font(.system(size: 15, weight: .semibold)).foregroundColor(on ? plain : .white)
                             .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x242428) : WebTheme.stone))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? plain : Color.white.opacity(0.12), lineWidth: 1))
+                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x000000) : WebTheme.stone))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? plain : Theme.line, lineWidth: 1))
                     }.buttonStyle(TapStyle())
                 }
             }
@@ -990,8 +991,8 @@ struct WebDriverReservationsView: View {
             Text(label).font(.system(size: 13)).foregroundColor(WebTheme.soft).padding(.top, 4)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x1A1A1D)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.07), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x000000)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
     }
 
     private func address(_ icon: String, _ color: Color, _ text: String) -> some View {
@@ -1138,7 +1139,7 @@ struct WebPrivateClientsView: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.03)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
     }
 }
 
@@ -1245,26 +1246,26 @@ struct WebTrafficView: View {
                         Text(label).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? WebTheme.accent : Color(sd: 0xA4A9B4)).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(RoundedRectangle(cornerRadius: 20).fill(on ? Color(sd: 0x242428) : Color.clear))
+                    .background(RoundedRectangle(cornerRadius: 20).fill(on ? Color.white.opacity(0.14) : Color.clear))
                 }.buttonStyle(TapStyle())
             }
         }
         .padding(5).background(RoundedRectangle(cornerRadius: 24).fill(WebTheme.stone))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.line, lineWidth: 1))
         HStack(spacing: 7) {
             Image(systemName: "clock").font(.system(size: 13)).foregroundColor(Color(sd: 0xA4A9B4))
             Text("Aujourd'hui · \(webFormat(Date(), "EEEE d MMMM"))").font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(Capsule().fill(WebTheme.stone)).overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .background(Capsule().fill(WebTheme.stone)).overlay(Capsule().stroke(Theme.line, lineWidth: 1))
         HStack(spacing: 10) {
             ForEach([("arrival", "Arrivées"), ("departure", "Départs")], id: \.0) { d, label in
                 let on = direction == d
                 Button { direction = d } label: {
                     Text(label).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? .white : Color(sd: 0x6F737C))
                         .frame(maxWidth: .infinity, minHeight: 42)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0x1A1A1D) : WebTheme.stone))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color(sd: 0xFFFFFF, alpha: 0.45) : Color.white.opacity(0.08), lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0x000000) : WebTheme.stone))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color(sd: 0xFFFFFF, alpha: 0.45) : Theme.line, lineWidth: 1))
                 }.buttonStyle(TapStyle())
             }
         }
@@ -1275,7 +1276,7 @@ struct WebTrafficView: View {
                 .font(.system(size: 15)).foregroundColor(Color(sd: 0xA4A9B4)).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.vertical, 28)
                 .background(RoundedRectangle(cornerRadius: 20).fill(WebTheme.stone))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         }
         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
             if item.s("kind") == "train" { trainCard(item) } else { flightCard(item) }
@@ -1311,7 +1312,7 @@ struct WebTrafficView: View {
                     Text(statusLabel(item)).font(.system(size: 12, weight: .semibold)).foregroundColor(statusColor(item)).lineLimit(1).fixedSize()
                         .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(statusColor(item).opacity(0.13)))
                 }.padding(.trailing, 46)
-                Rectangle().fill(Color(sd: 0x242428)).frame(height: 1).padding(.top, 12).padding(.bottom, 6)
+                Rectangle().fill(Theme.line).frame(height: 1).padding(.top, 12).padding(.bottom, 6)
                 VStack(spacing: 0) {
                     trainEnd(item, from: true)
                     trainEnd(item, from: false)
@@ -1320,8 +1321,8 @@ struct WebTrafficView: View {
                 noteLines(item).padding(.top, 4)
             }
             .padding(14)
-            .background(Color(sd: 0x141416)).clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            .background(Color(sd: 0x000000)).clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(TapStyle())
@@ -1351,7 +1352,8 @@ struct WebTrafficView: View {
                 Text(voie.isEmpty ? "–" : voie).font(.system(size: 17, weight: .bold)).foregroundColor(on ? .black : (voie.isEmpty ? Color(sd: 0x6F737C) : .white)).lineLimit(1)
             }
             .padding(.horizontal, 6).frame(minWidth: 52, minHeight: 46)
-            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.white : (voie.isEmpty ? Color(sd: 0x1A1A1D) : Color(sd: 0x242428))))
+            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.white : Color.black))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color.clear : Theme.line, lineWidth: 1))
         }.frame(minHeight: 56)
     }
 
@@ -1505,7 +1507,7 @@ struct WebFavoriteView: View {
         }
         if position != nil {
             WebFavoriteMap(position: position).frame(height: 200).clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
         }
         RPBox {
             RPLink(icon: "calendar", title: "Réserver pour plus tard", square: false) { flow.book(nil) }
@@ -1520,7 +1522,7 @@ struct WebFavoriteView: View {
         VStack(spacing: 2) {
             Text(value).font(.system(size: 19, weight: .bold)).foregroundColor(.white)
             Text(name).font(.system(size: 13)).foregroundColor(Theme.muted)
-        }.frame(maxWidth: .infinity).padding(.vertical, 11).background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.05)))
+        }.frame(maxWidth: .infinity).padding(.vertical, 11).background(RoundedRectangle(cornerRadius: 14).fill(Color.black)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
     }
 
     private func load() async {
@@ -1587,7 +1589,7 @@ struct WebFavoriteMap: View {
         Map(coordinateRegion: $region, annotationItems: pins) { pin in
             MapAnnotation(coordinate: pin.coordinate) {
                 Image(systemName: "car.fill").font(.system(size: 14)).foregroundColor(Color(sd: 0xFFFFFF))
-                    .frame(width: 34, height: 34).background(Circle().fill(Color(sd: 0x1A1A1D)))
+                    .frame(width: 34, height: 34).background(Circle().fill(Color(sd: 0x000000)))
                     .overlay(Circle().stroke(Color(sd: 0xFFFFFF), lineWidth: 2))
             }
         }
@@ -1662,7 +1664,7 @@ struct WebTransportView: View {
                 Spacer()
                 Button { listOpen = true } label: {
                     HStack(spacing: 7) { Image(systemName: "calendar").font(.system(size: 14, weight: .semibold)); Text("\(requests.count)").font(.system(size: 14, weight: .bold)) }
-                        .foregroundColor(.white).padding(.horizontal, 14).frame(minHeight: 42).background(Capsule().fill(Theme.raised)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+                        .foregroundColor(.white).padding(.horizontal, 14).frame(minHeight: 42).background(Capsule().fill(Theme.raised)).overlay(Capsule().stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
                 }.buttonStyle(TapStyle()).accessibilityLabel("Mes réservations : \(requests.count)")
             }
             RPSegment(options: [("address", "Adresse", "mappin"), ("flight", "Vol", "airplane"), ("train", "Train", "tram.fill")], value: $mode)
@@ -1725,7 +1727,7 @@ struct WebTransportView: View {
                             Text(webFormat(day, "d")).font(.system(size: 18, weight: .bold)).foregroundColor(on ? .black : .white)
                         }
                         .frame(width: 54, height: 62).background(RoundedRectangle(cornerRadius: 15).fill(on ? Color.white : Theme.card))
-                        .overlay(RoundedRectangle(cornerRadius: 15).stroke(on ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 15).stroke(on ? Color.clear : Color(sd: 0x3A3A3F), lineWidth: 1))
                     }.buttonStyle(TapStyle())
                 }
             }
@@ -1742,7 +1744,7 @@ struct WebTransportView: View {
         let items = shown
         RPSegment(options: [("departure", "Je pars", ""), ("arrival", "J’arrive", "")], value: $direction, soft: true)
         TextField(flight ? "Numéro de vol ou ville" : "Numéro de train ou ville", text: $search).font(.system(size: 16)).foregroundColor(.white).disableAutocorrection(true)
-            .padding(.horizontal, 16).frame(minHeight: 52).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            .padding(.horizontal, 16).frame(minHeight: 52).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
         RPTitle(text: direction == "departure" ? "Prochains départs" : "Prochaines arrivées")
         RPBox {
             if items.isEmpty { RPEmpty(text: board == nil ? (boardError ? "Horaires indisponibles pour le moment." : "Chargement…") : flight ? "Aucun vol pour le moment." : "Aucun train pour le moment.") }
@@ -2097,7 +2099,7 @@ struct NewTripForm: View {
         let on = days.contains(day.0)
         return Button { if on { days.remove(day.0) } else { days.insert(day.0) } } label: {
             Text(day.1).font(.system(size: 16, weight: .bold)).foregroundColor(on ? .black : Theme.muted).frame(maxWidth: .infinity, minHeight: 48)
-                .background(RoundedRectangle(cornerRadius: 15).fill(on ? Color.white : Theme.card)).overlay(RoundedRectangle(cornerRadius: 15).stroke(on ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 15).fill(on ? Color.white : Theme.card)).overlay(RoundedRectangle(cornerRadius: 15).stroke(on ? Color.clear : Color(sd: 0x3A3A3F), lineWidth: 1))
         }.buttonStyle(TapStyle()).accessibilityLabel(day.2)
     }
 
@@ -2156,10 +2158,10 @@ struct WebRiderMenuView: View {
                         Text(String(format: "%.2f", u.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ",")).font(.system(size: 13, weight: .bold))
                     }
                     .foregroundColor(.white).padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Capsule().fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
+                    .background(Capsule().fill(Color.black)).overlay(Capsule().stroke(Theme.line, lineWidth: 1))
                 }
                 .padding(16).frame(minHeight: 94)
-                .background(Color(sd: 0x141416, alpha: 0.7))
+                .background(Color(sd: 0x000000, alpha: 0.7))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
                 .contentShape(Rectangle())

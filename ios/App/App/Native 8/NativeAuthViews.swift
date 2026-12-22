@@ -130,6 +130,7 @@ struct SignupView: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
                 .background(selected ? Theme.accent : Theme.card)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Theme.accent : Theme.line, lineWidth: 1))
         }
     }
 
