@@ -186,15 +186,9 @@ struct WebModal<Content: View>: View {
     }
 }
 
-private struct ModalPill: PrimitiveButtonStyle {
+private struct ModalPill: ButtonStyle {
     var enabled = true
     var outlined = false
-    func makeBody(configuration: Configuration) -> some View { SoundButton(configuration: configuration, look: ModalPillLook(enabled: enabled, outlined: outlined)) }
-}
-
-private struct ModalPillLook: ButtonStyle {
-    let enabled: Bool
-    let outlined: Bool
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 18, weight: .semibold))
@@ -204,6 +198,7 @@ private struct ModalPillLook: ButtonStyle {
             .overlay(Capsule().stroke(outlined ? Color.white.opacity(0.18) : Color.clear, lineWidth: 1.2))
             .clipShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
+            .tapSound(configuration.isPressed)
     }
 }
 

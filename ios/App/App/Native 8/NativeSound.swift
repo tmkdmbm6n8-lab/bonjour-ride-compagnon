@@ -101,8 +101,7 @@ enum NativeSound {
 
         if softKinds.contains(kind) {
             let click = kind == "ui-click", msg = kind == "message", deep = kind == "cancelled" || kind == "completed"
-            // Clic un peu plus fort que sur le site : le compresseur du navigateur, absent ici, le remonte.
-            gain = click ? 1.6 : msg ? 1.8 : 1.65
+            gain = (click || msg ? 1.8 : 1.65) * (click ? 0.5 : 1)
             let layers: [(Double, Double)] = click ? [(1, 0.2), (0.5, 0.07)] : msg ? [(1, 0.19), (0.5, 0.12), (2, 0.025)]
                 : deep ? [(1, 0.18), (0.5, 0.12), (2, 0.025)] : [(1, 0.16), (0.5, 0.075), (2, 0.025), (1.5, 0.025)]
             let attack = click ? 0.02 : msg ? 0.008 : deep ? 0.025 : 0.035

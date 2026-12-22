@@ -458,32 +458,21 @@ enum Theme {
 
 /// Bouton « pilule » du site : blanc plein, ou contour discret.
 /// Son du site au toucher. Les boutons qui ont leur propre son (accepter, refuser, en ligne, X) gardent « PlainButtonStyle ».
-/// Le son part avec l'action du bouton : un appui très court dans une page défilante n'affiche jamais l'état « appuyé ».
-struct TapStyle: PrimitiveButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { SoundButton(configuration: configuration, look: TapLook()) }
-}
-
-private struct TapLook: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.7 : 1) }
-}
-
-struct SoundButton<Look: ButtonStyle>: View {
-    let configuration: PrimitiveButtonStyleConfiguration
-    let look: Look
-    var body: some View {
-        Button(role: configuration.role, action: { NativeSound.play("ui-click"); configuration.trigger() }) { configuration.label }.buttonStyle(look)
+struct TapStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1).tapSound(configuration.isPressed)
     }
 }
 
-struct GoldButtonStyle: PrimitiveButtonStyle {
-    var filled: Bool = true
-    var danger: Bool = false
-    func makeBody(configuration: Configuration) -> some View { SoundButton(configuration: configuration, look: GoldLook(filled: filled, danger: danger)) }
+extension View {
+    func tapSound(_ pressed: Bool) -> some View {
+        onChange(of: pressed) { if $0 { NativeSound.play("ui-click") } }
+    }
 }
 
-private struct GoldLook: ButtonStyle {
-    let filled: Bool
-    let danger: Bool
+struct GoldButtonStyle: ButtonStyle {
+    var filled: Bool = true
+    var danger: Bool = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 16, weight: .semibold))
@@ -495,6 +484,7 @@ private struct GoldLook: ButtonStyle {
             .clipShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
+            .tapSound(configuration.isPressed)
     }
 }
 

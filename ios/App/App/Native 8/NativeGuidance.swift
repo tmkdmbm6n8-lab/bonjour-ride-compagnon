@@ -148,15 +148,12 @@ private struct BottomRounded: Shape {
 }
 
 /// Appui visible tout de suite, sans aucune animation : un bouton ne traîne jamais derrière le volet.
-private struct StillButtonStyle: PrimitiveButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { SoundButton(configuration: configuration, look: StillLook()) }
-}
-
-private struct StillLook: ButtonStyle {
+private struct StillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(Rectangle())
             .transaction { $0.animation = nil }
+            .tapSound(configuration.isPressed)
     }
 }
 
