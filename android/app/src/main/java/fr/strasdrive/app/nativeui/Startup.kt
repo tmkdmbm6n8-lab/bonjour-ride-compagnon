@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -87,7 +88,7 @@ fun StartupOverlay() {
             var last = 0L
             while (true) withFrameNanos { now -> if (last != 0L) StartupCover.step(min((now - last) / 1e9f, 0.1f)); last = now }
         }
-        Box(Modifier.fillMaxSize().background(rgb(0x0E0F12)).blockTouches(), contentAlignment = Alignment.Center) { StartupRoad(StartupCover.shown) }
+        Box(Modifier.fillMaxSize().background(Color.Black).blockTouches(), contentAlignment = Alignment.Center) { StartupRoad(StartupCover.shown) }
     }
 }
 
@@ -114,7 +115,6 @@ private fun StartupRoad(p: Float) {
             val (o, angle) = place(p)
             translate(o.x, o.y) {
                 rotate(angle, Offset.Zero) {
-                    drawCircle(Brush.radialGradient(listOf(rgb(0xEAB308).copy(alpha = 0.35f), rgb(0xEAB308).copy(alpha = 0f)), Offset.Zero, 6f), 6f, Offset.Zero)
                     val arrow = Path().apply { moveTo(0f, -3.5f); lineTo(2.9f, 3f); lineTo(0f, 1.5f); lineTo(-2.9f, 3f); close() }
                     drawPath(arrow, Brush.linearGradient(listOf(rgb(0xEAB308), rgb(0xA16207)), Offset(0f, -3.5f), Offset(0f, 3f)))
                     drawPath(arrow, rgb(0x0C0A09), style = Stroke(0.7f, join = StrokeJoin.Round))

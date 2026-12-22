@@ -41,7 +41,7 @@ struct StartupRoadView: View {
         }
         .frame(width: 128, height: 128)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(red: 14 / 255, green: 15 / 255, blue: 18 / 255))
+        .background(Color.black)
         .ignoresSafeArea()
         .accessibilityElement()
         .accessibilityLabel("Chargement de StrasDrive")
@@ -79,8 +79,6 @@ struct StartupRoadView: View {
         let (point, angle) = Self.place(p)
         g.translateBy(x: point.x, y: point.y)
         g.rotate(by: .radians(angle))
-        g.fill(Path(ellipseIn: CGRect(x: -6, y: -6, width: 12, height: 12)),
-               with: .radialGradient(Gradient(colors: [Self.color(0xEAB308).opacity(0.35), Self.color(0xEAB308).opacity(0)]), center: .zero, startRadius: 0, endRadius: 6))
         var arrow = Path()
         arrow.addLines([CGPoint(x: 0, y: -3.5), CGPoint(x: 2.9, y: 3), CGPoint(x: 0, y: 1.5), CGPoint(x: -2.9, y: 3)])
         arrow.closeSubpath()
@@ -108,7 +106,7 @@ final class StartupCover {
         guard let scene = given ?? scenes.first(where: { $0.activationState == .foregroundActive }) else { return }
         progress.reset(to: value)
         let host = Host(rootView: StartupRoadView(progress: progress))
-        host.view.backgroundColor = UIColor(red: 14 / 255, green: 15 / 255, blue: 18 / 255, alpha: 1)
+        host.view.backgroundColor = .black
         let cover = UIWindow(windowScene: scene)
         cover.windowLevel = .normal + 1
         cover.rootViewController = host

@@ -98,10 +98,10 @@ import kotlin.math.cos
 
 // MARK: Fenêtres du site (même habillage)
 
-private val modalBg = rgb(0x10131B)
-private val modalField = rgb(0x131722)
-private val modalLabel = rgb(0xBEC8D8)
-private val goldRing = rgb(0xE2B74B)
+private val modalBg = rgb(0x141416)
+private val modalField = rgb(0x1A1A1D)
+private val modalLabel = rgb(0xA4A9B4)
+private val ringLine = rgb(0xFFFFFF)
 
 @Composable
 fun WebModal(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -109,7 +109,7 @@ fun WebModal(title: String, onClose: () -> Unit, content: @Composable ColumnScop
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).blockTouches().tap(onClose), contentAlignment = Alignment.Center) {
         Column(
             Modifier.padding(horizontal = 14.dp).clip(RoundedCornerShape(26.dp)).background(modalBg)
-                .border(1.2.dp, goldRing.copy(alpha = 0.28f), RoundedCornerShape(26.dp)).tap { },
+                .border(1.2.dp, ringLine.copy(alpha = 0.28f), RoundedCornerShape(26.dp)).tap { },
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = txt(24f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
@@ -123,8 +123,8 @@ fun WebModal(title: String, onClose: () -> Unit, content: @Composable ColumnScop
 
 @Composable
 private fun RingClose(onClose: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).border(1.2.dp, goldRing.copy(alpha = 0.45f), CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.Close, "Fermer", tint = Color(1f, 0.95f, 0.85f), modifier = Modifier.size(18.dp))
+    Box(Modifier.size(44.dp).clip(CircleShape).border(1.2.dp, ringLine.copy(alpha = 0.45f), CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.Close, "Fermer", tint = Theme.text, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -132,7 +132,7 @@ private fun RingClose(onClose: () -> Unit) {
 private fun ModalPill(title: String, enabled: Boolean = true, outlined: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().height(56.dp).clip(CircleShape)
-            .background(if (outlined) Color.Transparent else if (enabled) Theme.gold else Color(0.06f, 0.06f, 0.06f))
+            .background(if (outlined) Color.Transparent else if (enabled) Theme.accent else Color(0.06f, 0.06f, 0.06f))
             .then(if (outlined) Modifier.border(1.2.dp, Color.White.copy(alpha = 0.18f), CircleShape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -150,7 +150,7 @@ fun FeedbackModal(kind: String, onClose: () -> Unit) {
     WebModal(if (kind == "idea") "Vos idées" else "Signaler un problème", onClose) {
         Text(if (kind == "idea") "Votre idée" else "Décrivez le problème", style = txt(20f, FontWeight.SemiBold, modalLabel))
         BasicTextField(
-            message, { message = it }, textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.gold),
+            message, { message = it }, textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.accent),
             modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)).background(modalField)
                 .border(1.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)).padding(12.dp),
         )
@@ -183,7 +183,7 @@ fun FaqModal(onClose: () -> Unit, onSupport: () -> Unit) {
     )
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).blockTouches().tap(onClose), contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.padding(6.dp).clip(RoundedCornerShape(26.dp)).background(modalBg).border(1.2.dp, goldRing.copy(alpha = 0.28f), RoundedCornerShape(26.dp))
+            Modifier.padding(6.dp).clip(RoundedCornerShape(26.dp)).background(modalBg).border(1.2.dp, ringLine.copy(alpha = 0.28f), RoundedCornerShape(26.dp))
                 .tap { }.padding(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -193,12 +193,12 @@ fun FaqModal(onClose: () -> Unit, onSupport: () -> Unit) {
             }
             for ((q, a) in items) {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x171A22)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(q, style = txt(15f, FontWeight.Bold, Color.White))
-                    Text(a, style = txt(14f, color = rgb(0x96A0B4)).copy(lineHeight = 19.sp))
+                    Text(a, style = txt(14f, color = rgb(0xA4A9B4)).copy(lineHeight = 19.sp))
                 }
             }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -256,7 +256,7 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
             busy = false
         }
     }
-    val muted = rgb(0x8291AF)
+    val muted = rgb(0xA4A9B4)
     WebModal("Mode Destination", onClose) {
         if (st == null) {
             Text(error.ifEmpty { "Chargement des activations…" }, style = txt(16f, color = if (error.isEmpty()) modalLabel else Theme.danger))
@@ -281,10 +281,10 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(
-                            Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) Theme.gold.copy(alpha = 0.12f) else rgb(0x181C24))
-                                .border(1.4.dp, if (selected) Theme.gold else Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                            Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) Theme.accent.copy(alpha = 0.12f) else rgb(0x1A1A1D))
+                                .border(1.4.dp, if (selected) Theme.accent else Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
                             contentAlignment = Alignment.Center,
-                        ) { Icon(s.icon, s.label, tint = if (selected) Theme.gold else Color(0.85f, 0.85f, 0.85f), modifier = Modifier.size(22.dp)) }
+                        ) { Icon(s.icon, s.label, tint = if (selected) Theme.accent else Color(0.85f, 0.85f, 0.85f), modifier = Modifier.size(22.dp)) }
                         Text(s.label, style = txt(12.5f, color = Color(0.85f, 0.85f, 0.85f)), maxLines = 1)
                     }
                 }
@@ -346,7 +346,7 @@ fun DriverIdleView(model: DriverModel) {
             // Carte du haut : logo, état, boutons Pet / Espèces / Destination, gains du jour.
             // .drv-cockpit-hud du site : rayon 24, fond rgba(14,16,22,.78), bord blanc 8 %, ombre.
             Column(
-                Modifier.padding(12.dp).shadow(24.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(rgb(0x0E1016, 0.92f))
+                Modifier.padding(12.dp).shadow(24.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(rgb(0x141416, 0.92f))
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -359,9 +359,9 @@ fun DriverIdleView(model: DriverModel) {
                                 modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(rgb(0xE5B869, 0.12f)).border(1.dp, rgb(0xE5B869, 0.55f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Box(Modifier.size(6.dp).then(if (model.online) Modifier.shadow(6.dp, CircleShape, ambientColor = Theme.gold, spotColor = Theme.gold) else Modifier)
-                                .clip(CircleShape).background(if (model.online) rgb(0xFACC15) else rgb(0x6B7280)))
-                            Text(if (model.online) "EN LIGNE" else "HORS LIGNE", style = txt(10f, FontWeight.SemiBold, if (model.online) rgb(0xFACC15) else rgb(0x9CA3AF)).copy(letterSpacing = 0.8.sp))
+                            Box(Modifier.size(6.dp).then(if (model.online) Modifier.shadow(6.dp, CircleShape, ambientColor = Theme.accent, spotColor = Theme.accent) else Modifier)
+                                .clip(CircleShape).background(if (model.online) Theme.ok else rgb(0x6F737C)))
+                            Text(if (model.online) "EN LIGNE" else "HORS LIGNE", style = txt(10f, FontWeight.SemiBold, if (model.online) Theme.ok else rgb(0xA4A9B4)).copy(letterSpacing = 0.8.sp))
                         }
                     }
                     IslandButton(Lucide.PawPrint, "StrasDrive Pet", petActive, model.toggling == "pet") { model.togglePet() }
@@ -373,7 +373,7 @@ fun DriverIdleView(model: DriverModel) {
                 Column(Modifier.fillMaxWidth().tap { showLast = !showLast }, horizontalAlignment = Alignment.CenterHorizontally) {
                     androidx.compose.animation.Crossfade(showLast, label = "earn") { last ->
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (last) "Dernière course" else "Aujourd'hui", style = txt(12f, FontWeight.Medium, rgb(0x9CA3AF)))
+                            Text(if (last) "Dernière course" else "Aujourd'hui", style = txt(12f, FontWeight.Medium, rgb(0xA4A9B4)))
                             Text(euro(if (last) model.lastRideEarnings else model.todayEarnings), style = txt(15f, FontWeight.Bold, Color.White))
                         }
                     }
@@ -385,12 +385,12 @@ fun DriverIdleView(model: DriverModel) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = if (model.online) 12.dp else 14.dp), verticalAlignment = Alignment.Bottom) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    RoundButton(Lucide.Lightbulb, "Vos idées", rgb(0xFDE68A), Color.White.copy(alpha = 0.08f)) { modal = "idea" }
-                    RoundButton(Lucide.TriangleAlert, "Signaler un problème", rgb(0xFACC15), rgb(0xFACC15, 0.4f)) { modal = "report" }
+                    RoundButton(Lucide.Lightbulb, "Vos idées", rgb(0xFFFFFF), Color.White.copy(alpha = 0.08f)) { modal = "idea" }
+                    RoundButton(Lucide.TriangleAlert, "Signaler un problème", rgb(0xFFFFFF), rgb(0xFFFFFF, 0.4f)) { modal = "report" }
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(rgb(0x0E1016, 0.88f)).border(1.dp, rgb(0xFB7185, 0.4f), CircleShape).clickable { modal = "sos" },
+                        Modifier.size(44.dp).clip(CircleShape).background(rgb(0x141416, 0.88f)).border(1.dp, rgb(0xFF5C5C, 0.4f), CircleShape).clickable { modal = "sos" },
                         contentAlignment = Alignment.Center,
-                    ) { Text("SOS", style = txt(12f, FontWeight.ExtraBold, rgb(0xFDA4AF))) }
+                    ) { Text("SOS", style = txt(12f, FontWeight.ExtraBold, rgb(0xFF5C5C))) }
                 }
                 Spacer(Modifier.weight(1f))
                 if (!model.online) GoButton(model)
@@ -422,9 +422,9 @@ private fun DebtBanner(model: DriverModel) {
     val balance = model.walletBalance ?: return
     if (model.driver.b("cashDebtExempt") || balance > -20) return
     val blocked = balance < -25
-    val orange = Color(1f, 0.62f, 0.2f)
+    val orange = Theme.warning
     Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0.24f, 0.13f, 0.04f, 0.95f))
+        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Theme.raised)
             .border(1.dp, orange.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -445,18 +445,18 @@ private fun DebtBanner(model: DriverModel) {
 private fun IslandButton(icon: ImageVector, label: String, active: Boolean, busy: Boolean, onClick: () -> Unit) {
     val glow by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0f, tween(250), label = "glow")
     Box(
-        Modifier.size(34.dp).alpha(if (busy) 0.6f else 1f).shadow((8 * glow).dp, CircleShape, ambientColor = rgb(0xFACC15), spotColor = rgb(0xFACC15))
-            .clip(CircleShape).background(if (active) rgb(0xD4A017, 0.2f) else Color.White.copy(alpha = 0.06f))
-            .border(1.5.dp, if (active) rgb(0xF3F4F6) else Color.White.copy(alpha = 0.1f), CircleShape).clickable(enabled = !busy, onClick = onClick),
+        Modifier.size(34.dp).alpha(if (busy) 0.6f else 1f).shadow((8 * glow).dp, CircleShape, ambientColor = rgb(0xFFFFFF), spotColor = rgb(0xFFFFFF))
+            .clip(CircleShape).background(if (active) rgb(0xFFFFFF, 0.2f) else Color.White.copy(alpha = 0.06f))
+            .border(1.5.dp, if (active) rgb(0xFFFFFF) else Color.White.copy(alpha = 0.1f), CircleShape).clickable(enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (active) Color.White else rgb(0x9CA3AF), modifier = Modifier.size(18.dp)) }
+    ) { Icon(icon, label, tint = if (active) Color.White else rgb(0xA4A9B4), modifier = Modifier.size(18.dp)) }
 }
 
 /** Boutons latéraux du site : 44 px, fond rgba(14,16,22,.88). */
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, tint: Color, ring: Color, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(rgb(0x0E1016, 0.88f)).border(1.dp, ring, CircleShape).clickable(onClick = onClick),
+        Modifier.size(44.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(rgb(0x141416, 0.88f)).border(1.dp, ring, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = tint, modifier = Modifier.size(19.dp)) }
 }
@@ -470,16 +470,16 @@ private fun GoButton(model: DriverModel) {
             for (o in listOf(0f, 0.5f)) {
                 val p = (phase + o) % 1f
                 val opacity = if (p < 0.2f) 0.6f * (p / 0.2f) else 0.6f * (1 - (p - 0.2f) / 0.8f)
-                Box(Modifier.size(93.dp, 55.dp).scale(1f + 0.45f * p).alpha(opacity).border(2.dp, Theme.gold, CircleShape))
+                Box(Modifier.size(93.dp, 55.dp).scale(1f + 0.45f * p).alpha(opacity).border(2.dp, Theme.accent, CircleShape))
             }
         }
         // .drv-go-btn.is-offline : 93 × 55, dégradé #1F1B11 → #12100A, bord or 40 %, anneau #FACC15 2 px.
         Box(
-            Modifier.size(93.dp, 55.dp).border(2.dp, rgb(0xFACC15), CircleShape).padding(2.dp).clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(rgb(0x1F1B11), rgb(0x12100A)))).border(1.dp, rgb(0xFACC15, 0.4f), CircleShape),
+            Modifier.size(93.dp, 55.dp).border(2.dp, rgb(0xFFFFFF), CircleShape).padding(2.dp).clip(CircleShape)
+                .background(Color.White),
             contentAlignment = Alignment.Center,
         ) {
-            if (model.busy) Spinner(rgb(0xFACC15), 20.dp) else Text("GO", style = txt(16f, FontWeight.ExtraBold, rgb(0xFACC15)).copy(letterSpacing = 1.sp))
+            if (model.busy) Spinner(Color.Black, 20.dp) else Text("GO", style = txt(16f, FontWeight.ExtraBold, Color.Black).copy(letterSpacing = 1.sp))
         }
     }
 }
@@ -489,7 +489,7 @@ private fun OnlineStrip(model: DriverModel, open: Boolean, toggle: () -> Unit) {
     val screenH = LocalConfiguration.current.screenHeightDp
     val panelH = maxOf(210f, screenH * 0.5f - 150f).dp
     Column(
-        Modifier.fillMaxWidth().background(rgb(0x0C0D12)).pointerInput(open) {
+        Modifier.fillMaxWidth().background(rgb(0x141416)).pointerInput(open) {
             var total = 0f
             detectVerticalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
                 if (total < -45 && !open) toggle() else if (total > 45 && open) toggle()
@@ -511,11 +511,11 @@ private fun OnlineStrip(model: DriverModel, open: Boolean, toggle: () -> Unit) {
         }
         AnimatedVisibility(open, enter = expandVertically(tween(450, easing = FastOutSlowInEasing)) + fadeIn(), exit = shrinkVertically(tween(450, easing = FastOutSlowInEasing)) + fadeOut()) {
             Column(Modifier.fillMaxWidth().height(panelH).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.padding(top = 14.dp).size(7.dp).clip(CircleShape).background(Theme.gold))
+                Box(Modifier.padding(top = 14.dp).size(7.dp).clip(CircleShape).background(Theme.ok))
                 Text("Prêt pour votre prochaine course", style = txt(15f, FontWeight.Medium, Color.White))
                 Text(
                     "Vous recevrez les nouvelles demandes ici. Vos clients privés peuvent voir votre position approximative tant que vous êtes en ligne.",
-                    style = txt(12f, color = rgb(0x94A3B8)), textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp),
+                    style = txt(12f, color = rgb(0xA4A9B4)), textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp),
                 )
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.clip(CircleShape).clickable(enabled = !model.busy) { model.goOnline(false) }) { PowerOrbit() }
@@ -527,10 +527,10 @@ private fun OnlineStrip(model: DriverModel, open: Boolean, toggle: () -> Unit) {
 
 // MARK: Animations de l'état « en ligne » (identiques au site)
 
-/** Radar : 3 cercles, croix, balayage tournant (1 tour / 4 s), jaune #ffd329. */
+/** Radar : 3 cercles, croix, balayage tournant (1 tour / 4 s), vert « en ligne ». */
 @Composable
 fun SonarRadar(modifier: Modifier) {
-    val c = Color(1f, 211 / 255f, 41 / 255f)
+    val c = Theme.ok
     val t = rememberInfiniteTransition(label = "radar")
     val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "sweep")
     Canvas(modifier) {
@@ -557,7 +557,7 @@ fun WaveSweep(modifier: Modifier) {
         val w = size.width * 0.6f
         val x = (0.45f - 1.45f * p) * size.width
         drawRect(
-            Brush.horizontalGradient(listOf(Color.Transparent, Color(1f, 0.83f, 0.16f, 0.16f * (1 - p * 0.6f)), Color.Transparent), startX = x, endX = x + w),
+            Brush.horizontalGradient(listOf(Color.Transparent, Theme.ok.copy(alpha = 0.16f * (1 - p * 0.6f)), Color.Transparent), startX = x, endX = x + w),
             topLeft = Offset(x, 0f), size = Size(w, size.height),
         )
     }
@@ -566,11 +566,11 @@ fun WaveSweep(modifier: Modifier) {
 /** Bouton rouge d'arrêt avec anneau orbital (arcs haut/bas, -60° ↔ 120°, 8 s). */
 @Composable
 fun PowerOrbit() {
-    val red = rgb(0xF87171)
+    val red = rgb(0xFF5C5C)
     val t = rememberInfiniteTransition(label = "orbit")
     val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Restart), label = "p")
     Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(rgb(0x2A0B0E), rgb(0x180507)))).border(1.5.dp, red.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(rgb(0x2A0B0E), rgb(0x141416)))).border(1.5.dp, red.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.PowerSettingsNew, "Passer hors ligne", tint = red, modifier = Modifier.size(32.dp))
         }
         val eased = 0.5f - 0.5f * cos(phase * 2 * Math.PI).toFloat()

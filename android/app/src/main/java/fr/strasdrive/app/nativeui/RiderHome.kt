@@ -65,12 +65,12 @@ import java.util.Locale
 // Accueil passager : copie de /dashboard du site (carte plein écran + volet « Où allez-vous ? »,
 // recherche du chauffeur, course en cours, fin de course avec note).
 
-private val panelBg = rgb(0x10131B)
-private val inputBg = rgb(0x141722)
+private val panelBg = rgb(0x141416)
+private val inputBg = rgb(0x1A1A1D)
 private val inputLine = Color.White.copy(alpha = 0.12f)
-private val goldIcon = rgb(0xE9BD50)
-private val slate = rgb(0x94A3B8)
-private val chipBg = rgb(0x1C2532)
+private val accentIcon = rgb(0xFFFFFF)
+private val slate = rgb(0xA4A9B4)
+private val chipBg = rgb(0x242428)
 
 private val VEHICLES = listOf(
     Triple("economy", "StrasDrive Go", "Des courses au quotidien à prix avantageux"),
@@ -215,7 +215,7 @@ private fun AddressInput(icon: ImageVector, value: String?, placeholder: String,
             .clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, null, tint = goldIcon, modifier = Modifier.size(17.dp))
+        Icon(icon, null, tint = accentIcon, modifier = Modifier.size(17.dp))
         Text(
             value?.takeIf { it.isNotEmpty() } ?: placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = txt(16f, color = if (value.isNullOrEmpty()) slate else Theme.text),
@@ -285,17 +285,17 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
         if (est != null && !b.estimating) {
             // Résumé compact du trajet (.rider-route-summary-compact).
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(chipBg).border(1.dp, rgb(0x394250), RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(chipBg).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(b.pickup?.address ?: "Départ", style = txt(13.5f, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("➜ ${b.dropoff?.address ?: "Destination"}", style = txt(13.5f, color = rgb(0xCBD5E1)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("➜ ${b.dropoff?.address ?: "Destination"}", style = txt(13.5f, color = rgb(0xA4A9B4)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
                     "Modifier", style = txt(12.5f, FontWeight.SemiBold),
-                    modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(rgb(0x242D3A)).border(1.dp, rgb(0x6B7380), RoundedCornerShape(9.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(rgb(0x2F2F33)).border(1.dp, rgb(0x6F737C), RoundedCornerShape(9.dp))
                         .clickable { b.estimate = null; b.favoriteSelected = false; picking = "dropoff" }.padding(horizontal = 10.dp, vertical = 8.dp),
                 )
             }
@@ -303,11 +303,11 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AddressInput(Lucide.Circle, b.pickup?.address, "Lieu de prise en charge", Modifier.weight(1f)) { picking = "pickup" }
                 Box(
-                    Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0xEAB308, 0.10f))
-                        .border(1.dp, rgb(0xEAB308, 0.35f), RoundedCornerShape(14.dp)).clickable(enabled = !locating) { locate() },
+                    Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0xFFFFFF, 0.10f))
+                        .border(1.dp, rgb(0xFFFFFF, 0.35f), RoundedCornerShape(14.dp)).clickable(enabled = !locating) { locate() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (locating) Spinner(rgb(0xEAB308), 18.dp) else Icon(Lucide.LocateFixed, "Me localiser", tint = rgb(0xEAB308), modifier = Modifier.size(18.dp))
+                    if (locating) Spinner(rgb(0xFFFFFF), 18.dp) else Icon(Lucide.LocateFixed, "Me localiser", tint = rgb(0xFFFFFF), modifier = Modifier.size(18.dp))
                 }
             }
             Gap(12)
@@ -326,7 +326,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
                 "${kmLabel(route.d("distanceMeters"))} · ${if (route.b("approximate")) "~" else ""}${durationShort(route.d("durationSeconds"))} de trajet · arrivée vers ${clock(route.d("durationSeconds"))}",
                 style = txt(12f, color = slate),
             )
-            Text(routeQuality(route), style = txt(12f, color = if (route.b("approximate")) Theme.warning else rgb(0xCBD5E1)))
+            Text(routeQuality(route), style = txt(12f, color = if (route.b("approximate")) Theme.warning else rgb(0xA4A9B4)))
             Gap(8)
             if (favorite.s("status") == "available" && favorite.present("fare")) {
                 FavoriteRow(favorite, favoriteChosen) { b.favoriteSelected = !b.favoriteSelected }
@@ -353,8 +353,8 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
             Gap(16)
             // Mode de paiement : carte / espèces (.rider-payment-option).
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PaymentOption(Lucide.CreditCard, "Carte bancaire", "Apple Pay · Google Pay", b.payment == "card", rgb(0x8BC9E6), Modifier.weight(1f)) { b.payment = "card" }
-                PaymentOption(Lucide.Banknote, "Espèces", "Règlement au chauffeur", b.payment == "cash", rgb(0x9CDDB9), Modifier.weight(1f)) { b.payment = "cash" }
+                PaymentOption(Lucide.CreditCard, "Carte bancaire", "Apple Pay · Google Pay", b.payment == "card", Theme.cardBlue, Modifier.weight(1f)) { b.payment = "card" }
+                PaymentOption(Lucide.Banknote, "Espèces", "Règlement au chauffeur", b.payment == "cash", rgb(0x3FBF87), Modifier.weight(1f)) { b.payment = "cash" }
             }
             if (b.payment == "cash") Text("Règlement direct en espèces au chauffeur", style = txt(12f, color = slate), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             ErrorText(error)
@@ -406,12 +406,12 @@ private fun waitingRate(type: String): Double = when (type) {
 @Composable
 private fun FavoriteRow(favorite: Json, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) rgb(0xE2B74B, 0.10f) else Color.White.copy(alpha = 0.03f))
-            .border(1.5.dp, if (selected) goldIcon else Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) rgb(0xFFFFFF, 0.10f) else Color.White.copy(alpha = 0.03f))
+            .border(1.5.dp, if (selected) accentIcon else Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Lucide.Heart, null, tint = goldIcon, modifier = Modifier.size(22.dp))
+        Icon(Lucide.Heart, null, tint = accentIcon, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
             Text("Mon chauffeur favori", style = txt(13.6f, FontWeight.Bold))
             Text(favorite.o("driver").s("name", "Votre chauffeur"), style = txt(12f, color = slate))
@@ -434,12 +434,12 @@ private fun VehicleCarousel(est: Json, b: BookingState, availability: Json, favo
             CarouselArrow(Lucide.ChevronLeft, "Catégorie précédente", index > 0) { b.favoriteSelected = false; b.vehicle = types[index - 1].first }
             Row(
                 Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (favoriteChosen) Color.White.copy(alpha = 0.03f) else rgb(0xE2B74B, 0.08f))
-                    .border(1.5.dp, if (favoriteChosen) Color.White.copy(alpha = 0.06f) else goldIcon, RoundedCornerShape(14.dp))
+                    .background(if (favoriteChosen) Color.White.copy(alpha = 0.03f) else rgb(0xFFFFFF, 0.08f))
+                    .border(1.5.dp, if (favoriteChosen) Color.White.copy(alpha = 0.06f) else accentIcon, RoundedCornerShape(14.dp))
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Icon(if (type == "pet") Lucide.PawPrint else if (type == "xl") Lucide.Users else Lucide.Car, null, tint = rgb(0xCA8A04), modifier = Modifier.size(25.dp))
+                Icon(if (type == "pet") Lucide.PawPrint else if (type == "xl") Lucide.Users else Lucide.Car, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(25.dp))
                 Column(Modifier.weight(1f)) {
                     Text(label, style = txt(13.6f, FontWeight.Bold), maxLines = 1)
                     Text(blurb, style = txt(12f, color = slate), maxLines = 2)
@@ -448,7 +448,7 @@ private fun VehicleCarousel(est: Json, b: BookingState, availability: Json, favo
                         Text(
                             if (count > 0) "$count chauffeur${if (count > 1) "s" else ""} disponible${if (count > 1) "s" else ""}${if (avail.i("etaMinutes") > 0) " · ${avail.i("etaMinutes")} min" else ""}"
                             else "Aucun chauffeur disponible",
-                            style = txt(12f, FontWeight.SemiBold, if (count > 0) Theme.ok else rgb(0xCBD5E1)),
+                            style = txt(12f, FontWeight.SemiBold, if (count > 0) Theme.ok else rgb(0xA4A9B4)),
                         )
                     }
                 }
@@ -468,23 +468,23 @@ private fun VehicleCarousel(est: Json, b: BookingState, availability: Json, favo
 @Composable
 private fun CarouselArrow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.width(34.dp).heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(12.dp)).background(rgb(0x30291B))
-            .border(1.dp, rgb(0x6B5733), RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick),
+        Modifier.width(34.dp).heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(12.dp)).background(rgb(0x242428))
+            .border(1.dp, rgb(0x2F2F33), RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = rgb(0xE9BE70), modifier = Modifier.size(22.dp)) }
+    ) { Icon(icon, label, tint = rgb(0xFFFFFF), modifier = Modifier.size(22.dp)) }
 }
 
 @Composable
 private fun PaymentOption(icon: ImageVector, title: String, detail: String, selected: Boolean, detailColor: Color, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier.heightIn(min = 58.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (selected) rgb(0xE2B74B, 0.10f) else chipBg)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) goldIcon else rgb(0x3B4656), RoundedCornerShape(14.dp))
+            .background(if (selected) rgb(0xFFFFFF, 0.10f) else chipBg)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) accentIcon else rgb(0x2F2F33), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(icon, null, tint = if (selected) goldIcon else Theme.text, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = if (selected) accentIcon else Theme.text, modifier = Modifier.size(18.dp))
             Text(title, style = txt(13.5f, FontWeight.SemiBold), maxLines = 1)
         }
         Text(detail, style = txt(11.5f, color = if (selected) detailColor else slate), maxLines = 1)
@@ -496,7 +496,7 @@ private fun PaymentOption(icon: ImageVector, title: String, detail: String, sele
 private fun BookButton(busy: Boolean, enabled: Boolean, label: String, amount: String?, card: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).alpha(if (enabled || busy) 1f else 0.5f).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(rgb(0xEAB308), rgb(0xCA8A04))))
+            .background(Color.White)
             .clickable(enabled = enabled) { NativeSound.play("ui-click"); onClick() }.padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -519,8 +519,8 @@ private fun SearchingPanel(ride: Json, onCancel: () -> Unit) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.padding(top = 12.dp, bottom = 20.dp).size(64.dp), contentAlignment = Alignment.Center) {
                 // .pulse-ring : onde dorée qui s'élargit autour du rond noir.
-                Box(Modifier.size(64.dp).scale(1f + 0.6f * p).alpha(0.5f * (1 - p)).clip(CircleShape).background(goldIcon))
-                Box(Modifier.size(64.dp).clip(CircleShape).background(rgb(0x0C0A09)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(64.dp).scale(1f + 0.6f * p).alpha(0.5f * (1 - p)).clip(CircleShape).background(accentIcon))
+                Box(Modifier.size(64.dp).clip(CircleShape).background(rgb(0x000000)), contentAlignment = Alignment.Center) {
                     Icon(Lucide.Car, null, tint = Color.White, modifier = Modifier.size(26.dp))
                 }
             }
@@ -555,17 +555,17 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Votre course", style = txt(15f, FontWeight.Bold), modifier = Modifier.weight(1f))
                 Row(
-                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x371D29)).border(1.dp, rgb(0xFB7185, 0.4f), RoundedCornerShape(12.dp))
+                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x242428)).border(1.dp, rgb(0xFF5C5C, 0.4f), RoundedCornerShape(12.dp))
                         .clickable(onClick = onCancel).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(Lucide.X, null, tint = rgb(0xFECDD3), modifier = Modifier.size(16.dp))
-                    Text("Annuler la course", style = txt(13.6f, FontWeight.SemiBold, rgb(0xFECDD3)))
+                    Icon(Lucide.X, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(16.dp))
+                    Text("Annuler la course", style = txt(13.6f, FontWeight.SemiBold, rgb(0xFF5C5C)))
                 }
             }
         }
         if (status == "queued") {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rgb(0xE2B74B, 0.08f)).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rgb(0xFFFFFF, 0.08f)).padding(12.dp)) {
                 Text("Votre chauffeur termine actuellement une course à proximité.", style = txt(13.6f, FontWeight.Bold))
                 val wait = ride.o("chaining").d("estimatedPickupWaitSeconds")
                 Text("Il se dirigera ensuite vers vous${if (wait > 0) ", dans environ ${maxOf(1, Math.round(wait / 60).toInt())} minutes" else ""}.", style = txt(13.6f, color = slate))
@@ -575,12 +575,12 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
             val unread = model.unread
             Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (unread > 0) rgb(0xEAB308) else Color.White.copy(alpha = 0.06f))
+                    .background(if (unread > 0) rgb(0xFFFFFF) else Color.White.copy(alpha = 0.06f))
                     .border(1.dp, if (unread > 0) Color.Transparent else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                     .clickable(onClick = onChat),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
             ) {
-                val fg = if (unread > 0) rgb(0x0C0A09) else Theme.text
+                val fg = if (unread > 0) rgb(0x000000) else Theme.text
                 Icon(Lucide.MessageCircle, null, tint = fg, modifier = Modifier.size(17.dp))
                 Text(
                     if (unread > 1) "$unread nouveaux messages" else if (unread == 1) "Nouveau message" else "Message au conducteur",
@@ -597,21 +597,21 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
                 "in_progress" -> if (hasLive) "${if (live.b("approximate")) "~" else ""}$minutes min jusqu’à destination" else "En route vers la destination"
                 else -> ""
             }
-            DotBadge(badge, if (status == "in_progress") rgb(0x60A5FA) else goldIcon)
+            DotBadge(badge, if (status == "in_progress") rgb(0xFFFFFF) else accentIcon)
             Spacer(Modifier.weight(1f))
             if (hasLive) Text("${kmLabel(live.d("distanceMeters"))} ${if (toDestination) "restants" else "de distance"}", style = txt(12f, color = slate))
         }
         if (hasLive) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-                Text(routeQuality(live), style = txt(12f, color = if (live.b("approximate")) rgb(0xFCD34D) else rgb(0xE2E8F0)), modifier = Modifier.weight(1f))
+                Text(routeQuality(live), style = txt(12f, color = if (live.b("approximate")) Theme.warning else rgb(0xFFFFFF)), modifier = Modifier.weight(1f))
                 Text("${if (toDestination) "Arrivée à destination" else "Chauffeur là"} vers ${clock(live.d("durationSeconds"))}", style = txt(12f, FontWeight.Bold))
             }
             // Barre de progression du trajet (dégradé encre → or).
             val total = maxOf(1.0, ride.o("route").d("distanceMeters"))
             val pct = (if (toDestination) 100 - live.d("distanceMeters") / total * 100 else 100 - minOf(100.0, live.d("distanceMeters") / 3000 * 100)).coerceIn(4.0, 96.0)
             val w by animateFloatAsState((pct / 100).toFloat(), tween(900), label = "trip")
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(rgb(0x2A2E38))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(w).clip(RoundedCornerShape(2.dp)).background(Brush.horizontalGradient(listOf(rgb(0x1C1917), rgb(0xCA8A04)))))
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(rgb(0x2F2F33))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(w).clip(RoundedCornerShape(2.dp)).background(Brush.horizontalGradient(listOf(rgb(0x1A1A1D), rgb(0xFFFFFF)))))
             }
             Gap(14)
         } else Gap(12)
@@ -636,16 +636,16 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
         }
         if ((status == "accepted" || status == "arrived") && ride.s("pin").isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rgb(0xE2B74B, 0.10f)).clickable {
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rgb(0xFFFFFF, 0.10f)).clickable {
                     val cm = Host.app.getSystemService(android.content.ClipboardManager::class.java)
                     cm?.setPrimaryClip(android.content.ClipData.newPlainText("PIN", ride.s("pin")))
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Lucide.ShieldCheck, null, tint = rgb(0xA16207), modifier = Modifier.size(18.dp))
+                Icon(Lucide.ShieldCheck, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(18.dp))
                 Text("Votre code PIN", style = txt(13.6f, FontWeight.SemiBold), modifier = Modifier.padding(start = 8.dp).weight(1f))
-                Text(ride.s("pin"), style = txt(20.8f, FontWeight.ExtraBold, goldIcon).copy(letterSpacing = 5.sp))
-                Icon(Lucide.Copy, "Copier le code PIN", tint = goldIcon, modifier = Modifier.padding(start = 8.dp).size(14.dp))
+                Text(ride.s("pin"), style = txt(20.8f, FontWeight.ExtraBold, accentIcon).copy(letterSpacing = 5.sp))
+                Icon(Lucide.Copy, "Copier le code PIN", tint = accentIcon, modifier = Modifier.padding(start = 8.dp).size(14.dp))
             }
             Gap(16)
         }
@@ -695,7 +695,7 @@ fun DotBadge(text: String, color: Color) {
 @Composable
 private fun AddressLine(icon: ImageVector, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, null, tint = rgb(0xCA8A04), modifier = Modifier.padding(top = 4.dp).size(14.dp))
+        Icon(icon, null, tint = rgb(0xFFFFFF), modifier = Modifier.padding(top = 4.dp).size(14.dp))
         Text(text, style = txt(13.6f, color = slate), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -704,7 +704,7 @@ private fun AddressLine(icon: ImageVector, text: String) {
 @Composable
 fun Avatar(name: String, url: String, size: Int) {
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(rgb(0x1C1917)).border(1.dp, rgb(0xEAB308, 0.36f), CircleShape),
+        Modifier.size(size.dp).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, rgb(0xFFFFFF, 0.36f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(name.trim().take(1).uppercase().ifEmpty { "?" }, style = txt(size * 0.4f, FontWeight.Bold, Color.White))
@@ -715,7 +715,7 @@ fun Avatar(name: String, url: String, size: Int) {
 @Composable
 fun Stars(value: Double, size: Int = 13) {
     Row(horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (i in 1..5) Icon(Lucide.Star, null, tint = if (i <= Math.round(value)) rgb(0xEAB308) else Color.White.copy(alpha = 0.2f), modifier = Modifier.size(size.dp))
+        for (i in 1..5) Icon(Lucide.Star, null, tint = if (i <= Math.round(value)) rgb(0xFFFFFF) else Color.White.copy(alpha = 0.2f), modifier = Modifier.size(size.dp))
         Text(String.format(Locale.FRANCE, "%.1f", value), style = txt(12f, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp))
     }
 }
@@ -727,11 +727,11 @@ private fun MessageAlert(model: RiderModel, ride: Json, onOpen: () -> Unit) {
     val msg = model.lastMessage ?: return
     Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x10131B)).border(1.dp, Theme.cardLine, RoundedCornerShape(16.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x141416)).border(1.dp, Theme.cardLine, RoundedCornerShape(16.dp))
                 .clickable(onClick = onOpen).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(38.dp).clip(CircleShape).background(rgb(0xEAB308)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).clip(CircleShape).background(rgb(0xFFFFFF)), contentAlignment = Alignment.Center) {
                 Icon(Lucide.MessageCircle, null, tint = Color.Black, modifier = Modifier.size(18.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -826,12 +826,12 @@ private fun CompletedSheet(ride: Json, onDone: () -> Unit) {
                 val name = ride.o("driver").s("name")
                 Text("Comment s’est passée votre course${if (name.isNotEmpty()) " avec $name" else ""} ?", style = txt(13.6f, color = slate), textAlign = TextAlign.Center)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (n in 1..5) Icon(Lucide.Star, "$n étoiles", tint = if (n <= rating) rgb(0xEAB308) else Color.White.copy(alpha = 0.25f),
+                    for (n in 1..5) Icon(Lucide.Star, "$n étoiles", tint = if (n <= rating) rgb(0xFFFFFF) else Color.White.copy(alpha = 0.25f),
                         modifier = Modifier.size(38.dp).clip(CircleShape).clickable { rating = n }.padding(3.dp))
                 }
                 if (rating > 0) {
                     BasicTextField(
-                        comment, { comment = it.take(500) }, textStyle = txt(16f), cursorBrush = SolidColor(goldIcon),
+                        comment, { comment = it.take(500) }, textStyle = txt(16f), cursorBrush = SolidColor(accentIcon),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(12.dp)).background(inputBg)
                             .border(1.dp, inputLine, RoundedCornerShape(12.dp)).padding(14.dp),
                         decorationBox = { inner -> Box { if (comment.isEmpty()) Text("Laisser un commentaire (facultatif)", style = txt(16f, color = slate)); inner() } },

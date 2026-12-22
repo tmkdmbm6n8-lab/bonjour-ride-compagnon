@@ -13,12 +13,12 @@ const config: CapacitorConfig = {
     errorPath: 'offline.html',
   },
   android: {
-    backgroundColor: '#0e0f12',
+    backgroundColor: '#000000',
     allowMixedContent: false,
   },
   ios: {
     contentInset: 'never',
-    backgroundColor: '#0e0f12',
+    backgroundColor: '#000000',
     scheme: 'StrasDrive',
     // Requis par iOS pour activer le service worker (démarrage en mode avion).
     limitsNavigationsToAppBoundDomains: true,

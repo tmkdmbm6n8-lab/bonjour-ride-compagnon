@@ -113,34 +113,34 @@ fun InboxView() {
     }
 
     Column(
-        Modifier.fillMaxSize().background(rgb(0x0C0A09)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Inbox", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9f).sp()), modifier = Modifier.weight(1f))
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
                     .clickable { compose = true; selectedId = null },
                 contentAlignment = Alignment.Center,
             ) { Icon(Lucide.Plus, "Écrire à l'administration", tint = Color.White, modifier = Modifier.size(20.dp)) }
         }
         Text(
-            "Administration", style = txt(13.6f, FontWeight.SemiBold, rgb(0xEAB308)),
-            modifier = Modifier.clip(CircleShape).background(rgb(0xEAB308, 0.12f)).border(1.dp, rgb(0xEAB308, 0.35f), CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
+            "Administration", style = txt(13.6f, FontWeight.SemiBold, rgb(0xFFFFFF)),
+            modifier = Modifier.clip(CircleShape).background(rgb(0xFFFFFF, 0.12f)).border(1.dp, rgb(0xFFFFFF, 0.35f), CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
         )
         if (warnings > 0) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x2A2315)).border(1.dp, rgb(0xEAB308, 0.45f), RoundedCornerShape(18.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.warning.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                     .clickable { warningOpen = true }.padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Icon(Lucide.ShieldCheck, null, tint = rgb(0xFDE68A), modifier = Modifier.size(20.dp))
+                Icon(Lucide.ShieldCheck, null, tint = Theme.warning, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("$warnings avertissement${if (warnings > 1) "s" else ""} actif${if (warnings > 1) "s" else ""}", style = txt(15f, FontWeight.Bold, rgb(0xFDE68A)))
-                    Text("Appuyez pour voir les informations", style = txt(13f, color = rgb(0xFDE68A, 0.75f)))
+                    Text("$warnings avertissement${if (warnings > 1) "s" else ""} actif${if (warnings > 1) "s" else ""}", style = txt(15f, FontWeight.Bold, Theme.warning))
+                    Text("Appuyez pour voir les informations", style = txt(13f, color = Theme.muted))
                 }
-                Icon(Lucide.ChevronRight, null, tint = rgb(0xFDE68A), modifier = Modifier.size(18.dp))
+                Icon(Lucide.ChevronRight, null, tint = Theme.warning, modifier = Modifier.size(18.dp))
             }
         }
         if (error.isNotEmpty()) {
@@ -151,11 +151,11 @@ fun InboxView() {
         if (list == null && error.isEmpty()) LoadingBox()
         if (list != null && list.isEmpty() && warnings == 0) {
             Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Lucide.MessagesSquare, null, tint = rgb(0x9CA3AF), modifier = Modifier.size(36.dp))
-                Text("Aucun message dans cette section.", style = txt(14f, color = rgb(0x9CA3AF)))
+                Icon(Lucide.MessagesSquare, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(36.dp))
+                Text("Aucun message dans cette section.", style = txt(14f, color = rgb(0xA4A9B4)))
                 Text(
-                    "Écrire à l'administration", style = txt(14f, FontWeight.SemiBold, rgb(0x0C0A09)),
-                    modifier = Modifier.clip(CircleShape).background(rgb(0xEAB308)).clickable { compose = true; selectedId = null }.padding(horizontal = 18.dp, vertical = 10.dp),
+                    "Écrire à l'administration", style = txt(14f, FontWeight.SemiBold, rgb(0x000000)),
+                    modifier = Modifier.clip(CircleShape).background(rgb(0xFFFFFF)).clickable { compose = true; selectedId = null }.padding(horizontal = 18.dp, vertical = 10.dp),
                 )
             }
         }
@@ -217,30 +217,30 @@ private fun Float.sp() = androidx.compose.ui.unit.TextUnit(this, androidx.compos
 private fun InboxCard(t: Json, unread: Boolean, onClick: () -> Unit) {
     val msgs = t.a("messages")
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (unread) rgb(0x2A2315) else rgb(0x1C1917))
-            .border(1.dp, if (unread) rgb(0xEAB308, 0.35f) else Theme.cardLine, RoundedCornerShape(24.dp)).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (unread) rgb(0x1A1A1D) else rgb(0x1A1A1D))
+            .border(1.dp, if (unread) rgb(0xFFFFFF, 0.35f) else Theme.cardLine, RoundedCornerShape(24.dp)).clickable(onClick = onClick)
             .padding(horizontal = 17.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.clip(RoundedCornerShape(6.dp)).background(rgb(0xEAB308, 0.15f)).padding(horizontal = 9.dp, vertical = 4.dp),
+                Modifier.clip(RoundedCornerShape(6.dp)).background(rgb(0xFFFFFF, 0.15f)).padding(horizontal = 9.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(Lucide.ShieldCheck, null, tint = rgb(0xEAB308), modifier = Modifier.size(13.dp))
-                Text("Administration", style = txt(12f, FontWeight.SemiBold, rgb(0xEAB308)))
+                Icon(Lucide.ShieldCheck, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(13.dp))
+                Text("Administration", style = txt(12f, FontWeight.SemiBold, rgb(0xFFFFFF)))
             }
-            if (unread) Box(Modifier.size(8.dp).clip(CircleShape).background(rgb(0xEAB308)))
+            if (unread) Box(Modifier.size(8.dp).clip(CircleShape).background(rgb(0xFFFFFF)))
             Spacer(Modifier.weight(1f))
-            Text(inboxTime(t.s("updatedAt"), "d MMM, HH:mm"), style = txt(11.5f, color = rgb(0x9CA3AF)))
+            Text(inboxTime(t.s("updatedAt"), "d MMM, HH:mm"), style = txt(11.5f, color = rgb(0xA4A9B4)))
         }
         Text(t.s("subject"), style = txt(15f, FontWeight.Bold, Color.White), modifier = Modifier.padding(top = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(msgs.lastOrNull()?.s("text")?.ifEmpty { null } ?: "Nouvelle discussion ouverte", style = txt(13.5f, color = rgb(0xA8A29E)),
+        Text(msgs.lastOrNull()?.s("text")?.ifEmpty { null } ?: "Nouvelle discussion ouverte", style = txt(13.5f, color = rgb(0xA4A9B4)),
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val n = maxOf(1, msgs.size)
-            Text("$n message${if (n > 1) "s" else ""}", style = txt(11.5f, color = rgb(0x9CA3AF)), modifier = Modifier.weight(1f))
-            Icon(Lucide.ChevronRight, null, tint = rgb(0x9CA3AF), modifier = Modifier.size(15.dp))
+            Text("$n message${if (n > 1) "s" else ""}", style = txt(11.5f, color = rgb(0xA4A9B4)), modifier = Modifier.weight(1f))
+            Icon(Lucide.ChevronRight, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(15.dp))
         }
     }
 }
@@ -253,7 +253,7 @@ private fun SwipeDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
     val shown by animateFloatAsState(if (open) -84f else minOf(0f, offset), label = "swipe")
     Box {
         if (open || offset < -4) Box(
-            Modifier.matchParentSize().clip(RoundedCornerShape(24.dp)).background(rgb(0xDC2626)).clickable { open = false; offset = 0f; onDelete() },
+            Modifier.matchParentSize().clip(RoundedCornerShape(24.dp)).background(rgb(0xFF5C5C)).clickable { open = false; offset = 0f; onDelete() },
             contentAlignment = Alignment.CenterEnd,
         ) { Icon(Lucide.Trash2, "Supprimer", tint = Color.White, modifier = Modifier.padding(end = 30.dp).size(22.dp)) }
         Box(
@@ -284,16 +284,16 @@ private fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Un
             if (compose) {
                 Text("Objet de la demande", style = txt(13f, FontWeight.SemiBold), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1C1917))
+                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1A1A1D))
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).clickable { pickOpen = !pickOpen }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(when (category) { "" -> "Choisissez un objet"; "other" -> "Autre"; else -> category }, style = txt(15f, color = if (category.isEmpty()) Theme.muted else Theme.text), modifier = Modifier.weight(1f))
                     Icon(Lucide.ChevronDown, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
                 }
-                if (pickOpen) Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))) {
+                if (pickOpen) Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))) {
                     (INBOX_SUBJECTS + "other").forEach { opt ->
-                        Text(if (opt == "other") "Autre" else opt, style = txt(14.5f, if (opt == category) FontWeight.Bold else FontWeight.Normal, if (opt == category) Theme.gold else Theme.text),
+                        Text(if (opt == "other") "Autre" else opt, style = txt(14.5f, if (opt == category) FontWeight.Bold else FontWeight.Normal, if (opt == category) Theme.accent else Theme.text),
                             modifier = Modifier.fillMaxWidth().clickable { category = opt; pickOpen = false; error = "" }.padding(horizontal = 14.dp, vertical = 11.dp))
                     }
                 }
@@ -305,12 +305,12 @@ private fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Un
                         val mine = m.s("from") == "driver"
                         Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                             Column(
-                                Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(if (mine) rgb(0xEAB308, 0.16f) else rgb(0x1C1917))
-                                    .border(1.dp, if (mine) rgb(0xEAB308, 0.35f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(12.dp),
+                                Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(if (mine) rgb(0xFFFFFF, 0.16f) else rgb(0x1A1A1D))
+                                    .border(1.dp, if (mine) rgb(0xFFFFFF, 0.35f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(12.dp),
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(when (m.s("from")) { "admin" -> "StrasDrive Régulation"; "driver" -> "Vous"; else -> "Passager" }, style = txt(11.5f, FontWeight.SemiBold, if (mine) rgb(0xEAB308) else rgb(0x9CA3AF)))
-                                    Text(inboxTime(m.s("createdAt"), "HH:mm"), style = txt(11.5f, color = rgb(0x9CA3AF)))
+                                    Text(when (m.s("from")) { "admin" -> "StrasDrive Régulation"; "driver" -> "Vous"; else -> "Passager" }, style = txt(11.5f, FontWeight.SemiBold, if (mine) rgb(0xFFFFFF) else rgb(0xA4A9B4)))
+                                    Text(inboxTime(m.s("createdAt"), "HH:mm"), style = txt(11.5f, color = rgb(0xA4A9B4)))
                                 }
                                 Text(m.s("text"), style = txt(14.5f, color = Color.White), modifier = Modifier.padding(top = 4.dp))
                             }
@@ -321,14 +321,14 @@ private fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Un
             ErrorText(error)
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicTextField(
-                    text, { text = it.take(4000) }, textStyle = txt(15f), cursorBrush = SolidColor(Theme.gold),
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1C1917))
+                    text, { text = it.take(4000) }, textStyle = txt(15f), cursorBrush = SolidColor(Theme.accent),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D))
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp)).padding(14.dp),
                     decorationBox = { inner -> Box { if (text.isEmpty()) Text("Écrivez votre message…", style = txt(15f, color = Theme.muted)); inner() } },
                 )
                 val canSend = !sending && text.isNotBlank() && (!compose || subject.isNotEmpty())
                 Row(
-                    Modifier.height(52.dp).alpha(if (canSend) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(rgb(0xEAB308))
+                    Modifier.height(52.dp).alpha(if (canSend) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(rgb(0xFFFFFF))
                         .clickable(enabled = canSend) {
                             sending = true; error = ""
                             scope.launch {
@@ -344,8 +344,8 @@ private fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Un
                         }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(Lucide.Send, null, tint = rgb(0x0C0A09), modifier = Modifier.size(16.dp))
-                    Text(if (sending) "Envoi…" else "Envoyer", style = txt(14.5f, FontWeight.Bold, rgb(0x0C0A09)))
+                    Icon(Lucide.Send, null, tint = rgb(0x000000), modifier = Modifier.size(16.dp))
+                    Text(if (sending) "Envoi…" else "Envoyer", style = txt(14.5f, FontWeight.Bold, rgb(0x000000)))
                 }
             }
             if (compose && category.isEmpty() && error.isEmpty()) Text("Choisissez un objet ou précisez votre demande dans Autre.", style = txt(12f, color = Theme.muted), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))

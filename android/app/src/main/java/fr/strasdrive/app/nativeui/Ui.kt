@@ -90,39 +90,34 @@ fun rgb(hex: Long, alpha: Float = 1f): Color = Color(
 )
 
 object Theme {
-    /** Espace chauffeur (palette chaude) ou espace client (palette bleu nuit), comme sur le site. */
+    /**
+     * Espace chauffeur ou client : même palette partout, noir et blanc. Le vert (validé, paiement, départ), le rouge
+     * (refus, arrivée) et l'orange (retard, attention) sont les seules couleurs. Le doré est réservé au logo, à
+     * l'itinéraire sur la carte et au badge Gold.
+     */
     var driver by mutableStateOf(false)
 
-    val gold get() = if (driver) rgb(0xEAB308) else rgb(0xE9BD50)
-    val goldSoft get() = if (driver) rgb(0xEAB308, 0.12f) else rgb(0xE2B74B, 0.10f)
-    val bg get() = if (driver) rgb(0x0C0A09) else rgb(0x0B0D12)
-    /** .card du site : #10131B (passager), rgba(18, 20, 28, 0.7) sur le fond chauffeur ≈ #0F1118. */
-    val card get() = if (driver) rgb(0x0F1118) else rgb(0x10131B)
-    /** --drv-surface (tuiles, pastilles chauffeur). */
-    val surface get() = if (driver) rgb(0x1C1917) else rgb(0x1C2532)
-    /** Bordure des cartes (.card) : rgba(212, 160, 46, 0.26) des deux côtés. */
-    val cardLine = Color(212 / 255f, 160 / 255f, 46 / 255f, 0.26f)
-    /** Doré des icônes de tuiles chauffeur. */
-    val tileGold = rgb(0xE5B869)
-    val raised get() = if (driver) rgb(0x292524) else rgb(0x1A1D26)
-    /** --drv-line du site : rgba(250, 250, 249, 0.07) ; côté passager #E2B74B à 22 %. */
-    val line get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.07f) else rgb(0xE2B74B, 0.22f)
-    val text get() = if (driver) rgb(0xFAFAF9) else rgb(0xF1F5F9)
-    val muted get() = if (driver) Color(0.98f, 0.98f, 0.976f, 0.62f) else rgb(0xAEBACA)
-    /** Barre d'onglets du site : #0C0D12, liseré doré 22 % (passager) ou rgba(250, 250, 249, 0.07) (chauffeur). */
-    val tabBar = rgb(0x0C0D12)
-    val tabLine get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.07f) else rgb(0xE2B74B, 0.22f)
-    /** Statuts du site : --success, --danger, --warning. */
-    val danger = rgb(0xDC2626)
-    val ok = rgb(0x059669)
-    val warning = rgb(0xD97706)
-    /** Ligne active des réservations (bleu). */
-    val reservation = rgb(0x60A5FA)
-    val brandGold = rgb(0xF5B800)
-    /** --drv-line-strong / --drv-text-3 / --drv-accent-line du site. */
-    val lineStrong get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.12f) else rgb(0xE2B74B, 0.32f)
-    val faint get() = if (driver) Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f) else rgb(0xAEBACA, 0.7f)
-    val accentLine get() = if (driver) rgb(0xEAB308, 0.32f) else rgb(0xE2B74B, 0.32f)
+    val accent = Color.White
+    val accentSoft = Color.White.copy(alpha = 0.08f)
+    val bg = rgb(0x000000)
+    val card = rgb(0x141416)
+    val surface = rgb(0x1A1A1D)
+    val raised = rgb(0x1A1A1D)
+    val line = Color.White.copy(alpha = 0.10f)
+    val cardLine = line
+    val lineStrong = Color.White.copy(alpha = 0.16f)
+    val accentLine = Color.White.copy(alpha = 0.32f)
+    val text = Color.White
+    val muted = rgb(0xA4A9B4)
+    val faint = rgb(0x6F737C)
+    val tabBar = bg
+    val tabLine = Color.White.copy(alpha = 0.08f)
+    val danger = rgb(0xFF5C5C)
+    val ok = rgb(0x3FBF87)
+    val warning = rgb(0xE9A23B)
+    /** Couleur du moyen de paiement : espèces en vert, carte en bleu (icône et attente payante). */
+    val cardBlue = rgb(0x20C6FF)
+    fun payment(cash: Boolean) = if (cash) ok else cardBlue
     /** --drv-radius 20px (cartes) et --drv-radius-sm 14px (champs, petits blocs) côté chauffeur. */
     val radius get() = 20.dp
     val radiusSm get() = if (driver) 14.dp else 12.dp
@@ -148,10 +143,10 @@ fun GoldButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val fg = if (filled) (if (danger) Color.White else Color.Black) else (if (danger) Theme.danger else Theme.text)
-    val bgColor = if (filled) (if (danger) Theme.danger else Theme.gold) else (if (danger) Theme.danger.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
-    // .btn-primary : pilule dorée en dégradé ; .btn-secondary : rectangle arrondi 12 px, fond blanc 6 %, bord blanc 12 %.
+    val bgColor = if (filled) (if (danger) Theme.danger else Theme.accent) else (if (danger) Theme.danger.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
+    // .btn-primary : pilule blanche ; .btn-secondary : rectangle arrondi 12 px, fond blanc 6 %, bord blanc 12 %.
     val shape = if (filled) CircleShape else RoundedCornerShape(12.dp)
-    val brush = if (filled && !danger) androidx.compose.ui.graphics.Brush.linearGradient(listOf(rgb(0xEAB308), rgb(0xCA8A04))) else SolidColor(bgColor)
+    val brush = if (filled && !danger) androidx.compose.ui.graphics.Brush.linearGradient(listOf(rgb(0xFFFFFF), rgb(0xFFFFFF))) else SolidColor(bgColor)
     Row(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
@@ -210,7 +205,7 @@ fun Field(
             singleLine = singleLine,
             // 16 sp minimum : pas de zoom automatique au focus (même règle que le site).
             textStyle = txt(16f),
-            cursorBrush = SolidColor(Theme.gold),
+            cursorBrush = SolidColor(Theme.accent),
             interactionSource = focus,
             visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(
@@ -223,7 +218,7 @@ fun Field(
                 .heightIn(min = minHeight)
                 .clip(RoundedCornerShape(Theme.radiusSm))
                 .background(Theme.raised)
-                .border(1.5.dp, if (focused) Theme.gold else Theme.line, RoundedCornerShape(Theme.radiusSm))
+                .border(1.5.dp, if (focused) Theme.accent else Theme.line, RoundedCornerShape(Theme.radiusSm))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         )
     }
@@ -249,7 +244,7 @@ fun InfoRow(title: String, value: String = "") {
 }
 
 @Composable
-fun Spinner(color: Color = Theme.gold, size: Dp = 28.dp) {
+fun Spinner(color: Color = Theme.accent, size: Dp = 28.dp) {
     CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.5.dp)
 }
 
@@ -259,7 +254,7 @@ fun SdSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, si
         Text(title, style = txt(size, color = color), modifier = Modifier.weight(1f))
         Switch(
             checked = checked, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Theme.gold, uncheckedTrackColor = Theme.raised),
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Theme.ok, uncheckedTrackColor = Theme.raised),
         )
     }
 }
@@ -275,7 +270,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
             val on = value == selected
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
-                    .background(if (on) Theme.gold else Color.Transparent)
+                    .background(if (on) Theme.accent else Color.Transparent)
                     .clickable { onSelect(value) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -354,7 +349,7 @@ fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, co
         if (showBack && nav.entries.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(CircleShape).clickable { nav.pop() }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = Theme.gold, modifier = Modifier.size(22.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = Theme.accent, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -366,7 +361,7 @@ fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, co
             // Titre de page du site : 30 px chauffeur (-0,9), 25,6 px passager (-0,64), sous-titre 15,2 px #94A3B8.
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = if (subtitle != null) 8.dp else 0.dp)) {
                 Text(title, style = txt(if (Theme.driver) 30f else 25.6f, FontWeight.Bold, Color.White).copy(letterSpacing = if (Theme.driver) (-0.9).sp else (-0.64).sp))
-                if (subtitle != null) Text(subtitle, style = txt(15.2f, color = rgb(0x94A3B8)))
+                if (subtitle != null) Text(subtitle, style = txt(15.2f, color = rgb(0xA4A9B4)))
             }
             content()
             Spacer(Modifier.height(24.dp))
@@ -385,7 +380,7 @@ fun FullSheet(onDismiss: () -> Unit, title: String? = null, closeLabel: String =
             if (title != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, style = txt(17f, FontWeight.Bold), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(closeLabel, style = txt(16f, FontWeight.SemiBold, Theme.gold), modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDismiss).padding(8.dp))
+                    Text(closeLabel, style = txt(16f, FontWeight.SemiBold, Theme.accent), modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDismiss).padding(8.dp))
                 }
             }
             content()
@@ -420,7 +415,7 @@ fun ConfirmDialog(
         text = message?.let { { Text(it, style = txt(15f, color = Theme.muted)) } },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onConfirm() }) {
-                Text(confirm, style = txt(15f, FontWeight.Bold, if (destructive) Theme.danger else Theme.gold))
+                Text(confirm, style = txt(15f, FontWeight.Bold, if (destructive) Theme.danger else Theme.accent))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(cancel, style = txt(15f, FontWeight.SemiBold, Theme.text)) } },
@@ -460,19 +455,19 @@ fun WebTabHost(tabs: List<WebTab>, pages: List<@Composable () -> Unit>, selected
                 val on = sel.intValue == i
                 // Mesures du site : passager = pastille dorée 10 % (rayon 12), icône 21, texte 9,75 ;
                 // chauffeur = icône 22 #EAB308, texte 11,2 blanc, inactifs à 42 %.
-                val iconTint = if (driver) (if (on) rgb(0xEAB308) else Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f))
-                    else (if (on) rgb(0xE9BD50) else rgb(0xA8B2C3))
-                val labelTint = if (driver) (if (on) rgb(0xFAFAF9) else Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f))
-                    else (if (on) rgb(0xF6D47C) else rgb(0xA8B2C3))
+                val iconTint = if (driver) (if (on) rgb(0xFFFFFF) else Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f))
+                    else (if (on) rgb(0xFFFFFF) else rgb(0xA4A9B4))
+                val labelTint = if (driver) (if (on) rgb(0xFFFFFF) else Color(250 / 255f, 250 / 255f, 249 / 255f, 0.42f))
+                    else (if (on) rgb(0xFFFFFF) else rgb(0xA4A9B4))
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
-                        .background(if (on && !driver) rgb(0xE2B74B, 0.10f) else Color.Transparent)
+                        .background(if (on && !driver) rgb(0xFFFFFF, 0.10f) else Color.Transparent)
                         .clickable(interactionSource = null, indication = null) {
                             if (!visited.contains(i)) visited.add(i)
                             sel.intValue = i
                         },
                 ) {
-                    if (on) Box(Modifier.align(Alignment.TopCenter).offset(y = (-6).dp).width(22.dp).height(3.dp).clip(CircleShape).background(Theme.gold))
+                    if (on) Box(Modifier.align(Alignment.TopCenter).offset(y = (-6).dp).width(22.dp).height(3.dp).clip(CircleShape).background(Theme.accent))
                     Column(
                         Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,

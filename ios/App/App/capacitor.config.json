@@ -9,12 +9,12 @@
 		"errorPath": "offline.html"
 	},
 	"android": {
-		"backgroundColor": "#0e0f12",
+		"backgroundColor": "#000000",
 		"allowMixedContent": false
 	},
 	"ios": {
 		"contentInset": "never",
-		"backgroundColor": "#0e0f12",
+		"backgroundColor": "#000000",
 		"scheme": "StrasDrive",
 		"limitsNavigationsToAppBoundDomains": true,
 		"allowsLinkPreview": false,

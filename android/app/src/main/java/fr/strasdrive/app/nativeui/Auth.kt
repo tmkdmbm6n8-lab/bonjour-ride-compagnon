@@ -57,7 +57,7 @@ fun LoginView() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(40.dp))
-        Text("StrasDrive", style = txt(38f, FontWeight.Bold, Theme.gold))
+        Text("StrasDrive", style = txt(38f, FontWeight.Bold, Theme.accent))
         Text("Votre chauffeur à Strasbourg", style = txt(16f, color = Theme.muted), modifier = Modifier.padding(bottom = 12.dp))
         Field("Adresse e-mail", email, { email = it }, keyboard = KeyboardType.Email)
         Field("Mot de passe", password, { password = it }, secure = true)
@@ -69,7 +69,7 @@ fun LoginView() {
                 loading = false
             }
         }
-        Text("Mot de passe oublié ?", style = txt(15f, color = Theme.gold), modifier = Modifier.clickable { nav.push { RecoverView() } }.padding(6.dp))
+        Text("Mot de passe oublié ?", style = txt(15f, color = Theme.accent), modifier = Modifier.clickable { nav.push { RecoverView() } }.padding(6.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
         GoldButton("Créer un compte", filled = false) { nav.push { SignupView() } }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -113,8 +113,8 @@ fun SignupView() {
             Field("Confirmer le mot de passe", confirm, { confirm = it }, secure = true)
             SdSwitchRow("J’accepte les conditions d’utilisation et la politique de confidentialité", accepted, { accepted = it }, 14f, Theme.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text("Lire les conditions", style = txt(13f, color = Theme.gold), modifier = Modifier.clickable { legal("/terms") })
-                Text("Confidentialité", style = txt(13f, color = Theme.gold), modifier = Modifier.clickable { legal("/privacy") })
+                Text("Lire les conditions", style = txt(13f, color = Theme.accent), modifier = Modifier.clickable { legal("/terms") })
+                Text("Confidentialité", style = txt(13f, color = Theme.accent), modifier = Modifier.clickable { legal("/privacy") })
             }
             ErrorText(error)
             GoldButton("Créer mon compte", loading = loading) {
@@ -144,7 +144,7 @@ fun SignupView() {
 @Composable
 private fun RoleButton(title: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) Theme.gold else Theme.card).clickable(onClick = onClick).padding(vertical = 14.dp),
+        modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) Theme.accent else Theme.card).clickable(onClick = onClick).padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(title, style = txt(16f, FontWeight.SemiBold, if (selected) Color.Black else Color.White)) }
 }

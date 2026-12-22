@@ -156,10 +156,6 @@ function StartupLogo({ ready, onDone }: { ready: boolean; onDone: () => void }) 
             <stop stopColor="#EAB308" />
             <stop offset="1" stopColor="#A16207" />
           </linearGradient>
-          <radialGradient id={uid + "glow"}>
-            <stop stopColor="#EAB308" stopOpacity=".35" />
-            <stop offset="1" stopColor="#EAB308" stopOpacity="0" />
-          </radialGradient>
         </defs>
         <path
           ref={road}
@@ -176,7 +172,6 @@ function StartupLogo({ ready, onDone }: { ready: boolean; onDone: () => void }) 
           strokeDasharray="2.2 2.4"
         />
         <g ref={arrow} transform="translate(22.96 35.91) rotate(100)">
-          <circle r="6" fill={`url(#${uid}glow)`} />
           <path
             d="M0 -3.5L2.9 3L0 1.5L-2.9 3Z"
             fill={`url(#${uid}arrow)`}

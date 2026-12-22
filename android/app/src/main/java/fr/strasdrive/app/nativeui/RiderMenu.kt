@@ -110,20 +110,20 @@ fun RiderMenuView() {
             Text("Menu", style = txt(25.6f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.64).sp), modifier = Modifier.clickable {
                 titleTaps++; if (titleTaps >= 5) { titleTaps = 0; logsOpen = true }
             })
-            Text("Les informations de votre compte", style = txt(15.2f, color = rgb(0x94A3B8)), modifier = Modifier.padding(top = 4.dp))
+            Text("Les informations de votre compte", style = txt(15.2f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 4.dp))
         }
         if (Session.canDrive) GoldButton("Passer en mode Chauffeur", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(true) }
         // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
         if (u != null && !Session.canDrive && u.s("role") != "driver") {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(rgb(0x2A2315), rgb(0x161310))))
-                    .border(1.dp, rgb(0xD4A017, 0.45f), RoundedCornerShape(20.dp)).clickable { nav.push { BecomeDriverView() } }.padding(horizontal = 18.dp, vertical = 18.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(rgb(0x1A1A1D), rgb(0x141416))))
+                    .border(1.dp, rgb(0xFFFFFF, 0.45f), RoundedCornerShape(20.dp)).clickable { nav.push { BecomeDriverView() } }.padding(horizontal = 18.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Icon(Lucide.CarFront, null, tint = rgb(0xF4CF85), modifier = Modifier.size(21.dp))
+                Icon(Lucide.CarFront, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(21.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Devenir chauffeur", style = txt(16f, FontWeight.Bold, Color.White))
-                    Text("Rejoindre StrasDrive", style = txt(13f, color = rgb(0xD6D3D1)), modifier = Modifier.padding(top = 2.dp))
+                    Text("Rejoindre StrasDrive", style = txt(13f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 2.dp))
                 }
                 Icon(Lucide.ChevronRight, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
@@ -133,18 +133,18 @@ fun RiderMenuView() {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.clickable(enabled = !uploading) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Avatar(u.s("name"), u.s("avatar"), 58)
-                    Box(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(22.dp).clip(CircleShape).background(rgb(0xCA8A04)).border(2.dp, Color.White, CircleShape),
+                    Box(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(22.dp).clip(CircleShape).background(rgb(0xFFFFFF)).border(2.dp, Theme.card, CircleShape),
                         contentAlignment = Alignment.Center) {
-                        if (uploading) Spinner(Color.White, 10.dp) else Icon(Lucide.Camera, "Changer la photo", tint = Color.White, modifier = Modifier.size(11.dp))
+                        if (uploading) Spinner(Color.Black, 10.dp) else Icon(Lucide.Camera, "Changer la photo", tint = Color.Black, modifier = Modifier.size(11.dp))
                     }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(u.s("name"), style = txt(19.2f, FontWeight.Bold, Color.White))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                        Text("@${u.s("username")}", style = txt(12f, color = rgb(0x94A3B8)))
+                        Text("@${u.s("username")}", style = txt(12f, color = rgb(0xA4A9B4)))
                         val r = u.o("rating")
-                        if (r.i("count") > 0) { Stars(r.d("average"), 11); Text("${r.i("count")} avis", style = txt(12f, color = rgb(0x94A3B8))) }
-                        else Text("0 avis", style = txt(12f, color = rgb(0x94A3B8)))
+                        if (r.i("count") > 0) { Stars(r.d("average"), 11); Text("${r.i("count")} avis", style = txt(12f, color = rgb(0xA4A9B4))) }
+                        else Text("0 avis", style = txt(12f, color = rgb(0xA4A9B4)))
                     }
                 }
                 if (!editing) GoldButton("Modifier", filled = false, fill = false, icon = Lucide.Pencil) {
@@ -168,8 +168,8 @@ fun RiderMenuView() {
                 @Composable
                 fun row(label: String, value: String?, edit: (@Composable () -> Unit)?) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(label.uppercase(), style = txt(12f, FontWeight.SemiBold, rgb(0x94A3B8)).copy(letterSpacing = 0.6.sp))
-                        if (editing && edit != null) edit() else if (value.isNullOrEmpty()) Text("Non renseigné", style = txt(13.6f, color = rgb(0x94A3B8))) else Text(value, style = txt(13.6f, color = Color.White))
+                        Text(label.uppercase(), style = txt(12f, FontWeight.SemiBold, rgb(0xA4A9B4)).copy(letterSpacing = 0.6.sp))
+                        if (editing && edit != null) edit() else if (value.isNullOrEmpty()) Text("Non renseigné", style = txt(13.6f, color = rgb(0xA4A9B4))) else Text(value, style = txt(13.6f, color = Color.White))
                     }
                 }
                 row("Nom complet", u.s("name")) { Field("Nom complet", name, { name = it }) }
@@ -181,13 +181,13 @@ fun RiderMenuView() {
         SdCard {
             GoldButton("Mes demandes et réclamations", filled = false, fill = false) { nav.push { SupportView() } }
             Text("Mes données personnelles", style = txt(13.6f, FontWeight.Bold, Color.White), modifier = Modifier.padding(top = 18.dp))
-            Text("Téléchargez une copie de vos données ou supprimez définitivement votre compte. Détails dans la", style = txt(12f, color = rgb(0x94A3B8)), modifier = Modifier.padding(top = 4.dp))
+            Text("Téléchargez une copie de vos données ou supprimez définitivement votre compte. Détails dans la", style = txt(12f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 4.dp))
             Text("politique de confidentialité.", style = txt(12f, FontWeight.SemiBold, Color.White).copy(textDecoration = TextDecoration.Underline),
                 modifier = Modifier.clickable { Browser.open("https://strasdrive.fr/privacy") })
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GoldButton("Télécharger mes données", filled = false, fill = false, icon = Lucide.Download) { nav.push { PrivacyView() } }
             }
-            Text("Supprimer mon compte", style = txt(13.6f, FontWeight.SemiBold, rgb(0x94A3B8)),
+            Text("Supprimer mon compte", style = txt(13.6f, FontWeight.SemiBold, rgb(0xA4A9B4)),
                 modifier = Modifier.padding(top = 8.dp).clickable { nav.push { PrivacyView() } }.padding(vertical = 8.dp))
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -201,11 +201,11 @@ fun RiderMenuView() {
         }
         // .btn-danger : pilule claire, texte rouge.
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(rgb(0xFEF2F2)).clickable { confirmSignOut = true },
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(rgb(0x1A1A1D)).clickable { confirmSignOut = true },
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Lucide.LogOut, null, tint = rgb(0xDC2626), modifier = Modifier.size(17.dp))
-            Text("Se déconnecter", style = txt(16f, FontWeight.SemiBold, rgb(0xDC2626)))
+            Icon(Lucide.LogOut, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(17.dp))
+            Text("Se déconnecter", style = txt(16f, FontWeight.SemiBold, rgb(0xFF5C5C)))
         }
     }
     if (logsOpen) AppLogSheet { logsOpen = false }
@@ -238,7 +238,7 @@ fun RecurringView() {
         SelectBox(DAYS.mapIndexed { i, d -> i.toString() to d }, weekday) { weekday = it }
         Text("Heure habituelle", style = txt(13.6f, FontWeight.SemiBold))
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x141722)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                 .clickable {
                     val act = Host.activity ?: return@clickable
                     val parts = time.split(":").map { it.toIntOrNull() ?: 0 }

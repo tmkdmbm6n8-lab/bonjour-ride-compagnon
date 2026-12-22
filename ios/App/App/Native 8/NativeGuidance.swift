@@ -180,10 +180,10 @@ struct GuidanceOverlayView: View {
     static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
     }
-    // Noir et blanc ; le vert (départ, paiement) et le rouge (dépôt, annuler) sont les seules couleurs.
-    private let sheetBg = GuidanceOverlayView.rgb(0x0B0B0D)
+    // Noir et blanc ; le vert (départ, espèces), le bleu (carte) et le rouge (dépôt, annuler) sont les seules couleurs.
+    private let sheetBg = GuidanceOverlayView.rgb(0x000000)
     private let priceColor = GuidanceOverlayView.rgb(0xFFFFFF)
-    private let mainBg = GuidanceOverlayView.rgb(0xFFFFFF), mainText = GuidanceOverlayView.rgb(0x0B0B0D)
+    private let mainBg = GuidanceOverlayView.rgb(0xFFFFFF), mainText = GuidanceOverlayView.rgb(0x000000)
     private let surface = GuidanceOverlayView.rgb(0x1A1A1D), line = GuidanceOverlayView.rgb(0x2F2F33)
     private let plain = GuidanceOverlayView.rgb(0xFFFFFF), payGreen = GuidanceOverlayView.rgb(0x3FBF87), cancelRed = GuidanceOverlayView.rgb(0xFF5C5C)
     private let soft = GuidanceOverlayView.rgb(0xA4A9B4)
@@ -209,7 +209,7 @@ struct GuidanceOverlayView: View {
                     }
                     .foregroundColor(.white)
                     .frame(width: roundSize, height: roundSize)
-                    .background(GuidanceOverlayView.rgb(0x0B0B0D)).clipShape(Circle())
+                    .background(GuidanceOverlayView.rgb(0x000000)).clipShape(Circle())
                     .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2F2F33), lineWidth: 1.5))
                 }
                 .accessibilityLabel("Son du guidage")
@@ -221,7 +221,7 @@ struct GuidanceOverlayView: View {
                 Button(action: { model.userMoved = false; recenter() }) {
                     Image(systemName: "scope").font(.system(size: roundSize * 0.42, weight: .semibold)).foregroundColor(.white)
                         .frame(width: roundSize, height: roundSize)
-                        .background(GuidanceOverlayView.rgb(0x0B0B0D)).clipShape(Circle())
+                        .background(GuidanceOverlayView.rgb(0x000000)).clipShape(Circle())
                         .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2F2F33), lineWidth: 1.5))
                 }
                 .accessibilityLabel("Recentrer la carte")
@@ -409,7 +409,7 @@ struct GuidanceOverlayView: View {
                 Spacer(minLength: 6)
                 Text(euro(model.ride.o("fare").d("driverEarnings"))).font(.system(size: 24, weight: .heavy)).foregroundColor(priceColor)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                Image(systemName: cash ? "banknote" : "creditcard").font(.system(size: 20, weight: .semibold)).foregroundColor(payGreen)
+                Image(systemName: cash ? "banknote" : "creditcard").font(.system(size: 20, weight: .semibold)).foregroundColor(Theme.payment(cash: cash))
                     .accessibilityLabel(cash ? "Paiement en espèces" : "Paiement par carte")
                 // Sans animation : le volet et tous ses boutons bougent ensemble. Le style par défaut animait
                 // l'appui, et le rond de la flèche glissait encore après le volet.
@@ -583,7 +583,7 @@ struct GuidanceOverlayView: View {
         }
     }
 
-    // MARK: Attente chez le passager : 2 min gratuites (jaune) · 5 min payantes (orange) · délai terminé (vert)
+    // MARK: Attente chez le passager : 2 min gratuites (blanc) · 5 min payantes puis délai terminé (couleur du paiement)
 
     private var arrivedAt: Date? {
         let raw = model.ride.s("arrived_at").isEmpty ? model.ride.s("arrivedAt") : model.ride.s("arrived_at")
@@ -612,8 +612,8 @@ struct GuidanceOverlayView: View {
             }
             HStack(spacing: 6) {
                 bar(p1, GuidanceOverlayView.rgb(0xFFFFFF))
-                bar(p2, GuidanceOverlayView.rgb(0xE9A23B))
-                bar(p3, GuidanceOverlayView.rgb(0x3FBF87))
+                bar(p2, Theme.payment(cash: cash))
+                bar(p3, Theme.payment(cash: cash))
             }
         }
         .padding(.vertical, 2)

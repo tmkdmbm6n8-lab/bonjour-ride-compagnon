@@ -15,20 +15,17 @@ extension Color {
 }
 
 enum WebTheme {
-    static let page = Color(sd: 0x0C0A09)
-    static let riderPage = Color(sd: 0x0A0C11)
-    static let card = Color(sd: 0x10131B)
-    static let stone = Color(sd: 0x1C1917)
-    static let cardLine = Color(sd: 0xD4A02E, alpha: 0.26)
-    static let gold = Color(sd: 0xEAB308)
-    static let goldDeep = Color(sd: 0xCA8A04)
-    static let tileGold = Color(sd: 0xE5B869)
-    static let slate = Color(sd: 0x94A3B8)
-    static let grey = Color(sd: 0x9CA3AF)
-    static let soft = Color(sd: 0xA8B2C3)
-    static let blue = Color(sd: 0x60A5FA)
-    static let green = Color(sd: 0x39FF88)
-    static let red = Color(sd: 0xFF657C)
+    static let page = Theme.bg
+    static let riderPage = Theme.bg
+    static let card = Theme.card
+    static let stone = Theme.raised
+    static let cardLine = Theme.line
+    static let accent = Theme.accent
+    static let slate = Theme.muted
+    static let grey = Theme.muted
+    static let soft = Theme.muted
+    static let green = Theme.ok
+    static let red = Theme.danger
 }
 
 func webParseIso(_ iso: String) -> Date? {
@@ -100,19 +97,19 @@ struct WebButton: View {
                     Text(title).font(.system(size: primary ? 16 : 15.2, weight: .semibold))
                 }
             }
-            .foregroundColor(primary ? .black : (danger ? Color(sd: 0xF87171) : .white))
+            .foregroundColor(primary ? .black : (danger ? Color(sd: 0xFF5C5C) : .white))
             .padding(.horizontal, 20).padding(.vertical, 12)
             .frame(minHeight: 48)
             .frame(maxWidth: full ? .infinity : nil)
             .background(
                 Group {
-                    if primary { LinearGradient(colors: [Color(sd: 0xEAB308), Color(sd: 0xCA8A04)], startPoint: .topLeading, endPoint: .bottomTrailing) }
-                    else { danger ? Color(sd: 0xDC2626, alpha: 0.12) : Color.white.opacity(0.06) }
+                    if primary { Color.white }
+                    else { danger ? Color(sd: 0xFF5C5C, alpha: 0.12) : Color.white.opacity(0.06) }
                 }
             )
             .clipShape(primary ? SDShape(Capsule()) : SDShape(RoundedRectangle(cornerRadius: 12)))
             .overlay(Group {
-                if !primary { RoundedRectangle(cornerRadius: 12).stroke(danger ? Color(sd: 0xDC2626, alpha: 0.4) : Color.white.opacity(0.12), lineWidth: 1) }
+                if !primary { RoundedRectangle(cornerRadius: 12).stroke(danger ? Color(sd: 0xFF5C5C, alpha: 0.4) : Color.white.opacity(0.12), lineWidth: 1) }
             })
         }
         .buttonStyle(PlainButtonStyle())
@@ -149,7 +146,7 @@ struct WebAvatar: View {
     var size: CGFloat = 56
     var body: some View {
         ZStack {
-            Circle().fill(Color(sd: 0x1C1917))
+            Circle().fill(Color(sd: 0x1A1A1D))
             Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                 .font(.system(size: size * 0.4, weight: .bold)).foregroundColor(.white)
             if let u = URL(string: url), !url.isEmpty {
@@ -158,7 +155,7 @@ struct WebAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
-        .overlay(Circle().stroke(Color(sd: 0xEAB308, alpha: 0.36), lineWidth: 1))
+        .overlay(Circle().stroke(Color(sd: 0xFFFFFF, alpha: 0.36), lineWidth: 1))
     }
 }
 
@@ -178,7 +175,7 @@ struct WebSelect: View {
             }
             .font(.system(size: 15))
             .padding(.horizontal, 14).frame(height: 48)
-            .background(Color(sd: 0x141722))
+            .background(Color(sd: 0x1A1A1D))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
         }
@@ -199,7 +196,7 @@ struct WebInputBox: View {
             }
             .font(.system(size: 15))
             .padding(.horizontal, 14).frame(height: 48)
-            .background(Color(sd: 0x141722))
+            .background(Color(sd: 0x1A1A1D))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
         }.buttonStyle(PlainButtonStyle())
@@ -241,23 +238,23 @@ struct SDTabBar: View {
                 let on = i == selected
                 Button { selected = i } label: {
                     VStack(spacing: 3) {
-                        Capsule().fill(on ? Color(sd: 0xEAB308) : Color.clear).frame(width: 22, height: 3)
+                        Capsule().fill(on ? Color(sd: 0xFFFFFF) : Color.clear).frame(width: 22, height: 3)
                         Image(systemName: tabs[i].icon).font(.system(size: rider ? 19 : 20))
-                            .foregroundColor(on ? (rider ? Color(sd: 0xE9BD50) : Color(sd: 0xEAB308)) : (rider ? Color(sd: 0xA8B2C3) : Color(sd: 0xFAFAF9, alpha: 0.42)))
+                            .foregroundColor(on ? (rider ? Color(sd: 0xFFFFFF) : Color(sd: 0xFFFFFF)) : (rider ? Color(sd: 0xA4A9B4) : Color(sd: 0xFFFFFF, alpha: 0.42)))
                             .frame(height: 24)
                         Text(tabs[i].title).font(.system(size: rider ? 9.75 : 11.2, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
-                            .foregroundColor(on ? (rider ? Color(sd: 0xF6D47C) : Color(sd: 0xFAFAF9)) : (rider ? Color(sd: 0xA8B2C3) : Color(sd: 0xFAFAF9, alpha: 0.42)))
+                            .foregroundColor(on ? (rider ? Color(sd: 0xFFFFFF) : Color(sd: 0xFFFFFF)) : (rider ? Color(sd: 0xA4A9B4) : Color(sd: 0xFFFFFF, alpha: 0.42)))
                     }
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity)
-                    .background(rider && on ? RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xE2B74B, alpha: 0.10)) : nil)
+                    .background(rider && on ? RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.10)) : nil)
                 }
                 .buttonStyle(PlainButtonStyle())
             }
         }
         .padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 4)
-        .background(Color(sd: 0x0C0D12).ignoresSafeArea(edges: .bottom))
-        .overlay(Rectangle().fill(rider ? Color(sd: 0xE2B74B, alpha: 0.22) : Color(sd: 0xFAFAF9, alpha: 0.07)).frame(height: 1), alignment: .top)
+        .background(Color(sd: 0x141416).ignoresSafeArea(edges: .bottom))
+        .overlay(Rectangle().fill(rider ? Color(sd: 0xFFFFFF, alpha: 0.12) : Color(sd: 0xFFFFFF, alpha: 0.07)).frame(height: 1), alignment: .top)
     }
 }
 
@@ -318,12 +315,12 @@ struct WebDriverMenuView: View {
                         Image(systemName: "star.fill").font(.system(size: 12))
                         Text(session.user.o("rating").i("count") > 0 ? String(format: "%.2f", session.user.o("rating").d("average")) : "—").font(.system(size: 13, weight: .bold))
                     }
-                    .foregroundColor(WebTheme.tileGold)
+                    .foregroundColor(WebTheme.accent)
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Capsule().fill(Color(sd: 0xE5B869, alpha: 0.12)))
+                    .background(Capsule().fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
                 }
                 .padding(16).frame(minHeight: 94)
-                .background(Color(sd: 0x12141C, alpha: 0.7))
+                .background(Color(sd: 0x141416, alpha: 0.7))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
             }.buttonStyle(PlainButtonStyle())
@@ -357,7 +354,7 @@ struct WebDriverMenuView: View {
                 Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
                 listRow("checkmark.shield", "Sécurité & Charte", "Conseils et respect de la législation") { safetyOpen = true }
             }
-            .background(Color(sd: 0x1C1917, alpha: 0.6))
+            .background(Color(sd: 0x1A1A1D, alpha: 0.6))
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
             .padding(.top, 8)
@@ -369,10 +366,10 @@ struct WebDriverMenuView: View {
                         Image(systemName: "rectangle.portrait.and.arrow.right").font(.system(size: 15))
                         Text("Se déconnecter").font(.system(size: 15, weight: .medium))
                     }
-                    .foregroundColor(Color(sd: 0xF87171))
+                    .foregroundColor(Color(sd: 0xFF5C5C))
                     .padding(.horizontal, 36).padding(.vertical, 14)
-                    .background(Capsule().fill(Color(sd: 0xDC2626, alpha: 0.10)))
-                    .overlay(Capsule().stroke(Color(sd: 0xF87171, alpha: 0.35), lineWidth: 1))
+                    .background(Capsule().fill(Color(sd: 0xFF5C5C, alpha: 0.10)))
+                    .overlay(Capsule().stroke(Color(sd: 0xFF5C5C, alpha: 0.35), lineWidth: 1))
                 }.buttonStyle(PlainButtonStyle())
                 Spacer()
             }.padding(.top, 18)
@@ -387,8 +384,8 @@ struct WebDriverMenuView: View {
             WebScreen {
                 Text("Sécurité & Assistance").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
                 Text("Retrouvez vos documents professionnels, la discussion avec le client et les informations de votre course dans l’application.").foregroundColor(.white)
-                Button("Mes documents") { safetyOpen = false; push = "docs" }.foregroundColor(WebTheme.gold)
-                Button("Contacter l’administration") { safetyOpen = false; onInbox() }.foregroundColor(WebTheme.gold)
+                Button("Mes documents") { safetyOpen = false; push = "docs" }.foregroundColor(WebTheme.accent)
+                Button("Contacter l’administration") { safetyOpen = false; onInbox() }.foregroundColor(WebTheme.accent)
             }
         }
     }
@@ -398,15 +395,15 @@ struct WebDriverMenuView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack { Spacer(); Image(systemName: external ? "arrow.up.right" : "chevron.right").font(.system(size: 14)).foregroundColor(WebTheme.grey) }
                 Spacer(minLength: 12)
-                Image(systemName: icon).font(.system(size: 19)).foregroundColor(WebTheme.tileGold)
+                Image(systemName: icon).font(.system(size: 19)).foregroundColor(WebTheme.accent)
                     .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xE5B869, alpha: 0.12)))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
                 Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).padding(.top, 12).multilineTextAlignment(.leading)
                 Text(subtitle).font(.system(size: 11.5)).foregroundColor(WebTheme.grey).padding(.top, 4).multilineTextAlignment(.leading)
             }
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
-            .background(Color(sd: 0x12141C, alpha: 0.7))
+            .background(Color(sd: 0x141416, alpha: 0.7))
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(WebTheme.cardLine, lineWidth: 1))
         }.buttonStyle(PlainButtonStyle())
@@ -415,7 +412,7 @@ struct WebDriverMenuView: View {
     private func listRow(_ icon: String, _ title: String, _ subtitle: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 17)).foregroundColor(WebTheme.gold)
+                Image(systemName: icon).font(.system(size: 17)).foregroundColor(WebTheme.accent)
                     .frame(width: 36, height: 36).background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 15, weight: .medium)).foregroundColor(.white)
@@ -475,12 +472,12 @@ struct WebEarningsView: View {
         let week = d.o("week")
         let byDay = week.a("byDay")
         let selected = byDay.first(where: { $0.s("_id") == selectedDay })
-        let faint = Color(sd: 0xFAFAF9, alpha: 0.62)
+        let faint = Color(sd: 0xFFFFFF, alpha: 0.62)
         HStack {
             circle("chevron.left") { day = WebEarningsView.parisDay(-7, from: day); selectedDay = day }
             Spacer()
             Text("\(WebEarningsView.label(week.s("start"))) – \(week.s("end").isEmpty ? "" : WebEarningsView.label(WebEarningsView.parisDay(-1, from: week.s("end"))))")
-                .font(.system(size: 15, weight: .semibold)).foregroundColor(Color(sd: 0xFAFAF9))
+                .font(.system(size: 15, weight: .semibold)).foregroundColor(Color(sd: 0xFFFFFF))
             Spacer()
             circle("chevron.right") { day = WebEarningsView.parisDay(7, from: day); selectedDay = day }
                 .opacity(week.s("end") <= WebEarningsView.parisDay() ? 1 : 0.35)
@@ -488,11 +485,11 @@ struct WebEarningsView: View {
         }
         .padding(.horizontal, 7).frame(height: 52)
         .background(Capsule().fill(WebTheme.stone))
-        .overlay(Capsule().stroke(Color(sd: 0xFAFAF9, alpha: 0.07), lineWidth: 1))
+        .overlay(Capsule().stroke(Color(sd: 0xFFFFFF, alpha: 0.07), lineWidth: 1))
 
         VStack(alignment: .leading, spacing: 4) {
             Text((selected.map { WebEarningsView.label($0.s("_id")) } ?? "Cette semaine").uppercased()).font(.system(size: 12, weight: .semibold)).tracking(1).foregroundColor(faint)
-            Text(euro(selected?.d("earnings") ?? week.d("total"))).font(.system(size: 39, weight: .bold)).tracking(-1).foregroundColor(Color(sd: 0xFAFAF9))
+            Text(euro(selected?.d("earnings") ?? week.d("total"))).font(.system(size: 39, weight: .bold)).tracking(-1).foregroundColor(Color(sd: 0xFFFFFF))
             let maxE = max(1, byDay.map { $0.d("earnings") }.max() ?? 1)
             HStack(alignment: .bottom) {
                 ForEach(Array(byDay.enumerated()), id: \.offset) { i, row in
@@ -501,14 +498,14 @@ struct WebEarningsView: View {
                         VStack(spacing: 4) {
                             Spacer(minLength: 0)
                             if row.d("earnings") > 0 {
-                                RoundedRectangle(cornerRadius: 3).fill(Color(sd: 0xF5C542, alpha: on ? 1 : 0.5)).frame(width: 6, height: 24 * CGFloat(max(0.03, row.d("earnings") / maxE)))
+                                RoundedRectangle(cornerRadius: 3).fill(Color(sd: 0xFFFFFF, alpha: on ? 1 : 0.5)).frame(width: 6, height: 24 * CGFloat(max(0.03, row.d("earnings") / maxE)))
                             }
                             Text(["L", "M", "M", "J", "V", "S", "D"][min(i, 6)])
                                 .font(.system(size: 12, weight: on ? .heavy : .medium))
-                                .foregroundColor(on ? Color(sd: 0xFFE48A) : faint)
+                                .foregroundColor(on ? Color(sd: 0xFFFFFF) : faint)
                                 .frame(width: 30, height: 30)
-                                .background(Circle().fill(on ? Color(sd: 0xF5C542, alpha: 0.15) : Color.clear))
-                                .overlay(Circle().stroke(on ? Color(sd: 0xF5C542) : Color.clear, lineWidth: 1))
+                                .background(Circle().fill(on ? Color(sd: 0xFFFFFF, alpha: 0.15) : Color.clear))
+                                .overlay(Circle().stroke(on ? Color(sd: 0xFFFFFF) : Color.clear, lineWidth: 1))
                         }.frame(maxWidth: .infinity)
                     }.buttonStyle(PlainButtonStyle())
                 }
@@ -516,7 +513,7 @@ struct WebEarningsView: View {
         }
         .padding(.horizontal, 21).padding(.vertical, 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(sd: 0x3A3220), WebTheme.stone], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .background(LinearGradient(colors: [Color(sd: 0x2F2F33), WebTheme.stone], startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(WebTheme.cardLine, lineWidth: 1))
 
@@ -544,21 +541,21 @@ struct WebEarningsView: View {
                 HStack {
                     Text(webFormatIso(r.s("completedAt"), "d MMM, HH:mm")).font(.system(size: 12)).foregroundColor(Theme.muted)
                     Spacer()
-                    WebDotBadge(text: "Terminée", color: Color(sd: 0x4ADE80))
+                    WebDotBadge(text: "Terminée", color: Color(sd: 0x3FBF87))
                 }
                 HStack(spacing: 8) {
-                    Image(systemName: "circle").font(.system(size: 10)).foregroundColor(WebTheme.goldDeep)
+                    Image(systemName: "circle").font(.system(size: 10)).foregroundColor(WebTheme.accent)
                     Text("Prise en charge à \(r.o("pickup").s("city", r.o("pickup").s("address", "Départ")))").font(.system(size: 13.6)).foregroundColor(.white)
                 }.padding(.top, 12)
                 HStack(spacing: 8) {
-                    Image(systemName: "mappin.circle").font(.system(size: 11)).foregroundColor(WebTheme.goldDeep)
+                    Image(systemName: "mappin.circle").font(.system(size: 11)).foregroundColor(WebTheme.accent)
                     Text("Dépose à \(r.o("dropoff").s("city", r.o("dropoff").s("address", "Destination")))").font(.system(size: 13.6)).foregroundColor(.white)
                 }.padding(.top, 4)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 12)
                 HStack {
                     Text("Vous avez gagné").font(.system(size: 12)).foregroundColor(Theme.muted)
                     Spacer()
-                    Text("+\(euro(r.o("fare").d("driverEarnings")))").font(.system(size: 13.6, weight: .bold)).foregroundColor(Color(sd: 0x059669))
+                    Text("+\(euro(r.o("fare").d("driverEarnings")))").font(.system(size: 13.6, weight: .bold)).foregroundColor(Color(sd: 0x3FBF87))
                 }.padding(.top, 10)
             }
         }
@@ -567,7 +564,7 @@ struct WebEarningsView: View {
                 Text("Solde").font(.system(size: 16, weight: .medium)).foregroundColor(.white)
                 Spacer()
                 let bal = d.o("wallet").d("balance")
-                Text(euro(bal)).font(.system(size: 16, weight: .bold)).foregroundColor(bal < 0 ? WebTheme.gold : .white)
+                Text(euro(bal)).font(.system(size: 16, weight: .bold)).foregroundColor(bal < 0 ? WebTheme.accent : .white)
                 Image(systemName: "chevron.right").foregroundColor(WebTheme.grey).padding(.leading, 12)
             }
             .padding(18).background(WebTheme.stone).clipShape(RoundedRectangle(cornerRadius: 20))
@@ -586,16 +583,16 @@ struct WebEarningsView: View {
 
     private func circle(_ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(Color(sd: 0xFAFAF9))
-                .frame(width: 38, height: 38).background(Circle().fill(Color(sd: 0x292524)))
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(Color(sd: 0xFFFFFF))
+                .frame(width: 38, height: 38).background(Circle().fill(Color(sd: 0x242428)))
         }.buttonStyle(PlainButtonStyle())
     }
 
     private func stat(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading) {
-            Text(value).font(.system(size: 20, weight: .bold)).foregroundColor(Color(sd: 0xFAFAF9))
+            Text(value).font(.system(size: 20, weight: .bold)).foregroundColor(Color(sd: 0xFFFFFF))
             Spacer()
-            Text(label).font(.system(size: 12)).foregroundColor(Color(sd: 0xFAFAF9, alpha: 0.62))
+            Text(label).font(.system(size: 12)).foregroundColor(Color(sd: 0xFFFFFF, alpha: 0.62))
         }
         .padding(14).frame(maxWidth: .infinity, minHeight: 114, alignment: .leading)
         .background(WebTheme.stone).clipShape(RoundedRectangle(cornerRadius: 20))
@@ -642,23 +639,23 @@ struct WebInboxView: View {
                 Spacer()
                 WebSquareIcon(icon: "plus") { selected = nil; compose = true }
             }
-            Text("Administration").font(.system(size: 13.6, weight: .semibold)).foregroundColor(WebTheme.gold)
+            Text("Administration").font(.system(size: 13.6, weight: .semibold)).foregroundColor(WebTheme.accent)
                 .padding(.horizontal, 16).padding(.vertical, 8)
-                .background(Capsule().fill(Color(sd: 0xEAB308, alpha: 0.12)))
-                .overlay(Capsule().stroke(Color(sd: 0xEAB308, alpha: 0.35), lineWidth: 1))
+                .background(Capsule().fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
+                .overlay(Capsule().stroke(Color(sd: 0xFFFFFF, alpha: 0.35), lineWidth: 1))
             if warnings > 0 {
                 Button { warningOpen = true } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "checkmark.shield").font(.system(size: 19)).foregroundColor(Color(sd: 0xFDE68A))
+                        Image(systemName: "checkmark.shield").font(.system(size: 19)).foregroundColor(Theme.warning)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(warnings) avertissement\(warnings > 1 ? "s" : "") actif\(warnings > 1 ? "s" : "")").font(.system(size: 15, weight: .bold)).foregroundColor(Color(sd: 0xFDE68A))
-                            Text("Appuyez pour voir les informations").font(.system(size: 13)).foregroundColor(Color(sd: 0xFDE68A, alpha: 0.75))
+                            Text("\(warnings) avertissement\(warnings > 1 ? "s" : "") actif\(warnings > 1 ? "s" : "")").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.warning)
+                            Text("Appuyez pour voir les informations").font(.system(size: 13)).foregroundColor(Theme.muted)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundColor(Color(sd: 0xFDE68A))
+                        Image(systemName: "chevron.right").foregroundColor(Theme.warning)
                     }
-                    .padding(16).background(Color(sd: 0x2A2315)).clipShape(RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0xEAB308, alpha: 0.45), lineWidth: 1))
+                    .padding(16).background(Color(sd: 0x1A1A1D)).clipShape(RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.warning.opacity(0.45), lineWidth: 1))
                 }.buttonStyle(PlainButtonStyle())
             }
             if !error.isEmpty { ErrorText(message: error); WebButton(title: "Réessayer", full: false) { tick += 1 } }
@@ -669,7 +666,7 @@ struct WebInboxView: View {
                     Text("Aucun message dans cette section.").font(.system(size: 14)).foregroundColor(WebTheme.grey)
                     Button { compose = true } label: {
                         Text("Écrire à l'administration").font(.system(size: 14, weight: .semibold)).foregroundColor(WebTheme.page)
-                            .padding(.horizontal, 18).padding(.vertical, 10).background(Capsule().fill(WebTheme.gold))
+                            .padding(.horizontal, 18).padding(.vertical, 10).background(Capsule().fill(WebTheme.accent))
                     }.buttonStyle(PlainButtonStyle())
                 }.frame(maxWidth: .infinity).padding(.top, 40)
             }
@@ -744,14 +741,14 @@ struct WebInboxView: View {
                         Image(systemName: "checkmark.shield").font(.system(size: 12))
                         Text("Administration").font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundColor(WebTheme.gold).padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(sd: 0xEAB308, alpha: 0.15)))
-                    if unread { Circle().fill(WebTheme.gold).frame(width: 8, height: 8) }
+                    .foregroundColor(WebTheme.accent).padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(sd: 0xFFFFFF, alpha: 0.15)))
+                    if unread { Circle().fill(WebTheme.accent).frame(width: 8, height: 8) }
                     Spacer()
                     Text(webFormatIso(t.s("updatedAt"), "d MMM, HH:mm")).font(.system(size: 11.5)).foregroundColor(WebTheme.grey)
                 }
                 Text(t.s("subject")).font(.system(size: 15, weight: .bold)).foregroundColor(.white).lineLimit(1).padding(.top, 12)
-                Text(msgs.last?.s("text").isEmpty == false ? msgs.last!.s("text") : "Nouvelle discussion ouverte").font(.system(size: 13.5)).foregroundColor(Color(sd: 0xA8A29E)).lineLimit(1).padding(.top, 6)
+                Text(msgs.last?.s("text").isEmpty == false ? msgs.last!.s("text") : "Nouvelle discussion ouverte").font(.system(size: 13.5)).foregroundColor(Color(sd: 0xA4A9B4)).lineLimit(1).padding(.top, 6)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 12)
                 HStack {
                     let n = max(1, msgs.count)
@@ -761,9 +758,9 @@ struct WebInboxView: View {
                 }.padding(.top, 10)
             }
             .padding(.horizontal, 17).padding(.vertical, 16)
-            .background(unread ? Color(sd: 0x2A2315) : WebTheme.stone)
+            .background(unread ? Color(sd: 0x1A1A1D) : WebTheme.stone)
             .clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(unread ? Color(sd: 0xEAB308, alpha: 0.35) : WebTheme.cardLine, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(unread ? Color(sd: 0xFFFFFF, alpha: 0.35) : WebTheme.cardLine, lineWidth: 1))
         }.buttonStyle(PlainButtonStyle())
     }
 }
@@ -805,14 +802,14 @@ struct WebConversationView: View {
                                             if mine { Spacer(minLength: 40) }
                                             VStack(alignment: .leading, spacing: 4) {
                                                 HStack(spacing: 8) {
-                                                    Text(m.s("from") == "admin" ? "StrasDrive Régulation" : (mine ? "Vous" : "Passager")).font(.system(size: 11.5, weight: .semibold)).foregroundColor(mine ? WebTheme.gold : WebTheme.grey)
+                                                    Text(m.s("from") == "admin" ? "StrasDrive Régulation" : (mine ? "Vous" : "Passager")).font(.system(size: 11.5, weight: .semibold)).foregroundColor(mine ? WebTheme.accent : WebTheme.grey)
                                                     Text(webFormatIso(m.s("createdAt"), "HH:mm")).font(.system(size: 11.5)).foregroundColor(WebTheme.grey)
                                                 }
                                                 Text(m.s("text")).font(.system(size: 14.5)).foregroundColor(.white)
                                             }
                                             .padding(12)
-                                            .background(RoundedRectangle(cornerRadius: 16).fill(mine ? Color(sd: 0xEAB308, alpha: 0.16) : WebTheme.stone))
-                                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(mine ? Color(sd: 0xEAB308, alpha: 0.35) : Color.white.opacity(0.08), lineWidth: 1))
+                                            .background(RoundedRectangle(cornerRadius: 16).fill(mine ? Color(sd: 0xFFFFFF, alpha: 0.16) : WebTheme.stone))
+                                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(mine ? Color(sd: 0xFFFFFF, alpha: 0.35) : Color.white.opacity(0.08), lineWidth: 1))
                                             if !mine { Spacer(minLength: 40) }
                                         }.id(i)
                                     }
@@ -833,7 +830,7 @@ struct WebConversationView: View {
                                 Text(sending ? "Envoi…" : "Envoyer").font(.system(size: 14.5, weight: .bold))
                             }
                             .foregroundColor(WebTheme.page).padding(.horizontal, 16).frame(height: 52)
-                            .background(RoundedRectangle(cornerRadius: 14).fill(WebTheme.gold))
+                            .background(RoundedRectangle(cornerRadius: 14).fill(WebTheme.accent))
                         }
                         .buttonStyle(PlainButtonStyle())
                         .disabled(sending || text.trimmingCharacters(in: .whitespaces).isEmpty || (compose && subject.isEmpty))
@@ -842,7 +839,7 @@ struct WebConversationView: View {
                 }
             }
             .navigationBarTitle(compose ? "Nouvel échange avec l'administration" : (thread?.s("subject") ?? ""), displayMode: .inline)
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(WebTheme.gold))
+            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(WebTheme.accent))
         }
     }
 
@@ -874,7 +871,7 @@ struct WebDriverReservationsView: View {
         let sorted = items.sorted { (webParseIso($0.s("scheduled_at")) ?? .distantFuture) < (webParseIso($1.s("scheduled_at")) ?? .distantFuture) }
         let pending = items.filter { $0.s("status") == "modified_pending" }.count
         let visible = filter == "changes" ? sorted.filter { $0.s("status") == "modified_pending" } : sorted
-        let blue = WebTheme.blue
+        let plain = WebTheme.accent
         return WebScreen {
             VStack(alignment: .leading, spacing: 4) {
                 WebTitle(text: "Réservations")
@@ -882,8 +879,8 @@ struct WebDriverReservationsView: View {
             }
             WebCard {
                 HStack(spacing: 10) {
-                    Image(systemName: "calendar").foregroundColor(blue)
-                    Text("Votre planning").font(.system(size: 16, weight: .bold)).foregroundColor(blue)
+                    Image(systemName: "calendar").foregroundColor(plain)
+                    Text("Votre planning").font(.system(size: 16, weight: .bold)).foregroundColor(plain)
                 }
                 HStack(spacing: 10) {
                     plan("calendar", "\(items.count)", "À venir")
@@ -891,7 +888,7 @@ struct WebDriverReservationsView: View {
                 }.padding(.top, 16)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, 16)
                 HStack(spacing: 12) {
-                    Image(systemName: "clock").foregroundColor(blue)
+                    Image(systemName: "clock").foregroundColor(plain)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Prochaine prise en charge").font(.system(size: 13)).foregroundColor(WebTheme.soft)
                         Text(sorted.first.map { longDate($0.s("scheduled_at")) } ?? "Aucune réservation planifiée").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
@@ -902,10 +899,10 @@ struct WebDriverReservationsView: View {
                 ForEach([("all", "Toutes"), ("changes", "À confirmer")], id: \.0) { key, label in
                     let on = filter == key
                     Button { filter = key } label: {
-                        Text(label).font(.system(size: 15, weight: .semibold)).foregroundColor(on ? blue : .white)
+                        Text(label).font(.system(size: 15, weight: .semibold)).foregroundColor(on ? plain : .white)
                             .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x14243D) : WebTheme.stone))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? blue : Color.white.opacity(0.12), lineWidth: 1))
+                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x242428) : WebTheme.stone))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? plain : Color.white.opacity(0.12), lineWidth: 1))
                     }.buttonStyle(PlainButtonStyle())
                 }
             }
@@ -915,7 +912,7 @@ struct WebDriverReservationsView: View {
             if !loading && visible.isEmpty {
                 WebCard {
                     VStack(spacing: 8) {
-                        Image(systemName: "calendar").font(.system(size: 26)).foregroundColor(blue).frame(width: 56, height: 56).background(Circle().fill(blue.opacity(0.12)))
+                        Image(systemName: "calendar").font(.system(size: 26)).foregroundColor(plain).frame(width: 56, height: 56).background(Circle().fill(plain.opacity(0.12)))
                         Text(filter == "changes" ? "Aucune modification à confirmer" : "Aucune réservation à venir").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
                         Text(filter == "changes" ? "Les changements demandés par vos clients apparaîtront ici." : "Vos réservations acceptées apparaîtront ici, dans l’ordre des prises en charge.")
                             .font(.system(size: 13.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center)
@@ -925,8 +922,8 @@ struct WebDriverReservationsView: View {
             ForEach(Array(visible.enumerated()), id: \.offset) { _, item in
                 WebCard {
                     HStack(spacing: 8) {
-                        Image(systemName: item.s("transport_type") == "flight" ? "airplane" : "tram.fill").foregroundColor(blue)
-                        Text("Réservation").font(.system(size: 15, weight: .bold)).foregroundColor(blue)
+                        Image(systemName: item.s("transport_type") == "flight" ? "airplane" : "tram.fill").foregroundColor(plain)
+                        Text("Réservation").font(.system(size: 15, weight: .bold)).foregroundColor(plain)
                         Spacer()
                         Text(item.s("transport_number")).font(.system(size: 12)).foregroundColor(WebTheme.soft)
                     }
@@ -935,14 +932,14 @@ struct WebDriverReservationsView: View {
                     address("flag", WebTheme.red, item.s("dropoff_address")).padding(.top, 8)
                     if item.s("status") == "modified_pending" {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("⚠️ Le client a modifié les horaires ou adresses").font(.system(size: 13, weight: .bold)).foregroundColor(blue)
+                            Text("⚠️ Le client a modifié les horaires ou adresses").font(.system(size: 13, weight: .bold)).foregroundColor(plain)
                             HStack(spacing: 8) {
                                 WebButton(title: "Confirmer", primary: true) { confirmChange(item.s("id")) }
                                 WebButton(title: "Refuser") { cancelId = item.s("id") }
                             }
                         }
-                        .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(blue.opacity(0.12)))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(blue, lineWidth: 1)).padding(.vertical, 12)
+                        .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(plain.opacity(0.12)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(plain, lineWidth: 1)).padding(.vertical, 12)
                     } else {
                         Text("Acceptée" + (item.has("estimated_price") ? " · \(euro(item.d("estimated_price")))" : "")).font(.system(size: 12)).foregroundColor(WebTheme.green).padding(.vertical, 12)
                         WebButton(title: "Annuler la réservation", full: false) { cancelId = item.s("id") }
@@ -951,7 +948,7 @@ struct WebDriverReservationsView: View {
             }
             WebCard {
                 HStack(spacing: 9) {
-                    Image(systemName: "info.circle").foregroundColor(blue)
+                    Image(systemName: "info.circle").foregroundColor(plain)
                     Text("Bien préparer vos réservations").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
                 }
                 tip("clock", "Anticipez votre départ", "Prévoyez suffisamment de temps pour rejoindre le lieu de prise en charge.")
@@ -1000,12 +997,12 @@ struct WebDriverReservationsView: View {
 
     private func plan(_ icon: String, _ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(WebTheme.blue)
+            Image(systemName: icon).font(.system(size: 16)).foregroundColor(WebTheme.accent)
             Text(value).font(.system(size: 28, weight: .bold)).foregroundColor(.white).padding(.top, 8)
             Text(label).font(.system(size: 13)).foregroundColor(WebTheme.soft).padding(.top, 4)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x151922)))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x1A1A1D)))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.07), lineWidth: 1))
     }
 
@@ -1018,7 +1015,7 @@ struct WebDriverReservationsView: View {
 
     private func tip(_ icon: String, _ title: String, _ body: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(WebTheme.blue)
+            Image(systemName: icon).font(.system(size: 16)).foregroundColor(WebTheme.accent)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.system(size: 13, weight: .bold)).foregroundColor(.white)
                 Text(body).font(.system(size: 13.5)).foregroundColor(Theme.muted)
@@ -1047,7 +1044,7 @@ struct WebPrivateClientsView: View {
             HStack(alignment: .top) {
                 WebTitle(text: "Votre clientèle privée")
                 Spacer()
-                WebSquareIcon(icon: "qrcode", circle: true, tint: Color(sd: 0xFDE68A)) { preview = true }
+                WebSquareIcon(icon: "qrcode", circle: true, tint: Color(sd: 0xFFFFFF)) { preview = true }
                     .disabled(!(goldActive && qrImage != nil)).opacity(goldActive && qrImage != nil ? 1 : 0.5)
             }
             if error.isEmpty {
@@ -1241,19 +1238,19 @@ struct WebTrafficView: View {
                 let on = kind == k
                 Button { kind = k } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: icon).foregroundColor(on ? WebTheme.gold : Color(sd: 0xA8A29E))
-                        Text(label).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? WebTheme.gold : Color(sd: 0xD6D3D1)).multilineTextAlignment(.center)
+                        Image(systemName: icon).foregroundColor(on ? WebTheme.accent : Color(sd: 0xA4A9B4))
+                        Text(label).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? WebTheme.accent : Color(sd: 0xA4A9B4)).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(RoundedRectangle(cornerRadius: 20).fill(on ? Color(sd: 0x292524) : Color.clear))
+                    .background(RoundedRectangle(cornerRadius: 20).fill(on ? Color(sd: 0x242428) : Color.clear))
                 }.buttonStyle(PlainButtonStyle())
             }
         }
         .padding(5).background(RoundedRectangle(cornerRadius: 24).fill(WebTheme.stone))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08), lineWidth: 1))
         HStack(spacing: 7) {
-            Image(systemName: "clock").font(.system(size: 13)).foregroundColor(Color(sd: 0xA8A29E))
-            Text("Aujourd'hui · \(webFormat(Date(), "EEEE d MMMM"))").font(.system(size: 12.5)).foregroundColor(Color(sd: 0xD6D3D1))
+            Image(systemName: "clock").font(.system(size: 13)).foregroundColor(Color(sd: 0xA4A9B4))
+            Text("Aujourd'hui · \(webFormat(Date(), "EEEE d MMMM"))").font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(Capsule().fill(WebTheme.stone)).overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
@@ -1261,18 +1258,18 @@ struct WebTrafficView: View {
             ForEach([("arrival", "Arrivées"), ("departure", "Départs")], id: \.0) { d, label in
                 let on = direction == d
                 Button { direction = d } label: {
-                    Text(label).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? .white : Color(sd: 0x78716C))
+                    Text(label).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? .white : Color(sd: 0x6F737C))
                         .frame(maxWidth: .infinity, minHeight: 42)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0x2A2210) : WebTheme.stone))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color(sd: 0xEAB308, alpha: 0.45) : Color.white.opacity(0.08), lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0x1A1A1D) : WebTheme.stone))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color(sd: 0xFFFFFF, alpha: 0.45) : Color.white.opacity(0.08), lineWidth: 1))
                 }.buttonStyle(PlainButtonStyle())
             }
         }
         if !changes.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    Image(systemName: "bell.badge").foregroundColor(WebTheme.gold)
-                    Text("Ajustements d'horaires récents").font(.system(size: 14, weight: .bold)).foregroundColor(WebTheme.gold)
+                    Image(systemName: "bell.badge").foregroundColor(WebTheme.accent)
+                    Text("Ajustements d'horaires récents").font(.system(size: 14, weight: .bold)).foregroundColor(WebTheme.accent)
                 }
                 ForEach(Array(changes.enumerated()), id: \.offset) { _, c in
                     Button { selected = c } label: {
@@ -1281,14 +1278,14 @@ struct WebTrafficView: View {
                     }.buttonStyle(PlainButtonStyle())
                 }
             }
-            .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0xEAB308, alpha: 0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0xEAB308, alpha: 0.35), lineWidth: 1))
+            .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0xFFFFFF, alpha: 0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0xFFFFFF, alpha: 0.35), lineWidth: 1))
         }
         if !error.isEmpty { ErrorText(message: error); WebButton(title: "Réessayer", full: false) { tick += 1 } }
         if data == nil && error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
         if data != nil && items.isEmpty {
             Text("Aucun flux \(direction == "arrival" ? "d'arrivée" : "de départ") répertorié pour le moment.")
-                .font(.system(size: 15)).foregroundColor(Color(sd: 0xA8A29E)).multilineTextAlignment(.center)
+                .font(.system(size: 15)).foregroundColor(Color(sd: 0xA4A9B4)).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.vertical, 28)
                 .background(RoundedRectangle(cornerRadius: 20).fill(WebTheme.stone))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
@@ -1298,21 +1295,21 @@ struct WebTrafficView: View {
             HStack(spacing: 0) {
                 Button { selected = item } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").foregroundColor(WebTheme.gold)
-                            .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xEAB308, alpha: 0.1)))
+                        Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").foregroundColor(WebTheme.accent)
+                            .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.1)))
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 Text(clock(item.s("scheduled"))).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
                                 if !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled") {
-                                    Text("→ \(clock(item.s("estimated")))").font(.system(size: 15, weight: .bold)).foregroundColor(Color(sd: 0xF59E0B))
+                                    Text("→ \(clock(item.s("estimated")))").font(.system(size: 15, weight: .bold)).foregroundColor(Color(sd: 0xE9A23B))
                                 }
                                 Spacer()
                                 Text(item.s("statusText")).font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundColor(item.s("status") == "cancelled" ? Color(sd: 0xF87171) : (item.s("status") == "delayed" ? Color(sd: 0xF59E0B) : Color(sd: 0x4ADE80)))
+                                    .foregroundColor(item.s("status") == "cancelled" ? Color(sd: 0xFF5C5C) : (item.s("status") == "delayed" ? Color(sd: 0xE9A23B) : Color(sd: 0x3FBF87)))
                             }
                             Text("\(item.s("number")) · \(item.s("city", "Strasbourg"))").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
                             Text([item.s("carrier"), item.s("platform").isEmpty ? "" : "Voie \(item.s("platform"))", item.s("terminal").isEmpty ? "" : "T\(item.s("terminal"))"].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA8A29E))
+                                .font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
                         }
                     }.padding(14)
                 }.buttonStyle(PlainButtonStyle())
@@ -1320,8 +1317,8 @@ struct WebTrafficView: View {
                     saved = isSaved ? saved.filter { $0 != item.s("id") } : Array((saved + [item.s("id")]).suffix(300))
                     UserDefaults.standard.set(saved, forKey: savedKey)
                 } label: {
-                    Image(systemName: isSaved ? "bookmark.fill" : "bookmark").font(.system(size: 14)).foregroundColor(isSaved ? WebTheme.gold : Color(sd: 0xA8A29E))
-                        .frame(width: 36, height: 36).background(Circle().fill(isSaved ? Color(sd: 0xEAB308, alpha: 0.15) : Color.white.opacity(0.05)))
+                    Image(systemName: isSaved ? "bookmark.fill" : "bookmark").font(.system(size: 14)).foregroundColor(isSaved ? WebTheme.accent : Color(sd: 0xA4A9B4))
+                        .frame(width: 36, height: 36).background(Circle().fill(isSaved ? Color(sd: 0xFFFFFF, alpha: 0.15) : Color.white.opacity(0.05)))
                 }.buttonStyle(PlainButtonStyle()).padding(.trailing, 10)
             }
             .background(RoundedRectangle(cornerRadius: 18).fill(WebTheme.stone))
@@ -1446,9 +1443,9 @@ struct WebFavoriteMap: View {
         let pins = position.map { [Pin(coordinate: CLLocationCoordinate2D(latitude: $0.0, longitude: $0.1))] } ?? []
         Map(coordinateRegion: $region, annotationItems: pins) { pin in
             MapAnnotation(coordinate: pin.coordinate) {
-                Image(systemName: "car.fill").font(.system(size: 14)).foregroundColor(Color(sd: 0xF4CF85))
-                    .frame(width: 34, height: 34).background(Circle().fill(Color(sd: 0x17212D)))
-                    .overlay(Circle().stroke(Color(sd: 0xE9BE70), lineWidth: 2))
+                Image(systemName: "car.fill").font(.system(size: 14)).foregroundColor(Color(sd: 0xFFFFFF))
+                    .frame(width: 34, height: 34).background(Circle().fill(Color(sd: 0x1A1A1D)))
+                    .overlay(Circle().stroke(Color(sd: 0xFFFFFF), lineWidth: 2))
             }
         }
         .colorScheme(.dark)
@@ -1464,8 +1461,8 @@ struct WebTransportView: View {
     private static let airport = Place(name: "Aéroport de Strasbourg · SXB", address: "Aéroport de Strasbourg · SXB", lat: 48.5385, lng: 7.6282)
     private static let station = Place(name: "Gare de Strasbourg", address: "Gare de Strasbourg", lat: 48.5851, lng: 7.7346)
     private static let days = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
-    private let goldT = Color(sd: 0xE9BD50)
-    private let text2 = Color(sd: 0xD6D3D1)
+    private let accent = Color(sd: 0xFFFFFF)
+    private let text2 = Color(sd: 0xA4A9B4)
 
     @State private var accordion: String?
     @State private var direction = "arrival"
@@ -1498,7 +1495,7 @@ struct WebTransportView: View {
         ScrollViewReader { proxy in
             WebScreen(rider: true) {
                 HStack(spacing: 10) {
-                    Image(systemName: "calendar.badge.clock").font(.system(size: 24)).foregroundColor(goldT)
+                    Image(systemName: "calendar.badge.clock").font(.system(size: 24)).foregroundColor(accent)
                     Text("Réservation").font(.system(size: 24, weight: .bold)).foregroundColor(.white)
                     Spacer()
                     WebSquareIcon(icon: "arrow.clockwise") { boardTick += 1 }
@@ -1508,9 +1505,9 @@ struct WebTransportView: View {
                         Image(systemName: "calendar")
                         Text("Mes réservations\(requests.isEmpty ? "" : " (\(requests.count))")").font(.system(size: 15, weight: .semibold))
                     }
-                    .foregroundColor(showMine ? goldT : .white).frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(showMine ? goldT.opacity(0.15) : WebTheme.stone))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(showMine ? goldT : Color.white.opacity(0.1), lineWidth: 1))
+                    .foregroundColor(showMine ? accent : .white).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(showMine ? accent.opacity(0.15) : WebTheme.stone))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(showMine ? accent : Color.white.opacity(0.1), lineWidth: 1))
                 }.buttonStyle(PlainButtonStyle())
                 if showMine {
                     if resLoading { Text("Chargement des réservations…").font(.system(size: 13.6)).foregroundColor(Theme.muted) }
@@ -1522,13 +1519,13 @@ struct WebTransportView: View {
                     ForEach(Array(requests.enumerated()), id: \.offset) { _, req in requestCard(req) }
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("✈️ Vous avez un vol ou un train à prendre ?").font(.system(size: 15, weight: .bold)).foregroundColor(goldT)
+                    Text("✈️ Vous avez un vol ou un train à prendre ?").font(.system(size: 15, weight: .bold)).foregroundColor(accent)
                     Text("Réservez en un clic sur votre trajet ci-dessous : les adresses et horaires s'adaptent automatiquement.").font(.system(size: 13)).foregroundColor(text2)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(LinearGradient(colors: [goldT.opacity(0.12), Color(sd: 0x141821, alpha: 0.85)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .background(LinearGradient(colors: [accent.opacity(0.12), Color(sd: 0x1A1A1D, alpha: 0.85)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(goldT.opacity(0.25), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent.opacity(0.25), lineWidth: 1))
                 accordionView("flight", "Vols · Aéroport d'Entzheim", "airplane", proxy)
                 accordionView("train", "Trains · Gare Centrale", "tram.fill", proxy)
                 form.id("form")
@@ -1594,10 +1591,10 @@ struct WebTransportView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Button { accordion = open ? nil : kind } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: icon).foregroundColor(goldT)
+                    Image(systemName: icon).foregroundColor(accent)
                     Text(label).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
                     Spacer()
-                    Image(systemName: open ? "chevron.up" : "chevron.down").foregroundColor(Color(sd: 0xA8A29E))
+                    Image(systemName: open ? "chevron.up" : "chevron.down").foregroundColor(Color(sd: 0xA4A9B4))
                 }.padding(.horizontal, 18).padding(.vertical, 16)
             }.buttonStyle(PlainButtonStyle())
             if open {
@@ -1606,10 +1603,10 @@ struct WebTransportView: View {
                         ForEach([("arrival", "Arrivées"), ("departure", "Départs")], id: \.0) { d, l in
                             let on = direction == d
                             Button { direction = d } label: {
-                                Text(l).font(.system(size: 14, weight: .semibold)).foregroundColor(on ? .white : Color(sd: 0x78716C))
+                                Text(l).font(.system(size: 14, weight: .semibold)).foregroundColor(on ? .white : Color(sd: 0x6F737C))
                                     .frame(maxWidth: .infinity, minHeight: 40)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x2A2210) : WebTheme.page))
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color(sd: 0xEAB308, alpha: 0.45) : Color.white.opacity(0.1), lineWidth: 1))
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x1A1A1D) : WebTheme.page))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color(sd: 0xFFFFFF, alpha: 0.45) : Color.white.opacity(0.1), lineWidth: 1))
                             }.buttonStyle(PlainButtonStyle())
                         }
                     }
@@ -1623,31 +1620,31 @@ struct WebTransportView: View {
             }
         }
         .background(RoundedRectangle(cornerRadius: 16).fill(WebTheme.stone))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(open ? goldT.opacity(0.4) : Color.white.opacity(0.1), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(open ? accent.opacity(0.4) : Color.white.opacity(0.1), lineWidth: 1))
     }
 
     private func transportRow(_ item: JSON) -> some View {
         let sel = selectedTransport?.s("id") == item.s("id")
         let extra = item.s("kind") == "flight" ? (item.s("terminal").isEmpty ? "" : " · Terminal \(item.s("terminal"))") : (item.s("platform").isEmpty ? "" : " · Voie \(item.s("platform"))")
         return HStack(spacing: 12) {
-            Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").foregroundColor(WebTheme.gold)
-                .frame(width: 40, height: 40).background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xEAB308, alpha: 0.1)))
+            Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").foregroundColor(WebTheme.accent)
+                .frame(width: 40, height: 40).background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.1)))
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(webFormatIso(item.s("scheduled"), "HH:mm")).font(.system(size: 14.5, weight: .bold)).foregroundColor(.white)
                     if !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled") {
-                        Text("→ \(webFormatIso(item.s("estimated"), "HH:mm"))").font(.system(size: 14.5, weight: .bold)).foregroundColor(Color(sd: 0xF59E0B))
+                        Text("→ \(webFormatIso(item.s("estimated"), "HH:mm"))").font(.system(size: 14.5, weight: .bold)).foregroundColor(Color(sd: 0xE9A23B))
                     }
                     Spacer()
-                    Text(item.s("statusText")).font(.system(size: 11.5, weight: .semibold)).foregroundColor(item.s("status") == "delayed" ? Color(sd: 0xF59E0B) : Color(sd: 0x4ADE80))
+                    Text(item.s("statusText")).font(.system(size: 11.5, weight: .semibold)).foregroundColor(item.s("status") == "delayed" ? Color(sd: 0xE9A23B) : Color(sd: 0x3FBF87))
                 }
                 Text("\(item.s("number")) · \(item.s("city", "Strasbourg"))").font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
-                Text(item.s("carrier") + extra).font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA8A29E))
+                Text(item.s("carrier") + extra).font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
             }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(WebTheme.page))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(sel ? goldT : Color.white.opacity(0.1), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(sel ? accent : Color.white.opacity(0.1), lineWidth: 1))
     }
 
     private func label(_ text: String) -> some View { Text(text).font(.system(size: 13, weight: .semibold)).foregroundColor(text2) }
@@ -1736,7 +1733,7 @@ struct WebTransportView: View {
             }
             .foregroundColor(on ? .black : .white).frame(maxWidth: .infinity, minHeight: 44)
             .background(Group {
-                if on { Capsule().fill(LinearGradient(colors: [Color(sd: 0xEAB308), Color(sd: 0xCA8A04)], startPoint: .topLeading, endPoint: .bottomTrailing)) }
+                if on { Capsule().fill(Color.white) }
                 else { RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)) }
             })
             .overlay(Group { if !on { RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1) } })
@@ -1790,20 +1787,20 @@ struct WebTransportView: View {
                 Text(req.s("kind") == "recurring" ? "Trajet Récurrent" : "Réservation \(req.s("transport_number"))").font(.system(size: 15, weight: .bold))
                 Spacer()
                 if req.has("estimated_price") { Text(euro(req.d("estimated_price"))).font(.system(size: 15, weight: .bold)).foregroundColor(WebTheme.green) }
-            }.foregroundColor(Color(sd: 0xFACC15))
+            }.foregroundColor(Color(sd: 0xFFFFFF))
             Text(req.s("kind") == "recurring" ? "Tous les \(WebTransportView.days[min(max(req.i("weekday"), 0), 6)].lowercased())s à \(req.s("local_time"))" : webFormatIso(req.s("scheduled_at"), "EEEE d MMMM HH:mm"))
                 .font(.system(size: 14.5, weight: .semibold)).foregroundColor(text2).padding(.top, 10).padding(.bottom, 14)
             HStack(alignment: .top, spacing: 8) { Image(systemName: "mappin.and.ellipse").foregroundColor(WebTheme.green); Text(req.s("pickup_address")).font(.system(size: 14)).foregroundColor(.white) }
             HStack(alignment: .top, spacing: 8) { Image(systemName: "flag").foregroundColor(WebTheme.red); Text(req.s("dropoff_address")).font(.system(size: 14)).foregroundColor(.white) }.padding(.top, 6)
             Text(st == "confirmed" ? "✓ Chauffeur confirmé" : (st == "modified_pending" ? "⚠️ Modification en attente" : "⏳ En attente d'un chauffeur"))
-                .font(.system(size: 13)).foregroundColor(st == "confirmed" ? WebTheme.green : (st == "modified_pending" ? WebTheme.gold : goldT)).padding(.top, 14).padding(.bottom, 10)
+                .font(.system(size: 13)).foregroundColor(st == "confirmed" ? WebTheme.green : (st == "modified_pending" ? Theme.warning : accent)).padding(.top, 14).padding(.bottom, 10)
             HStack(spacing: 8) {
                 WebButton(title: "Annuler", danger: true) { cancelId = req.s("id") }
             }
         }
         .padding(18)
         .background(RoundedRectangle(cornerRadius: 16).fill(WebTheme.stone))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0xD4A017, alpha: 0.3), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0xFFFFFF, alpha: 0.12), lineWidth: 1))
     }
 }
 
@@ -1928,18 +1925,18 @@ struct WebRiderMenuView: View {
             if let u = user, !session.canDrive, u.s("role") != "driver" {
                 Button { push = "become" } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "car.side").font(.system(size: 20)).foregroundColor(Color(sd: 0xF4CF85))
+                        Image(systemName: "car.side").font(.system(size: 20)).foregroundColor(Color(sd: 0xFFFFFF))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Devenir chauffeur").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                            Text("Rejoindre StrasDrive").font(.system(size: 13)).foregroundColor(Color(sd: 0xD6D3D1))
+                            Text("Rejoindre StrasDrive").font(.system(size: 13)).foregroundColor(Color(sd: 0xA4A9B4))
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundColor(.white)
                     }
                     .padding(18)
-                    .background(LinearGradient(colors: [Color(sd: 0x2A2315), Color(sd: 0x161310)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .background(LinearGradient(colors: [Color(sd: 0x1A1A1D), Color(sd: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0xD4A017, alpha: 0.45), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0xFFFFFF, alpha: 0.45), lineWidth: 1))
                 }.buttonStyle(PlainButtonStyle())
             }
             ErrorText(message: error)
@@ -1965,8 +1962,8 @@ struct WebRiderMenuView: View {
                     Image(systemName: "rectangle.portrait.and.arrow.right")
                     Text("Se déconnecter").font(.system(size: 16, weight: .semibold))
                 }
-                .foregroundColor(Color(sd: 0xDC2626)).frame(maxWidth: .infinity, minHeight: 52)
-                .background(Capsule().fill(Color(sd: 0xFEF2F2)))
+                .foregroundColor(Color(sd: 0xFF5C5C)).frame(maxWidth: .infinity, minHeight: 52)
+                .background(Capsule().fill(Color(sd: 0x1A1A1D)))
             }.buttonStyle(PlainButtonStyle())
         }
         .task {
@@ -2010,9 +2007,9 @@ struct WebRiderMenuView: View {
                     ZStack(alignment: .bottomTrailing) {
                         WebAvatar(name: u.s("name"), url: u.s("avatar"), size: 58)
                         Group {
-                            if uploading { ProgressView().scaleEffect(CGFloat(0.6)) } else { Image(systemName: "camera.fill").font(.system(size: 10)).foregroundColor(.white) }
+                            if uploading { ProgressView().tint(.black).scaleEffect(CGFloat(0.6)) } else { Image(systemName: "camera.fill").font(.system(size: 10)).foregroundColor(.black) }
                         }
-                        .frame(width: 22, height: 22).background(Circle().fill(WebTheme.goldDeep)).overlay(Circle().stroke(Color.white, lineWidth: 2))
+                        .frame(width: 22, height: 22).background(Circle().fill(WebTheme.accent)).overlay(Circle().stroke(Theme.card, lineWidth: 2))
                     }
                 }.buttonStyle(PlainButtonStyle())
                 VStack(alignment: .leading, spacing: 4) {

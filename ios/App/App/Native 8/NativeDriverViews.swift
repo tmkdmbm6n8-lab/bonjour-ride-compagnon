@@ -335,7 +335,7 @@ struct DriverRootView: View {
             ],
             selected: $tab
         )
-        .accentColor(Theme.gold)
+        .accentColor(Theme.accent)
         .onAppear { model.start() }
         .alert("Localisation « Toujours » requise", isPresented: $model.needsAlwaysLocation) {
             Button("Ouvrir les réglages") {
@@ -407,7 +407,7 @@ struct SOSView: View {
                                     Text(item.1).font(.system(size: 12)).foregroundColor(Theme.muted).multilineTextAlignment(.leading)
                                 }
                                 Spacer()
-                                Text(item.2).font(.system(size: 24, weight: .bold)).foregroundColor(Theme.gold)
+                                Text(item.2).font(.system(size: 24, weight: .bold)).foregroundColor(Theme.accent)
                             }
                             .padding(12).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
@@ -433,12 +433,12 @@ struct OfferView: View {
     private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
     }
-    private let cardTop = OfferView.rgb(0x11141D), cardBottom = OfferView.rgb(0x0B0D13)
-    private let goldTitle = OfferView.rgb(0xF5C518), goldBorder = OfferView.rgb(0x3A3020)
-    private let priceBorder = OfferView.rgb(0x4A3D1C), priceBg = OfferView.rgb(0x1D1B19)
-    private let green = OfferView.rgb(0x2EE07B), greenDark = OfferView.rgb(0x16A34A)
-    private let red = OfferView.rgb(0xFF3B5C), redBorder = OfferView.rgb(0xE11D48)
-    private let soft = OfferView.rgb(0xA9ADB8)
+    private let cardTop = OfferView.rgb(0x141416), cardBottom = OfferView.rgb(0x141416)
+    private let titleColor = OfferView.rgb(0xFFFFFF), borderColor = OfferView.rgb(0x2F2F33)
+    private let priceBorder = OfferView.rgb(0x2F2F33), priceBg = OfferView.rgb(0x1A1A1D)
+    private let green = OfferView.rgb(0x3FBF87)
+    private let red = OfferView.rgb(0xFF5C5C)
+    private let soft = OfferView.rgb(0xA4A9B4)
 
     private var title: String {
         if offer.b("isChained") { return "Prochaine course" }
@@ -458,32 +458,32 @@ struct OfferView: View {
         VStack(spacing: 0) {  // plein écran : la carte prend toute la place libre
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(systemName: "calendar.badge.clock").font(.system(size: 20, weight: .semibold)).foregroundColor(goldTitle)
-                    Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(goldTitle).lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "calendar.badge.clock").font(.system(size: 20, weight: .semibold)).foregroundColor(titleColor)
+                    Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(titleColor).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
                     Image(systemName: paymentIcon).font(.system(size: 22, weight: .semibold))
-                        .foregroundColor(payment == "cash" ? green : Theme.text)
+                        .foregroundColor(payment == "cash" ? green : payment == "card" ? Theme.cardBlue : Theme.text)
                         .accessibilityLabel(payment == "cash" ? "Paiement en espèces" : payment == "card" ? "Paiement par carte" : "Paiement portefeuille")
                     Button { decline() } label: {
                         Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.text)
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(goldBorder, lineWidth: 1.5))
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(borderColor, lineWidth: 1.5))
                     }.disabled(model.busy).accessibilityLabel("Refuser")
                 }
                 // Course très rentable (prioritaires) : carte verte, comme la notification.
                 let best = offer.o("profitability").s("level") == "very_profitable"
                 if best {
                     Text("★ Course très rentable").font(.system(size: 14, weight: .bold))
-                        .foregroundColor(Color(red: 0.13, green: 0.77, blue: 0.37))
+                        .foregroundColor(Color(sd: 0x3FBF87))
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 18)
                 }
                 HStack {
                     Text("Net chauffeur").font(.system(size: 15)).foregroundColor(Theme.text.opacity(0.9))
                     Spacer()
-                    Text(euro(offer.d("earnings"))).font(.system(size: 34, weight: .heavy)).foregroundColor(green).minimumScaleFactor(0.6).lineLimit(1)
+                    Text(euro(offer.d("earnings"))).font(.system(size: 34, weight: .heavy)).foregroundColor(Theme.text).minimumScaleFactor(0.6).lineLimit(1)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 20)
-                .background(best ? Color(red: 0.06, green: 0.14, blue: 0.09) : priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(best ? Color(red: 0.13, green: 0.77, blue: 0.37) : priceBorder, lineWidth: best ? 2 : 1))
+                .background(best ? Color(sd: 0x1A1A1D) : priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(best ? Color(sd: 0x3FBF87) : priceBorder, lineWidth: best ? 2 : 1))
                 .padding(.top, best ? 8 : 22)
                 Text("Prise en charge à \(max(1, offer.i("etaMinutes"))) min · \(kmLabel(offer.d("distanceToPickupMeters")))")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 16).padding(.bottom, 12)
@@ -499,26 +499,25 @@ struct OfferView: View {
                     Button { decline() } label: {
                         Text("Refuser").font(.system(size: 19, weight: .heavy)).foregroundColor(red).lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).frame(height: 58)
-                            .background(rgbBg(0x1C0D14)).clipShape(RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(redBorder, lineWidth: 2))
+                            .background(Theme.raised).clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
                     }
                     .frame(maxWidth: .infinity)
                     Button { Task { _ = await model.rideAction(offer.s("rideId"), "accept") } } label: {
                         ZStack(alignment: .leading) {
-                            rgbBg(0x12301F)
+                            Theme.muted
                             GeometryReader { g in
-                                LinearGradient(colors: [greenDark, green], startPoint: .leading, endPoint: .trailing)
+                                Color.white
                                     .frame(width: g.size.width * CGFloat(min(1, Double(remaining) / Double(max(1, duration)))))
                                     .animation(.linear(duration: 1), value: remaining)
                             }
                             HStack { Spacer()
-                                if model.busy { ProgressView().tint(.white) } else {
-                                    Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
+                                if model.busy { ProgressView().tint(.black) } else {
+                                    Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
                                 }
                                 Spacer() }
                         }
                         .frame(height: 58).clipShape(RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(green, lineWidth: 2))
                     }
                     .frame(maxWidth: .infinity)
                     .disabled(model.busy || remaining == 0)
@@ -527,7 +526,7 @@ struct OfferView: View {
             .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
             .background(LinearGradient(colors: [cardTop, cardBottom], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 30))
-            .overlay(RoundedRectangle(cornerRadius: 30).stroke(goldBorder, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 30).stroke(borderColor, lineWidth: 1))
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         }
         .background(Theme.bg.ignoresSafeArea())
@@ -539,11 +538,10 @@ struct OfferView: View {
         .onReceive(timer) { _ in if remaining > 0 { remaining -= 1 } }
     }
 
-    private func rgbBg(_ hex: UInt32) -> Color { OfferView.rgb(hex) }
     private func decline() { Task { _ = await model.rideAction(offer.s("rideId"), "decline") } }
 }
 
-/// Réservation à l'avance : même fenêtre bleue que sur le site (« COURSE PLANIFIÉE »).
+/// Réservation à l'avance : même fenêtre que sur le site (« COURSE PLANIFIÉE »).
 struct ReservationOfferView: View {
     @EnvironmentObject var model: DriverModel
     let reservation: JSON
@@ -556,10 +554,10 @@ struct ReservationOfferView: View {
     private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
     }
-    private let blue = ReservationOfferView.rgb(0x60A5FA), blueSoft = ReservationOfferView.rgb(0x93C5FD)
-    private let blueBorder = ReservationOfferView.rgb(0x4388E8), blueBox = ReservationOfferView.rgb(0x14243D)
-    private let red = ReservationOfferView.rgb(0xFF3B5C), redBorder = ReservationOfferView.rgb(0xE11D48)
-    private let soft = ReservationOfferView.rgb(0xA9ADB8)
+    private let plain = Color.white
+    private let box = ReservationOfferView.rgb(0x242428)
+    private let red = ReservationOfferView.rgb(0xFF5C5C)
+    private let soft = ReservationOfferView.rgb(0xA4A9B4)
 
     private var date: Date? {
         let raw = reservation.s("scheduled_at")
@@ -584,38 +582,38 @@ struct ReservationOfferView: View {
         VStack(spacing: 0) {  // plein écran : la carte prend toute la place libre
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(systemName: "calendar.badge.clock").font(.system(size: 20, weight: .semibold)).foregroundColor(blue)
-                    Text("COURSE PLANIFIÉE").font(.system(size: 18, weight: .bold)).foregroundColor(blue).lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "calendar.badge.clock").font(.system(size: 20, weight: .semibold)).foregroundColor(plain)
+                    Text("COURSE PLANIFIÉE").font(.system(size: 18, weight: .bold)).foregroundColor(plain).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
                     Image(systemName: payment == "cash" ? "banknote" : "creditcard").font(.system(size: 22, weight: .semibold))
-                        .foregroundColor(payment == "cash" ? ReservationOfferView.rgb(0x2EE07B) : Theme.text)
+                        .foregroundColor(Theme.payment(cash: payment == "cash"))
                     Button { model.dismissReservation() } label: {
                         Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.text)
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(blueBorder.opacity(0.5), lineWidth: 1.5))
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(Theme.line, lineWidth: 1.5))
                     }.disabled(model.busy).accessibilityLabel("Fermer la demande")
                 }
                 // Date + heure et tarif sur une seule ligne compacte, pour que tout tienne à l'écran.
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("PRISE EN CHARGE PRÉVUE").font(.system(size: 10, weight: .bold)).tracking(0.8).foregroundColor(blueSoft)
+                        Text("PRISE EN CHARGE PRÉVUE").font(.system(size: 10, weight: .bold)).tracking(0.8).foregroundColor(plain)
                         Text(date == nil ? "Date indisponible" : format("EEE d MMM")).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
                             .lineLimit(1).minimumScaleFactor(0.8)
-                        if date != nil { Text(format("HH:mm")).font(.system(size: 26, weight: .heavy)).foregroundColor(blue).monospacedDigit() }
+                        if date != nil { Text(format("HH:mm")).font(.system(size: 26, weight: .heavy)).foregroundColor(plain).monospacedDigit() }
                     }
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 3) {
                         Text("Tarif estimé").font(.system(size: 12)).foregroundColor(Theme.text.opacity(0.85))
                         Text(reservation["estimated_price"] is NSNumber ? euro(reservation.d("estimated_price")) : "—")
-                            .font(.system(size: 26, weight: .heavy)).foregroundColor(blue).lineLimit(1).minimumScaleFactor(0.6)
+                            .font(.system(size: 26, weight: .heavy)).foregroundColor(plain).lineLimit(1).minimumScaleFactor(0.6)
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
-                .background(blueBox).clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(blue.opacity(0.25), lineWidth: 1))
+                .background(box).clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(plain.opacity(0.25), lineWidth: 1))
                 .padding(.top, 16)
                 if !reservation.s("transport_type").isEmpty || !reservation.s("transport_number").isEmpty {
                     Label("\(transportLabel) \(reservation.s("transport_number"))", systemImage: transportIcon)
-                        .font(.system(size: 14, weight: .semibold)).foregroundColor(blueSoft).padding(.top, 10)
+                        .font(.system(size: 14, weight: .semibold)).foregroundColor(plain).padding(.top, 10)
                 }
                 if let data = mapData {
                     OfferMiniMap(offer: data)
@@ -629,13 +627,13 @@ struct ReservationOfferView: View {
                             .font(.system(size: 14)).foregroundColor(soft).padding(.top, 8)
                     }
                 } else if mapFailed {
-                    address(icon: "mappin.and.ellipse", tint: ReservationOfferView.rgb(0x2EE07B), title: "Départ", value: reservation.s("pickup_address")).padding(.top, 18)
+                    address(icon: "mappin.and.ellipse", tint: ReservationOfferView.rgb(0x3FBF87), title: "Départ", value: reservation.s("pickup_address")).padding(.top, 18)
                     address(icon: "flag", tint: red, title: "Arrivée", value: reservation.s("dropoff_address")).padding(.top, 14)
                     Spacer(minLength: 0)
                 } else {
                     ZStack {
-                        ReservationOfferView.rgb(0x1B1C20)
-                        ProgressView().tint(blue)
+                        ReservationOfferView.rgb(0x1A1A1D)
+                        ProgressView().tint(plain)
                     }
                     .frame(minHeight: 150, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.top, 12)
                 }
@@ -644,35 +642,34 @@ struct ReservationOfferView: View {
                     Button { model.dismissReservation() } label: {
                         Text("Refuser").font(.system(size: 19, weight: .heavy)).foregroundColor(red).lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).frame(height: 58)
-                            .background(ReservationOfferView.rgb(0x1C0D14)).clipShape(RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(redBorder, lineWidth: 2))
+                            .background(Theme.raised).clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
                     }
                     Button { Task { await model.acceptReservation() } } label: {
                         ZStack(alignment: .leading) {
-                            blueBox
+                            Theme.muted
                             GeometryReader { g in
-                                LinearGradient(colors: [ReservationOfferView.rgb(0x1D4ED8), ReservationOfferView.rgb(0x3B82F6)], startPoint: .leading, endPoint: .trailing)
+                                Color.white
                                     .frame(width: g.size.width * CGFloat(min(1, Double(remaining) / 45)))
                                     .animation(.linear(duration: 1), value: remaining)
                             }
                             HStack { Spacer()
-                                if model.busy { ProgressView().tint(.white) } else {
-                                    Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.white)
+                                if model.busy { ProgressView().tint(.black) } else {
+                                    Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.black)
                                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
                                 }
                                 Spacer() }
                         }
                         .frame(height: 58).clipShape(RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(blue, lineWidth: 2))
                     }
                     .disabled(model.busy || remaining == 0)
                 }
                 .padding(.top, 14)
             }
             .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 18)
-            .background(LinearGradient(colors: [ReservationOfferView.rgb(0x111B2B), ReservationOfferView.rgb(0x0C1018)], startPoint: .top, endPoint: .bottom))
+            .background(LinearGradient(colors: [ReservationOfferView.rgb(0x1A1A1D), ReservationOfferView.rgb(0x141416)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 30))
-            .overlay(RoundedRectangle(cornerRadius: 30).stroke(blueBorder, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 30).stroke(Theme.line, lineWidth: 1))
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         }
         .background(Theme.bg.ignoresSafeArea())
@@ -1159,7 +1156,7 @@ struct ReservationsView: View {
     private func card<Content: View>(_ r: JSON, @ViewBuilder _ actions: () -> Content) -> some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Text(shortDate(r.s("scheduled_at"))).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.gold)
+                Text(shortDate(r.s("scheduled_at"))).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.accent)
                 Text(r.s("pickup_address")).foregroundColor(Theme.text).font(.system(size: 15))
                 Text("→ \(r.s("dropoff_address"))").foregroundColor(Theme.text).font(.system(size: 15))
                 if r.has("estimated_price") { Text(euro(r.d("estimated_price"))).foregroundColor(Theme.muted) }
@@ -1222,7 +1219,7 @@ struct EarningsView: View {
                             HStack {
                                 Text("Cette semaine").foregroundColor(Theme.muted)
                                 Spacer()
-                                Text(euro(week.d("earnings", week.d("total")))).foregroundColor(Theme.gold).font(.system(size: 15, weight: .bold))
+                                Text(euro(week.d("earnings", week.d("total")))).foregroundColor(Theme.accent).font(.system(size: 15, weight: .bold))
                             }.font(.system(size: 14))
                         }
                     }
@@ -1251,7 +1248,7 @@ struct EarningsView: View {
                                 HStack {
                                     Text("Vous avez gagné").foregroundColor(Theme.muted).font(.system(size: 13))
                                     Spacer()
-                                    Text("+" + euro(r.o("fare").d("driverEarnings"))).foregroundColor(Theme.gold).font(.system(size: 15, weight: .bold))
+                                    Text("+" + euro(r.o("fare").d("driverEarnings"))).foregroundColor(Theme.accent).font(.system(size: 15, weight: .bold))
                                 }
                             }
                         }
@@ -1259,7 +1256,7 @@ struct EarningsView: View {
                     HStack {
                         Text("Solde").foregroundColor(Theme.text)
                         Spacer()
-                        Text(euro(data.o("wallet").d("balance"))).foregroundColor(Theme.gold).font(.system(size: 17, weight: .bold))
+                        Text(euro(data.o("wallet").d("balance"))).foregroundColor(Theme.accent).font(.system(size: 17, weight: .bold))
                     }
                     .font(.system(size: 16, weight: .semibold)).padding(16).background(Theme.card)
                     .clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
@@ -1309,7 +1306,7 @@ struct DriverMenuView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(session.name.isEmpty ? "Chauffeur" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                             Text(session.user.s("email")).foregroundColor(Theme.muted)
-                            Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.gold)
+                            Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.accent)
                         }
                     }
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -1354,8 +1351,8 @@ struct DriverMenuView: View {
         NavigationLink(destination: destination) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top) {
-                    Image(systemName: icon).font(.system(size: 20)).foregroundColor(Theme.gold)
-                        .frame(width: 46, height: 46).background(Theme.gold.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 12))
+                    Image(systemName: icon).font(.system(size: 20)).foregroundColor(Theme.accent)
+                        .frame(width: 46, height: 46).background(Theme.accent.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 12))
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 12)).foregroundColor(Theme.muted)
                 }
@@ -1372,7 +1369,7 @@ struct DriverMenuView: View {
 
     private func listRow(_ icon: String, _ title: String, _ subtitle: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).foregroundColor(Theme.gold).frame(width: 28)
+            Image(systemName: icon).foregroundColor(Theme.accent).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(Theme.text)
                 Text(subtitle).font(.system(size: 12.5)).foregroundColor(Theme.muted)
@@ -1443,7 +1440,7 @@ struct AppLogView: View {
                 HStack {
                     Text("Journal de l'app").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text)
                     Spacer()
-                    Button { sharing = true } label: { Image(systemName: "square.and.arrow.up").foregroundColor(Theme.gold) }
+                    Button { sharing = true } label: { Image(systemName: "square.and.arrow.up").foregroundColor(Theme.accent) }
                         .accessibilityLabel("Partager le journal")
                     Button { presentation.wrappedValue.dismiss() } label: {
                         Image(systemName: "xmark").foregroundColor(Theme.text).frame(width: 36, height: 36).background(Color.white.opacity(0.1)).clipShape(Circle())

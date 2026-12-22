@@ -29,7 +29,7 @@ struct ChatMediaView: View {
             }
         }
         .padding(10)
-        .background(mine ? Theme.gold : Theme.card)
+        .background(mine ? Theme.accent : Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .onAppear { load() }
     }
@@ -245,7 +245,7 @@ struct RoadAlertsView: View {
                         HStack {
                             Text(a.s("kind") == "radar" ? "Radar" : "Contrôle de police").foregroundColor(Theme.text).font(.system(size: 16, weight: .bold))
                             Spacer()
-                            if let d = distance(a) { Text(kmLabel(d)).foregroundColor(Theme.gold) }
+                            if let d = distance(a) { Text(kmLabel(d)).foregroundColor(Theme.accent) }
                         }
                         if a.s("kind") == "police", !a.s("id").isEmpty, !a.s("id").hasPrefix("osm") {
                             HStack(spacing: 10) {

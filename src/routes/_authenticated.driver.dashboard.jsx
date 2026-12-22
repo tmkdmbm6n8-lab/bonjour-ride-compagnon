@@ -509,6 +509,7 @@ function DriverDashboard() {
 
   const cash = ride.payment?.method === "cash";
   const PaymentIcon = cash ? Banknote : CreditCard;
+  const payColor = cash ? "#3fbf87" : "#20c6ff";
   const stage =
     status === "accepted" ? "Vers la prise en charge" : status === "arrived" ? "Passager prévenu" : "Course en cours";
 
@@ -635,7 +636,7 @@ function DriverDashboard() {
               <strong className="mono-nums">{money(ride.fare?.driverEarnings)}</strong>
               <PaymentIcon
                 size={22}
-                color="#34d399"
+                color={payColor}
                 role="img"
                 aria-label={cash ? "Paiement en espèces" : "Paiement par carte"}
               />
@@ -667,6 +668,7 @@ function DriverDashboard() {
             <PickupWaitingTimer
               arrivedAt={ride.arrived_at}
               rate={ride.fare?.pickupWaitingRate || 0}
+              payColor={payColor}
               onNoShow={() => handleCancel("rider_no_show")}
               disabled={actionBusy}
             />

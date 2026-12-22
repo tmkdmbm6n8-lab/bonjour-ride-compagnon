@@ -16,7 +16,7 @@ struct AuthRootView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .accentColor(Theme.gold)
+        .accentColor(Theme.accent)
         .sheet(item: $legal) { page in SafariView(url: page.url) }
     }
 }
@@ -36,7 +36,7 @@ struct LoginView: View {
             VStack(spacing: 18) {
                 Spacer().frame(height: 40)
                 Text("StrasDrive")
-                    .font(.system(size: 38, weight: .bold)).foregroundColor(Theme.gold)
+                    .font(.system(size: 38, weight: .bold)).foregroundColor(Theme.accent)
                 Text("Votre chauffeur à Strasbourg")
                     .foregroundColor(Theme.muted).padding(.bottom, 12)
                 Group {
@@ -49,7 +49,7 @@ struct LoginView: View {
                     .buttonStyle(GoldButtonStyle())
                     .disabled(loading || email.isEmpty || password.isEmpty)
                     Button("Mot de passe oublié ?") { showRecover = true }
-                        .foregroundColor(Theme.gold).font(.system(size: 15))
+                        .foregroundColor(Theme.accent).font(.system(size: 15))
                 }
                 Divider().background(Theme.line).padding(.vertical, 6)
                 Button("Créer un compte") { showSignup = true }
@@ -112,11 +112,11 @@ struct SignupView: View {
                 Toggle(isOn: $accepted) {
                     Text("J’accepte les conditions d’utilisation et la politique de confidentialité")
                         .font(.system(size: 14)).foregroundColor(Theme.muted)
-                }.toggleStyle(SwitchToggleStyle(tint: Theme.gold))
+                }.toggleStyle(SwitchToggleStyle(tint: Theme.ok))
                 HStack(spacing: 18) {
                     Button("Lire les conditions") { legal = WebPage(url: URL(string: "https://strasdrive.fr/terms")!) }
                     Button("Confidentialité") { legal = WebPage(url: URL(string: "https://strasdrive.fr/privacy")!) }
-                }.font(.system(size: 13)).foregroundColor(Theme.gold)
+                }.font(.system(size: 13)).foregroundColor(Theme.accent)
                 ErrorText(message: error)
                 Button { submit() } label: { if loading { ProgressView() } else { Text("Créer mon compte") } }
                     .buttonStyle(GoldButtonStyle()).disabled(loading)
@@ -130,7 +130,7 @@ struct SignupView: View {
             Text(title).font(.system(size: 16, weight: .semibold))
                 .foregroundColor(selected ? .black : .white)
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
-                .background(selected ? Theme.gold : Theme.card)
+                .background(selected ? Theme.accent : Theme.card)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }

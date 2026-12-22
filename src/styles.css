@@ -7,7 +7,7 @@
   display: grid;
   min-height: 100dvh;
   place-items: center;
-  background: #0e0f12;
+  background: #000000;
 }
 .native-startup-unresolved > .native-startup-logo,
 .capacitor-native .native-startup-unresolved > .landing-page {
@@ -137,7 +137,7 @@ body {
    changements d'écran, pour éviter le flash blanc entre le logo et l'accueil. */
 html.capacitor-native,
 html.capacitor-native body {
-  background: #0e0f12;
+  background: #000000;
 }
 
 img,
@@ -12348,7 +12348,7 @@ body:has(.mobile-ride-chat input:focus) {
   filter: drop-shadow(0 0 3px #20c6ff55);
 }
 .drv-payment-icon--cash {
-  color: #31ef93;
+  color: #3fbf87;
   filter: drop-shadow(0 0 3px #31ef9355);
 }
 

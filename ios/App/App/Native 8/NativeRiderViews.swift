@@ -120,7 +120,7 @@ struct RiderRootView: View {
             ],
             selected: $tab
         )
-        .accentColor(Theme.gold)
+        .accentColor(Theme.accent)
         .onAppear {
             model.start()
             NativeLocation.shared.start(background: false)
@@ -175,7 +175,7 @@ struct BookingView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 10) {
                             addressButton(title: "Départ", place: pickup, tint: Theme.ok) { picking = "pickup" }
-                            addressButton(title: "Destination", place: dropoff, tint: Theme.gold) { picking = "dropoff" }
+                            addressButton(title: "Destination", place: dropoff, tint: Theme.accent) { picking = "dropoff" }
                         }
                     }
                     if loading { ProgressView().padding(8) }
@@ -252,7 +252,7 @@ struct BookingView: View {
                     }
                     .foregroundColor(vehicle == item.0 ? .black : .white)
                     .padding(16)
-                    .background(vehicle == item.0 ? Theme.gold : Theme.card)
+                    .background(vehicle == item.0 ? Theme.accent : Theme.card)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
             }
@@ -334,7 +334,7 @@ struct ActiveRideView: View {
                         Card {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(statusTitle).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
-                                if status == "searching" { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold)) }
+                                if status == "searching" { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.accent)) }
                                 Text(statusDetail).foregroundColor(Theme.muted).font(.system(size: 15))
                             }
                         }
@@ -343,7 +343,7 @@ struct ActiveRideView: View {
                             Card {
                                 VStack(spacing: 6) {
                                     Text("Code PIN à donner au chauffeur").foregroundColor(Theme.muted).font(.system(size: 13))
-                                    Text(ride.s("pin")).font(.system(size: 40, weight: .bold, design: .monospaced)).foregroundColor(Theme.gold)
+                                    Text(ride.s("pin")).font(.system(size: 40, weight: .bold, design: .monospaced)).foregroundColor(Theme.accent)
                                 }.frame(maxWidth: .infinity)
                             }
                         }
@@ -418,7 +418,7 @@ struct ActiveRideView: View {
                 Text("★ \(String(format: "%.1f", driver.d("rating", 5))) · \(driver.i("totalTrips")) courses").foregroundColor(Theme.muted).font(.system(size: 14))
                 let car = [v.s("make"), v.s("model"), v.s("color")].filter { !$0.isEmpty }.joined(separator: " ")
                 if !car.isEmpty { Text(car).foregroundColor(Theme.text).font(.system(size: 15)) }
-                if !v.s("plate").isEmpty { Text(v.s("plate")).font(.system(size: 17, weight: .bold, design: .monospaced)).foregroundColor(Theme.gold) }
+                if !v.s("plate").isEmpty { Text(v.s("plate")).font(.system(size: 17, weight: .bold, design: .monospaced)).foregroundColor(Theme.accent) }
             }
         }
     }
@@ -480,7 +480,7 @@ struct RateRideView: View {
                     HStack(spacing: 8) {
                         ForEach(1...5, id: \.self) { n in
                             Button { rating = n } label: {
-                                Image(systemName: n <= rating ? "star.fill" : "star").font(.system(size: 32)).foregroundColor(Theme.gold)
+                                Image(systemName: n <= rating ? "star.fill" : "star").font(.system(size: 32)).foregroundColor(Theme.accent)
                             }
                         }
                     }
@@ -532,15 +532,15 @@ struct ChatView: View {
                     }
                     ErrorText(message: error).padding(.horizontal, 14)
                     HStack(spacing: 10) {
-                        Button { pickingPhoto = true } label: { Image(systemName: "photo").foregroundColor(Theme.gold).padding(10) }
+                        Button { pickingPhoto = true } label: { Image(systemName: "photo").foregroundColor(Theme.accent).padding(10) }
                         Button { toggleVoice() } label: {
                             Image(systemName: voice.recording ? "stop.circle.fill" : "mic.fill")
-                                .foregroundColor(voice.recording ? Theme.danger : Theme.gold).padding(10)
+                                .foregroundColor(voice.recording ? Theme.danger : Theme.accent).padding(10)
                         }
                         TextField("Votre message", text: $text)
                             .foregroundColor(Theme.text).padding(12).background(Theme.card)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                        Button { send() } label: { Image(systemName: "paperplane.fill").foregroundColor(.black).padding(12).background(Theme.gold).clipShape(Circle()) }
+                        Button { send() } label: { Image(systemName: "paperplane.fill").foregroundColor(.black).padding(12).background(Theme.accent).clipShape(Circle()) }
                             .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                     }.padding(12)
                 }
@@ -548,11 +548,11 @@ struct ChatView: View {
             .navigationBarTitle("Messages", displayMode: .inline)
             .navigationBarItems(
                 leading: Button { CallCenter.shared.start(ride: rideId, me: me) } label: { Label("Appeler", systemImage: "phone.fill").labelStyle(.titleAndIcon) }
-                    .foregroundColor(Theme.gold).disabled(calls.active),
-                trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.gold)
+                    .foregroundColor(Theme.accent).disabled(calls.active),
+                trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.accent)
             )
         }
-        .accentColor(Theme.gold)
+        .accentColor(Theme.accent)
         .sheet(isPresented: $pickingPhoto) { PhotoPicker { sendPhoto($0) } }
         .onAppear { poll() }
         .onDisappear { task?.cancel() }
@@ -575,7 +575,7 @@ struct ChatView: View {
                 ChatMediaView(rideId: rideId, message: m, mine: mine)
             } else {
                 Text(kind == "location" ? "📍 Position partagée" : m.s("text")).foregroundColor(mine ? .black : .white).padding(10)
-                    .background(mine ? Theme.gold : Theme.card).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .background(mine ? Theme.accent : Theme.card).clipShape(RoundedRectangle(cornerRadius: 14))
             }
             if !mine { Spacer() }
         }
@@ -643,7 +643,7 @@ struct RidesListView: View {
                             Text(r.o("pickup").s("address")).foregroundColor(Theme.text).font(.system(size: 15)).lineLimit(1)
                             Text("→ \(r.o("dropoff").s("address"))").foregroundColor(Theme.text).font(.system(size: 15)).lineLimit(1)
                             Text(view == "driver" ? euro(r.o("fare").d("driverEarnings", r.o("fare").d("total"))) : euro(r.o("fare").d("total")))
-                                .foregroundColor(Theme.gold).font(.system(size: 16, weight: .bold))
+                                .foregroundColor(Theme.accent).font(.system(size: 16, weight: .bold))
                         }
                     }
                 }
@@ -680,7 +680,7 @@ func statusColor(_ s: String) -> Color {
     switch s {
     case "completed": return Theme.ok
     case "cancelled": return Theme.danger
-    default: return Theme.gold
+    default: return Theme.accent
     }
 }
 
@@ -729,7 +729,7 @@ struct WalletView: View {
             Card {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Solde").foregroundColor(Theme.muted).font(.system(size: 14))
-                    Text(euro(balance)).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.gold)
+                    Text(euro(balance)).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.accent)
                 }
             }
             Card {
@@ -834,7 +834,7 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.name.isEmpty ? "Mon compte" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                     Text(session.user.s("email")).foregroundColor(Theme.muted)
-                    Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.gold)
+                    Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.accent)
                 }
             }
             Field(title: "Nom", text: $name)
@@ -928,7 +928,7 @@ struct CardsView: View {
                         HStack {
                             Text("\(c.s("brand").capitalized) •••• \(c.s("last4"))").foregroundColor(Theme.text).font(.system(size: 17, weight: .semibold))
                             Spacer()
-                            if c.b("is_default") { Text("Par défaut").foregroundColor(Theme.gold).font(.system(size: 13, weight: .semibold)) }
+                            if c.b("is_default") { Text("Par défaut").foregroundColor(Theme.accent).font(.system(size: 13, weight: .semibold)) }
                         }
                         Text("Expire \(String(format: "%02d", c.i("exp_month")))/\(c.i("exp_year"))").foregroundColor(Theme.muted).font(.system(size: 13))
                         HStack(spacing: 10) {

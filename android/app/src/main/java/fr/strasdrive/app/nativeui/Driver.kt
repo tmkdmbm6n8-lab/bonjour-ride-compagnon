@@ -456,7 +456,7 @@ fun SOSView(onClose: () -> Unit) {
                     Text(title, style = txt(15f, FontWeight.Bold))
                     Text(detail, style = txt(12f, color = Theme.muted))
                 }
-                Text(number, style = txt(24f, FontWeight.Bold, Theme.gold))
+                Text(number, style = txt(24f, FontWeight.Bold, Theme.accent))
             }
         }
     }
@@ -473,9 +473,9 @@ fun OfferView(model: DriverModel, offer: Json) {
     val duration = remember(offer.s("rideId")) { maxOf(1, if (left > 0) left else 45) }
     LaunchedEffect(offer.s("rideId")) { while (remaining > 0) { delay(1000); remaining-- } }
 
-    val goldTitle = rgb(0xF5C518); val goldBorder = rgb(0x3A3020)
-    val green = rgb(0x2EE07B); val greenDark = rgb(0x16A34A)
-    val red = rgb(0xFF3B5C); val redBorder = rgb(0xE11D48); val soft = rgb(0xA9ADB8)
+    val goldTitle = rgb(0xFFFFFF); val goldBorder = rgb(0x2F2F33)
+    val green = rgb(0x3FBF87)
+    val red = rgb(0xFF5C5C); val soft = rgb(0xA4A9B4)
     val title = when {
         offer.b("isChained") -> "Prochaine course"
         offer.present("airportReturn") -> "Retour aéroport possible"
@@ -491,14 +491,14 @@ fun OfferView(model: DriverModel, offer: Json) {
 
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 16.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(30.dp)).background(Brush.verticalGradient(listOf(rgb(0x11141D), rgb(0x0B0D13))))
+            .clip(RoundedCornerShape(30.dp)).background(Brush.verticalGradient(listOf(rgb(0x141416), rgb(0x141416))))
             .border(1.dp, goldBorder, RoundedCornerShape(30.dp)).padding(horizontal = 20.dp, vertical = 20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Filled.EventAvailable, null, tint = goldTitle, modifier = Modifier.size(22.dp))
             Text(title, style = txt(20f, FontWeight.Bold, goldTitle), maxLines = 1, modifier = Modifier.weight(1f))
             Icon(payIcon, if (payment == "cash") "Paiement en espèces" else if (payment == "card") "Paiement par carte" else "Paiement portefeuille",
-                tint = if (payment == "cash") green else Theme.text, modifier = Modifier.size(24.dp))
+                tint = if (payment == "cash") green else if (payment == "card") Theme.cardBlue else Theme.text, modifier = Modifier.size(24.dp))
             CountdownRing(remaining, duration)
             Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, goldBorder, CircleShape).clickable(enabled = !model.busy) { decline() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Refuser", tint = Theme.text)
@@ -509,10 +509,10 @@ fun OfferView(model: DriverModel, offer: Json) {
         val price = if (profit.present("expectedEarnings")) profit.d("expectedEarnings") else offer.d("earnings")
         // Course très rentable (prioritaires) : carte verte, comme la notification.
         val best = profit.s("level") == "very_profitable"
-        if (best) Text("★ Course très rentable", style = txt(14f, FontWeight.Bold, rgb(0x22C55E)), modifier = Modifier.padding(top = 18.dp))
+        if (best) Text("★ Course très rentable", style = txt(14f, FontWeight.Bold, rgb(0x3FBF87)), modifier = Modifier.padding(top = 18.dp))
         Row(
-            Modifier.padding(top = if (best) 8.dp else 22.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(if (best) 0x0F2418 else 0x1D1B19))
-                .border(if (best) 2.dp else 1.dp, rgb(if (best) 0x22C55E else 0x4A3D1C), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 18.dp),
+            Modifier.padding(top = if (best) 8.dp else 22.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(if (best) 0x15251D else 0x1A1A1D))
+                .border(if (best) 2.dp else 1.dp, rgb(if (best) 0x3FBF87 else 0x2F2F33), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -529,29 +529,29 @@ fun OfferView(model: DriverModel, offer: Json) {
         ErrorText(model.error)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x1C0D14)).border(2.dp, redBorder, RoundedCornerShape(18.dp))
+                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.raised).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
                     .clickable(enabled = !model.busy) { decline() },
                 contentAlignment = Alignment.Center,
             ) { Text("Refuser", style = txt(19f, FontWeight.Black, red)) }
             Box(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x12301F)).border(2.dp, green, RoundedCornerShape(18.dp))
+                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.muted)
                     .clickable(enabled = !model.busy && remaining > 0) { scope.launch { model.rideAction(offer.s("rideId"), "accept") } },
             ) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Brush.horizontalGradient(listOf(greenDark, green))))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Color.White))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (model.busy) Spinner(Color.White, 22.dp) else Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.White), maxLines = 1)
+                    if (model.busy) Spinner(Color.Black, 22.dp) else Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.Black), maxLines = 1)
                 }
             }
         }
     }
 }
 
-/** Réservation à l'avance : même fenêtre bleue que sur le site (« COURSE PLANIFIÉE »). */
+/** Réservation à l'avance : même fenêtre que sur le site (« COURSE PLANIFIÉE »). */
 @Composable
 fun ReservationOfferView(model: DriverModel, reservation: Json) {
     val scope = rememberCoroutineScope()
-    val blue = rgb(0x60A5FA); val blueSoft = rgb(0x93C5FD); val blueBorder = rgb(0x4388E8); val blueBox = rgb(0x14243D)
-    val red = rgb(0xFF3B5C); val redBorder = rgb(0xE11D48); val soft = rgb(0xA9ADB8)
+    val blue = rgb(0xFFFFFF); val blueSoft = rgb(0xFFFFFF); val blueBox = rgb(0x242428)
+    val red = rgb(0xFF5C5C); val soft = rgb(0xA4A9B4)
     val deadline = reservation.d("deadline")
     fun left() = if (deadline > 0) ceil(deadline - System.currentTimeMillis() / 1000.0).toInt().coerceIn(0, 45) else 45
     var remaining by remember { mutableIntStateOf(left()) }
@@ -576,14 +576,14 @@ fun ReservationOfferView(model: DriverModel, reservation: Json) {
 
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 16.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(30.dp)).background(Brush.verticalGradient(listOf(rgb(0x111B2B), rgb(0x0C1018))))
-            .border(1.dp, blueBorder, RoundedCornerShape(30.dp)).padding(18.dp),
+            .clip(RoundedCornerShape(30.dp)).background(Brush.verticalGradient(listOf(rgb(0x1A1A1D), rgb(0x141416))))
+            .border(1.dp, Theme.line, RoundedCornerShape(30.dp)).padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Filled.EventAvailable, null, tint = blue, modifier = Modifier.size(22.dp))
             Text("COURSE PLANIFIÉE", style = txt(18f, FontWeight.Bold, blue), modifier = Modifier.weight(1f), maxLines = 1)
-            Icon(if (payment == "cash") Icons.Filled.Payments else Icons.Filled.CreditCard, null, tint = if (payment == "cash") rgb(0x2EE07B) else Theme.text, modifier = Modifier.size(24.dp))
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, blueBorder.copy(alpha = 0.5f), CircleShape).clickable(enabled = !model.busy) { model.dismissReservation() }, contentAlignment = Alignment.Center) {
+            Icon(if (payment == "cash") Icons.Filled.Payments else Icons.Filled.CreditCard, null, tint = Theme.payment(payment == "cash"), modifier = Modifier.size(24.dp))
+            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, Theme.line, CircleShape).clickable(enabled = !model.busy) { model.dismissReservation() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Fermer la demande", tint = Theme.text)
             }
         }
@@ -615,26 +615,26 @@ fun ReservationOfferView(model: DriverModel, reservation: Json) {
                 if (data.d("distanceMeters") > 0) Text("${kmLabel(data.d("distanceMeters"))} · ${minutesLabel(data.d("durationSeconds"))}", style = txt(14f, color = soft), modifier = Modifier.padding(top = 8.dp))
             }
             mapFailed -> {
-                AddressLine(Icons.Outlined.LocationOn, rgb(0x2EE07B), "Départ", reservation.s("pickup_address"), Modifier.padding(top = 18.dp))
+                AddressLine(Icons.Outlined.LocationOn, rgb(0x3FBF87), "Départ", reservation.s("pickup_address"), Modifier.padding(top = 18.dp))
                 AddressLine(Icons.Outlined.Flag, red, "Arrivée", reservation.s("dropoff_address"), Modifier.padding(top = 14.dp))
                 Spacer(Modifier.weight(1f))
             }
-            else -> Box(Modifier.padding(top = 12.dp).weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1B1C20)), contentAlignment = Alignment.Center) { Spinner(blue) }
+            else -> Box(Modifier.padding(top = 12.dp).weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)), contentAlignment = Alignment.Center) { Spinner(blue) }
         }
         Box(Modifier.padding(top = 8.dp)) { ErrorText(model.error) }
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x1C0D14)).border(2.dp, redBorder, RoundedCornerShape(18.dp))
+                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.raised).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
                     .clickable(enabled = !model.busy) { model.dismissReservation() },
                 contentAlignment = Alignment.Center,
             ) { Text("Refuser", style = txt(19f, FontWeight.Black, red)) }
             Box(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(blueBox).border(2.dp, blue, RoundedCornerShape(18.dp))
+                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.muted)
                     .clickable(enabled = !model.busy && remaining > 0) { scope.launch { model.acceptReservation() } },
             ) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Brush.horizontalGradient(listOf(rgb(0x1D4ED8), rgb(0x3B82F6)))))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Color.White))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (model.busy) Spinner(Color.White, 22.dp) else Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.White), maxLines = 1)
+                    if (model.busy) Spinner(Color.Black, 22.dp) else Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.Black), maxLines = 1)
                 }
             }
         }
@@ -646,7 +646,7 @@ private fun AddressLine(icon: ImageVector, tint: Color, title: String, value: St
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = txt(13f, color = rgb(0xA9ADB8)))
+            Text(title, style = txt(13f, color = rgb(0xA4A9B4)))
             Text(value.ifEmpty { "—" }, style = txt(16f))
         }
     }
@@ -767,7 +767,7 @@ fun ReservationsView() {
     var error by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
     var cancelId by remember { mutableStateOf<String?>(null) }
-    val blue = rgb(0x60A5FA); val soft = rgb(0xA8B2C3)
+    val blue = rgb(0xFFFFFF); val soft = rgb(0xA4A9B4)
     suspend fun load() {
         try {
             items = NativeAPI.call("GET", "/drivers/me/accepted-reservations").a("reservations")
@@ -787,13 +787,13 @@ fun ReservationsView() {
         Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.card).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).padding(18.dp), content = content)
     }
     Column(
-        Modifier.fillMaxSize().background(rgb(0x0C0A09)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column {
             Text("Réservations", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp))
-            Text("Organisez vos prochaines courses à l’avance.", style = txt(15f, color = rgb(0x94A3B8)), modifier = Modifier.padding(top = 4.dp))
+            Text("Organisez vos prochaines courses à l’avance.", style = txt(15f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 4.dp))
         }
         blueCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -803,7 +803,7 @@ fun ReservationsView() {
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for ((label, value, icon) in listOf(Triple("À venir", items.size, Lucide.CalendarDays), Triple("À confirmer", pending, Lucide.CircleAlert))) {
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(rgb(0x151922)).border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)).padding(14.dp),
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)).padding(14.dp),
                     ) {
                         Icon(icon, null, tint = blue, modifier = Modifier.size(17.dp))
                         Text("$value", style = txt(28f, FontWeight.Bold, Color.White), modifier = Modifier.padding(top = 8.dp))
@@ -824,7 +824,7 @@ fun ReservationsView() {
             for ((key, label) in listOf("all" to "Toutes", "changes" to "À confirmer")) {
                 val on = filter == key
                 Box(
-                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(12.dp)).background(if (on) rgb(0x14243D) else rgb(0x1C1917))
+                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(12.dp)).background(if (on) rgb(0x242428) else rgb(0x1A1A1D))
                         .border(1.dp, if (on) blue else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).clickable { filter = key },
                     contentAlignment = Alignment.Center,
                 ) { Text(label, style = txt(15f, FontWeight.SemiBold, if (on) blue else Color.White)) }
@@ -853,10 +853,10 @@ fun ReservationsView() {
             }
             Text(longDate(item.s("scheduled_at")), style = txt(15f, FontWeight.Bold, Color.White), modifier = Modifier.padding(vertical = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Lucide.MapPin, null, tint = rgb(0x39FF88), modifier = Modifier.size(17.dp)); Text(item.s("pickup_address"), style = txt(15f))
+                Icon(Lucide.MapPin, null, tint = rgb(0x3FBF87), modifier = Modifier.size(17.dp)); Text(item.s("pickup_address"), style = txt(15f))
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Lucide.Flag, null, tint = rgb(0xFF657C), modifier = Modifier.size(17.dp)); Text(item.s("dropoff_address"), style = txt(15f))
+                Icon(Lucide.Flag, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(17.dp)); Text(item.s("dropoff_address"), style = txt(15f))
             }
             if (item.s("status") == "modified_pending") {
                 Column(
@@ -877,7 +877,7 @@ fun ReservationsView() {
                     }
                 }
             } else {
-                Text("Acceptée" + (if (item.present("estimated_price")) " · ${euro(item.d("estimated_price"))}" else ""), style = txt(12f, color = rgb(0x39FF88)), modifier = Modifier.padding(vertical = 12.dp))
+                Text("Acceptée" + (if (item.present("estimated_price")) " · ${euro(item.d("estimated_price"))}" else ""), style = txt(12f, color = rgb(0x3FBF87)), modifier = Modifier.padding(vertical = 12.dp))
                 GoldButton("Annuler la réservation", filled = false, fill = false) { cancelId = item.s("id") }
             }
         }
@@ -940,20 +940,20 @@ fun EarningsView() {
     LaunchedEffect(day, reload) {
         try { data = NativeAPI.call("GET", "/drivers/me/earnings?day=$day"); error = "" } catch (e: Exception) { error = e.userMessage() }
     }
-    val faint = rgb(0xFAFAF9, 0.62f)
+    val faint = rgb(0xFFFFFF, 0.62f)
     @Composable
     fun stat(label: String, value: String, modifier: Modifier, onClick: (() -> Unit)? = null) {
         Column(
-            modifier.heightIn(min = 114.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x1C1917)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))
+            modifier.heightIn(min = 114.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(value, style = txt(20f, FontWeight.Bold, rgb(0xFAFAF9)))
+            Text(value, style = txt(20f, FontWeight.Bold, rgb(0xFFFFFF)))
             Text(label, style = txt(12f, color = faint))
         }
     }
     Column(
-        Modifier.fillMaxSize().background(rgb(0x0C0A09)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -969,28 +969,28 @@ fun EarningsView() {
         val selected = byDay.firstOrNull { it.s("_id") == selectedDay }
         // Semaine : pilule #1C1917 avec flèches rondes #292524.
         Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(rgb(0x1C1917)).border(1.dp, rgb(0xFAFAF9, 0.07f), CircleShape).padding(horizontal = 7.dp),
+            Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, rgb(0xFFFFFF, 0.07f), CircleShape).padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val nextOk = week.s("end") <= parisDay()
-            Box(Modifier.size(38.dp).clip(CircleShape).background(rgb(0x292524)).clickable { day = shiftDay(day, -7); selectedDay = day }, contentAlignment = Alignment.Center) {
-                Icon(Lucide.ChevronLeft, "Semaine précédente", tint = rgb(0xFAFAF9), modifier = Modifier.size(18.dp))
+            Box(Modifier.size(38.dp).clip(CircleShape).background(rgb(0x242428)).clickable { day = shiftDay(day, -7); selectedDay = day }, contentAlignment = Alignment.Center) {
+                Icon(Lucide.ChevronLeft, "Semaine précédente", tint = rgb(0xFFFFFF), modifier = Modifier.size(18.dp))
             }
             Text(
                 "${dayLabel(week.s("start"))} – ${if (week.s("end").isNotEmpty()) dayLabel(shiftDay(week.s("end"), -1)) else ""}",
-                style = txt(15f, FontWeight.SemiBold, rgb(0xFAFAF9)), textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                style = txt(15f, FontWeight.SemiBold, rgb(0xFFFFFF)), textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
             )
-            Box(Modifier.size(38.dp).alpha(if (nextOk) 1f else 0.35f).clip(CircleShape).background(rgb(0x292524)).clickable(enabled = nextOk) { day = shiftDay(day, 7); selectedDay = day }, contentAlignment = Alignment.Center) {
-                Icon(Lucide.ChevronRight, "Semaine suivante", tint = rgb(0xFAFAF9), modifier = Modifier.size(18.dp))
+            Box(Modifier.size(38.dp).alpha(if (nextOk) 1f else 0.35f).clip(CircleShape).background(rgb(0x242428)).clickable(enabled = nextOk) { day = shiftDay(day, 7); selectedDay = day }, contentAlignment = Alignment.Center) {
+                Icon(Lucide.ChevronRight, "Semaine suivante", tint = rgb(0xFFFFFF), modifier = Modifier.size(18.dp))
             }
         }
         // Vue d'ensemble : dégradé, montant 39 px, jours L M M J V S D avec barres.
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(rgb(0x3A3220), rgb(0x1C1917))))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(rgb(0x2F2F33), rgb(0x1A1A1D))))
                 .border(1.dp, Theme.cardLine, RoundedCornerShape(24.dp)).padding(horizontal = 21.dp, vertical = 22.dp),
         ) {
             Text((selected?.let { dayLabel(it.s("_id")) } ?: "Cette semaine").uppercase(Locale.FRANCE), style = txt(12f, FontWeight.SemiBold, faint).copy(letterSpacing = 1.sp))
-            Text(euro(selected?.d("earnings") ?: week.d("total")), style = txt(39f, FontWeight.Bold, rgb(0xFAFAF9)).copy(letterSpacing = (-1).sp), modifier = Modifier.padding(top = 4.dp))
+            Text(euro(selected?.d("earnings") ?: week.d("total")), style = txt(39f, FontWeight.Bold, rgb(0xFFFFFF)).copy(letterSpacing = (-1).sp), modifier = Modifier.padding(top = 4.dp))
             val max = maxOf(1.0, byDay.maxOfOrNull { it.d("earnings") } ?: 1.0)
             Row(Modifier.fillMaxWidth().padding(top = 18.dp).height(64.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                 byDay.forEachIndexed { i, row ->
@@ -1000,14 +1000,14 @@ fun EarningsView() {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom,
                     ) {
                         val e = row.d("earnings")
-                        if (e > 0) Box(Modifier.width(6.dp).height((24 * maxOf(0.03, e / max)).dp).clip(RoundedCornerShape(3.dp)).background(rgb(0xF5C542, if (sel) 1f else 0.5f)))
+                        if (e > 0) Box(Modifier.width(6.dp).height((24 * maxOf(0.03, e / max)).dp).clip(RoundedCornerShape(3.dp)).background(rgb(0xFFFFFF, if (sel) 1f else 0.5f)))
                         Gap(4)
                         Box(
                             Modifier.size(30.dp).clip(CircleShape).then(
-                                if (sel) Modifier.background(rgb(0xF5C542, 0.15f)).border(1.dp, rgb(0xF5C542), CircleShape) else Modifier,
+                                if (sel) Modifier.background(rgb(0xFFFFFF, 0.15f)).border(1.dp, rgb(0xFFFFFF), CircleShape) else Modifier,
                             ),
                             contentAlignment = Alignment.Center,
-                        ) { Text(listOf("L", "M", "M", "J", "V", "S", "D").getOrElse(i) { "" }, style = txt(12f, if (sel) FontWeight.ExtraBold else FontWeight.Medium, if (sel) rgb(0xFFE48A) else faint)) }
+                        ) { Text(listOf("L", "M", "M", "J", "V", "S", "D").getOrElse(i) { "" }, style = txt(12f, if (sel) FontWeight.ExtraBold else FontWeight.Medium, if (sel) rgb(0xFFFFFF) else faint)) }
                     }
                 }
             }
@@ -1032,37 +1032,37 @@ fun EarningsView() {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.card).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(parseIso(r.s("completedAt"))?.let { formatDate(it, "d MMM, HH:mm") } ?: "", style = txt(12f, color = Theme.muted), modifier = Modifier.weight(1f))
-                    DotBadge("Terminée", rgb(0x4ADE80))
+                    DotBadge("Terminée", rgb(0x3FBF87))
                 }
                 Gap(12)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Lucide.Circle, null, tint = rgb(0xCA8A04), modifier = Modifier.size(12.dp))
+                    Icon(Lucide.Circle, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(12.dp))
                     Text("Prise en charge à ${r.o("pickup").s("city").ifEmpty { r.o("pickup").s("address", "Départ") }}", style = txt(13.6f))
                 }
                 Gap(4)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Lucide.MapPin, null, tint = rgb(0xCA8A04), modifier = Modifier.size(12.dp))
+                    Icon(Lucide.MapPin, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(12.dp))
                     Text("Dépose à ${r.o("dropoff").s("city").ifEmpty { r.o("dropoff").s("address", "Destination") }}", style = txt(13.6f))
                 }
                 Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
                 Row(Modifier.padding(top = 10.dp)) {
                     Text("Vous avez gagné", style = txt(12f, color = Theme.muted), modifier = Modifier.weight(1f))
-                    Text("+${euro(r.o("fare").d("driverEarnings"))}", style = txt(13.6f, FontWeight.Bold, rgb(0x059669)))
+                    Text("+${euro(r.o("fare").d("driverEarnings"))}", style = txt(13.6f, FontWeight.Bold, rgb(0x3FBF87)))
                 }
             }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1C1917)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))
                 .clickable { nav.push { WalletView() } }.padding(horizontal = 18.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Solde", style = txt(16f, FontWeight.Medium, Color.White), modifier = Modifier.weight(1f))
             val bal = d.o("wallet").d("balance")
-            Text(euro(bal), style = txt(16f, FontWeight.Bold, if (bal < 0) rgb(0xEAB308) else Color.White))
-            Icon(Lucide.ChevronRight, null, tint = rgb(0x9CA3AF), modifier = Modifier.padding(start = 12.dp).size(21.dp))
+            Text(euro(bal), style = txt(16f, FontWeight.Bold, if (bal < 0) rgb(0xFFFFFF) else Color.White))
+            Icon(Lucide.ChevronRight, null, tint = rgb(0xA4A9B4), modifier = Modifier.padding(start = 12.dp).size(21.dp))
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1C1917)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))
                 .clickable { nav.push { WalletView() } }.padding(horizontal = 18.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1085,20 +1085,20 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
     var safetyOpen by remember { mutableStateOf(false) }
     var vehicle by remember { mutableStateOf<Json?>(null) }
     LaunchedEffect(Unit) { vehicle = try { NativeAPI.call("GET", "/drivers/me").o("driver").o("vehicle") } catch (_: Exception) { null } }
-    val tileGold = rgb(0xE5B869); val grey = rgb(0x9CA3AF)
+    val tileGold = rgb(0xFFFFFF); val grey = rgb(0xA4A9B4)
 
     /** .drv-tile : rayon 18, fond rgba(18,20,28,.7), bord or 26 %, icône 40 px. */
     @Composable
     fun tile(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, external: Boolean = false, open: () -> Unit) {
         Column(
-            modifier.heightIn(min = 160.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x12141C, 0.7f)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp))
+            modifier.heightIn(min = 160.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x141416, 0.7f)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp))
                 .clickable(onClick = open).padding(16.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Icon(if (external) Lucide.ArrowUpRight else Lucide.ChevronRight, null, tint = grey, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0xE5B869, 0.12f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0xFFFFFF, 0.12f)), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = tileGold, modifier = Modifier.size(22.dp))
             }
             Text(title, style = txt(15f, FontWeight.SemiBold, Color.White), modifier = Modifier.padding(top = 12.dp))
@@ -1107,13 +1107,13 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(rgb(0x0C0A09)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+        Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Gap(6)
         // Carte chauffeur (.drv-hero-card) : ouvre le profil et les distinctions.
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 94.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x12141C, 0.7f))
+            Modifier.fillMaxWidth().heightIn(min = 94.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416, 0.7f))
                 .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { RatingsView() } }.padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -1133,7 +1133,7 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
             }
             val rating = Session.user.o("rating")
             Row(
-                Modifier.clip(CircleShape).background(rgb(0xE5B869, 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.clip(CircleShape).background(rgb(0xFFFFFF, 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Lucide.Star, null, tint = tileGold, modifier = Modifier.size(14.dp))
@@ -1158,7 +1158,7 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
             tile(Lucide.FileCheck, "Feuille de route VTC", "Registre officiel de la journée", Modifier.weight(1f), external = true) { waybillOpen = true }
             Spacer(Modifier.weight(1f))
         }
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x1C1917, 0.6f)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))) {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D, 0.6f)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))) {
             ListRow(Lucide.CircleHelp, "Assistance StrasDrive", "Discuter avec l’équipe de régulation", onInbox)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
             ListRow(Lucide.ShieldCheck, "Sécurité & Charte", "Conseils et respect de la législation") { safetyOpen = true }
@@ -1167,12 +1167,12 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
         // .drv-logout-btn : pilule rouge centrée.
         Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.clip(CircleShape).background(rgb(0xDC2626, 0.10f)).border(1.dp, rgb(0xF87171, 0.35f), CircleShape)
+                Modifier.clip(CircleShape).background(rgb(0xFF5C5C, 0.10f)).border(1.dp, rgb(0xFF5C5C, 0.35f), CircleShape)
                     .clickable { confirmSignOut = true }.padding(horizontal = 36.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(Lucide.LogOut, null, tint = rgb(0xF87171), modifier = Modifier.size(16.dp))
-                Text("Se déconnecter", style = txt(15f, FontWeight.Medium, rgb(0xF87171)))
+                Icon(Lucide.LogOut, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(16.dp))
+                Text("Se déconnecter", style = txt(15f, FontWeight.Medium, rgb(0xFF5C5C)))
             }
         }
         Gap(28)
@@ -1181,8 +1181,8 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
     if (waybillOpen) FullSheet({ waybillOpen = false }, title = "Feuille de route") { val n = remember { NavStack() }; NavHost(n) { WaybillView() } }
     if (safetyOpen) WebModal("Sécurité & Assistance", { safetyOpen = false }) {
         Text("Retrouvez vos documents professionnels, la discussion avec le client et les informations de votre course dans l’application.", style = txt(14.5f))
-        Text("Mes documents", style = txt(14.5f, FontWeight.SemiBold, Theme.gold), modifier = Modifier.clickable { safetyOpen = false; nav.push { DocumentsView() } })
-        Text("Contacter l’administration", style = txt(14.5f, FontWeight.SemiBold, Theme.gold), modifier = Modifier.clickable { safetyOpen = false; onInbox() })
+        Text("Mes documents", style = txt(14.5f, FontWeight.SemiBold, Theme.accent), modifier = Modifier.clickable { safetyOpen = false; nav.push { DocumentsView() } })
+        Text("Contacter l’administration", style = txt(14.5f, FontWeight.SemiBold, Theme.accent), modifier = Modifier.clickable { safetyOpen = false; onInbox() })
     }
     if (confirmSignOut) ConfirmDialog("Se déconnecter ?", null, "Se déconnecter", onConfirm = { Session.signOut() }, onDismiss = { confirmSignOut = false })
 }
@@ -1191,13 +1191,13 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
 private fun ListRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = rgb(0xEAB308), modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(18.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = txt(15f, FontWeight.Medium, Color.White))
-            Text(subtitle, style = txt(12.5f, color = rgb(0x9CA3AF)), modifier = Modifier.padding(top = 2.dp))
+            Text(subtitle, style = txt(12.5f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 2.dp))
         }
-        Icon(Lucide.ChevronRight, null, tint = rgb(0x9CA3AF), modifier = Modifier.size(18.dp))
+        Icon(Lucide.ChevronRight, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1224,8 +1224,8 @@ fun PriceText(value: Double) {
 fun ProfitBadge(perHour: Double) {
     Text(
         "${euro(perHour)}/h net",
-        style = txt(12f, FontWeight.SemiBold, rgb(0x10B981)),
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(rgb(0x059669, 0.15f)).padding(horizontal = 4.dp, vertical = 2.dp),
+        style = txt(12f, FontWeight.SemiBold, rgb(0x3FBF87)),
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(rgb(0x3FBF87, 0.15f)).padding(horizontal = 4.dp, vertical = 2.dp),
     )
 }
 
@@ -1240,7 +1240,7 @@ fun CountdownRing(remaining: Int, total: Int) {
             val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
             val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
             drawArc(Color.White.copy(alpha = 0.1f), 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-            drawArc(Theme.gold, -90f, 360f * fraction, false, topLeft, arcSize,
+            drawArc(Theme.accent, -90f, 360f * fraction, false, topLeft, arcSize,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
         Text("$remaining", style = txt(14f, FontWeight.Bold, Color.White))

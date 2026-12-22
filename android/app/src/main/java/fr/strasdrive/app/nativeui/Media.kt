@@ -123,7 +123,7 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
                         else Text(
                             if (kind == "location") "📍 Position partagée" else m.s("text"),
                             style = txt(15f, color = if (mine) Color.Black else Color.White),
-                            modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.gold else Theme.card).padding(10.dp),
+                            modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.accent else Theme.card).padding(10.dp),
                         )
                         if (!mine) Spacer(Modifier.weight(1f))
                     }
@@ -131,12 +131,12 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
             }
             Box(Modifier.padding(horizontal = 14.dp)) { ErrorText(error) }
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Filled.Photo, "Photo", tint = Theme.gold, modifier = Modifier.clip(CircleShape).clickable {
+                Icon(Icons.Filled.Photo, "Photo", tint = Theme.accent, modifier = Modifier.clip(CircleShape).clickable {
                     pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }.padding(10.dp))
                 Icon(
                     if (voice.recording) Icons.Filled.StopCircle else Icons.Filled.Mic, "Message vocal",
-                    tint = if (voice.recording) Theme.danger else Theme.gold,
+                    tint = if (voice.recording) Theme.danger else Theme.accent,
                     modifier = Modifier.clip(CircleShape).clickable {
                         if (!voice.recording) {
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.start()
@@ -148,13 +148,13 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
                     }.padding(10.dp),
                 )
                 BasicTextField(
-                    value = text, onValueChange = { text = it }, textStyle = txt(15f), cursorBrush = SolidColor(Theme.gold),
+                    value = text, onValueChange = { text = it }, textStyle = txt(15f), cursorBrush = SolidColor(Theme.accent),
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Theme.card).padding(12.dp),
                     decorationBox = { inner -> Box { if (text.isEmpty()) Text("Votre message", style = txt(15f, color = Theme.muted)); inner() } },
                 )
                 val canSend = text.trim().isNotEmpty()
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(if (canSend) Theme.gold else Theme.raised).clickable(enabled = canSend) {
+                    Modifier.size(44.dp).clip(CircleShape).background(if (canSend) Theme.accent else Theme.raised).clickable(enabled = canSend) {
                         val t = text.trim(); text = ""
                         scope.launch {
                             try {
@@ -199,7 +199,7 @@ fun ChatMediaView(rideId: String, message: Json, mine: Boolean) {
         if (u.isNotEmpty()) url = u else failed = true
     }
     DisposableEffect(Unit) { onDispose { audio.release() } }
-    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.gold else Theme.card).padding(10.dp)) {
+    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.accent else Theme.card).padding(10.dp)) {
         if (message.s("type") == "image") {
             if (url != null) RemoteImage(url, Modifier.widthIn(max = 220.dp).heightIn(max = 260.dp))
             else Text(if (failed) "Photo indisponible" else "Chargement…", style = txt(14f, color = Theme.muted))
@@ -405,7 +405,7 @@ fun RoadAlertsView() {
                 Row {
                     Text(if (a.s("kind") == "radar") "Radar" else "Contrôle de police", style = txt(16f, FontWeight.Bold))
                     Spacer(Modifier.weight(1f))
-                    if (a.present("lat")) NativeLocation.distance(a.d("lat"), a.d("lng"))?.let { Text(kmLabel(it), style = txt(15f, color = Theme.gold)) }
+                    if (a.present("lat")) NativeLocation.distance(a.d("lat"), a.d("lng"))?.let { Text(kmLabel(it), style = txt(15f, color = Theme.accent)) }
                 }
                 val id = a.s("id")
                 if (a.s("kind") == "police" && id.isNotEmpty() && !id.startsWith("osm")) {

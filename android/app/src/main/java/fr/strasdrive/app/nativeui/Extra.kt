@@ -80,10 +80,10 @@ fun ScheduledListView(kind: String? = null) {
                         if (r.s("kind") == "transport") "${if (r.s("transport_type") == "flight") "Vol" else "Train"} ${r.s("transport_number")}" else "Course récurrente",
                         style = txt(16f, FontWeight.Bold), modifier = Modifier.weight(1f),
                     )
-                    Text(statusText(r.s("status")), style = txt(13f, FontWeight.SemiBold, if (r.s("status") == "canceled") Theme.danger else Theme.gold))
+                    Text(statusText(r.s("status")), style = txt(13f, FontWeight.SemiBold, if (r.s("status") == "canceled") Theme.danger else Theme.accent))
                 }
-                if (r.present("scheduled_at")) Text(shortDate(r.s("scheduled_at")), style = txt(14f, color = Theme.gold))
-                if (r.s("kind") == "recurring") Text("${days.getOrElse(r.i("weekday")) { "" }} à ${r.s("local_time")}", style = txt(14f, color = Theme.gold))
+                if (r.present("scheduled_at")) Text(shortDate(r.s("scheduled_at")), style = txt(14f, color = Theme.accent))
+                if (r.s("kind") == "recurring") Text("${days.getOrElse(r.i("weekday")) { "" }} à ${r.s("local_time")}", style = txt(14f, color = Theme.accent))
                 Text(r.s("pickup_address"), style = txt(14f))
                 Text("→ ${r.s("dropoff_address")}", style = txt(14f))
                 if (r.s("status") in listOf("pending", "confirmed", "modified_pending")) {
@@ -182,7 +182,7 @@ fun AddressRow(title: String, place: Place?, onClick: () -> Unit) {
 fun ValueRow(title: String, value: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.card).clickable(onClick = onClick).padding(14.dp)) {
         Text(title, style = txt(15f), modifier = Modifier.weight(1f))
-        Text(value, style = txt(15f, FontWeight.SemiBold, Theme.gold))
+        Text(value, style = txt(15f, FontWeight.SemiBold, Theme.accent))
     }
 }
 
@@ -204,7 +204,7 @@ fun TransportBoardView() {
             SdCard {
                 Text(listOf(it.s("number"), it.s("origin"), it.s("from")).filter { s -> s.isNotEmpty() }.joinToString(" · "), style = txt(16f, FontWeight.SemiBold))
                 val time = it.s("estimated", it.s("scheduled"))
-                if (time.isNotEmpty()) Text(shortDate(time), style = txt(14f, color = Theme.gold))
+                if (time.isNotEmpty()) Text(shortDate(time), style = txt(14f, color = Theme.accent))
             }
         }
     }
@@ -234,7 +234,7 @@ fun FavoriteView(showBack: Boolean = true) {
     Screen("Chauffeur favori", showBack) {
         Text(
             "Votre chauffeur favori apparaît en tête de vos recherches avec son temps d’arrivée. Si vous le choisissez, la course lui est proposée en premier ; sinon le choix d’une gamme se fait comme d’habitude.",
-            style = txt(13.6f, color = rgb(0x94A3B8)),
+            style = txt(13.6f, color = rgb(0xA4A9B4)),
         )
         Box(Modifier.heightIn(min = 52.dp)) { GoldButton("Scanner le QR code d’un chauffeur", icon = Lucide.ScanLine) { nav.push { ScanFavoriteView() } } }
         when {
@@ -242,7 +242,7 @@ fun FavoriteView(showBack: Boolean = true) {
             error.isNotEmpty() -> SdCard { Text(error, style = txt(15f)); Gap(12); GoldButton("Réessayer", filled = false, fill = false) { scope.launch { load() } } }
             driver == null -> SdCard {
                 Text("Aucun chauffeur favori", style = txt(22f, FontWeight.Bold, Color.White))
-                Text("Scannez le QR code d’un chauffeur ou ajoutez-le en favori après une course.", style = txt(15f, color = rgb(0x94A3B8)), modifier = Modifier.padding(top = 4.dp))
+                Text("Scannez le QR code d’un chauffeur ou ajoutez-le en favori après une course.", style = txt(15f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 4.dp))
             }
             else -> {
                 val d = driver!!
@@ -251,7 +251,7 @@ fun FavoriteView(showBack: Boolean = true) {
                         Avatar(d.s("name"), d.s("avatar"), 56)
                         Column {
                             Text(d.s("name").ifEmpty { "Chauffeur StrasDrive" }, style = txt(20f, FontWeight.Bold, Color.White))
-                            if (d.present("rating")) Text("★ ${String.format(java.util.Locale.FRANCE, "%.1f", d.d("rating"))}", style = txt(15f, color = rgb(0x94A3B8)))
+                            if (d.present("rating")) Text("★ ${String.format(java.util.Locale.FRANCE, "%.1f", d.d("rating"))}", style = txt(15f, color = rgb(0xA4A9B4)))
                         }
                     }
                     val v = d.o("vehicle")
@@ -324,7 +324,7 @@ fun BecomeDriverView() {
         if (loading) LoadingBox()
         ErrorText(error)
         if (status.isNotEmpty()) {
-            SdCard { Text(if (status == "pending") "Votre candidature est en cours d’examen." else "Statut de votre candidature : $status.", style = txt(15f, color = Theme.gold)) }
+            SdCard { Text(if (status == "pending") "Votre candidature est en cours d’examen." else "Statut de votre candidature : $status.", style = txt(15f, color = Theme.accent)) }
         } else if (!loading) {
             Text("Confirmez que vous possédez tous les documents obligatoires :", style = txt(15f, color = Theme.muted))
             for (spec in driverDocSpecs.filter { it.type != "technical_inspection" }) {
@@ -539,7 +539,7 @@ fun RatingsView() {
             SdCard { Text("Vos notes s’affichent après ${data.i("threshold")} courses notées (${data.i("count")} pour l’instant).", style = txt(15f, color = Theme.muted)) }
         } else if (!data.isEmptyJson()) {
             SdCard {
-                Text("★ ${String.format(Locale.FRANCE, "%.2f", data.d("average"))}", style = txt(34f, FontWeight.Bold, Theme.gold))
+                Text("★ ${String.format(Locale.FRANCE, "%.2f", data.d("average"))}", style = txt(34f, FontWeight.Bold, Theme.accent))
                 Text("${data.i("count")} courses notées", style = txt(15f, color = Theme.muted))
             }
             for (row in data.a("distribution")) SdCard { InfoRow("${row.i("stars")} étoiles", "${row.i("count")}") }

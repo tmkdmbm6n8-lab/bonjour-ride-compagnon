@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { FREE_WAIT_SECONDS, MAX_PAID_WAIT_SECONDS, pickupWaiting } from "@/lib/ride-waiting";
 import { money } from "@/components/ui/bits";
 
-export default function PickupWaitingTimer({ arrivedAt, rate = 0, onNoShow, disabled }) {
+export default function PickupWaitingTimer({ arrivedAt, rate = 0, payColor = "#3fbf87", onNoShow, disabled }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -15,9 +15,9 @@ export default function PickupWaitingTimer({ arrivedAt, rate = 0, onNoShow, disa
   const free = billable && wait.seconds < FREE_WAIT_SECONDS;
   const ready = wait.seconds >= FREE_WAIT_SECONDS + MAX_PAID_WAIT_SECONDS;
   const stages = [
-    { label: "Gratuite", color: "#dfbc79", progress: Math.min(1, wait.seconds / FREE_WAIT_SECONDS) },
-    { label: "Payante", color: "#e99a46", progress: wait.billableSeconds / MAX_PAID_WAIT_SECONDS },
-    { label: "Délai terminé", color: "#4ade80", progress: ready ? 1 : 0 },
+    { label: "Gratuite", color: "#ffffff", progress: Math.min(1, wait.seconds / FREE_WAIT_SECONDS) },
+    { label: "Payante", color: payColor, progress: wait.billableSeconds / MAX_PAID_WAIT_SECONDS },
+    { label: "Délai terminé", color: payColor, progress: ready ? 1 : 0 },
   ];
   const elapsedClock = `${String(Math.floor(wait.seconds / 60)).padStart(2, "0")}:${String(wait.seconds % 60).padStart(2, "0")}`;
   return (

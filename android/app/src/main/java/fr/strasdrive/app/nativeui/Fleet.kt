@@ -83,15 +83,15 @@ private fun matches(text: String, query: String) = plain(text).contains(plain(qu
 private fun hours(h: Double) = "%.1f".format(java.util.Locale.US, h).replace('.', ',')
 
 private enum class FleetPage(val title: String, val section: String, val subtitle: String, val accent: Color, val icon: ImageVector) {
-    HOME("Accueil", "Pilotage", "L’activité de votre flotte en temps réel", rgb(0xEAB308), Lucide.LayoutDashboard),
-    MAP("Carte en direct", "Pilotage", "Position de vos chauffeurs en ligne", rgb(0x22D3EE), Lucide.MapPin),
-    DRIVERS("Chauffeurs", "Équipe", "Invitez, suivez et gérez vos chauffeurs", rgb(0xF59E0B), Lucide.Users),
-    VEHICLES("Véhicules", "Équipe", "Votre parc et les attributions", rgb(0x38BDF8), Lucide.Car),
-    REVENUE("Revenus", "Argent", "Montants TTC, TVA 10 % et revenus des chauffeurs", rgb(0x34D399), Lucide.Wallet),
-    STATS("Performances", "Argent", "Courses et heures en ligne par chauffeur ou véhicule", rgb(0x818CF8), Lucide.ChartColumn),
-    NEWS("Messagerie", "Société", "Messages de StrasDrive", rgb(0x2DD4BF), Lucide.Mail),
-    DOCUMENTS("Documents", "Société", "Pièces obligatoires de la société et leurs échéances", rgb(0xFB7185), Lucide.FileText),
-    ACCOUNT("Compte société", "Société", "Informations et accès de votre compte", rgb(0xA78BFA), Lucide.Settings),
+    HOME("Accueil", "Pilotage", "L’activité de votre flotte en temps réel", rgb(0xFFFFFF), Lucide.LayoutDashboard),
+    MAP("Carte en direct", "Pilotage", "Position de vos chauffeurs en ligne", rgb(0xFFFFFF), Lucide.MapPin),
+    DRIVERS("Chauffeurs", "Équipe", "Invitez, suivez et gérez vos chauffeurs", rgb(0xE9A23B), Lucide.Users),
+    VEHICLES("Véhicules", "Équipe", "Votre parc et les attributions", rgb(0xFFFFFF), Lucide.Car),
+    REVENUE("Revenus", "Argent", "Montants TTC, TVA 10 % et revenus des chauffeurs", rgb(0x3FBF87), Lucide.Wallet),
+    STATS("Performances", "Argent", "Courses et heures en ligne par chauffeur ou véhicule", rgb(0xFFFFFF), Lucide.ChartColumn),
+    NEWS("Messagerie", "Société", "Messages de StrasDrive", rgb(0xFFFFFF), Lucide.Mail),
+    DOCUMENTS("Documents", "Société", "Pièces obligatoires de la société et leurs échéances", rgb(0xFF5C5C), Lucide.FileText),
+    ACCOUNT("Compte société", "Société", "Informations et accès de votre compte", rgb(0xFFFFFF), Lucide.Settings),
 }
 
 private fun docState(d: Json?): String {
@@ -244,7 +244,7 @@ fun FleetSpace() {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(name, style = txt(13f, FontWeight.SemiBold, Theme.gold))
+                    Text(name, style = txt(13f, FontWeight.SemiBold, Theme.accent))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(page.icon, null, tint = page.accent, modifier = Modifier.size(15.dp))
                         Text(page.section.uppercase(), style = txt(11.5f, FontWeight.Bold, page.accent))
@@ -281,8 +281,8 @@ fun FleetSpace() {
                 Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = tap),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
-                Icon(icon, null, tint = if (on) Theme.gold else Theme.muted, modifier = Modifier.size(20.dp))
-                Text(title, style = txt(11f, FontWeight.SemiBold, if (on) Theme.gold else Theme.muted))
+                Icon(icon, null, tint = if (on) Theme.accent else Theme.muted, modifier = Modifier.size(20.dp))
+                Text(title, style = txt(11f, FontWeight.SemiBold, if (on) Theme.accent else Theme.muted))
             }
             val main = listOf(FleetPage.HOME to "Accueil", FleetPage.DRIVERS to "Équipe", FleetPage.VEHICLES to "Autos", FleetPage.REVENUE to "Revenus")
             for ((p, title) in main) tab(title, p.icon, page == p) { go(p) }
@@ -427,7 +427,7 @@ private fun VehiclesPage(f: Json, busy: Boolean, filter: String, setFilter: (Str
                     Text(v.s("model").ifEmpty { v.s("plate") }, style = txt(16f, FontWeight.SemiBold))
                     Note(v.s("plate"))
                 }
-                Pill(if (v.b("taken")) drivers.firstOrNull { it.s("id") == v.s("driver") }?.s("name") ?: "Attribué" else if (usable(v)) "Disponible" else if (v.s("status") == "refused") "Refusé" else "En vérification", if (v.b("taken")) Theme.gold else if (usable(v)) Theme.ok else Theme.warning)
+                Pill(if (v.b("taken")) drivers.firstOrNull { it.s("id") == v.s("driver") }?.s("name") ?: "Attribué" else if (usable(v)) "Disponible" else if (v.s("status") == "refused") "Refusé" else "En vérification", if (v.b("taken")) Theme.accent else if (usable(v)) Theme.ok else Theme.warning)
             }
             if (v.s("status") == "refused") { Gap(6); Note("Motif : ${v.s("reason")}. Corrigez la plaque pour la renvoyer.", Theme.warning) }
             Gap(6)
@@ -521,7 +521,7 @@ private fun ReportPage(stats: Boolean, fleetName: String, desk: Json?, setDesk: 
                 Text(l.label, style = txt(16f, FontWeight.SemiBold))
                 Note("${l.trips} courses" + if (stats) " · ${hours(l.hours)} h en ligne" else "")
             }
-            Text(euro(l.net), style = txt(16f, FontWeight.Bold, Theme.gold))
+            Text(euro(l.net), style = txt(16f, FontWeight.Bold, Theme.accent))
         }
     }
 }
@@ -667,12 +667,12 @@ fun FleetInvitationBanner(open: () -> Unit) {
     var name by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { try { FleetAPI.fleet("view").let { if (it.s("role") == "invited") name = it.s("name", "Une flotte") } } catch (_: Exception) { } }
     if (name.isNotEmpty()) Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.gold.copy(alpha = 0.12f))
-            .border(1.dp, Theme.gold, RoundedCornerShape(16.dp)).clickable(onClick = open).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.accent.copy(alpha = 0.12f))
+            .border(1.dp, Theme.accent, RoundedCornerShape(16.dp)).clickable(onClick = open).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text("Invitation à rejoindre une flotte", style = txt(15.5f, FontWeight.Bold, Color.White))
-        Text("$name · Répondre", style = txt(13.5f, color = Theme.gold))
+        Text("$name · Répondre", style = txt(13.5f, color = Theme.accent))
     }
 }
 
@@ -714,7 +714,7 @@ fun FleetMemberView() {
                         Gap(8)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text(v.s("model").ifEmpty { v.s("plate") }, style = txt(16f, FontWeight.SemiBold)); Note(v.s("plate")) }
-                            Pill(if (own) "Votre véhicule" else if (v.b("taken")) "Occupé" else if (usable(v)) "Disponible" else "En vérification", if (own) Theme.gold else if (v.b("taken") || !usable(v)) Theme.muted else Theme.ok)
+                            Pill(if (own) "Votre véhicule" else if (v.b("taken")) "Occupé" else if (usable(v)) "Disponible" else "En vérification", if (own) Theme.accent else if (v.b("taken") || !usable(v)) Theme.muted else Theme.ok)
                         }
                         if (own) { Gap(10); GoldButton("Libérer", filled = false, enabled = !busy) { act("release", json("id" to v.s("id"), "driver" to me)) } }
                         else if (!mine && !v.b("taken") && usable(v)) { Gap(10); GoldButton("Choisir", enabled = !busy) { act("claim", json("id" to v.s("id"))) } }

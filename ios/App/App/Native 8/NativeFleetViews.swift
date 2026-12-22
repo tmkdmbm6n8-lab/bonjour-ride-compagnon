@@ -90,20 +90,8 @@ private enum FleetPage: String, CaseIterable, Identifiable {
         case .account: return "Informations et accès de votre compte"
         }
     }
-    var accent: Color {
-        func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r / 255, green: g / 255, blue: b / 255) }
-        switch self {
-        case .home: return c(234, 179, 8)
-        case .map: return c(34, 211, 238)
-        case .drivers: return c(245, 158, 11)
-        case .vehicles: return c(56, 189, 248)
-        case .revenue: return c(52, 211, 153)
-        case .stats: return c(129, 140, 248)
-        case .news: return c(45, 212, 191)
-        case .documents: return c(251, 113, 133)
-        case .account: return c(167, 139, 250)
-        }
-    }
+    /// Même blanc pour toutes les rubriques, comme dans le reste de l'app.
+    var accent: Color { Theme.accent }
 }
 
 private struct FleetPill: View {
@@ -127,7 +115,7 @@ private struct FleetNote: View {
 }
 
 private struct FleetLoading: View {
-    var body: some View { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold)).padding(40) }
+    var body: some View { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.accent)).padding(40) }
 }
 
 /// Indicateur du haut de page (mêmes chiffres que sur le site).
@@ -251,7 +239,7 @@ struct FleetSpaceView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.gold)
+                        Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
                         Label(page.section.uppercased(), systemImage: page.icon).font(.system(size: 11.5, weight: .bold)).foregroundColor(page.accent)
                         Text(page.rawValue).font(.system(size: 30, weight: .bold)).foregroundColor(.white)
                         Text(page.subtitle).font(.system(size: 14.5)).foregroundColor(Theme.muted)
@@ -316,7 +304,7 @@ struct FleetSpaceView: View {
                 Image(systemName: icon).font(.system(size: 18))
                 Text(title).font(.system(size: 11, weight: .semibold))
             }
-            .foregroundColor(on ? Theme.gold : Theme.muted).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
+            .foregroundColor(on ? Theme.accent : Theme.muted).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
@@ -326,7 +314,7 @@ struct FleetSpaceView: View {
                 HStack {
                     Text(name).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
                     Spacer()
-                    Button("Fermer") { menu = false }.foregroundColor(Theme.gold)
+                    Button("Fermer") { menu = false }.foregroundColor(Theme.accent)
                 }.padding(.bottom, 8)
                 ForEach(["Pilotage", "Équipe", "Argent", "Société"], id: \.self) { section in
                     Text(section).font(.system(size: 13)).foregroundColor(Theme.muted).padding(.top, 10)
@@ -552,10 +540,10 @@ private struct FleetVehiclesPage: View {
                         }
                         Spacer()
                         FleetPill(text: state(v, drivers),
-                                  color: v.b("taken") ? Theme.gold : usable(v) ? Theme.ok : Color.orange)
+                                  color: v.b("taken") ? Theme.accent : usable(v) ? Theme.ok : Theme.warning)
                     }
                     if v.s("status") == "refused" {
-                        Text("Motif : \(v.s("reason")). Corrigez la plaque pour la renvoyer.").font(.system(size: 13)).foregroundColor(.orange)
+                        Text("Motif : \(v.s("reason")). Corrigez la plaque pour la renvoyer.").font(.system(size: 13)).foregroundColor(Theme.warning)
                     }
                     if !vehicleFacts(specs).isEmpty { FleetNote(text: vehicleFacts(specs)) }
                     if editing == v.s("id") {
@@ -674,7 +662,7 @@ private struct FleetReportPage: View {
                             Text("\(g.trips) courses" + (stats ? " · \(hoursText(g.hours)) h en ligne" : "")).font(.system(size: 13)).foregroundColor(Theme.muted)
                         }
                         Spacer()
-                        Text(euro(g.net)).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.gold)
+                        Text(euro(g.net)).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.accent)
                     }
                 }
             }
@@ -793,14 +781,14 @@ private struct FleetDocumentCard: View {
                 HStack {
                     FleetHeading(text: kind)
                     Spacer()
-                    FleetPill(text: state, color: ["À déposer", "Refusé", "Expiré"].contains(state) ? Theme.danger : state == "Expire bientôt" ? .orange : Theme.ok)
+                    FleetPill(text: state, color: ["À déposer", "Refusé", "Expiré"].contains(state) ? Theme.danger : state == "Expire bientôt" ? Theme.warning : Theme.ok)
                 }
                 if let f = file {
                     FleetNote(text: [f.s("name"), f.s("review"), f.s("reason"), f.s("expiry").isEmpty ? "" : "Échéance \(frenchDay(f.s("expiry")))"].filter { !$0.isEmpty }.joined(separator: " · "))
                     Button("Télécharger") { run { try await download() } }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
                 }
                 Button(picked?.lastPathComponent ?? "Choisir un PDF · 2 Mo maximum") { picking = true }.buttonStyle(GoldButtonStyle(filled: false))
-                Toggle("Indiquer une échéance", isOn: $hasExpiry).foregroundColor(Theme.text).tint(Theme.gold)
+                Toggle("Indiquer une échéance", isOn: $hasExpiry).foregroundColor(Theme.text).tint(Theme.ok)
                 if hasExpiry {
                     DatePicker("Échéance", selection: $expiry, displayedComponents: .date).foregroundColor(Theme.text).environment(\.locale, Locale(identifier: "fr_FR"))
                 }
@@ -852,13 +840,13 @@ struct FleetInvitationBanner: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Invitation à rejoindre une flotte").font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
-                            Text("\(name) · Répondre").font(.system(size: 13.5)).foregroundColor(Theme.gold)
+                            Text("\(name) · Répondre").font(.system(size: 13.5)).foregroundColor(Theme.accent)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundColor(Theme.gold)
+                        Image(systemName: "chevron.right").foregroundColor(Theme.accent)
                     }
-                    .padding(16).background(Theme.goldSoft).clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.gold, lineWidth: 1))
+                    .padding(16).background(Theme.accentSoft).clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.accent, lineWidth: 1))
                 }.buttonStyle(.plain)
             } else { Color.clear.frame(height: 0) }
         }
@@ -916,7 +904,7 @@ struct FleetMemberView: View {
                             Text(v.s("plate")).font(.system(size: 13)).foregroundColor(Theme.muted)
                         }
                         Spacer()
-                        FleetPill(text: isMine ? "Votre véhicule" : v.b("taken") ? "Occupé" : usable(v) ? "Disponible" : "En vérification", color: isMine ? Theme.gold : v.b("taken") || !usable(v) ? Theme.muted : Theme.ok)
+                        FleetPill(text: isMine ? "Votre véhicule" : v.b("taken") ? "Occupé" : usable(v) ? "Disponible" : "En vérification", color: isMine ? Theme.accent : v.b("taken") || !usable(v) ? Theme.muted : Theme.ok)
                     }
                     if isMine {
                         Button("Libérer") { act("release", ["id": v.s("id"), "driver": f.s("me")]) }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)

@@ -34,7 +34,7 @@ struct NativeRootView: View {
         }
         .environmentObject(session)
         .preferredColorScheme(.dark)
-        .accentColor(Theme.gold)
+        .accentColor(Theme.accent)
         .onAppear {
             Task {
                 StartupCover.shared.advance(to: 0.35)
@@ -70,7 +70,7 @@ enum NativeHost {
         presented = true
         let host = UIHostingController(rootView: NativeRootView())
         host.modalPresentationStyle = .fullScreen
-        host.view.backgroundColor = UIColor(red: 11 / 255, green: 13 / 255, blue: 18 / 255, alpha: 1)
+        host.view.backgroundColor = UIColor(Theme.bg)
         hosting = host
         DispatchQueue.main.async { root.present(host, animated: false) }
     }
@@ -113,7 +113,7 @@ enum NativeHost {
         button.setTitle("‹  Retour à l’app", for: .normal)
         button.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
         button.setTitleColor(.black, for: .normal)
-        button.backgroundColor = UIColor(red: 0.96, green: 0.72, blue: 0, alpha: 1)
+        button.backgroundColor = .white
         button.layer.cornerRadius = 18
         button.contentEdgeInsets = UIEdgeInsets(top: 9, left: 16, bottom: 9, right: 16)
         button.translatesAutoresizingMaskIntoConstraints = false

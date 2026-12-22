@@ -595,11 +595,11 @@ class NavEngine(private val context: Context) {
 
 // MARK: Écran du guidage
 
-// Noir et blanc ; le vert (départ, paiement) et le rouge (dépôt, annuler) sont les seules couleurs.
-private val sheetBg = rgb(0x0B0B0D)
+// Noir et blanc ; le vert (départ, espèces), le bleu (carte) et le rouge (dépôt, annuler) sont les seules couleurs.
+private val sheetBg = rgb(0x000000)
 private val priceColor = rgb(0xFFFFFF)
 private val mainBg = rgb(0xFFFFFF)
-private val mainText = rgb(0x0B0B0D)
+private val mainText = rgb(0x000000)
 private val surface = rgb(0x1A1A1D)
 private val lineColor = rgb(0x2F2F33)
 private val plain = rgb(0xFFFFFF)
@@ -728,7 +728,7 @@ fun GuidanceScreen(model: GuidanceModel) {
 @Composable
 private fun RoundNavButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, highlight: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(49.dp).clip(CircleShape).background(rgb(0x0B0B0D)).border(1.5.dp, if (highlight) priceColor else rgb(0x2F2F33), CircleShape).clickable(onClick = onClick),
+        Modifier.size(49.dp).clip(CircleShape).background(rgb(0x000000)).border(1.5.dp, if (highlight) priceColor else rgb(0x2F2F33), CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }
@@ -797,7 +797,7 @@ private fun GuidanceSheet(
                 }
             }
             Text(euro(model.ride.o("fare").d("driverEarnings")), style = txt(24f, FontWeight.Black, priceColor), maxLines = 1)
-            Icon(if (cash) Icons.Filled.Payments else Icons.Filled.CreditCard, if (cash) "Paiement en espèces" else "Paiement par carte", tint = payGreen, modifier = Modifier.size(22.dp))
+            Icon(if (cash) Icons.Filled.Payments else Icons.Filled.CreditCard, if (cash) "Paiement en espèces" else "Paiement par carte", tint = Theme.payment(cash), modifier = Modifier.size(22.dp))
             Box(Modifier.size(42.dp).clip(CircleShape).background(surface).border(1.dp, lineColor, CircleShape).clickable(onClick = toggleDetails), contentAlignment = Alignment.Center) {
                 Icon(if (detailsOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, "Détails", tint = plain)
             }
@@ -822,7 +822,7 @@ private fun GuidanceSheet(
         if (model.status == "arrived") {
             val arrivedAt = parseIso(model.ride.s("arrived_at").ifEmpty { model.ride.s("arrivedAt") })
             val elapsed = max(0, ((now - (arrivedAt?.time ?: now)) / 1000).toInt())
-            WaitingBars(elapsed)
+            WaitingBars(elapsed, Theme.payment(cash))
             if (elapsed >= 420) {
                 Box(
                     Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1A1D)).border(1.5.dp, rgb(0x2F2F33), RoundedCornerShape(16.dp))
@@ -876,9 +876,9 @@ private fun AddressDetail(icon: androidx.compose.ui.graphics.vector.ImageVector,
     }
 }
 
-/** Attente chez le passager : 2 min gratuites (jaune) · 5 min payantes (orange) · délai terminé (vert). */
+/** Attente chez le passager : 2 min gratuites (blanc) · 5 min payantes puis délai terminé (couleur du paiement). */
 @Composable
-private fun WaitingBars(elapsed: Int) {
+private fun WaitingBars(elapsed: Int, pay: Color) {
     val free = 120; val paid = 300
     val p1 = min(1f, elapsed / free.toFloat())
     val p2 = min(1f, max(0f, (elapsed - free) / paid.toFloat()))
@@ -890,7 +890,7 @@ private fun WaitingBars(elapsed: Int) {
             Text(String.format(java.util.Locale.FRANCE, "%02d:%02d", elapsed / 60, elapsed % 60), style = txt(20f, FontWeight.Medium, Color.White).copy(fontFamily = FontFamily.Monospace))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((p, c) in listOf(p1 to rgb(0xFFFFFF), p2 to rgb(0xE9A23B), p3 to rgb(0x3FBF87))) {
+            for ((p, c) in listOf(p1 to rgb(0xFFFFFF), p2 to pay, p3 to pay)) {
                 Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(rgb(0x393B42))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(CircleShape).background(c))
                 }

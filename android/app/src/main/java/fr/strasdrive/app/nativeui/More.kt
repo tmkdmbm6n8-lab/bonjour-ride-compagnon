@@ -149,7 +149,7 @@ fun VehicleView() {
                 Text(car.s("plate"), style = txt(14f, color = Theme.muted))
                 if (status == "approved") Text(vehicleFacts(request.o("specs")), style = txt(14f, color = Theme.muted))
             }
-            if (status == "pending") Text("Plaque ${request.s("plate")} en cours de vérification. Vous serez prévenu dès qu’elle est validée." + if (has) " Vous pouvez continuer à rouler avec votre véhicule actuel." else "", style = txt(15f, color = Theme.gold))
+            if (status == "pending") Text("Plaque ${request.s("plate")} en cours de vérification. Vous serez prévenu dès qu’elle est validée." + if (has) " Vous pouvez continuer à rouler avec votre véhicule actuel." else "", style = txt(15f, color = Theme.accent))
             if (status == "refused") Text("Plaque ${request.s("plate")} refusée : ${request.s("reason")}", style = txt(15f, color = Theme.danger))
             if (editing || !(has || status == "pending")) {
                 Field("Plaque d’immatriculation (AB-123-CD)", plate, { plate = it.uppercase() })
@@ -201,11 +201,11 @@ fun DocumentsView() {
     }
     LaunchedEffect(Unit) { load() }
     fun label(s: String) = when (s) { "approved" -> "Validé"; "pending" -> "En vérification"; "rejected" -> "Refusé"; "expired" -> "Expiré"; else -> s }
-    fun color(s: String) = when (s) { "approved" -> Theme.ok; "rejected", "expired" -> Theme.danger; else -> Theme.gold }
+    fun color(s: String) = when (s) { "approved" -> Theme.ok; "rejected", "expired" -> Theme.danger; else -> Theme.accent }
     Screen("Mes documents") {
         if (loading) LoadingBox()
         ErrorText(error)
-        if (problem.isNotEmpty()) SdCard { Text(problem, style = txt(14f, color = Theme.gold)) }
+        if (problem.isNotEmpty()) SdCard { Text(problem, style = txt(14f, color = Theme.accent)) }
         for (spec in driverDocSpecs) {
             val current = docs.firstOrNull { it.s("type") == spec.type }
             SdCard {
@@ -340,17 +340,17 @@ fun PrivateClientsView() {
     val qrImage = remember(qrLink) { if (qrLink.isEmpty()) null else qrBitmap(qrLink) }
     val canPreview = goldActive && qrImage != null
     Column(
-        Modifier.fillMaxSize().background(rgb(0x0C0A09)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Text("Votre clientèle privée", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f).padding(top = 4.dp))
             Box(
-                Modifier.size(44.dp).alpha(if (canPreview) 1f else 0.5f).clip(CircleShape).background(rgb(0x1C1917)).border(1.dp, Theme.cardLine, CircleShape)
+                Modifier.size(44.dp).alpha(if (canPreview) 1f else 0.5f).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, CircleShape)
                     .clickable(enabled = canPreview) { preview = true },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Lucide.QrCode, "Afficher mon QR code", tint = rgb(0xFDE68A), modifier = Modifier.size(22.dp)) }
+            ) { Icon(Lucide.QrCode, "Afficher mon QR code", tint = rgb(0xFFFFFF), modifier = Modifier.size(22.dp)) }
         }
         if (error.isEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.card).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).padding(20.dp)) {
@@ -359,7 +359,7 @@ fun PrivateClientsView() {
                 val clients = data?.a("clients")
                 when {
                     clients == null -> Text("Chargement…", style = txt(13.6f, color = Theme.muted), modifier = Modifier.padding(top = 12.dp))
-                    clients.isEmpty() -> Text("Vous n’avez pas encore de client privé.", style = txt(13.6f, color = rgb(0x94A3B8)), modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
+                    clients.isEmpty() -> Text("Vous n’avez pas encore de client privé.", style = txt(13.6f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
                     else -> Column(Modifier.padding(top = 16.dp).alpha(if (goldActive) 1f else 0.55f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (c in clients) {
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.03f)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(14.dp)) {
@@ -436,13 +436,13 @@ fun DiscoverView() {
         goldError = ""
         try { gold = NativeAPI.call("GET", "/drivers/me/gold").o("gold").b("active") } catch (e: Exception) { goldError = e.userMessage() }
     }
-    val page = Modifier.fillMaxSize().background(rgb(0x0C0A09)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+    val page = Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
         .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 24.dp)
     when {
         goldError.isNotEmpty() -> Column(page, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White)); ErrorText(goldError); GoldButton("Réessayer", filled = false, fill = false) { goldTry++ }
         }
-        gold == null -> Box(Modifier.fillMaxSize().background(rgb(0x0C0A09))) { LoadingBox() }
+        gold == null -> Box(Modifier.fillMaxSize().background(rgb(0x000000))) { LoadingBox() }
         gold == false -> Column(page, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White))
             Text("Les arrivées en gare et à l’aéroport sont incluses dans StrasDrive Gold.", style = txt(15f))
@@ -488,44 +488,44 @@ private fun TrafficPage(page: Modifier) {
         it.s("kind") == kind && it.s("direction") == direction && it.s("status") != "completed" && it.s("status") != "cancelled" &&
             (parseIso(it.s("actual").ifEmpty { it.s("estimated").ifEmpty { it.s("scheduled") } })?.time ?: 0L) > now
     }
-    val gold = rgb(0xEAB308)
+    val gold = rgb(0xFFFFFF)
     Column(page, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f))
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).clickable { tick++ },
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).clickable { tick++ },
                 contentAlignment = Alignment.Center,
             ) { Icon(Lucide.RefreshCw, "Actualiser les flux", tint = Color.White, modifier = Modifier.size(20.dp)) }
         }
         // Aéroport / Gare (.drv-traffic-tabs).
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).padding(5.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).padding(5.dp)) {
             for ((k, label, icon) in listOf(Triple("flight", "Aéroport d'Entzheim", Lucide.Plane), Triple("train", "Gare Centrale", Lucide.TrainFront))) {
                 val on = kind == k
                 Row(
-                    Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(20.dp)).background(if (on) rgb(0x292524) else Color.Transparent).clickable { kind = k }
+                    Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(20.dp)).background(if (on) rgb(0x242428) else Color.Transparent).clickable { kind = k }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
-                    Icon(icon, null, tint = if (on) gold else rgb(0xA8A29E), modifier = Modifier.size(18.dp))
-                    Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) gold else rgb(0xD6D3D1)), textAlign = TextAlign.Center)
+                    Icon(icon, null, tint = if (on) gold else rgb(0xA4A9B4), modifier = Modifier.size(18.dp))
+                    Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) gold else rgb(0xA4A9B4)), textAlign = TextAlign.Center)
                 }
             }
         }
         Row(
-            Modifier.clip(CircleShape).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Icon(Lucide.Clock, null, tint = rgb(0xA8A29E), modifier = Modifier.size(14.dp))
-            Text("Aujourd'hui · ${formatDate(java.util.Date(), "EEEE d MMMM")}", style = txt(12.5f, color = rgb(0xD6D3D1)))
+            Icon(Lucide.Clock, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(14.dp))
+            Text("Aujourd'hui · ${formatDate(java.util.Date(), "EEEE d MMMM")}", style = txt(12.5f, color = rgb(0xA4A9B4)))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((d, label) in listOf("arrival" to "Arrivées", "departure" to "Départs")) {
                 val on = direction == d
                 Box(
-                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp)).background(if (on) rgb(0x2A2210) else rgb(0x1C1917))
+                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp)).background(if (on) rgb(0x1A1A1D) else rgb(0x1A1A1D))
                         .border(1.dp, if (on) gold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)).clickable { direction = d },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) Color.White else rgb(0x78716C))) }
+                ) { Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) Color.White else rgb(0x6F737C))) }
             }
         }
         if (changes.isNotEmpty()) {
@@ -545,14 +545,14 @@ private fun TrafficPage(page: Modifier) {
         if (data == null && error.isEmpty()) LoadingBox()
         if (data != null && items.isEmpty()) {
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1C1917)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 28.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 28.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("Aucun flux ${if (direction == "arrival") "d'arrivée" else "de départ"} répertorié pour le moment.", style = txt(15f, color = rgb(0xA8A29E)), textAlign = TextAlign.Center) }
+            ) { Text("Aucun flux ${if (direction == "arrival") "d'arrivée" else "de départ"} répertorié pour le moment.", style = txt(15f, color = rgb(0xA4A9B4)), textAlign = TextAlign.Center) }
         }
         for (item in items) {
             val isSaved = item.s("id") in saved
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1C1917)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp)),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(Modifier.weight(1f).clickable { selected = item }.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -562,21 +562,21 @@ private fun TrafficPage(page: Modifier) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(clock(item.s("scheduled")), style = txt(15f, FontWeight.Bold))
-                            if (item.s("estimated").isNotEmpty() && item.s("estimated") != item.s("scheduled")) Text(" → ${clock(item.s("estimated"))}", style = txt(15f, FontWeight.Bold, rgb(0xF59E0B)))
+                            if (item.s("estimated").isNotEmpty() && item.s("estimated") != item.s("scheduled")) Text(" → ${clock(item.s("estimated"))}", style = txt(15f, FontWeight.Bold, rgb(0xE9A23B)))
                             Spacer(Modifier.weight(1f))
                             val st = item.s("status")
-                            Text(item.s("statusText"), style = txt(11.5f, FontWeight.SemiBold, when (st) { "cancelled" -> rgb(0xF87171); "delayed" -> rgb(0xF59E0B); else -> rgb(0x4ADE80) }))
+                            Text(item.s("statusText"), style = txt(11.5f, FontWeight.SemiBold, when (st) { "cancelled" -> rgb(0xFF5C5C); "delayed" -> rgb(0xE9A23B); else -> rgb(0x3FBF87) }))
                         }
                         Text("${item.s("number")} · ${item.s("city").ifEmpty { "Strasbourg" }}", style = txt(14.5f, FontWeight.SemiBold, Color.White), modifier = Modifier.padding(top = 2.dp))
                         Text(listOfNotNull(item.s("carrier").ifEmpty { null }, item.s("platform").takeIf { it.isNotEmpty() }?.let { "Voie $it" }, item.s("terminal").takeIf { it.isNotEmpty() }?.let { "T$it" }).joinToString(" · "),
-                            style = txt(12.5f, color = rgb(0xA8A29E)))
+                            style = txt(12.5f, color = rgb(0xA4A9B4)))
                     }
                 }
                 Box(Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape).background(if (isSaved) gold.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f)).clickable {
                     saved = if (isSaved) saved - item.s("id") else (saved + item.s("id")).takeLast(300)
                     Prefs.setString(savedKey, saved.joinToString(","))
                 }, contentAlignment = Alignment.Center) {
-                    Icon(Lucide.Bookmark, if (isSaved) "Retirer" else "Enregistrer", tint = if (isSaved) gold else rgb(0xA8A29E), modifier = Modifier.size(16.dp))
+                    Icon(Lucide.Bookmark, if (isSaved) "Retirer" else "Enregistrer", tint = if (isSaved) gold else rgb(0xA4A9B4), modifier = Modifier.size(16.dp))
                 }
             }
         }

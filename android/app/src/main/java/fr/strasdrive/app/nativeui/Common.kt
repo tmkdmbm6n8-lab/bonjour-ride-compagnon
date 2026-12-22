@@ -98,7 +98,7 @@ fun PlaceSearchSheet(title: String, onDismiss: () -> Unit, onPick: (Place) -> Un
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BasicTextField(
                 value = query, onValueChange = { query = it; schedule(it) }, singleLine = true,
-                textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.gold),
+                textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.accent),
                 decorationBox = { inner ->
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.card).padding(14.dp)) {
                         if (query.isEmpty()) Text("Rechercher une adresse", style = txt(16f, color = Theme.muted))
@@ -167,7 +167,7 @@ fun OfflineBanner() {
         Text(
             "Hors connexion — certaines actions sont indisponibles",
             style = txt(13f, FontWeight.SemiBold, Color.Black),
-            modifier = Modifier.fillMaxWidth().background(Theme.gold).padding(vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().background(Theme.accent).padding(vertical = 6.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
@@ -189,7 +189,7 @@ fun statusLabel(s: String) = when (s) {
 fun statusColor(s: String) = when (s) {
     "completed" -> Theme.ok
     "cancelled" -> Theme.danger
-    else -> Theme.gold
+    else -> Theme.accent
 }
 
 // MARK: Journal de l'app (5 appuis sur « Menu » ou combinaison des boutons de volume)
@@ -204,7 +204,7 @@ fun AppLogSheet(onDismiss: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Journal de l'app", style = txt(20f, FontWeight.Bold), modifier = Modifier.weight(1f))
-                Icon(Icons.Filled.Share, "Partager le journal", tint = Theme.gold, modifier = Modifier.clickable { Browser.shareText(AppLog.asText) }.padding(8.dp))
+                Icon(Icons.Filled.Share, "Partager le journal", tint = Theme.accent, modifier = Modifier.clickable { Browser.shareText(AppLog.asText) }.padding(8.dp))
                 CloseCircle(onDismiss)
             }
             Segmented(listOf("tout" to "Tout", "error" to "Erreurs", "crash" to "Crashs"), filter) { filter = it }
@@ -241,7 +241,7 @@ fun StrasDriveLogo(modifier: Modifier = Modifier.size(34.dp)) {
             val road = Path().also { arc(it, 24f, 18f, -30.0, -270.0, true); arc(it, 24f, 30f, -90.0, 150.0, false) }
             val centre = Path().also { arc(it, 24f, 18f, -30.0, -270.0, true); arc(it, 24f, 30f, -90.0, 75.0, false) }
             drawRoundRect(
-                Brush.linearGradient(listOf(rgb(0x292524), rgb(0x0C0A09)), start = Offset(8f, 2f), end = Offset(40f, 46f)),
+                Color.Black,
                 size = Size(48f, 48f), cornerRadius = CornerRadius(14f),
             )
             drawRoundRect(rgb(0xFAFAF9, 0.08f), topLeft = Offset(0.5f, 0.5f), size = Size(47f, 47f), cornerRadius = CornerRadius(13.5f), style = Stroke(1f))
@@ -249,7 +249,6 @@ fun StrasDriveLogo(modifier: Modifier = Modifier.size(34.dp)) {
                 style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(centre, rgb(0x44403C), style = Stroke(1.2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.2f, 2.4f))))
             val c = Offset(22.96f, 35.91f)
-            drawCircle(Brush.radialGradient(listOf(rgb(0xEAB308, 0.35f), rgb(0xEAB308, 0f)), center = c, radius = 6f), radius = 6f, center = c)
             translate(c.x, c.y) {
                 rotate(100f, pivot = Offset.Zero) {
                     val arrow = Path().apply { moveTo(0f, -3.5f); lineTo(2.9f, 3f); lineTo(0f, 1.5f); lineTo(-2.9f, 3f); close() }

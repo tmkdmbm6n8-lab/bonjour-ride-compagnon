@@ -24,7 +24,7 @@
                                 </constraints>
                             </imageView>
                         </subviews>
-                        <color key="backgroundColor" red="0.054902" green="0.058824" blue="0.070588" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <color key="backgroundColor" red="0" green="0" blue="0" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="SD-logo-01" firstAttribute="centerX" secondItem="snD-IY-ifK" secondAttribute="centerX" id="SD-center-x"/>
                             <constraint firstItem="SD-logo-01" firstAttribute="centerY" secondItem="snD-IY-ifK" secondAttribute="centerY" id="SD-center-y"/>

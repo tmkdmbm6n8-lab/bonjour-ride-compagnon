@@ -128,10 +128,10 @@ struct MapPane: UIViewRepresentable {
 
 // MARK: - Fenêtres du site (même habillage)
 
-private let modalBg = Color(red: 16 / 255, green: 19 / 255, blue: 27 / 255)
-private let modalField = Color(red: 19 / 255, green: 23 / 255, blue: 34 / 255)
-private let modalLabel = Color(red: 190 / 255, green: 200 / 255, blue: 216 / 255)
-private let goldRing = Color(red: 226 / 255, green: 183 / 255, blue: 75 / 255)
+private let modalBg = Color(sd: 0x141416)
+private let modalField = Color(sd: 0x1A1A1D)
+private let modalLabel = Color(sd: 0xA4A9B4)
+private let ringLine = Color(sd: 0xFFFFFF)
 
 private struct ModalHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
@@ -154,8 +154,8 @@ struct WebModal<Content: View>: View {
                     Text(title).font(.system(size: 24, weight: .bold)).foregroundColor(.white)
                     Spacer()
                     Button(action: onClose) {
-                        Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).foregroundColor(Color(red: 1, green: 0.95, blue: 0.85))
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(goldRing.opacity(0.45), lineWidth: 1.2))
+                        Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).foregroundColor(Color(sd: 0xFFFFFF))
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(ringLine.opacity(0.45), lineWidth: 1.2))
                     }
                 }.padding(.horizontal, 20).padding(.vertical, 16)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
@@ -168,7 +168,7 @@ struct WebModal<Content: View>: View {
             }
             .background(modalBg)
             .clipShape(RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26).stroke(goldRing.opacity(0.28), lineWidth: 1.2))
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(ringLine.opacity(0.28), lineWidth: 1.2))
             .padding(.horizontal, 14)
         }
     }
@@ -182,7 +182,7 @@ private struct ModalPill: ButtonStyle {
             .font(.system(size: 18, weight: .semibold))
             .foregroundColor(outlined ? .white : (enabled ? .black : Color.white.opacity(0.4)))
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(outlined ? Color.clear : (enabled ? Theme.gold : Color(white: 0.06)))
+            .background(outlined ? Color.clear : (enabled ? Theme.accent : Color(white: 0.06)))
             .overlay(Capsule().stroke(outlined ? Color.white.opacity(0.18) : Color.clear, lineWidth: 1.2))
             .clipShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
@@ -238,7 +238,7 @@ struct FaqModal: View {
         ("Où trouver ma feuille de route ?", "Dès qu'une course est acceptée, le bouton \"Feuille de route\" s'affiche directement sur votre écran de navigation pour justification légale immédiate."),
         ("Quand sont versés mes gains ?", "Les virements automatiques sont émis chaque lundi à minuit directement sur votre compte bancaire."),
     ]
-    private let answer = Color(red: 150 / 255, green: 160 / 255, blue: 180 / 255)
+    private let answer = Color(sd: 0xA4A9B4)
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -249,8 +249,8 @@ struct FaqModal: View {
                         .lineLimit(1).minimumScaleFactor(0.75)
                     Spacer(minLength: 0)
                     Button(action: onClose) {
-                        Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).foregroundColor(Color(red: 1, green: 0.95, blue: 0.85))
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(goldRing.opacity(0.45), lineWidth: 1.2))
+                        Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).foregroundColor(Color(sd: 0xFFFFFF))
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(ringLine.opacity(0.45), lineWidth: 1.2))
                     }
                 }
                 .padding(.bottom, 2)
@@ -263,7 +263,7 @@ struct FaqModal: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(red: 23 / 255, green: 26 / 255, blue: 34 / 255))
+                    .background(Color(sd: 0x1A1A1D))
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
                 }
@@ -277,7 +277,7 @@ struct FaqModal: View {
                     Button(action: onClose) {
                         Text("Compris").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Color(red: 0.04, green: 0.04, blue: 0.05)).clipShape(Capsule())
+                            .background(Color(sd: 0x000000)).clipShape(Capsule())
                     }
                 }
                 .padding(.top, 6)
@@ -285,7 +285,7 @@ struct FaqModal: View {
             .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 18)
             .background(modalBg)
             .clipShape(RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26).stroke(goldRing.opacity(0.28), lineWidth: 1.2))
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(ringLine.opacity(0.28), lineWidth: 1.2))
             .padding(.horizontal, 6).padding(.bottom, 6)
         }
     }
@@ -330,16 +330,16 @@ struct DestinationModal: View {
             if status == nil {
                 Text(error.isEmpty ? "Chargement des activations…" : error).foregroundColor(error.isEmpty ? modalLabel : Theme.danger)
             } else {
-                Text("\(remaining) / 2 activations restantes aujourd’hui").font(.system(size: 20)).foregroundColor(Color(red: 130 / 255, green: 145 / 255, blue: 175 / 255))
+                Text("\(remaining) / 2 activations restantes aujourd’hui").font(.system(size: 20)).foregroundColor(Color(sd: 0xA4A9B4))
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(shortcuts, id: \.id) { s in
                         let selected = s.place != nil && (isActive ? status?.o("target").s("address") : target?.address) == s.place?.address
                         VStack(spacing: 6) {
-                            Image(systemName: s.icon).font(.system(size: 20)).foregroundColor(selected ? Theme.gold : Color(white: 0.85))
+                            Image(systemName: s.icon).font(.system(size: 20)).foregroundColor(selected ? Theme.accent : Color(white: 0.85))
                                 .frame(width: 58, height: 58)
-                                .background(selected ? Theme.gold.opacity(0.12) : Color(red: 24 / 255, green: 28 / 255, blue: 36 / 255))
+                                .background(selected ? Theme.accent.opacity(0.12) : Color(sd: 0x1A1A1D))
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.gold : Color.white.opacity(0.12), lineWidth: 1.4))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.accent : Color.white.opacity(0.12), lineWidth: 1.4))
                             Text(s.label).font(.system(size: 13.5)).foregroundColor(Color(white: 0.85)).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity)
@@ -348,7 +348,7 @@ struct DestinationModal: View {
                         .onLongPressGesture(minimumDuration: 0.5) { if s.id == "home" || s.id == "favorite" { editing = s.id; picking = true } }
                     }
                 }
-                Text("Appui long sur Maison ou Favori pour modifier l’adresse.").font(.system(size: 18)).foregroundColor(Color(red: 130 / 255, green: 145 / 255, blue: 175 / 255))
+                Text("Appui long sur Maison ou Favori pour modifier l’adresse.").font(.system(size: 18)).foregroundColor(Color(sd: 0xA4A9B4))
                 if isActive {
                     Text("Destination active").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
                     Text(status?.o("target").s("address") ?? "").foregroundColor(modalLabel)
@@ -436,7 +436,7 @@ struct DriverIdleView: View {
         if !model.driver.b("cashDebtExempt"), let balance = model.walletBalance, balance <= -20 {
             let blocked = balance < -25
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 18)).foregroundColor(Color(red: 1, green: 0.62, blue: 0.2))
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 18)).foregroundColor(Color(sd: 0xFFFFFF))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(blocked ? "Solde à régulariser" : "Courses en espèces suspendues")
                         .font(.system(size: 15, weight: .bold)).foregroundColor(.white)
@@ -448,9 +448,9 @@ struct DriverIdleView: View {
                 Spacer(minLength: 0)
             }
             .padding(12)
-            .background(Color(red: 0.24, green: 0.13, blue: 0.04).opacity(0.95))
+            .background(Color(sd: 0x242428).opacity(0.95))
             .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(red: 1, green: 0.62, blue: 0.2).opacity(0.6), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(sd: 0xFFFFFF).opacity(0.6), lineWidth: 1))
             .padding(.horizontal, 12).padding(.top, 8)
         }
     }
@@ -466,13 +466,13 @@ struct DriverIdleView: View {
                 Spacer()
                 HStack(alignment: .bottom) {
                     VStack(spacing: 14) {
-                        round("lightbulb", tint: Color(sd: 0xFDE68A), ring: Color.white.opacity(0.08)) { modal = "idea" }
-                        round("exclamationmark.triangle", tint: Color(sd: 0xFACC15), ring: Color(sd: 0xFACC15, alpha: 0.4)) { modal = "report" }
+                        round("lightbulb", tint: Color(sd: 0xFFFFFF), ring: Color.white.opacity(0.08)) { modal = "idea" }
+                        round("exclamationmark.triangle", tint: Color(sd: 0xFFFFFF), ring: Color(sd: 0xFFFFFF, alpha: 0.4)) { modal = "report" }
                         // SOS du site : rond 44 px, fond rgba(14,16,22,.88), bord rose 40 %, texte 12/800 #FDA4AF.
                         Button { modal = "sos" } label: {
-                            Text("SOS").font(.system(size: 12, weight: .heavy)).foregroundColor(Color(sd: 0xFDA4AF))
-                                .frame(width: 44, height: 44).background(Color(sd: 0x0E1016, alpha: 0.88)).clipShape(Circle())
-                                .overlay(Circle().stroke(Color(sd: 0xFB7185, alpha: 0.4), lineWidth: 1))
+                            Text("SOS").font(.system(size: 12, weight: .heavy)).foregroundColor(Color(sd: 0xFF5C5C))
+                                .frame(width: 44, height: 44).background(Color(sd: 0x141416, alpha: 0.88)).clipShape(Circle())
+                                .overlay(Circle().stroke(Color(sd: 0xFF5C5C, alpha: 0.4), lineWidth: 1))
                         }
                     }
                     Spacer()
@@ -490,7 +490,7 @@ struct DriverIdleView: View {
             overlayModal
         }
         .navigationBarHidden(true)
-        .sheet(isPresented: $supportOpen) { NavigationView { SupportView() }.accentColor(Theme.gold) }
+        .sheet(isPresented: $supportOpen) { NavigationView { SupportView() }.accentColor(Theme.accent) }
         .onAppear { loadGold(); statusOpen = false }
         .onChange(of: model.online) { _ in statusOpen = false }
     }
@@ -517,7 +517,7 @@ struct DriverIdleView: View {
         Button(action: action) {
             // Boutons latéraux du site : 44 px, fond rgba(14,16,22,.88), ombre.
             Image(systemName: icon).font(.system(size: 17)).foregroundColor(tint)
-                .frame(width: 44, height: 44).background(Color(sd: 0x0E1016, alpha: 0.88)).clipShape(Circle())
+                .frame(width: 44, height: 44).background(Color(sd: 0x141416, alpha: 0.88)).clipShape(Circle())
                 .overlay(Circle().stroke(ring, lineWidth: 1))
                 .shadow(color: Color.black.opacity(0.45), radius: 8, y: 4)
         }
@@ -526,7 +526,7 @@ struct DriverIdleView: View {
     private var bulbButton: some View {
         Button { modal = "idea" } label: {
             Image(systemName: "lightbulb.fill").font(.system(size: 16)).foregroundColor(.white)
-                .frame(width: Self.small, height: Self.small).background(Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.92)).clipShape(Circle())
+                .frame(width: Self.small, height: Self.small).background(Color(sd: 0x141416).opacity(0.92)).clipShape(Circle())
                 .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1.6))
                 .shadow(color: Color.white.opacity(0.65), radius: 7)
                 .frame(width: 44, height: 44).contentShape(Circle())
@@ -537,12 +537,12 @@ struct DriverIdleView: View {
         Button(action: action) {
             // .drv-island-btn : 34 px ; actif = fond or 20 %, bord #F3F4F6 et halo doré.
             Image(systemName: icon).font(.system(size: 15, weight: .regular))
-                .foregroundColor(active ? .white : Color(sd: 0x9CA3AF))
+                .foregroundColor(active ? .white : Color(sd: 0xA4A9B4))
                 .frame(width: 34, height: 34)
-                .background(active ? Color(sd: 0xD4A017, alpha: 0.2) : Color.white.opacity(0.06))
+                .background(active ? Color(sd: 0xFFFFFF, alpha: 0.2) : Color.white.opacity(0.06))
                 .clipShape(Circle())
-                .overlay(Circle().stroke(active ? Color(sd: 0xF3F4F6) : Color.white.opacity(0.1), lineWidth: 1.5))
-                .shadow(color: active ? Color(sd: 0xFACC15, alpha: 0.6) : .clear, radius: 7)
+                .overlay(Circle().stroke(active ? Color(sd: 0xFFFFFF) : Color.white.opacity(0.1), lineWidth: 1.5))
+                .shadow(color: active ? Color(sd: 0xFFFFFF, alpha: 0.6) : .clear, radius: 7)
                 .animation(.easeInOut(duration: 0.25), value: active)
                 .opacity(busy ? 0.6 : 1)
         }.disabled(busy)
@@ -563,11 +563,11 @@ struct DriverIdleView: View {
                         }
                     }
                     HStack(spacing: 5) {
-                        Circle().fill(model.online ? Color(sd: 0xFACC15) : Color(sd: 0x6B7280)).frame(width: 6, height: 6)
-                            .shadow(color: model.online ? Theme.gold.opacity(0.95) : .clear, radius: 3)
-                            .shadow(color: model.online ? Theme.gold.opacity(0.6) : .clear, radius: 7)
+                        Circle().fill(model.online ? Theme.ok : Color(sd: 0x6F737C)).frame(width: 6, height: 6)
+                            .shadow(color: model.online ? Theme.ok.opacity(0.95) : .clear, radius: 3)
+                            .shadow(color: model.online ? Theme.ok.opacity(0.6) : .clear, radius: 7)
                         Text(model.online ? "EN LIGNE" : "HORS LIGNE").font(.system(size: 10, weight: .semibold)).tracking(0.8)
-                            .foregroundColor(model.online ? Color(sd: 0xFACC15) : Color(sd: 0x9CA3AF))
+                            .foregroundColor(model.online ? Theme.ok : Color(sd: 0xA4A9B4))
                     }
                 }
                 Spacer()
@@ -578,7 +578,7 @@ struct DriverIdleView: View {
             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
             Button { withAnimation { showLast.toggle() } } label: {
                 VStack(spacing: 1) {
-                    Text(showLast ? "Dernière course" : "Aujourd'hui").font(.system(size: 12, weight: .medium)).foregroundColor(Color(sd: 0x9CA3AF))
+                    Text(showLast ? "Dernière course" : "Aujourd'hui").font(.system(size: 12, weight: .medium)).foregroundColor(Color(sd: 0xA4A9B4))
                     Text(euro(showLast ? model.lastRideEarnings : model.todayEarnings)).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
                 }
                 .frame(maxWidth: .infinity)
@@ -588,7 +588,7 @@ struct DriverIdleView: View {
         }
         // .drv-cockpit-hud du site : rayon 24, fond rgba(14,16,22,.78), bord blanc 8 %, ombre.
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color(sd: 0x0E1016, alpha: 0.92))
+        .background(Color(sd: 0x141416, alpha: 0.92))
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, y: 8)
@@ -611,23 +611,23 @@ struct DriverIdleView: View {
                         ZStack {
                             ForEach(0..<2, id: \.self) { i in
                                 let f = ringFrame(t, offset: i == 0 ? 0 : 4)
-                                Capsule().stroke(Color(sd: 0xFACC15), lineWidth: 2).frame(width: 93, height: 55)
+                                Capsule().stroke(Color(sd: 0xFFFFFF), lineWidth: 2).frame(width: 93, height: 55)
                                     .scaleEffect(f.0).opacity(f.1)
                             }
                         }
                     }
                 }
                 // .drv-go-btn : 93 × 55, dégradé #1F1B11 → #12100A, bord or 40 %, anneau #FACC15 2 px.
-                Capsule().stroke(Color(sd: 0xFACC15), lineWidth: 2).frame(width: 93, height: 55)
-                Capsule().fill(LinearGradient(colors: [Color(sd: 0x1F1B11), Color(sd: 0x12100A)], startPoint: .top, endPoint: .bottom)).frame(width: 87, height: 49)
-                Capsule().stroke(Color(sd: 0xFACC15, alpha: 0.4), lineWidth: 1).frame(width: 87, height: 49)
-                if model.busy { ProgressView() } else { Text("GO").font(.system(size: 16, weight: .heavy)).tracking(1).foregroundColor(Color(sd: 0xFACC15)) }
+                Capsule().stroke(Color(sd: 0xFFFFFF), lineWidth: 2).frame(width: 93, height: 55)
+                Capsule().fill(Color.white).frame(width: 87, height: 49)
+                Capsule().stroke(Color(sd: 0xFFFFFF, alpha: 0.4), lineWidth: 1).frame(width: 87, height: 49)
+                if model.busy { ProgressView().tint(.black) } else { Text("GO").font(.system(size: 16, weight: .heavy)).tracking(1).foregroundColor(.black) }
             }
             .frame(width: 130, height: 90).offset(y: -8)
         }.disabled(model.busy)
     }
 
-    private var stripColor: Color { Color(red: 12 / 255, green: 13 / 255, blue: 18 / 255) }
+    private var stripColor: Color { Color(sd: 0x141416) }
 
     private var onlineStrip: some View {
         let panelH = max(210, UIScreen.main.bounds.height * 0.5 - 150)
@@ -651,10 +651,10 @@ struct DriverIdleView: View {
             }.buttonStyle(PlainButtonStyle())
             if statusOpen {
                 VStack(spacing: 10) {
-                    Circle().fill(Theme.gold).frame(width: 7, height: 7).padding(.top, 14)
+                    Circle().fill(Theme.ok).frame(width: 7, height: 7).padding(.top, 14)
                     Text("Prêt pour votre prochaine course").font(.system(size: 15, weight: .medium)).foregroundColor(.white)
                     Text("Vous recevrez les nouvelles demandes ici. Vos clients privés peuvent voir votre position approximative tant que vous êtes en ligne.")
-                        .font(.system(size: 12)).foregroundColor(Color(red: 148 / 255, green: 163 / 255, blue: 184 / 255))
+                        .font(.system(size: 12)).foregroundColor(Color(sd: 0xA4A9B4))
                         .multilineTextAlignment(.center).frame(maxWidth: 320)
                     Spacer(minLength: 4)
                     Button { model.setOnline(false) } label: { PowerOrbit() }.disabled(model.busy)
@@ -679,9 +679,9 @@ struct DriverIdleView: View {
 
 // MARK: - Animations de l'état « en ligne » (identiques au site)
 
-/// Radar : 3 cercles, croix, balayage tournant (1 tour / 4 s), jaune #ffd329.
+/// Radar : 3 cercles, croix, balayage tournant (1 tour / 4 s), vert « en ligne ».
 struct SonarRadar: View {
-    private let c = Color(red: 1, green: 211 / 255, blue: 41 / 255)
+    private let c = Theme.ok
     var body: some View {
         TimelineView(.animation) { tl in
             let angle = (tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4) * 360
@@ -709,7 +709,7 @@ struct WaveSweep: View {
                 let active = phase > 0.68
                 let p = active ? (phase - 0.68) / 0.32 : 0
                 let x = (0.45 - 1.45 * p) * geo.size.width
-                LinearGradient(colors: [.clear, Color(red: 1, green: 0.83, blue: 0.16).opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [.clear, Theme.ok.opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing)
                     .frame(width: geo.size.width * 0.6)
                     .offset(x: x)
                     .opacity(active ? 1 - p * 0.6 : 0)
@@ -720,10 +720,10 @@ struct WaveSweep: View {
 
 /// Bouton rouge d'arrêt avec anneau orbital (arcs haut/bas, -60° ↔ 120°, 8 s).
 struct PowerOrbit: View {
-    private let red = Color(red: 248 / 255, green: 113 / 255, blue: 113 / 255)
+    private let red = Color(sd: 0xFF5C5C)
     var body: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [Color(red: 42 / 255, green: 11 / 255, blue: 14 / 255), Color(red: 24 / 255, green: 5 / 255, blue: 7 / 255)], startPoint: .top, endPoint: .bottom))
+            Circle().fill(LinearGradient(colors: [Color(sd: 0x2A0B0E), Color(sd: 0x141416)], startPoint: .top, endPoint: .bottom))
                 .frame(width: 72, height: 72)
             Circle().stroke(red.opacity(0.45), lineWidth: 1.5).frame(width: 72, height: 72)
             Image(systemName: "power").font(.system(size: 30, weight: .medium)).foregroundColor(red)
@@ -768,8 +768,7 @@ struct StrasDriveLogo: View {
             let k = min(size.width, size.height) / 48
             ctx.scaleBy(x: k, y: k)
             let tile = Path(roundedRect: CGRect(x: 0, y: 0, width: 48, height: 48), cornerRadius: 14, style: .continuous)
-            ctx.fill(tile, with: .linearGradient(Gradient(colors: [Color(hex: 0x292524), Color(hex: 0x0C0A09)]),
-                                                 startPoint: CGPoint(x: 8, y: 2), endPoint: CGPoint(x: 40, y: 46)))
+            ctx.fill(tile, with: .color(.black))
             ctx.stroke(Path(roundedRect: CGRect(x: 0.5, y: 0.5, width: 47, height: 47), cornerRadius: 13.5, style: .continuous),
                        with: .color(Color(hex: 0xFAFAF9).opacity(0.08)), lineWidth: 1)
             ctx.stroke(Self.road, with: .linearGradient(Gradient(colors: [Color(hex: 0xFAFAF9), Color(hex: 0xE7E5E4)]),
@@ -778,9 +777,6 @@ struct StrasDriveLogo: View {
             ctx.stroke(Self.centre, with: .color(Color(hex: 0x44403C)),
                        style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2.2, 2.4]))
             let c = CGPoint(x: 22.96, y: 35.91)
-            ctx.fill(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)),
-                     with: .radialGradient(Gradient(colors: [Color(hex: 0xEAB308).opacity(0.35), Color(hex: 0xEAB308).opacity(0)]),
-                                           center: c, startRadius: 0, endRadius: 6))
             var a = ctx
             a.translateBy(x: c.x, y: c.y); a.rotate(by: .degrees(100))
             var arrow = Path()

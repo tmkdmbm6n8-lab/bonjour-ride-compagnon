@@ -405,22 +405,22 @@ private struct CallPanel: View {
                 }
                 button("speaker.wave.2.fill", "Haut-parleur", on: center.speaker) { center.toggleSpeaker() }
                 Button { center.hangUp() } label: {
-                    Image(systemName: "phone.down.fill").font(.system(size: 20)).foregroundColor(.white).frame(width: 50, height: 50).background(Color.red).clipShape(Circle())
+                    Image(systemName: "phone.down.fill").font(.system(size: 20)).foregroundColor(.white).frame(width: 50, height: 50).background(Theme.danger).clipShape(Circle())
                 }.accessibilityLabel("Raccrocher")
             }
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(red: 0.08, green: 0.1, blue: 0.13))
+        .background(Theme.raised)
         .clipShape(RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.gold.opacity(0.55), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 1))
         .ignoresSafeArea()
     }
 
     private func button(_ icon: String, _ label: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             Image(systemName: icon).font(.system(size: 18)).foregroundColor(on ? .black : .white).frame(width: 46, height: 46)
-                .background(on ? Theme.gold : Color(white: 0.24)).clipShape(Circle())
+                .background(on ? Theme.accent : Color(white: 0.24)).clipShape(Circle())
         }.accessibilityLabel(label)
     }
 }

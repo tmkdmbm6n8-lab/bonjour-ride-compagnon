@@ -22,7 +22,7 @@ struct DriverPrefsView: View {
             Card {
                 Toggle(isOn: $acceptCash) {
                     Text("Accepter les paiements en espèces").foregroundColor(Theme.text)
-                }.toggleStyle(SwitchToggleStyle(tint: Theme.gold))
+                }.toggleStyle(SwitchToggleStyle(tint: Theme.ok))
             }
             Card {
                 VStack(alignment: .leading, spacing: 10) {
@@ -115,7 +115,7 @@ struct VehicleView: View {
         }
         if status == "pending" {
             Text("Plaque \(request.s("plate")) en cours de vérification. Vous serez prévenu dès qu’elle est validée." + (has ? " Vous pouvez continuer à rouler avec votre véhicule actuel." : ""))
-                .font(.system(size: 15)).foregroundColor(Theme.gold)
+                .font(.system(size: 15)).foregroundColor(Theme.accent)
         } else if status == "refused" {
             Text("Plaque \(request.s("plate")) refusée : \(request.s("reason"))").font(.system(size: 15)).foregroundColor(Theme.danger)
         }
@@ -173,7 +173,7 @@ struct DocumentsView: View {
         Screen("Mes documents") {
             if loading { ProgressView() }
             ErrorText(message: error)
-            if !problem.isEmpty { Card { Text(problem).foregroundColor(Theme.gold).font(.system(size: 14)) } }
+            if !problem.isEmpty { Card { Text(problem).foregroundColor(Theme.accent).font(.system(size: 14)) } }
             ForEach(driverDocSpecs, id: \.type) { spec in
                 let current = docs.first(where: { $0.s("type") == spec.type })
                 Card {
@@ -226,7 +226,7 @@ struct DocumentsView: View {
         switch s {
         case "approved": return Theme.ok
         case "rejected", "expired": return Theme.danger
-        default: return Theme.gold
+        default: return Theme.accent
         }
     }
 }
@@ -277,9 +277,9 @@ struct DocumentUploadView: View {
                 Button { send() } label: { if sending { ProgressView() } else { Text("Envoyer le document") } }
                     .buttonStyle(GoldButtonStyle()).disabled(sending || file == nil)
             }
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.gold))
+            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.accent))
         }
-        .accentColor(Theme.gold)
+        .accentColor(Theme.accent)
         .sheet(isPresented: $picking) { DocumentPicker { file = $0 } }
     }
 
@@ -423,7 +423,7 @@ struct DiscoverView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(title(it)).foregroundColor(Theme.text).font(.system(size: 16, weight: .semibold))
                         let time = it.s("estimated", it.s("scheduled"))
-                        if !time.isEmpty { Text(shortDate(time)).foregroundColor(Theme.gold).font(.system(size: 14)) }
+                        if !time.isEmpty { Text(shortDate(time)).foregroundColor(Theme.accent).font(.system(size: 14)) }
                     }
                 }
             }

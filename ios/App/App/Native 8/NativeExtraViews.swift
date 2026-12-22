@@ -30,11 +30,11 @@ struct ScheduledListView: View {
                             Text(r.s("kind") == "transport" ? "\(r.s("transport_type") == "flight" ? "Vol" : "Train") \(r.s("transport_number"))" : "Course récurrente")
                                 .foregroundColor(Theme.text).font(.system(size: 16, weight: .bold))
                             Spacer()
-                            Text(statusText(r.s("status"))).foregroundColor(r.s("status") == "canceled" ? Theme.danger : Theme.gold).font(.system(size: 13, weight: .semibold))
+                            Text(statusText(r.s("status"))).foregroundColor(r.s("status") == "canceled" ? Theme.danger : Theme.accent).font(.system(size: 13, weight: .semibold))
                         }
-                        if r.has("scheduled_at") { Text(shortDate(r.s("scheduled_at"))).foregroundColor(Theme.gold).font(.system(size: 14)) }
+                        if r.has("scheduled_at") { Text(shortDate(r.s("scheduled_at"))).foregroundColor(Theme.accent).font(.system(size: 14)) }
                         if r.s("kind") == "recurring" {
-                            Text("\(dayName(r.i("weekday"))) à \(r.s("local_time"))").foregroundColor(Theme.gold).font(.system(size: 14))
+                            Text("\(dayName(r.i("weekday"))) à \(r.s("local_time"))").foregroundColor(Theme.accent).font(.system(size: 14))
                         }
                         Text(r.s("pickup_address")).foregroundColor(Theme.text).font(.system(size: 14))
                         Text("→ \(r.s("dropoff_address"))").foregroundColor(Theme.text).font(.system(size: 14))
@@ -122,9 +122,9 @@ struct NewScheduledView: View {
                 Button { send() } label: { if sending { ProgressView() } else { Text("Réserver") } }
                     .buttonStyle(GoldButtonStyle()).disabled(sending)
             }
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.gold))
+            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.accent))
         }
-        .accentColor(Theme.gold)
+        .accentColor(Theme.accent)
         .sheet(item: Binding(get: { picking.map { PickID(id: $0) } }, set: { picking = $0?.id })) { k in
             PlaceSearchView(title: k.id == "pickup" ? "Départ" : "Destination") { p in
                 if k.id == "pickup" { pickup = p } else { dropoff = p }
@@ -189,7 +189,7 @@ struct TransportBoardView: View {
                         Text([it.s("number"), it.s("origin"), it.s("from")].filter { !$0.isEmpty }.joined(separator: " · "))
                             .foregroundColor(Theme.text).font(.system(size: 16, weight: .semibold))
                         let time = it.s("estimated", it.s("scheduled"))
-                        if !time.isEmpty { Text(shortDate(time)).foregroundColor(Theme.gold).font(.system(size: 14)) }
+                        if !time.isEmpty { Text(shortDate(time)).foregroundColor(Theme.accent).font(.system(size: 14)) }
                     }
                 }
             }
@@ -269,7 +269,7 @@ struct BecomeDriverView: View {
             if !status.isEmpty {
                 Card {
                     Text(status == "pending" ? "Votre candidature est en cours d’examen." : "Statut de votre candidature : \(status).")
-                        .foregroundColor(Theme.gold)
+                        .foregroundColor(Theme.accent)
                 }
             } else if !loading {
                 Text("Confirmez que vous possédez tous les documents obligatoires :").foregroundColor(Theme.muted)
@@ -277,7 +277,7 @@ struct BecomeDriverView: View {
                     Toggle(isOn: Binding(get: { confirmed.contains(spec.type) },
                                          set: { on in if on { confirmed.insert(spec.type) } else { confirmed.remove(spec.type) } })) {
                         Text(spec.label).foregroundColor(Theme.text).font(.system(size: 15))
-                    }.toggleStyle(SwitchToggleStyle(tint: Theme.gold))
+                    }.toggleStyle(SwitchToggleStyle(tint: Theme.ok))
                 }
                 Button { submit() } label: { if sending { ProgressView() } else { Text("Envoyer ma candidature") } }
                     .buttonStyle(GoldButtonStyle()).disabled(sending)
@@ -566,7 +566,7 @@ struct RatingsView: View {
             } else if !data.isEmpty {
                 Card {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("★ \(String(format: "%.2f", data.d("average")))").font(.system(size: 34, weight: .bold)).foregroundColor(Theme.gold)
+                        Text("★ \(String(format: "%.2f", data.d("average")))").font(.system(size: 34, weight: .bold)).foregroundColor(Theme.accent)
                         Text("\(data.i("count")) courses notées").foregroundColor(Theme.muted)
                     }
                 }
@@ -646,7 +646,7 @@ struct OfflineBanner: View {
         if watcher.offline {
             Text("Hors connexion — certaines actions sont indisponibles")
                 .font(.system(size: 13, weight: .semibold)).foregroundColor(.black)
-                .frame(maxWidth: .infinity).padding(.vertical, 6).background(Theme.gold)
+                .frame(maxWidth: .infinity).padding(.vertical, 6).background(Theme.accent)
         }
     }
 }

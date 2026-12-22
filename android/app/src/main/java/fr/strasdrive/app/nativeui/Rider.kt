@@ -187,7 +187,7 @@ fun RidesListView(view: String) {
                 Text("→ ${r.o("dropoff").s("address")}", style = txt(15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Gap(6)
                 val fare = r.o("fare")
-                Text(if (view == "driver") euro(fare.d("driverEarnings", fare.d("total"))) else euro(fare.d("total")), style = txt(16f, FontWeight.Bold, Theme.gold))
+                Text(if (view == "driver") euro(fare.d("driverEarnings", fare.d("total"))) else euro(fare.d("total")), style = txt(16f, FontWeight.Bold, Theme.accent))
             }
         }
     }
@@ -247,7 +247,7 @@ fun WalletView() {
     Screen("Portefeuille") {
         SdCard {
             Text("Solde", style = txt(14f, color = Theme.muted))
-            Text(euro(balance), style = txt(34f, FontWeight.Bold, Theme.gold))
+            Text(euro(balance), style = txt(34f, FontWeight.Bold, Theme.accent))
         }
         SdCard {
             Text("Recharger", style = txt(13f, color = Theme.muted)); Gap(10)
@@ -308,7 +308,7 @@ fun ProfileView(showBack: Boolean = true) {
         SdCard {
             Text(Session.name.ifEmpty { "Mon compte" }, style = txt(22f, FontWeight.Bold))
             Text(Session.user.s("email"), style = txt(15f, color = Theme.muted))
-            Text("★ ${String.format(Locale.FRANCE, "%.1f", Session.user.o("rating").d("average", 5.0))}", style = txt(15f, color = Theme.gold))
+            Text("★ ${String.format(Locale.FRANCE, "%.1f", Session.user.o("rating").d("average", 5.0))}", style = txt(15f, color = Theme.accent))
         }
         Field("Nom", name, { name = it })
         Field("Téléphone", phone, { phone = it }, keyboard = KeyboardType.Phone)
@@ -376,7 +376,7 @@ fun CardsView() {
                 Row {
                     Text("${c.s("brand").replaceFirstChar { it.uppercase() }} •••• ${c.s("last4")}", style = txt(17f, FontWeight.SemiBold))
                     Spacer(Modifier.weight(1f))
-                    if (c.b("is_default")) Text("Par défaut", style = txt(13f, FontWeight.SemiBold, Theme.gold))
+                    if (c.b("is_default")) Text("Par défaut", style = txt(13f, FontWeight.SemiBold, Theme.accent))
                 }
                 Text("Expire ${String.format(Locale.FRANCE, "%02d", c.i("exp_month"))}/${c.i("exp_year")}", style = txt(13f, color = Theme.muted))
                 Gap(8)
