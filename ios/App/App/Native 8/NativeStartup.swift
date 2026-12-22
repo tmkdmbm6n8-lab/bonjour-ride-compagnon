@@ -73,9 +73,8 @@ struct StartupRoadView: View {
         g.scaleBy(x: scale, y: scale)
         g.stroke(Self.road(0, 1), with: .linearGradient(Gradient(colors: [Self.color(0xFAFAF9), Self.color(0xE7E5E4)]), startPoint: CGPoint(x: 14, y: 8), endPoint: CGPoint(x: 34, y: 40)),
                  style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-        // Devant : les pointillés du logo. Derrière : le chemin déjà fait, en doré.
-        if p < 0.94 { g.stroke(Self.road(1, min(1, p + 0.052)), with: .color(Self.color(0x44403C)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2.2, 2.4])) }
-        if p > StartupProgress.start + 0.01 { g.stroke(Self.road(StartupProgress.start, p), with: .color(Self.color(0xEAB308)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)) }
+        // Pointillés fixes du logo : la flèche avance dessus.
+        g.stroke(Self.road(1, 75.0 / 480), with: .color(Self.color(0x44403C)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2.2, 2.4]))
 
         let (point, angle) = Self.place(p)
         g.translateBy(x: point.x, y: point.y)

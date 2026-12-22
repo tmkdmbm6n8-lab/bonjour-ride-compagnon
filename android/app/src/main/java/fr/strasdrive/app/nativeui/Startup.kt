@@ -109,9 +109,8 @@ private fun StartupRoad(p: Float) {
     Canvas(Modifier.size(128.dp).semantics { contentDescription = "Chargement de StrasDrive" }) {
         scale(size.width / 48f, Offset.Zero) {
             drawPath(road(0f, 1f), Brush.linearGradient(listOf(rgb(0xFAFAF9), rgb(0xE7E5E4)), Offset(14f, 8f), Offset(34f, 40f)), style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            // Devant : les pointillés du logo. Derrière : le chemin déjà fait, en doré.
-            if (p < 0.94f) drawPath(road(1f, min(1f, p + 0.052f)), rgb(0x44403C), style = Stroke(1.2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.2f, 2.4f))))
-            if (p > StartupCover.START + 0.01f) drawPath(road(StartupCover.START, p), rgb(0xEAB308), style = Stroke(1.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            // Pointillés fixes du logo : la flèche avance dessus.
+            drawPath(road(1f, 75f / 480f), rgb(0x44403C), style = Stroke(1.2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.2f, 2.4f))))
             val (o, angle) = place(p)
             translate(o.x, o.y) {
                 rotate(angle, Offset.Zero) {
