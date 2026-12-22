@@ -845,8 +845,9 @@ private fun GuidanceSheet(
                 if (model.busy) Spinner(mainText, 18.dp) else Icon(icon, null, tint = mainText, modifier = Modifier.size(18.dp))
                 Text(title, style = txt(17f, FontWeight.Bold, mainText), maxLines = 1)
             }
-            RidePauseControl(model.id)
+            // Pause et annulation : seulement avant que le client soit à bord.
             if (model.status != "in_progress") {
+                RidePauseControl(model.id)
                 Box(
                     Modifier.size(54.dp).clip(CircleShape).background(surface).border(1.dp, lineColor, CircleShape).clickable(enabled = !model.busy, onClick = onCancel),
                     contentAlignment = Alignment.Center,

@@ -464,8 +464,9 @@ struct GuidanceOverlayView: View {
 
             HStack(spacing: 10) {
                 mainAction
-                RidePauseControl(rideId: model.id)
+                // Pause et annulation : seulement avant que le client soit à bord.
                 if model.status != "in_progress" {
+                    RidePauseControl(rideId: model.id)
                     Button { confirmCancel = true } label: {
                         Image(systemName: "xmark").font(.system(size: 18, weight: .bold)).foregroundColor(cancelRed)
                             .frame(width: 54, height: 54).background(surface).clipShape(Circle())

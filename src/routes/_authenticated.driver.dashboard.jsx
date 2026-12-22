@@ -689,7 +689,8 @@ function DriverDashboard() {
             {status === "in_progress" && (
               <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} onOpenChange={setFinishOpen} />
             )}
-            <RidePauseButton key={ride.id} rideId={ride.id} compact className="drv-b-pause" />
+            {/* Pause : seulement avant que le client soit à bord. */}
+            {status !== "in_progress" && <RidePauseButton key={ride.id} rideId={ride.id} compact className="drv-b-pause" />}
             {status !== "in_progress" && (
               <button
                 type="button"

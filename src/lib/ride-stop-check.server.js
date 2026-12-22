@@ -4,7 +4,7 @@ import { publishLive } from "./live-push.server";
 import { pushUsers } from "./vtc-push.server";
 
 const required = (result) => { if (result.error) throw new Error(result.error.message); return result.data; };
-const load = async (admin, id) => required(await admin.from("rides").select("id,rider_id,driver_id,status,fare,pickup,dropoff,messages,is_test").eq("id", id).maybeSingle());
+const load = async (admin, id) => required(await admin.from("rides").select("id,rider_id,driver_id,status,fare,pickup,dropoff,is_test").eq("id", id).maybeSingle());
 
 /** Écrit seulement si la course n'a pas changé entre-temps : deux positions simultanées ne posent pas deux fois la question. */
 async function saveCheck(admin, ride, stopCheck) {

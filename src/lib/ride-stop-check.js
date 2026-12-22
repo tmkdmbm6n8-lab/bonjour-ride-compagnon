@@ -6,8 +6,6 @@ export const STOP_MS = 5 * 60 * 1000;
 export const STOP_RADIUS_METERS = 60;
 /** Arrêt normal près de l'arrivée prévue (dépose, stationnement). */
 export const STOP_ARRIVAL_METERS = 300;
-/** Une pause demandée dans l'app (2 minutes) repousse la question d'autant. */
-export const PAUSE_MS = 2 * 60 * 1000;
 const RETRY_MS = 60000;
 
 const meters = (a, b) => haversineDistance(a.lat, a.lng, b.lat, b.lng) * 1000;
@@ -29,10 +27,7 @@ export function shouldAsk(ride, still, now = Date.now()) {
   if (ride?.status !== "in_progress" || ride.is_test) return false;
   const since = Math.max(still.since, Date.parse(ride.fare?.startedAt || "") || 0);
   if (point(ride.dropoff) && meters(still, ride.dropoff) <= STOP_ARRIVAL_METERS) return false;
-  const paused = (ride.messages || []).some(
-    (m) => m?.from === "driver" && /mis la course en pause/.test(m.text || "") && Date.parse(m.at || m.createdAt || "") >= since - 60000,
-  );
-  return now - since >= STOP_MS + (paused ? PAUSE_MS : 0);
+  return now - since >= STOP_MS;
 }
 
 /** Ce que voit un participant : la question en cours et s'il y a déjà répondu. */
