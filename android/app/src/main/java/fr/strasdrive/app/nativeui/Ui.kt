@@ -110,7 +110,7 @@ object Theme {
     val text = Color.White
     val muted = rgb(0xA4A9B4)
     val faint = rgb(0x6F737C)
-    val tabBar = bg
+    val tabBar = card
     val tabLine = Color.White.copy(alpha = 0.08f)
     val danger = rgb(0xFF5C5C)
     val ok = rgb(0x3FBF87)

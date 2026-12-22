@@ -13057,3 +13057,8 @@ body:has(.sd-in-app) { background: #000; }
 .drv-cockpit-root .drv-cockpit-bottom-bar .drv-go-side-action:not(.drv-sos-btn) { border: 1px solid #78787c; background: #000; }
 .drv-cockpit-root .drv-cockpit-bottom-bar .drv-go-side-action.drv-sos-btn { background: #000; }
 .drv-cockpit-root .drv-go-btn.is-offline { background: #000; }
+
+/* Barre d'onglets : gris foncé des sections, chauffeur et client, comme sur l'iPhone. */
+@media (max-width: 900px) {
+  .shell.shell-dark:not(.shell-admin) > .sidebar { border-top: 1px solid #303032 !important; background: #141416 !important; }
+}

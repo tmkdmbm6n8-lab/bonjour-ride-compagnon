@@ -422,7 +422,7 @@ enum Theme {
     static let line = Color.white.opacity(0.10)
     static let text = Color.white
     static let muted = rgb(0xA4A9B4)
-    static let tabBar = UIColor.black
+    static let tabBar = UIColor(red: 20 / 255, green: 20 / 255, blue: 22 / 255, alpha: 1)
     static let danger = rgb(0xFF5C5C)
     static let ok = rgb(0x3FBF87)
     static let warning = rgb(0xE9A23B)
