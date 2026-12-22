@@ -131,6 +131,7 @@ object OfferNotifications {
 class OfferMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
+        if (data["type"] == "ride_call" || data["type"] == "ride_call_end") { Host.ensure(applicationContext); CallNotifications.received(applicationContext, data); return }
         if (data["type"] != "ride_offer" || data["display"] != "app") return
         Host.ensure(applicationContext)
         // Appli ouverte au premier plan : l'offre s'affiche déjà en plein écran.

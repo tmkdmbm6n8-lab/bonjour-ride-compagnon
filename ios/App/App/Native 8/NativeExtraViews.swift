@@ -660,6 +660,7 @@ enum NativePush {
 
     static func start() {
         OfferActionHandler.install()
+        Task { @MainActor in CallCenter.shared.register() }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
             guard granted else { return }
             DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }

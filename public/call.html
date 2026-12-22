@@ -125,7 +125,10 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
     } catch (e) { finish(e.message); }
   };
   (async () => {
-    if (!caller) { $("no").setAttribute("aria-label", "Refuser"); $("yes").hidden = false; say("Appel entrant…"); tone(true, 620); return follow(); }
+    if (!caller) { $("no").setAttribute("aria-label", "Refuser"); $("yes").hidden = false; say("Appel entrant…");
+      // « Répondre » a déjà été touché sur la notification du téléphone.
+      if (q.get("auto")) $("yes").click(); else tone(true, 620);
+      return follow(); }
     say("Appel…");
     try {
       await connect(); listen(pc.createDataChannel("fin"));

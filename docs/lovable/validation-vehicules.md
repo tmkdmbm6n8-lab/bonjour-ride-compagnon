@@ -24,6 +24,8 @@ Modifie uniquement la base de données et le stockage. Ne modifie aucun fichier 
 7. **Appels vocaux** : crée `public.ride_calls` : `id uuid primary key default gen_random_uuid()`, `ride_id uuid not null references public.rides on delete cascade`, `caller_id uuid not null references auth.users on delete cascade`, `callee_id uuid not null references auth.users on delete cascade`, `status text not null default 'ringing' check (status in ('ringing','active','ended','missed','declined'))`, `offer text`, `answer text`, `created_at timestamptz not null default now()`, `answered_at timestamptz`, `ended_at timestamptz`. Index unique partiel sur `(ride_id)` where `status in ('ringing','active')`. RLS activée sans politique, `revoke all` pour `anon` et `authenticated`, accès complet pour `service_role`.
    Ajoute à la purge quotidienne existante la suppression des lignes de plus de 14 jours.
 
+   Crée aussi `public.call_devices` (téléphones qui peuvent sonner) : `token text primary key`, `user_id uuid not null references auth.users on delete cascade`, `platform text not null check (platform in ('ios','android'))`, `updated_at timestamptz not null default now()`. Index sur `user_id`. Mêmes droits : `service_role` seulement.
+
 8. **Secrets à prévoir, sans les écrire dans le code** : `CLOUDFLARE_TURN_KEY_ID` et `CLOUDFLARE_TURN_API_TOKEN` (relais des appels). Le propriétaire les remplira ; sans eux, les appels directs marchent quand même.
 
 Vérifie avec des données annulées ensuite : un ajout est `pending` ; un chauffeur ne peut pas le choisir ; après `approved` il peut ; écrire `plate` le remet en `pending` ; écrire ensemble `model`, `specs`, `photos` et `status = 'approved'` le laisse `approved`. Indique ce qui a été appliqué.

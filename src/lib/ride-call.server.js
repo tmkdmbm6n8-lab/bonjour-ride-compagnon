@@ -1,6 +1,6 @@
 import { CHAT_ACTIVE_STATUSES } from "./ride-chat";
 import { appendChat } from "./ride-chat.server";
-import { pushUsers } from "./vtc-push.server";
+import { pushCall, pushCallEnd } from "./vtc-push.server";
 
 /** Appel vocal entre les deux participants d’une course (WebRTC). Le son ne passe pas par notre serveur et n’est pas enregistré. */
 const TABLE = "ride_calls";
@@ -54,11 +54,11 @@ export async function rideCall(admin, ride, uid, body) {
       // Ce message fait sonner l’autre appareil et garde une trace dans la discussion.
       await appendChat(admin, ride.id, uid, { id: data.id, from, at: new Date().toISOString(), type: "call", text: "📞 Appel vocal" });
     } catch (e) { await close(admin, data, "ended"); throw e; }
-    await pushUsers(admin, [other], {
+    await pushCall(admin, other, {
+      callId: data.id, rideId: ride.id, seconds: RING_MS / 1000, name: from === "driver" ? "Votre chauffeur" : "Passager",
       notification: { title: from === "driver" ? "Votre chauffeur vous appelle" : "Votre passager vous appelle", body: "Touchez pour répondre." },
-      data: { type: "ride_call", rideId: ride.id, path: from === "driver" ? "/dashboard" : "/driver/dashboard" },
-      android: { priority: "high", ttl: "40s", notification: { channel_id: "ride_offers", tag: `call-${ride.id}` } },
-    }).catch((e) => console.error("Appel, notification :", e?.message || e));
+      path: from === "driver" ? "/dashboard" : "/driver/dashboard",
+    }).catch((e) => console.error("Appel, sonnerie :", e?.message || e));
     return { callId: data.id };
   }
   if (body.action === "ice") {
@@ -73,6 +73,7 @@ export async function rideCall(admin, ride, uid, body) {
 
   if (body.action === "end") {
     if (live) await close(admin, call, call.status === "active" ? "ended" : callee ? "declined" : "missed");
+    if (call.status === "ringing") await pushCallEnd(admin, call.callee_id, call.id).catch(() => {});
     return { status: "ended" };
   }
   const expired = call.status === "ringing" && Date.now() - Date.parse(call.created_at) > RING_MS;

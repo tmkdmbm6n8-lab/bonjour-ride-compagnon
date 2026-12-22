@@ -28,6 +28,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         #endif
         // Bouton « Accepter » des notifications d'offre : actif même quand l'appli est lancée par ce bouton.
         OfferActionHandler.install()
+        // Appels vocaux : l'app doit pouvoir sonner dès qu'une notification d'appel la réveille.
+        CallCenter.shared.install()
         return true
     }
 
@@ -66,6 +68,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 // Controller unique pour enregistrer les plugins Capacitor
 class StrasDriveBridgeViewController: CAPBridgeViewController {
     static func configureAudioSession() {
+        if callInProgress { return }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? session.setActive(true)
@@ -603,7 +606,14 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             Task { @MainActor in self?.muteForBackground() }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.unmuteFromBackground() }
+            Task { @MainActor in if !callInProgress { self?.unmuteFromBackground() } }
+        }
+        // Pendant un appel, la voix du guidage se tait : elle couperait le micro.
+        NotificationCenter.default.addObserver(forName: Notification.Name("StrasDriveCallChanged"), object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                if callInProgress { self?.muteForBackground() }
+                else if UIApplication.shared.applicationState != .background { self?.unmuteFromBackground() }
+            }
         }
     }
 
@@ -611,7 +621,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
 
     /// App en arrière-plan : le guidage continue (GPS actif) mais la voix est coupée.
     @MainActor private func muteForBackground() {
-        guard var synth = provider?.routeVoiceController.speechSynthesizer else { return }
+        guard mutedBeforeBackground == nil, var synth = provider?.routeVoiceController.speechSynthesizer else { return }
         mutedBeforeBackground = synth.muted
         synth.muted = true
     }

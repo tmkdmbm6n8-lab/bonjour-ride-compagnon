@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ContentResolver
+import android.content.Intent
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
@@ -16,6 +17,7 @@ import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
 import com.mapbox.navigation.base.options.NavigationOptions
 import com.mapbox.navigation.core.lifecycle.MapboxNavigationApp
+import fr.strasdrive.app.nativeui.CallCenter
 import fr.strasdrive.app.nativeui.Host
 import fr.strasdrive.app.nativeui.NativeHost
 import fr.strasdrive.app.nativeui.NativeLocation
@@ -77,6 +79,7 @@ class MainActivity : BridgeActivity() {
 
         // Interface native Compose par-dessus la WebView Capacitor (pages admin/Stripe restent web).
         if (USE_NATIVE_UI) NativeHost.install(this)
+        CallCenter.fromIntent(this, intent)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (!USE_NATIVE_UI) {
@@ -91,6 +94,12 @@ class MainActivity : BridgeActivity() {
                 }
             }
         })
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Host.activity = this
+        CallCenter.fromIntent(this, intent)
     }
 
     override fun onResume() {

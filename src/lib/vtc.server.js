@@ -1639,8 +1639,15 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     return registerLiveActivityUpdateToken(admin, { userId: uid, deviceId, rideId, activityId, token });
   }
 
+  if (p === "/api/notifications/call-device") {
+    if (method !== "POST") throw new Error("Méthode non autorisée");
+    const token = validPushToken(body.token);
+    if (!token || !["ios", "android"].includes(body.platform)) throw new Error("Téléphone invalide");
+    required(await admin.from("call_devices").upsert({ token, user_id: uid, platform: body.platform, updated_at: new Date().toISOString() }, { onConflict: "token" }));
+    return { ok: true };
+  }
   if (p === "/api/drivers/me/push-token" || p === "/api/notifications/push-token") {
-    if (!canDrive && role !== "admin") throw new Error("Accès refusé");
+    // Passagers compris : ils doivent être prévenus d’un message ou d’un appel de leur chauffeur.
     if (!["POST", "DELETE"].includes(method)) throw new Error("Méthode non autorisée");
     // Phone notification address: written only by the server, one owner per phone.
     const token = validPushToken(body.token);

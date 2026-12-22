@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 import CoreLocation
-import WebKit
 
 // MARK: - Chat : photos et messages vocaux
 
@@ -296,111 +295,4 @@ struct RoadAlertsView: View {
             catch { self.error = error.localizedDescription }
         }
     }
-}
-
-// MARK: - Appel vocal pendant la course
-
-/// Pendant un appel, les sons de l'app ne doivent pas reprendre la main sur le micro.
-var callInProgress = false
-
-/// Panneau d'appel affiché au-dessus de tous les écrans (guidage compris), sans les bloquer.
-/// La page /call.html du site gère le son ; l'app fait les requêtes à sa place : elle ne reçoit jamais le jeton.
-@MainActor
-final class CallCenter: NSObject, ObservableObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
-    static let shared = CallCenter()
-    @Published private(set) var active = false
-    private var window: UIWindow?
-    private var web: WKWebView?
-    private var rideId = ""
-    private var seen = Set<String>()
-
-    /// À chaque mise à jour de la course : un appel entrant arrive comme dernier message.
-    func inspect(_ ride: JSON, me: String) {
-        guard let last = ride.a("messages").last, last.s("type") == "call", last.s("from") != me else { return }
-        let call = last.s("id"), id = ride.s("id")
-        guard !call.isEmpty, seen.insert(call).inserted else { return }
-        Task {
-            let state = try? await NativeAPI.shared.call("POST", "/rides/\(id)/call", body: ["action": "state", "callId": call])
-            if state?.s("status") == "ringing" { open(ride: id, me: me, call: call) }
-        }
-    }
-
-    func start(ride: String, me: String) { open(ride: ride, me: me, call: nil) }
-
-    private func open(ride: String, me: String, call: String?) {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard !active, let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
-        var page = URLComponents(string: "https://strasdrive.fr/call.html")
-        page?.queryItems = [
-            URLQueryItem(name: "role", value: call == nil ? "caller" : "callee"),
-            URLQueryItem(name: "name", value: me == "rider" ? "Votre chauffeur" : "Passager"),
-        ] + (call.map { [URLQueryItem(name: "call", value: $0)] } ?? [])
-        guard let url = page?.url else { return }
-        rideId = ride; active = true; callInProgress = true
-
-        let config = WKWebViewConfiguration()
-        config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-        config.userContentController.add(self, name: "call")
-        let view = WKWebView(frame: .zero, configuration: config)
-        view.uiDelegate = self
-        view.navigationDelegate = self
-        view.isOpaque = false
-        view.backgroundColor = .clear
-        view.scrollView.backgroundColor = .clear
-        view.scrollView.isScrollEnabled = false
-        view.scrollView.contentInsetAdjustmentBehavior = .never
-
-        // La fenêtre a la taille du panneau : le reste de l'écran reste utilisable.
-        let top = scene.windows.first { $0.isKeyWindow }?.safeAreaInsets.top ?? 44
-        let size = scene.coordinateSpace.bounds.size
-        let width = min(size.width - 20, 420)
-        let panel = UIWindow(windowScene: scene)
-        panel.frame = CGRect(x: (size.width - width) / 2, y: top + 6, width: width, height: 84)
-        panel.windowLevel = .alert
-        panel.backgroundColor = .clear
-        let host = UIViewController()
-        host.view = view
-        panel.rootViewController = host
-        panel.isHidden = false
-        window = panel; web = view
-        view.load(URLRequest(url: url))
-    }
-
-    private func close() {
-        web?.configuration.userContentController.removeScriptMessageHandler(forName: "call")
-        web?.stopLoading()
-        web?.loadHTMLString("", baseURL: nil)
-        window?.isHidden = true
-        window?.rootViewController = nil
-        window = nil; web = nil; active = false; callInProgress = false
-    }
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let text = message.body as? String, let data = text.data(using: .utf8),
-              let m = (try? JSONSerialization.jsonObject(with: data)) as? JSON else { return }
-        if m.s("type") == "close" { close(); return }
-        guard m.s("type") == "api" else { return }
-        let id = m.i("id"), ride = rideId, body = m.o("body")
-        Task {
-            var result: Any = NSNull(), failure: Any = NSNull()
-            do { result = try await NativeAPI.shared.call("POST", "/rides/\(ride)/call", body: body) }
-            catch { failure = error.localizedDescription }
-            guard let data = try? JSONSerialization.data(withJSONObject: [id, result, failure]), let args = String(data: data, encoding: .utf8) else { return }
-            web?.evaluateJavaScript("window.callReply(...\(args));0", completionHandler: nil)
-        }
-    }
-
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
-                 type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(origin.host == "strasdrive.fr" && type == .microphone ? .grant : .deny)
-    }
-    /// Page absente ou hors réseau : le panneau se ferme au lieu de rester vide.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        let ok = ((navigationResponse.response as? HTTPURLResponse)?.statusCode ?? 200) < 400
-        decisionHandler(ok ? .allow : .cancel)
-        if !ok { close() }
-    }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { if webView === web { close() } }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === web { close() } }
 }

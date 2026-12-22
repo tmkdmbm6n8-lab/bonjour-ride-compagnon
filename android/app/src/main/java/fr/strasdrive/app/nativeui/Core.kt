@@ -386,7 +386,7 @@ object NativeAPI {
 
     /** Appel métier authentifié : /rides/active?view=rider, etc. */
     suspend fun call(method: String, path: String, body: Json? = null): Json {
-        if (paused) throw NativeError("En pause", "PAUSED")
+        if (paused && !path.endsWith("/call")) throw NativeError("En pause", "PAUSED")
         if (current() == null) throw NativeError("Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED")
         if (!refreshIfNeeded(false)) { expire(); throw NativeError("Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED") }
         return try {

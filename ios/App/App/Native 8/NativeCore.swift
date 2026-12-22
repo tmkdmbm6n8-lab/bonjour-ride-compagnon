@@ -290,7 +290,7 @@ final class NativeAPI {
     /// Appel métier authentifié : /rides/active?view=rider, etc.
     @discardableResult
     func call(_ method: String, _ path: String, body: JSON? = nil) async throws -> JSON {
-        if paused { throw NativeError(message: "En pause", code: "PAUSED") }
+        if paused && !path.hasSuffix("/call") { throw NativeError(message: "En pause", code: "PAUSED") }
         guard currentTokens() != nil else { throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
         if !(await refreshIfNeeded(force: false)) { expire(); throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
         do {

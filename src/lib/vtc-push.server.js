@@ -78,7 +78,8 @@ async function sendApple(token, message, options = {}) {
     log({ provider: "apns", outcome: "missing_configuration" });
     return { ok: false };
   }
-  const liveActivity = options.liveActivity === true;
+  const liveActivity = options.liveActivity === true, voip = options.voip === true;
+  const channel = liveActivity ? "liveactivity" : voip ? "voip" : "alert";
   try {
     const now = Math.floor(Date.now() / 1000);
     if (!jwtCache || now - jwtCache.time > 2400) {
@@ -101,7 +102,7 @@ async function sendApple(token, message, options = {}) {
       jwtCache = { time: now, value: input + "." + b64(String.fromCharCode(...new Uint8Array(sig))) };
     }
     const host = APNS_ENV === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
-    const payload = liveActivity
+    const payload = liveActivity || voip
       ? message
       : { ...message.data, aps: { alert: message.notification, sound: "default", ...message.apns?.payload?.aps } };
     // Published app (Cloudflare Workers): fetch reaches APNs over HTTP/2. The preview/dev server's
@@ -112,10 +113,10 @@ async function sendApple(token, message, options = {}) {
     try {
       const headers = {
         authorization: "bearer " + jwtCache.value,
-        "apns-topic": liveActivity ? `${APPLE_BUNDLE_ID}.push-type.liveactivity` : APPLE_BUNDLE_ID,
-        "apns-push-type": liveActivity ? "liveactivity" : "alert",
+        "apns-topic": liveActivity ? `${APPLE_BUNDLE_ID}.push-type.liveactivity` : voip ? `${APPLE_BUNDLE_ID}.voip` : APPLE_BUNDLE_ID,
+        "apns-push-type": channel,
         "apns-priority": "10",
-        "apns-expiration": String(options.expiration || message.apns?.headers?.["apns-expiration"] || "0"),
+        "apns-expiration": String(options.expiration || message?.apns?.headers?.["apns-expiration"] || "0"),
         "content-type": "application/json",
       };
       if (options.collapseId) headers["apns-collapse-id"] = String(options.collapseId).slice(0, 64);
@@ -135,18 +136,18 @@ async function sendApple(token, message, options = {}) {
     const ok = response.status === 200;
     log({
       provider: "apns",
-      channel: liveActivity ? "liveactivity" : "alert",
+      channel,
       environment: APNS_ENV || "production",
       status: response.status,
       reason,
       outcome: ok ? "success" : "failed",
     });
-    console.info("[APNs]", liveActivity ? "liveactivity" : "alert", response.status, reason || "accepted");
+    console.info("[APNs]", channel, response.status, reason || "accepted");
     return { ok, status: response.status, reason, stale: response.status === 410 };
   } catch (e) {
     log({
       provider: "apns",
-      channel: liveActivity ? "liveactivity" : "alert",
+      channel,
       outcome: "network_or_configuration_error",
       code: e?.code || e?.name,
     });
@@ -412,4 +413,39 @@ export async function pushUsers(admin, userIds, message) {
   const stale = results.filter((row) => row.stale).map((row) => row.token);
   if (stale.length) await admin.from("push_tokens").delete().in("token", stale);
   return results.some((row) => row.ok);
+}
+
+const fcmHeaders = () => {
+  const { LOVABLE_API_KEY: key, FIREBASE_MESSAGING_API_KEY: connection } = process.env;
+  return key && connection ? { Authorization: `Bearer ${key}`, "X-Connection-Api-Key": connection, "Content-Type": "application/json" } : null;
+};
+
+/**
+ * Fait sonner les téléphones comme un vrai appel, app fermée comprise : PushKit sur iPhone, message prioritaire sur Android.
+ * Les appareils qui ne savent pas sonner (site, anciennes versions) reçoivent la notification classique.
+ */
+export async function pushCall(admin, userId, { callId, rideId, name, seconds, notification, path }) {
+  const [devices, tokens] = await Promise.all([
+    admin.from("call_devices").select("token,platform").eq("user_id", userId),
+    admin.from("push_tokens").select("token,platform").eq("user_id", userId),
+  ]);
+  const headers = fcmHeaders(), data = { type: "ride_call", callId, rideId, name, seconds: String(seconds) };
+  const rung = await Promise.all((devices.data || []).map(async (d) => ({ ...d, ...(d.platform === "ios"
+    ? await sendApple(d.token, { ...data, aps: {} }, { voip: true, expiration: Math.floor(Date.now() / 1000) + seconds })
+    : await sendOne(d.token, { data, android: { priority: "high", ttl: `${seconds}s` } }, headers)) })));
+  const stale = rung.filter((d) => d.stale).map((d) => d.token);
+  if (stale.length) await admin.from("call_devices").delete().in("token", stale);
+  const ringing = rung.filter((d) => d.ok), iphone = ringing.some((d) => d.platform === "ios");
+  const others = (tokens.data || []).filter((t) => !(t.platform === "ios" && iphone) && !ringing.some((d) => d.token === t.token));
+  await Promise.all(others.map((t) => sendOne(t.token, {
+    notification, data: { type: "ride_call", rideId, path },
+    android: { priority: "high", ttl: `${seconds}s`, notification: { channel_id: "ride_offers", tag: `call-${rideId}` } },
+  }, headers)));
+}
+
+/** Arrête la sonnerie Android quand l’appelant raccroche ; l’iPhone suit l’appel lui-même. */
+export async function pushCallEnd(admin, userId, callId) {
+  const { data } = await admin.from("call_devices").select("token").eq("user_id", userId).eq("platform", "android");
+  const headers = fcmHeaders();
+  await Promise.all((data || []).map((d) => sendOne(d.token, { data: { type: "ride_call_end", callId }, android: { priority: "high", ttl: "40s" } }, headers)));
 }
