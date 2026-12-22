@@ -1,5 +1,6 @@
 import { distanceToPickupKm, approachSecondsFor, profitability } from "./vtc-dispatch";
 import { fareForDriver } from "./driver-ride-fare.server";
+import { waiveGoldCommission } from "./driver-gold-fare";
 import { favoriteDriverId } from "./private-clients.server";
 import { answerDeadline, individualOffer, individualSecondsLeft } from "./dispatch-windows";
 // Sends ride-offer notifications to drivers' phones through Firebase Cloud Messaging (connector gateway).
@@ -360,7 +361,8 @@ export async function pushRideOffer(admin, ride, userIds) {
         }
       }
 
-      const driverFare = row.user_id === favorite && privateFare ? privateFare : ride.fare;
+      const driverFare = d?.is_priority && !ride.is_test ? waiveGoldCommission(ride.fare, true)
+        : row.user_id === favorite && privateFare ? privateFare : ride.fare;
       const chained = chainedMap.get(row.user_id);
       const driverRide = {
         ...ride,

@@ -12,7 +12,7 @@ it.each([
   ["priority favorite", "driver", true, false, 0, 11.98],
   ["paid favorite", "driver", false, true, 0, 11.98],
   ["ordinary Gold ride", "another", false, true, 5, 11.38],
-  ["included Gold with another driver's client", "another", true, false, 10, 10.78],
+  ["admin-picked driver on any ride", "another", true, false, 0, 11.98],
   ["favorite on free trial", "driver", false, false, 10, 10.78],
 ] as const)("%s preserves passenger price and applies the matching commission", async (_, favorite, included, paid, rate, earnings) => {
   vi.mocked(favoriteDriverId).mockResolvedValue(favorite);

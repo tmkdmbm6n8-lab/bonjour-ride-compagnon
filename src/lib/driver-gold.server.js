@@ -127,7 +127,7 @@ export async function syncGoldEvent(admin, env, event) {
 
 export async function openGoldBilling(admin, driverId, manage = false) {
   const driver = required(await admin.from("drivers").select("user_id,is_priority,is_approved").eq("user_id", driverId).single());
-  if (driver.is_priority && !manage) throw new Error("StrasDrive Gold est déjà inclus pour votre compte.");
+  if (driver.is_priority && !manage) throw new Error("StrasDrive Gold est déjà actif sur votre compte.");
   if (!driver.is_approved && !manage) throw new Error("Votre compte chauffeur doit être approuvé.");
   const env = billingEnv();
   const base = process.env.APP_URL;
@@ -251,7 +251,7 @@ async function goldAction(admin, driverId, action, body, email) {
   if (action === "refresh") return view();
 
   if (action === "start") {
-    if (driver.is_priority) throw new GoldMessage("StrasDrive Gold est déjà inclus pour votre compte.");
+    if (driver.is_priority) throw new GoldMessage("StrasDrive Gold est déjà actif sur votre compte.");
     if (!driver.is_approved) throw new GoldMessage("Votre compte chauffeur doit être approuvé avant d’activer Gold.");
     if (!owner) {
       const customer = await stripe.customers.create({ metadata: { kind: KIND, driverId } }, { idempotencyKey: `${KIND}:customer:${env}:${driverId}` });

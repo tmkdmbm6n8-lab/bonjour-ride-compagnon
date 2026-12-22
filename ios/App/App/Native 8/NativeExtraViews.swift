@@ -575,7 +575,7 @@ struct GoldView: View {
     private var price: String { euro(account.d("monthlyCents", 1999) / 100) }
     private var subscribed: Bool { ["trialing", "active", "past_due"].contains(account.s("status")) }
 
-    /// Gold offert, sans abonnement payant à côté : rien à payer ni à résilier.
+    /// Accès sans abonnement payant : rien à payer ni à résilier.
     private var free: Bool { account.b("included") && !subscribed }
 
     var body: some View {
@@ -587,7 +587,6 @@ struct GoldView: View {
                 state
                 if subscribed { payment }
                 if !free { actions }
-                if account.b("included") && subscribed { Text("Gold est aussi offert sur votre compte. Si vous résiliez, vous gardez 0 % sur vos clients favoris, mais plus les 5 % sur les autres courses.").font(.system(size: 13.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true) }
                 benefits
                 invoices
             }
@@ -610,7 +609,7 @@ struct GoldView: View {
                         .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(tint.opacity(0.14)))
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(free ? "Offert" : price).font(.system(size: 34, weight: .bold)).foregroundColor(.white)
+                    Text(free ? "Gold" : price).font(.system(size: 34, weight: .bold)).foregroundColor(.white)
                     if !free { Text("par mois").font(.system(size: 15)).foregroundColor(Theme.muted) }
                 }
                 Text(sentence).font(.system(size: 14.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -634,7 +633,7 @@ struct GoldView: View {
         return active || free ? Theme.ok : Theme.muted
     }
     private var sentence: String {
-        if free { return "Gold est offert sur votre compte : aucun prélèvement." }
+        if free { return "Votre accès Gold est actif." }
         if account.b("canceling") && active { return "Actif jusqu’au \(day(account.s("endsAt"))), puis plus aucun prélèvement." }
         switch account.s("status") {
         case "trialing": return account.has("renewsAt") ? "Gratuit jusqu’au \(day(account.s("renewsAt"))), puis \(price) par mois." : "Gratuit jusqu’au \(day(account.s("endsAt")))."
@@ -653,8 +652,6 @@ struct GoldView: View {
             benefit("person.2", "Votre clientèle à vous", "Partagez votre QR code : vos clients favoris vous retrouvent en premier.")
             benefit("tram", "Trafic en direct", "Arrivées des trains et des avions, pour savoir où aller et quand.")
             benefit("airplane", "Courses avec retour possible", "Des courses vers la gare ou l’aéroport, au moment des arrivées. Le retour dépend des réservations.")
-            if account.b("included") { benefit("star", "Vous passez en premier", "Votre compte est prioritaire : une nouvelle course vous est proposée avant les autres si vous êtes à portée.") }
-            if free { benefit("percent", "10 % sur les autres courses", "La commission normale. Les 5 % sont réservés à l’abonnement payant.") }
         }
         .padding(.vertical, 6).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
     }
