@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      call_devices: {
+        Row: {
+          platform: string
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          platform: string
+          token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          platform?: string
+          token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       cancellation_notifications: {
         Row: {
           attempts: number
@@ -1048,6 +1070,43 @@ export type Database = {
           },
         ]
       }
+      driver_vehicle_requests: {
+        Row: {
+          model: string
+          photos: NonNullable<Json>
+          plate: string
+          reason: string
+          reviewed_at: string | null
+          specs: Json | null
+          status: string
+          submitted_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          model?: string
+          photos?: NonNullable<Json>
+          plate: string
+          reason?: string
+          reviewed_at?: string | null
+          specs?: Json | null
+          status?: string
+          submitted_at?: string
+          user_id: string
+        }
+        Update: {
+          model?: string
+          photos?: NonNullable<Json>
+          plate?: string
+          reason?: string
+          reviewed_at?: string | null
+          specs?: Json | null
+          status?: string
+          submitted_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       drivers: {
         Row: {
           accepts_classes: string[]
@@ -1571,6 +1630,54 @@ export type Database = {
           version?: number
         }
         Relationships: []
+      }
+      ride_calls: {
+        Row: {
+          answer: string | null
+          answered_at: string | null
+          callee_id: string
+          caller_id: string
+          created_at: string
+          ended_at: string | null
+          id: string
+          offer: string | null
+          ride_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer?: string | null
+          answered_at?: string | null
+          callee_id: string
+          caller_id: string
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          offer?: string | null
+          ride_id: string
+          status?: string
+        }
+        Update: {
+          answer?: string | null
+          answered_at?: string | null
+          callee_id?: string
+          caller_id?: string
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          offer?: string | null
+          ride_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ride_calls_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "rides"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ride_compensation_funding: {
         Row: {
@@ -2297,8 +2404,13 @@ export type Database = {
           fleet_id: string
           id: string
           model: string
+          photos: NonNullable<Json>
           plate: string
+          reason: string
+          reviewed_at: string | null
           specs: Json | null
+          status: string
+          submitted_at: string
         }
         ComputedFields: never
         Insert: {
@@ -2306,16 +2418,26 @@ export type Database = {
           fleet_id: string
           id?: string
           model: string
+          photos?: NonNullable<Json>
           plate: string
+          reason?: string
+          reviewed_at?: string | null
           specs?: Json | null
+          status?: string
+          submitted_at?: string
         }
         Update: {
           driver_id?: string | null
           fleet_id?: string
           id?: string
           model?: string
+          photos?: NonNullable<Json>
           plate?: string
+          reason?: string
+          reviewed_at?: string | null
           specs?: Json | null
+          status?: string
+          submitted_at?: string
         }
         Relationships: [
           {

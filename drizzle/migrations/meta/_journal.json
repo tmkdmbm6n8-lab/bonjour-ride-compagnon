@@ -393,6 +393,13 @@
       "when": 1797884107686,
       "tag": "0055_fleet_vehicle_specs_and_regulation_watch",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797901189140,
+      "tag": "0056_vehicle_review_and_ride_calls",
+      "breakpoints": true
     }
   ]
 }
