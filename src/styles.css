@@ -13033,6 +13033,6 @@ body:has(.mobile-ride-chat input:focus) {
 .sd-in-app .btn-primary { background: #fff; color: #000; }
 body:has(.sd-in-app) { background: #000; }
 /* Terminer la course : mêmes boutons que le reste de l'app. */
-.finish-ride-confirm-actions > .btn { min-height: 52px; border-radius: 99px; font-size: 1rem; font-weight: 700; }
+.finish-ride-confirm-actions > .btn { min-height: 52px; border-radius: 99px !important; font-size: 1rem; font-weight: 700; }
 .finish-ride-confirm-actions > .btn-secondary { border-color: #2f2f33; background: #1a1a1d; color: #fff; }
 .finish-ride-confirm-actions > .btn-primary, .btn.finish-ride-main { border: 0; background: #fff !important; color: #000 !important; }
