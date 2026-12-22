@@ -1,4 +1,5 @@
 import { createStripeClient } from "./stripe.server";
+import { paymentPublicKeys } from "./payment-public-keys";
 import { GOLD_MONTHLY_CENTS, GOLD_TRIAL_DAYS, goldEntitlement } from "./driver-gold";
 
 const KIND = "strasdrive_gold";
@@ -187,6 +188,159 @@ export async function openGoldBilling(admin, driverId, manage = false) {
     cancel_url: `${returnUrl}?gold=manage`,
   }, { idempotencyKey: `${KIND}:checkout:${customer}:${lastSession?.id || "initial"}` });
   return { url: session.url };
+}
+
+/** Message destiné au chauffeur : tout le reste devient un message général, sans détail technique. */
+class GoldMessage extends Error {}
+
+async function goldPrice(stripe) {
+  const priceId = process.env.GOLD_STRIPE_PRICE_ID || "strasdrive_gold_monthly";
+  const price = priceId.startsWith("price_")
+    ? await stripe.prices.retrieve(priceId)
+    : (await stripe.prices.list({ lookup_keys: [priceId], active: true, limit: 1 })).data[0];
+  if (!price?.active || price.unit_amount !== GOLD_MONTHLY_CENTS || price.currency !== "eur" ||
+      !["inclusive", "unspecified"].includes(price.tax_behavior) || price.recurring?.interval !== "month" || price.recurring.interval_count !== 1) {
+    throw new GoldMessage("Le tarif StrasDrive Gold n’est pas correctement configuré.");
+  }
+  return price;
+}
+
+const endsSoon = (subscription) => Boolean(subscription?.cancel_at_period_end || subscription?.cancel_at);
+
+/** Tout ce que montre l'écran Gold de l'app : état, prix, prochain paiement, carte et factures. */
+async function goldAccountView(admin, stripe, driver, owner) {
+  const gold = await driverGold(admin, driver);
+  const view = { gold, included: Boolean(driver.is_priority), monthlyCents: GOLD_MONTHLY_CENTS, trialDays: GOLD_TRIAL_DAYS,
+    trialAvailable: !owner?.trial_used, status: "none", endsAt: null, renewsAt: null, canceling: false, card: null, invoices: [] };
+  if (!owner) return view;
+  const subscription = (await goldSubscriptions(stripe, owner.stripe_customer_id)).find(({ status }) => !terminal.has(status) && status !== "incomplete");
+  const customer = await stripe.customers.retrieve(owner.stripe_customer_id);
+  if (subscription) {
+    const periodEnd = iso(subscription.cancel_at || subscription.items?.data?.[0]?.current_period_end || subscription.trial_end);
+    Object.assign(view, { status: subscription.status, canceling: endsSoon(subscription),
+      endsAt: endsSoon(subscription) ? periodEnd : null, renewsAt: endsSoon(subscription) ? null : periodEnd });
+  }
+  const methodId = objectId(subscription?.default_payment_method) || objectId(customer.invoice_settings?.default_payment_method);
+  if (methodId) {
+    const method = await stripe.paymentMethods.retrieve(methodId);
+    if (method.card) view.card = { brand: method.card.brand, last4: method.card.last4, expMonth: method.card.exp_month, expYear: method.card.exp_year };
+  }
+  const invoices = await stripe.invoices.list({ customer: owner.stripe_customer_id, limit: 24 });
+  view.invoices = invoices.data.filter(({ status, total }) => status !== "draft" && total > 0).map((invoice) => ({
+    id: invoice.id, number: invoice.number, createdAt: iso(invoice.created), cents: invoice.total, status: invoice.status, pdf: invoice.invoice_pdf || null,
+  }));
+  return view;
+}
+
+async function goldAction(admin, driverId, action, body, email) {
+  const driver = required(await admin.from("drivers").select("user_id,is_priority,is_approved").eq("user_id", driverId).single());
+  const env = billingEnv();
+  if (!env) {
+    if (action === "view") return { account: await goldAccountView(admin, null, driver, null) };
+    throw new GoldMessage("Les abonnements StrasDrive Gold ne sont pas encore disponibles.");
+  }
+  const stripe = createStripeClient(env);
+  const findOwner = async () => required(await billingRow(admin, driverId, env).maybeSingle());
+  let owner = await findOwner();
+  const view = async (extra = {}) => {
+    if (owner) await syncBilling(admin, stripe, owner);
+    owner = await findOwner();
+    return { ...extra, account: await goldAccountView(admin, stripe, driver, owner) };
+  };
+  if (action === "view") return { account: await goldAccountView(admin, stripe, driver, owner) };
+  if (action === "refresh") return view();
+
+  if (action === "start") {
+    if (driver.is_priority) throw new GoldMessage("StrasDrive Gold est déjà inclus pour votre compte.");
+    if (!driver.is_approved) throw new GoldMessage("Votre compte chauffeur doit être approuvé avant d’activer Gold.");
+    if (!owner) {
+      const customer = await stripe.customers.create({ metadata: { kind: KIND, driverId } }, { idempotencyKey: `${KIND}:customer:${env}:${driverId}` });
+      required(await admin.from(TABLE).upsert({ driver_id: driverId, environment: env, stripe_customer_id: customer.id },
+        { onConflict: "driver_id,environment", ignoreDuplicates: true }));
+      owner = await findOwner();
+    }
+    const customer = owner.stripe_customer_id;
+    const billing = await syncBilling(admin, stripe, owner);
+    if (!billing) throw new Error("Compte de facturation introuvable");
+    if (billing.can_manage) return view();
+    const { data: [last] } = await stripe.checkout.sessions.list({ customer, limit: 1 });
+    // Un paiement terminé à l'instant n'est pas encore visible dans la liste : jamais deux abonnements.
+    const paidSubscription = last?.status === "complete" && objectId(last.subscription);
+    if (paidSubscription && paidSubscription !== billing.stripe_subscription_id &&
+        !terminal.has((await stripe.subscriptions.retrieve(paidSubscription)).status)) return view();
+    // Une ancienne page Stripe encore ouverte ne doit plus pouvoir créer un second abonnement.
+    if (last?.status === "open" && last.ui_mode !== "elements") await stripe.checkout.sessions.expire(last.id);
+    const price = await goldPrice(stripe);
+    const metadata = { kind: KIND, driverId };
+    if (!billing.trial_used) {
+      // Essai gratuit : aucune carte demandée. Sans carte à la fin, il s'arrête tout seul.
+      if (last?.status === "open" && last.ui_mode === "elements") await stripe.checkout.sessions.expire(last.id);
+      await stripe.subscriptions.create({
+        customer, items: [{ price: price.id, quantity: 1 }], metadata, trial_period_days: GOLD_TRIAL_DAYS,
+        trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
+        payment_settings: { payment_method_types: ["card"], save_default_payment_method: "on_subscription" },
+      }, { idempotencyKey: `${KIND}:trial:${customer}` });
+      return view({ started: true });
+    }
+    const base = process.env.APP_URL || "https://strasdrive.fr";
+    const session = last?.status === "open" && last.ui_mode === "elements"
+      ? await stripe.checkout.sessions.retrieve(last.id)
+      : await stripe.checkout.sessions.create({
+        mode: "subscription", ui_mode: "elements", customer, payment_method_types: ["card"],
+        line_items: [{ price: price.id, quantity: 1 }], subscription_data: { metadata }, metadata,
+        saved_payment_method_options: { allow_redisplay_filters: ["always", "limited", "unspecified"] },
+        return_url: `${base}/pay.html?return=checkout`,
+      }, { idempotencyKey: `${KIND}:in-app:${customer}:${last?.id || "initial"}` });
+    return { form: { type: "checkout", clientSecret: session.client_secret, publicKey: paymentPublicKeys[env], email: email || null } };
+  }
+
+  if (!owner) throw new GoldMessage("Aucun abonnement StrasDrive Gold sur ce compte.");
+  const customer = owner.stripe_customer_id;
+  const subscription = (await goldSubscriptions(stripe, customer)).find(({ status }) => !terminal.has(status) && status !== "incomplete");
+
+  if (action === "card") {
+    const intent = await stripe.setupIntents.create({ customer, payment_method_types: ["card"], usage: "off_session", metadata: { kind: KIND, driverId } });
+    return { form: { type: "setup", clientSecret: intent.client_secret, publicKey: paymentPublicKeys[env] } };
+  }
+  if (action === "card-save") {
+    const methodId = String(body.paymentMethodId || "");
+    if (!/^pm_[A-Za-z0-9_]{1,150}$/.test(methodId)) throw new GoldMessage("Carte non confirmée.");
+    const method = await stripe.paymentMethods.retrieve(methodId);
+    if (method.type !== "card" || objectId(method.customer) !== customer) throw new GoldMessage("Carte non confirmée.");
+    const setups = await stripe.setupIntents.list({ customer, payment_method: methodId, limit: 10 });
+    if (!setups.data.some(({ status }) => status === "succeeded")) throw new GoldMessage("Carte non confirmée.");
+    await stripe.customers.update(customer, { invoice_settings: { default_payment_method: methodId } });
+    if (subscription) await stripe.subscriptions.update(subscription.id, { default_payment_method: methodId });
+    // Paiement en retard : la nouvelle carte est essayée tout de suite.
+    const invoice = subscription?.latest_invoice;
+    if (subscription?.status === "past_due" && invoice?.status === "open") {
+      try { await stripe.invoices.pay(invoice.id, { payment_method: methodId }); }
+      catch { return view({ message: "Carte enregistrée, mais le paiement en retard a été refusé par la banque." }); }
+    }
+    return view({ message: "Carte enregistrée." });
+  }
+  if (!subscription) throw new GoldMessage("Aucun abonnement StrasDrive Gold en cours.");
+  if (action === "cancel") {
+    if (!endsSoon(subscription)) await stripe.subscriptions.update(subscription.id, { cancel_at_period_end: true });
+    return view();
+  }
+  if (action === "resume") {
+    if (subscription.cancel_at_period_end) await stripe.subscriptions.update(subscription.id, { cancel_at_period_end: false });
+    else if (subscription.cancel_at) await stripe.subscriptions.update(subscription.id, { cancel_at: "" });
+    return view();
+  }
+  throw new GoldMessage("Action inconnue.");
+}
+
+/** Écran « StrasDrive Gold » de l'app : tout se gère sans quitter l'application. */
+export async function goldAccount(admin, driverId, action, body = {}, email = null) {
+  try {
+    return await goldAction(admin, driverId, action, body, email);
+  } catch (error) {
+    if (error instanceof GoldMessage) throw error;
+    console.error("StrasDrive Gold (app)", error?.message || error);
+    throw new Error("Abonnement StrasDrive Gold momentanément indisponible. Réessayez ou contactez l’assistance.");
+  }
 }
 
 // Gold uses a dedicated customer. Deleting it in Stripe stops its subscriptions before

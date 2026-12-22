@@ -313,8 +313,7 @@ struct DebtsView: View {
     @State private var view: JSON = [:]
     @State private var loading = true
     @State private var error = ""
-    @State private var page: WebPage?
-    @State private var paySession = ""
+    @State private var form: PayForm?
 
     var body: some View {
         Screen("Solde à régulariser") {
@@ -335,7 +334,7 @@ struct DebtsView: View {
                 Button { pay() } label: { Text("Régulariser maintenant") }.buttonStyle(GoldButtonStyle())
             }
         }
-        .sheet(item: $page, onDismiss: { finish() }) { p in SafariView(url: p.url) }
+        .sheet(item: $form) { f in PaySheet(form: f) { _ in finish(f.session) } }
         .onAppear { load() }
     }
 
@@ -350,18 +349,13 @@ struct DebtsView: View {
     private func pay() {
         Task {
             do {
-                let res = try await NativeAPI.shared.call("POST", "/riders/me/debts/checkout", body: ["hosted": true, "origin": "https://strasdrive.fr"])
-                guard let url = URL(string: res.s("url")) else { throw NativeError(message: res.s("error", "Paiement indisponible.")) }
-                paySession = res.s("sessionId")
-                page = WebPage(url: url)
+                let res = try await NativeAPI.shared.call("POST", "/riders/me/debts/checkout", body: ["inApp": true, "origin": "https://strasdrive.fr"])
+                form = try PayForm(title: "Solde à régulariser", button: "Payer \(euro(res.d("amountCents") / 100))", type: "checkout", from: res)
             } catch { self.error = error.localizedDescription }
         }
     }
 
-    private func finish() {
-        let id = paySession
-        guard !id.isEmpty else { return }
-        paySession = ""
+    private func finish(_ id: String) {
         Task {
             _ = try? await NativeAPI.shared.call("GET", "/riders/me/debts/checkout?session_id=\(id)&hosted=1")
             load()
@@ -424,47 +418,304 @@ struct SupportView: View {
     }
 }
 
+// MARK: - Chauffeur : assistance et sécurité (menu)
+
+/// Bloc repliable : titre toujours visible, texte au toucher.
+private struct Fold: View {
+    let title: String
+    let text: String
+    var icon: String? = nil
+    @State private var open = false
+    var body: some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    if let icon = icon { Image(systemName: icon).font(.system(size: 16)).foregroundColor(.white).frame(width: 24) }
+                    Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted).rotationEffect(.degrees(open ? 180 : 0))
+                }
+                if open { Text(text).font(.system(size: 14.5)).foregroundColor(Theme.muted).lineSpacing(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(PlainButtonStyle())
+    }
+}
+
+private struct FoldGroup<Content: View>: View {
+    let title: String
+    let content: Content
+    init(_ title: String, @ViewBuilder _ content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+            VStack(spacing: 0) { content }
+                .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
+        }.padding(.top, 8)
+    }
+}
+
+private struct ThreadPick: Identifiable { let id: String; let thread: JSON? }
+
+/// « Assistance StrasDrive » : réponses immédiates, puis discussion avec l'équipe, sans passer par l'Inbox.
+struct DriverSupportView: View {
+    @State private var threads: [JSON] = []
+    @State private var error = ""
+    @State private var opened: ThreadPick?
+
+    var body: some View {
+        Screen("Assistance") {
+            Button { opened = ThreadPick(id: "new", thread: nil) } label: { Label("Écrire à l’équipe", systemImage: "bubble.left.and.bubble.right") }
+                .buttonStyle(GoldButtonStyle())
+            ErrorText(message: error)
+            if !threads.isEmpty {
+                FoldGroup("Vos discussions") {
+                    ForEach(Array(threads.prefix(5).enumerated()), id: \.offset) { index, t in
+                        if index > 0 { Divider().background(Theme.line) }
+                        Button { opened = ThreadPick(id: t.s("id"), thread: t) } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(t.s("subject", "Demande")).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                                    Text(t.a("messages").last?.s("text") ?? "").font(.system(size: 13.5)).foregroundColor(Theme.muted).lineLimit(1)
+                                }
+                                Spacer()
+                                Text(webFormatIso(t.s("updatedAt"), "d MMM")).font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                            }.padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
+                        }.buttonStyle(PlainButtonStyle())
+                    }
+                }
+            }
+            FoldGroup("Questions fréquentes") {
+                ForEach(Array(driverFaq.enumerated()), id: \.offset) { index, item in
+                    if index > 0 { Divider().background(Theme.line) }
+                    Fold(title: item.0, text: item.1)
+                }
+            }
+        }
+        .task { await load() }
+        .sheet(item: $opened) { pick in
+            WebConversationView(thread: pick.thread) { _ in opened = nil; Task { await load() } }
+        }
+    }
+
+    private func load() async {
+        do { threads = try await NativeAPI.shared.call("GET", "/drivers/me/inbox?page=1").a("threads"); error = "" }
+        catch { self.error = error.localizedDescription }
+    }
+}
+
+/// « Sécurité & Charte » : agir vite, savoir quoi faire, connaître les règles.
+struct SafetyView: View {
+    @State private var sos = false
+    @State private var report = false
+
+    var body: some View {
+        Screen("Sécurité & Charte") {
+            Button { call("112") } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "phone.fill").font(.system(size: 20))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Appeler les secours").font(.system(size: 17, weight: .bold))
+                        Text("112 · gratuit, 24 h/24").font(.system(size: 13.5)).opacity(0.85)
+                    }
+                    Spacer()
+                }.foregroundColor(.white).padding(18).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0xC93A3A)))
+            }.buttonStyle(PlainButtonStyle())
+            HStack(spacing: 10) {
+                Button { sos = true } label: { Text("Autres numéros") }.buttonStyle(GoldButtonStyle(filled: false))
+                Button { report = true } label: { Text("Signaler") }.buttonStyle(GoldButtonStyle(filled: false))
+            }
+            FoldGroup("Que faire si…") {
+                Fold(title: "J’ai un accident", text: "1. Arrêtez-vous, allumez les feux de détresse et mettez tout le monde à l’abri.\n2. S’il y a un blessé, appelez le 112 et ne le déplacez pas.\n3. Remplissez un constat et prenez des photos.\n4. Prévenez votre assureur, puis écrivez-nous avec « Signaler ».", icon: "car.side")
+                Divider().background(Theme.line)
+                Fold(title: "Un client est agressif", text: "Ne répondez pas à la provocation. Arrêtez-vous dans un endroit éclairé et fréquenté, puis demandez-lui de descendre. En cas de menace, sortez du véhicule si vous le pouvez et appelez le 17. Signalez-nous ensuite la course.", icon: "exclamationmark.triangle")
+                Divider().background(Theme.line)
+                Fold(title: "Un objet a été oublié", text: "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous mettons le client en relation avec vous. N’utilisez jamais le téléphone ou les papiers trouvés.", icon: "bag")
+                Divider().background(Theme.line)
+                Fold(title: "Je me sens fatigué", text: "Passez hors ligne et faites une pause. Sur un long trajet, arrêtez-vous au moins toutes les 2 heures. Une course refusée ne vous pénalise pas.", icon: "moon")
+            }
+            FoldGroup("Les bons réflexes") {
+                Fold(title: "Avant la course", text: "Vérifiez le prénom du client avant qu’il monte. Contrôlez les ceintures, les pneus et la propreté du véhicule. Réglez le GPS à l’arrêt.", icon: "1.circle")
+                Divider().background(Theme.line)
+                Fold(title: "Pendant la course", text: "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière dans un siège adapté à leur taille.", icon: "2.circle")
+                Divider().background(Theme.line)
+                Fold(title: "Après la course", text: "Déposez le client dans un endroit sûr, côté trottoir. Regardez la banquette arrière avant de repartir et terminez la course dans l’app.", icon: "3.circle")
+            }
+            FoldGroup("Charte du chauffeur") {
+                Fold(title: "Respect et accueil", text: "Aucune discrimination : origine, religion, handicap, genre ou destination. Un chien guide ou d’assistance est toujours accepté. Le numéro et l’adresse d’un client ne servent qu’à la course.", icon: "person.2")
+                Divider().background(Theme.line)
+                Fold(title: "Tolérance zéro", text: "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : le compte est suspendu.", icon: "xmark.shield")
+                Divider().background(Theme.line)
+                Fold(title: "Règles VTC", text: "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Votre feuille de route est dans le menu.", icon: "doc.text")
+            }
+            Button("Lire les conditions d’utilisation") { if let u = URL(string: "https://strasdrive.fr/terms") { UIApplication.shared.open(u) } }
+                .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.muted).frame(maxWidth: .infinity).padding(.top, 6)
+        }
+        .sheet(isPresented: $sos) { SOSView() }
+        .sheet(isPresented: $report) { WebConversationView(thread: nil) { _ in report = false } }
+    }
+
+    private func call(_ number: String) { if let u = URL(string: "tel://\(number)") { UIApplication.shared.open(u) } }
+}
+
 // MARK: - Chauffeur : Gold, destination, feuille de route, notes
 
+/// Abonnement Gold géré entièrement ici : état, prix, prochain paiement, carte, factures, résiliation.
 struct GoldView: View {
-    @State private var gold: JSON = [:]
+    @State private var account: JSON = [:]
     @State private var loading = true
+    @State private var busy = false
     @State private var error = ""
-    @State private var page: WebPage?
+    @State private var info = ""
+    @State private var form: PayForm?
+    @State private var confirmCancel = false
+    @State private var allInvoices = false
+
+    private var active: Bool { account.b("gold") }
+    private var price: String { euro(account.d("monthlyCents", 1999) / 100) }
+    private var subscribed: Bool { ["trialing", "active", "past_due"].contains(account.s("status")) }
 
     var body: some View {
         Screen("StrasDrive Gold") {
-            if loading { ProgressView() }
+            if loading { ProgressView().frame(maxWidth: .infinity) }
             ErrorText(message: error)
-            Card {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(gold.b("active") ? "Abonnement actif" : "Abonnement inactif")
-                        .font(.system(size: 20, weight: .bold)).foregroundColor(gold.b("active") ? Theme.ok : .white)
-                    Text("Développez votre clientèle privée et retrouvez vos clients favoris en priorité.")
-                        .foregroundColor(Theme.muted).font(.system(size: 14))
-                }
+            if !info.isEmpty { Text(info).font(.system(size: 14.5)).foregroundColor(Theme.ok) }
+            if !account.isEmpty {
+                state
+                if subscribed { payment }
+                if !account.b("included") { actions }
+                invoices
             }
-            Button { open(manage: gold.b("active")) } label: { Text(gold.b("active") ? "Gérer mon abonnement" : "Activer Gold") }
-                .buttonStyle(GoldButtonStyle())
         }
-        .sheet(item: $page) { p in SafariView(url: p.url) }
-        .onAppear {
-            Task {
-                do { gold = try await NativeAPI.shared.call("GET", "/drivers/me/gold").o("gold") }
-                catch { self.error = error.localizedDescription }
-                loading = false
+        .sheet(item: $form) { f in PaySheet(form: f) { card in finish(f, card) } }
+        .alert("Résilier StrasDrive Gold ?", isPresented: $confirmCancel) {
+            Button("Résilier", role: .destructive) { act("cancel") }
+            Button("Garder Gold", role: .cancel) {}
+        } message: { Text("Vous gardez Gold jusqu’au \(day(account.s("endsAt"))). Rien ne sera prélevé ensuite.") }
+        .task { await load(["action": "refresh"], quiet: true) }
+    }
+
+    private var state: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "crown").font(.system(size: 20)).foregroundColor(.white)
+                    Spacer()
+                    Text(label).font(.system(size: 13, weight: .bold)).foregroundColor(tint)
+                        .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(tint.opacity(0.14)))
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(account.b("included") ? "Inclus" : price).font(.system(size: 34, weight: .bold)).foregroundColor(.white)
+                    if !account.b("included") { Text("par mois").font(.system(size: 15)).foregroundColor(Theme.muted) }
+                }
+                Text(sentence).font(.system(size: 14.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private func open(manage: Bool) {
-        Task {
-            do {
-                let res = try await NativeAPI.shared.call("POST", "/drivers/me/gold", body: ["manage": manage])
-                guard let url = URL(string: res.s("url")) else { throw NativeError(message: res.s("error", "Facturation indisponible.")) }
-                page = WebPage(url: url)
-            } catch { self.error = error.localizedDescription }
+    private var label: String {
+        if account.b("included") { return "Inclus" }
+        if account.b("canceling") && active { return "Résilié" }
+        switch account.s("status") {
+        case "trialing": return "Essai gratuit"
+        case "active": return "Actif"
+        case "past_due": return "Paiement refusé"
+        default: return "Inactif"
         }
+    }
+    private var tint: Color {
+        if account.s("status") == "past_due" { return Theme.danger }
+        if account.b("canceling") && active { return Theme.warning }
+        return active || account.b("included") ? Theme.ok : Theme.muted
+    }
+    private var sentence: String {
+        if account.b("included") { return "Gold est offert sur votre compte : aucun prélèvement." }
+        if account.b("canceling") && active { return "Actif jusqu’au \(day(account.s("endsAt"))), puis plus aucun prélèvement." }
+        switch account.s("status") {
+        case "trialing": return account.has("renewsAt") ? "Gratuit jusqu’au \(day(account.s("renewsAt"))), puis \(price) par mois." : "Gratuit jusqu’au \(day(account.s("endsAt")))."
+        case "active": return "Prochain paiement de \(price) le \(day(account.s("renewsAt")))."
+        case "past_due": return "Votre banque a refusé le dernier paiement. Changez de carte pour garder Gold."
+        default: return "Développez votre clientèle privée et retrouvez vos clients favoris en priorité."
+        }
+    }
+
+    private var payment: some View {
+        let card = account.o("card")
+        return Card {
+            HStack(spacing: 14) {
+                Image(systemName: "creditcard").font(.system(size: 19)).foregroundColor(Theme.cardBlue)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.isEmpty ? "Aucune carte" : RiderCards.label(card)).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                    Text(card.isEmpty ? "Ajoutez-en une pour continuer après l’essai" : "Expire \(card.i("expMonth"))/\(card.i("expYear"))").font(.system(size: 13)).foregroundColor(Theme.muted)
+                }
+                Spacer()
+                Button(card.isEmpty ? "Ajouter" : "Changer") { act("card") }.font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 9).background(Capsule().fill(Theme.raised)).disabled(busy)
+            }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if !subscribed {
+            Button { act("start") } label: { if busy { ProgressView() } else { Text(account.b("trialAvailable") ? "Essayer \(account.i("trialDays", 7)) jours gratuits" : "Activer Gold · \(price) par mois") } }
+                .buttonStyle(GoldButtonStyle()).disabled(busy)
+            Text(account.b("trialAvailable") ? "Sans carte. Ensuite \(price) par mois si vous en ajoutez une." : "Sans engagement, résiliable ici à tout moment.").font(.system(size: 13)).foregroundColor(Theme.muted)
+        } else if account.b("canceling") {
+            Button { act("resume") } label: { if busy { ProgressView() } else { Text("Reprendre mon abonnement") } }.buttonStyle(GoldButtonStyle()).disabled(busy)
+        } else {
+            Button { confirmCancel = true } label: { if busy { ProgressView() } else { Text("Résilier") } }.buttonStyle(GoldButtonStyle(filled: false, danger: true)).disabled(busy)
+        }
+    }
+
+    @ViewBuilder private var invoices: some View {
+        let list = account.a("invoices")
+        if !list.isEmpty {
+            Text("Factures").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(.top, 8)
+            VStack(spacing: 0) {
+                ForEach(Array(list.prefix(allInvoices ? 100 : 4).enumerated()), id: \.offset) { index, f in
+                    if index > 0 { Divider().background(Theme.line) }
+                    Button { if let u = URL(string: f.s("pdf")) { UIApplication.shared.open(u) } } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(day(f.s("createdAt"))).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                                Text(f.s("status") == "paid" ? "Payée" : "À payer").font(.system(size: 13)).foregroundColor(f.s("status") == "paid" ? Theme.muted : Theme.danger)
+                            }
+                            Spacer()
+                            Text(euro(f.d("cents") / 100)).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                            Image(systemName: "arrow.down.circle").foregroundColor(Theme.muted)
+                        }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
+                    }.buttonStyle(PlainButtonStyle()).disabled(f.s("pdf").isEmpty)
+                }
+            }
+            .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
+            if list.count > 4 && !allInvoices { Button("Voir toutes les factures") { allInvoices = true }.font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white) }
+        }
+    }
+
+    private func day(_ iso: String) -> String { webFormatIso(iso, "d MMMM yyyy") }
+
+    private func act(_ action: String) { Task { await load(["action": action]) } }
+
+    private func finish(_ f: PayForm, _ card: String) {
+        Task { await load(f.type == "setup" ? ["action": "card-save", "paymentMethodId": card] : ["action": "refresh"]) }
+    }
+
+    private func load(_ body: JSON, quiet: Bool = false) async {
+        guard !busy else { return }
+        busy = true; error = ""; info = ""
+        do {
+            var res: JSON
+            do { res = try await NativeAPI.shared.call("POST", "/drivers/me/gold/account", body: body) }
+            catch { if quiet { res = try await NativeAPI.shared.call("GET", "/drivers/me/gold/account") } else { throw error } }
+            if res.has("form") {
+                let f = res.o("form")
+                form = try PayForm(title: f.s("type") == "setup" ? "Carte de l’abonnement" : "Activer Gold",
+                                   button: f.s("type") == "setup" ? "Enregistrer la carte" : "Payer \(price) par mois", type: f.s("type"), from: f)
+            }
+            if res.has("account") { account = res.o("account") }
+            info = res.s("message")
+        } catch { self.error = error.localizedDescription }
+        busy = false; loading = false
     }
 }
 

@@ -268,7 +268,7 @@ private fun SwipeDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSent: (Json?) -> Unit) {
+fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSent: (Json?) -> Unit) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }

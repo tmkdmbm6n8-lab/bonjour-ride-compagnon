@@ -1,5 +1,6 @@
 import SwiftUI
 import MapKit
+import WebKit
 
 // MARK: - Carte
 
@@ -302,9 +303,7 @@ struct BookingView: View {
                 if res.has("ride") { model.ride = res.o("ride") }
                 await model.refresh()
             } catch {
-                let message = error.localizedDescription
-                self.error = message
-                if message.lowercased().contains("carte") { web = WebPage(url: URL(string: "https://strasdrive.fr/wallet")!) }
+                self.error = error.localizedDescription
             }
             booking = false
         }
@@ -461,6 +460,7 @@ struct RateRideView: View {
     let ride: JSON
     let onDone: () -> Void
     @State private var rating = 5
+    @State private var outside = false
     @State private var comment = ""
     @State private var error = ""
     @State private var sending = false
@@ -484,6 +484,7 @@ struct RateRideView: View {
                             }
                         }
                     }
+                    if rating < 5 { OutsideToggle(on: $outside) }
                     Field(title: "Commentaire (facultatif)", text: $comment)
                 }.frame(maxWidth: .infinity)
             }
@@ -498,11 +499,24 @@ struct RateRideView: View {
         sending = true; error = ""
         Task {
             do {
-                _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/rate", body: ["rating": rating, "comment": comment])
+                _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/rate", body: ["rating": rating, "comment": comment, "outside": outside && rating < 5])
                 onDone()
             } catch { self.error = error.localizedDescription }
             sending = false
         }
+    }
+}
+
+/// Comme chez Uber : une note basse due à une cause extérieure ne compte pas dans la moyenne du chauffeur.
+struct OutsideToggle: View {
+    @Binding var on: Bool
+    var body: some View {
+        Toggle(isOn: $on) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Pas la faute du chauffeur").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
+                Text("Bouchons, météo, prix… : sa note ne baissera pas.").font(.system(size: 12.5)).foregroundColor(Theme.muted)
+            }
+        }.tint(Theme.ok)
     }
 }
 
@@ -721,8 +735,7 @@ struct WalletView: View {
     @State private var loading = true
     @State private var error = ""
     @State private var paying = false
-    @State private var payPage: WebPage?
-    @State private var paySession = ""
+    @State private var form: PayForm?
 
     var body: some View {
         Screen("Portefeuille") {
@@ -761,7 +774,7 @@ struct WalletView: View {
                 }
             }
         }
-        .sheet(item: $payPage, onDismiss: { finishTopUp() }) { page in SafariView(url: page.url) }
+        .sheet(item: $form) { f in PaySheet(form: f) { _ in finishTopUp(f.session) } }
         .onAppear { load() }
     }
 
@@ -770,24 +783,20 @@ struct WalletView: View {
         Task {
             do {
                 let res = try await NativeAPI.shared.call("POST", "/wallet/checkout", body: [
-                    "amount": amount, "hosted": true, "origin": "https://strasdrive.fr", "view": "rider",
+                    "amount": amount, "inApp": true, "origin": "https://strasdrive.fr",
                 ])
-                guard let url = URL(string: res.s("url")), res.has("sessionId") else {
-                    throw NativeError(message: res.s("error", "Recharge indisponible pour le moment."))
-                }
-                paySession = res.s("sessionId")
-                payPage = WebPage(url: url)
+                form = try PayForm(title: "Recharger \(amount) €", button: "Payer \(amount) €", type: "checkout", from: res)
             } catch { self.error = error.localizedDescription }
             paying = false
         }
     }
 
-    private func finishTopUp() {
-        let id = paySession
-        guard !id.isEmpty else { return }
-        paySession = ""
+    private func finishTopUp(_ id: String) {
         Task {
-            _ = try? await NativeAPI.shared.call("GET", "/wallet/checkout?session_id=\(id)&hosted=1")
+            do {
+                let res = try await NativeAPI.shared.call("GET", "/wallet/checkout?session_id=\(id)&hosted=1")
+                if !res.b("paid") { error = res.s("error", "Paiement en cours de vérification : votre solde sera mis à jour dès sa confirmation.") }
+            } catch { self.error = error.localizedDescription }
             await session.refreshUser()
             load()
         }
@@ -834,7 +843,7 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.name.isEmpty ? "Mon compte" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                     Text(session.user.s("email")).foregroundColor(Theme.muted)
-                    Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.accent)
+                    Text("★ \(String(format: "%.2f", session.user.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ","))").foregroundColor(Theme.accent)
                 }
             }
             Field(title: "Nom", text: $name)
@@ -908,14 +917,135 @@ struct ProfileView: View {
 }
 
 
+// MARK: - Formulaire de carte dans l'app
+
+/// Ce qu'il faut au formulaire : type (« setup » = enregistrer une carte, « checkout » = payer), clé publique et secret du paiement.
+struct PayForm: Identifiable {
+    let id = UUID()
+    let title: String
+    let button: String
+    let type: String
+    let publicKey: String
+    let secret: String
+    var email = ""
+    var session = ""
+
+    init(title: String, button: String, type: String, from res: JSON) throws {
+        guard !res.s("clientSecret").isEmpty, !res.s("publicKey").isEmpty else { throw NativeError(message: res.s("error", "Paiement indisponible pour le moment.")) }
+        self.title = title; self.button = button; self.type = type
+        publicKey = res.s("publicKey"); secret = res.s("clientSecret"); email = res.s("email"); session = res.s("sessionId")
+    }
+
+    var url: URL? {
+        var safe = CharacterSet.alphanumerics; safe.insert(charactersIn: "-_.")
+        let values = [("type", type), ("k", publicKey), ("s", secret), ("label", button), ("email", email)]
+        let hash = values.map { "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: safe) ?? "")" }.joined(separator: "&")
+        return URL(string: "https://strasdrive.fr/pay.html#\(hash)")
+    }
+}
+
+/// Fenêtre de l'app : titre, X, et seulement les champs de carte sécurisés de Stripe à l'intérieur.
+struct PaySheet: View {
+    let form: PayForm
+    /// Identifiant de la carte (enregistrement) ou texte vide (paiement).
+    let onDone: (String) -> Void
+    @Environment(\.presentationMode) private var presentation
+    @State private var ready = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(form.title).font(.system(size: 22, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer()
+                Button { presentation.wrappedValue.dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).foregroundColor(.white)
+                        .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                }.accessibilityLabel("Fermer")
+            }.padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 12)
+            ZStack {
+                PayWebView(form: form, onReady: { ready = true }) { card in
+                    presentation.wrappedValue.dismiss()
+                    onDone(card)
+                }
+                if !ready { Color.black; ProgressView().tint(.white) }
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct PayWebView: UIViewRepresentable {
+    let form: PayForm
+    let onReady: () -> Void
+    let onDone: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(context.coordinator, name: "pay")
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.isOpaque = false; web.backgroundColor = .black; web.scrollView.backgroundColor = .black
+        web.navigationDelegate = context.coordinator; web.uiDelegate = context.coordinator
+        if let url = form.url { web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)) }
+        return web
+    }
+    func updateUIView(_ web: WKWebView, context: Context) {}
+    static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "pay")
+    }
+
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+        private let view: PayWebView
+        private var finished = false
+        init(_ view: PayWebView) { self.view = view }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            // Seule notre page a le droit de parler à l'app (jamais le cadre de la banque).
+            guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "strasdrive.fr",
+                  let text = message.body as? String, let data = text.data(using: .utf8),
+                  let m = try? JSONSerialization.jsonObject(with: data) as? JSON else { return }
+            if m.s("type") == "ready" { view.onReady() }
+            if m.s("type") == "done", !finished { finished = true; view.onDone(m.s("paymentMethod")) }
+        }
+        /// L'app de la banque s'ouvre dehors ; ses pages de vérification restent dans la fenêtre.
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = action.request.url, let scheme = url.scheme?.lowercased(), !["https", "http", "about", "data", "blob"].contains(scheme) else { decisionHandler(.allow); return }
+            if action.targetFrame?.isMainFrame ?? true { UIApplication.shared.open(url) }
+            decisionHandler(.cancel)
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { view.onReady() }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            view.onReady()
+            webView.loadHTMLString("<meta name=viewport content='width=device-width'><body style='background:#000;color:#a4a9b4;font:16px -apple-system;text-align:center;padding:40px 24px'>Connexion impossible. Vérifiez votre réseau, fermez cette fenêtre puis réessayez.", baseURL: nil)
+        }
+        /// Lien ouvert dans un nouvel onglet (conditions de Stripe) : navigateur du téléphone.
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = action.request.url, url.scheme == "https" { UIApplication.shared.open(url) }
+            return nil
+        }
+    }
+}
+
+/// Ajout d'une carte du passager : même parcours depuis « Mes cartes » et depuis la commande.
+enum RiderCards {
+    static func form() async throws -> PayForm {
+        try PayForm(title: "Ajouter une carte", button: "Enregistrer la carte", type: "setup", from: try await NativeAPI.shared.call("POST", "/rider/cards/setup", body: [:]))
+    }
+    static func save(_ card: String) async throws {
+        _ = try await NativeAPI.shared.call("POST", "/rider/cards/save", body: ["paymentMethodId": card, "isDefault": true])
+    }
+    static func label(_ c: JSON) -> String { "\(c.s("brand").capitalized) •••• \(c.s("last4"))" }
+}
+
 // MARK: - Cartes bancaires
 
 struct CardsView: View {
     @State private var cards: [JSON] = []
     @State private var loading = true
     @State private var error = ""
-    @State private var page: WebPage?
-    @State private var setupSession = ""
+    @State private var form: PayForm?
 
     var body: some View {
         Screen("Mes cartes") {
@@ -945,7 +1075,7 @@ struct CardsView: View {
             Button { addCard() } label: { Text("Ajouter une carte") }
                 .buttonStyle(GoldButtonStyle())
         }
-        .sheet(item: $page, onDismiss: { finishSetup() }) { p in SafariView(url: p.url) }
+        .sheet(item: $form) { f in PaySheet(form: f) { card in finishSetup(card) } }
         .onAppear { load() }
     }
 
@@ -968,21 +1098,14 @@ struct CardsView: View {
         error = ""
         Task {
             do {
-                let res = try await NativeAPI.shared.call("POST", "/rider/cards/hosted-setup", body: [:])
-                guard let url = URL(string: res.s("url")) else { throw NativeError(message: "Ajout de carte indisponible.") }
-                setupSession = res.s("sessionId")
-                page = WebPage(url: url)
+                form = try await RiderCards.form()
             } catch { self.error = error.localizedDescription }
         }
     }
 
-    private func finishSetup() {
-        let id = setupSession
-        guard !id.isEmpty else { return }
-        setupSession = ""
+    private func finishSetup(_ card: String) {
         Task {
-            do { _ = try await NativeAPI.shared.call("POST", "/rider/cards/hosted-save", body: ["sessionId": id]) }
-            catch { self.error = error.localizedDescription }
+            do { try await RiderCards.save(card) } catch { self.error = error.localizedDescription }
             load()
         }
     }

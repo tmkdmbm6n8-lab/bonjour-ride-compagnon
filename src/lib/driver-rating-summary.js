@@ -1,3 +1,4 @@
+import { accountRatingSummary } from './account-ratings.js';
 export const DRIVER_RATING_UNLOCK_COUNT = 50;
 
 /** No ride, passenger identity, contact details or precise date leaves this projection. */
@@ -13,5 +14,5 @@ export function driverRatingSummary(rows, priority = false) {
       .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[e-mail masqué]')
       .replace(/(?:\+\d{1,3}[ .-]?)?(?:\d[ .-]?){9,14}\d/g, '[numéro masqué]'),
   }));
-  return { locked: false, threshold: DRIVER_RATING_UNLOCK_COUNT, count: rated.length, average: rated.length ? rated.reduce((sum, row) => sum + row.rating.byRider, 0) / rated.length : null, distribution, comments, priority };
+  return { locked: false, threshold: DRIVER_RATING_UNLOCK_COUNT, count: rated.length, average: accountRatingSummary(rows, 'driver').average, distribution, comments, priority };
 }

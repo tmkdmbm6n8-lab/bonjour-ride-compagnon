@@ -1,5 +1,6 @@
 import { paymentEnvironment, trackedCheckout, finishTrackedCheckout } from "./payment-mode.server";
 import { createStripeClient, getStripeErrorMessage } from "./stripe.server";
+import { paymentPublicKeys } from "./payment-public-keys";
 import { topupAmountProblem, toCents, isStripeEnv, cardBookingExpired, safeOrigin } from "./vtc-checkout";
 const VEHICLE_CLASS_LABELS = { economy: "Go", comfort: "Comfort", pet: "Pet", xl: "XL" };
 
@@ -90,13 +91,32 @@ function embeddedSession(admin, stripe, { uid, customer, amount, name, returnUrl
   });
 }
 
+/** App native : même session de paiement que la page Stripe, mais affichée par le formulaire intégré à l'app (pay.html). */
+async function inAppSession(admin, stripe, { uid, customer, cents, name, metadata, env, base }) {
+  const session = await trackedCheckout(admin, stripe, {
+    mode: "payment",
+    ui_mode: "elements",
+    customer,
+    client_reference_id: uid,
+    payment_method_types: ["card"],
+    // Les cartes déjà enregistrées dans l'app sont proposées d'office.
+    saved_payment_method_options: { allow_redisplay_filters: ["always", "limited", "unspecified"] },
+    line_items: [{ price_data: { currency: "eur", unit_amount: cents, product_data: { name } }, quantity: 1 }],
+    payment_intent_data: { description: name, metadata },
+    metadata,
+    return_url: `${base}/pay.html?return=checkout`,
+  });
+  return { clientSecret: session.client_secret, sessionId: session.id, publicKey: paymentPublicKeys[env], amountCents: cents };
+}
+
 /**
  * Card payments: wallet top-up (free amount) and ride paid by card at booking.
  * A card ride credits the exact fare to the wallet, then the ride is booked with that fare and settled from the wallet.
  */
 export async function handleCheckout({ admin, uid, role, email, p, q, method, body, createRide, quoteRide, resolveFavorite, serializeRide, cardBookingProblem, preparePassenger }) {
   // L'app native n'a pas le jeton Stripe du navigateur : elle demande « hosted » et le serveur impose son propre environnement.
-  const hosted = method === "GET" ? q.get("hosted") === "1" : body.hosted === true;
+  const inApp = method === "POST" && body.inApp === true;
+  const hosted = method === "GET" ? q.get("hosted") === "1" : body.hosted === true || inApp;
   const env = (method === "GET" ? q.get("env") : body.environment) || (hosted ? (await paymentEnvironment()) : undefined);
   // Never let a request select the Stripe account whose payments fund the real wallet.
   // Configure PAYMENTS_STRIPE_ENV (sandbox/live) on the server; no implicit sandbox fallback.
@@ -121,6 +141,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
       if (hosted) {
         const base = process.env.APP_URL || "https://strasdrive.fr";
         const name = "Recharge du portefeuille StrasDrive";
+        if (inApp) return await inAppSession(admin, stripe, { uid, customer, cents: toCents(Number(body.amount)), name, metadata, env, base });
         const page = await trackedCheckout(admin, stripe, {
           mode: "payment",
           customer,
@@ -161,6 +182,7 @@ export async function handleCheckout({ admin, uid, role, email, p, q, method, bo
         const base = process.env.APP_URL || "https://strasdrive.fr";
         const name = "Régularisation du solde StrasDrive";
         const metadata = { userId: uid, kind: "debt", debtId: debt.id };
+        if (inApp) return await inAppSession(admin, stripe, { uid, customer, cents: debt.dueCents, name, metadata, env, base });
         const page = await trackedCheckout(admin, stripe, {
           mode: "payment",
           customer,

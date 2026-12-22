@@ -338,7 +338,7 @@ struct GuidanceOverlayView: View {
                     }
                     avatar(size: 92).padding(.top, 6)
                     Text(riderName).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
-                    Text("★ \(rider["rating"] is NSNumber ? String(format: "%.1f", rider.d("rating")) : "—")")
+                    Text("★ \(String(format: "%.2f", rider.d("rating", 5)).replacingOccurrences(of: ".", with: ","))\(rider.i("ratingCount") == 0 ? " · Nouveau" : "")")
                         .font(.system(size: 16, weight: .semibold)).foregroundColor(priceColor)
                     VStack(alignment: .leading, spacing: 14) {
                         if !rider.s("phone").trimmingCharacters(in: .whitespaces).isEmpty {

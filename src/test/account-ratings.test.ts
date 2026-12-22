@@ -5,11 +5,11 @@ describe('notes strictement séparées par rôle',()=>{
   it('les notes données au chauffeur ne deviennent pas des notes passager',()=>{
     const rows=Array.from({length:500},()=>({rating:{byRider:5}}));
     expect(accountRatingSummary(rows,'driver')).toEqual({average:5,count:500});
-    expect(accountRatingSummary(rows,'rider')).toEqual({average:null,count:0});
+    expect(accountRatingSummary(rows,'rider')).toEqual({average:5,count:0});
   });
   it('ignore les notes inverses et invalides',()=>{
     const rows=[{rating:{byRider:5,byDriver:2}},{rating:{byDriver:4}},{rating:{byDriver:6}}];
-    expect(accountRatingSummary(rows,'rider')).toEqual({average:3,count:2});
+    expect(accountRatingSummary(rows,'rider')).toEqual({average:31/7,count:2});
     expect(accountRatingSummary(rows,'driver')).toEqual({average:5,count:1});
   });
   it.each(['driver','rider'])('filtre les courses par le rôle %s côté serveur',async(mode)=>{

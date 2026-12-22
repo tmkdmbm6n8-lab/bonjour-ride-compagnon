@@ -3,7 +3,7 @@ import { sendMail } from "./mail.server";
 import { plateOf } from "./vehicle-review";
 import { notifyAdmins } from "./admin-notify.server";
 
-const FLEET = ["view", "owner", "accept", "decline", "invite", "remind", "vehicle", "vehicle_update", "vehicle_delete", "remove", "claim", "release"];
+const FLEET = ["view", "owner", "accept", "decline", "invite", "remind", "vehicle", "vehicle_update", "vehicle_delete", "remove", "claim", "release", "switch", "leave", "member", "doc_send", "docs", "doc_review"];
 const DESK = ["view", "report", "cash", "read", "download", "upload"];
 const FLEET_PAGE = "/contact?topic=fleet";
 export const fleetUrl = () => `https://strasdrive.fr${FLEET_PAGE}`;
@@ -35,7 +35,7 @@ const invitation = (admin, fleet, driverId) => tell(admin, driverId, {
   title: "Invitation à rejoindre une flotte",
   body: `${fleet.name} vous invite à rejoindre sa flotte.`,
   subject: `StrasDrive — ${fleet.name} vous invite dans sa flotte`,
-  text: `Bonjour,\n\n${fleet.name} vous invite à rejoindre sa flotte sur StrasDrive.\n\nPour accepter ou refuser, ouvrez l’application StrasDrive, puis Menu > Ma flotte et mon véhicule, ou suivez ce lien :\n${fleetUrl()}\n\nSi vous ne connaissez pas cette société, refusez l’invitation.\n\nStrasDrive`,
+  text: `Bonjour,\n\n${fleet.name} vous invite à rejoindre sa flotte sur StrasDrive.\n\nPour accepter ou refuser, ouvrez l’application StrasDrive, puis Menu > Vous avez reçu une invitation de flotte, ou suivez ce lien :\n${fleetUrl()}\n\nSi vous ne connaissez pas cette société, refusez l’invitation.\n\nStrasDrive`,
   // Même clé pendant la journée : un gérant ne peut pas envoyer le même e-mail en boucle.
   key: `fleet-invite-${fleet.id}-${driverId}-${new Date().toISOString().slice(0, 10)}`,
 });
@@ -67,6 +67,60 @@ async function submitted(admin, fleet, vehicle) {
 }
 const SENT = "Plaque envoyée en vérification. Vous serez prévenu dès que le véhicule est validé.";
 
+/** Côté chauffeur rattaché : ses documents, le changement de véhicule, le départ. */
+async function memberRequest(context, admin, action, payload, view) {
+  const me = context.userId;
+  const { data: member, error } = await admin.from("sd_fleet_drivers").select("fleet_id,accepted").eq("driver_id", me).maybeSingle();
+  if (error) throw new Error("Flotte indisponible, réessayez");
+  if (!member?.accepted) throw new Error("Vous ne faites partie d’aucune flotte.");
+  const docs = await import("./fleet-documents.server");
+  const { data: fleet } = await admin.from("sd_fleets").select("id,name,owner_id").eq("id", member.fleet_id).single();
+  const details = async () => {
+    const [{ data: owner }, account, documents] = await Promise.all([
+      admin.from("profiles").select("name,phone").eq("id", fleet.owner_id).maybeSingle(),
+      admin.auth.admin.getUserById(fleet.owner_id),
+      docs.fleetDocuments(admin, fleet.id, me),
+    ]);
+    return { documents, manager: { name: owner?.name || "Le gérant", phone: owner?.phone || "", email: account.data?.user?.email || "" } };
+  };
+  const person = async () => (await admin.from("profiles").select("name").eq("id", me).maybeSingle()).data?.name || "Un chauffeur";
+  if (action === "member") return details();
+  if (action === "doc_send") {
+    const label = await docs.sendFleetDocument(admin, fleet.id, me, payload);
+    const sentence = `${await person()} vous a envoyé un document : ${label}.`;
+    await tell(admin, fleet.owner_id, {
+      type: "fleet_document", title: "Document reçu", body: sentence, subject: `StrasDrive — ${sentence}`,
+      text: `Bonjour,\n\n${sentence}\n\nOuvrez votre espace flotte, onglet Chauffeurs, pour le valider ou le refuser :\n${fleetUrl()}\n\nStrasDrive`,
+      key: `fleet-document-${fleet.id}-${me}-${payload.type}-${Date.now()}`,
+    });
+    return details();
+  }
+  const { data: riding } = await admin.from("rides").select("id").eq("driver_id", me).in("status", ["accepted", "arrived", "in_progress"]).limit(1);
+  if (riding?.length) throw new Error("Terminez votre course avant ce changement.");
+  if (action === "switch") {
+    const current = (await view()).vehicles.find((v) => v.driver === me);
+    if (current) await rpc(context, "sd_fleet", { action: "release", payload: { id: current.id, driver: me } });
+    try {
+      return await rpc(context, "sd_fleet", { action: "claim", payload: { id: payload.id } });
+    } catch (failure) {
+      // Le nouveau véhicule vient d'être pris : le chauffeur garde le sien.
+      if (current) await rpc(context, "sd_fleet", { action: "claim", payload: { id: current.id } }).catch(() => {});
+      throw failure;
+    }
+  }
+  // leave
+  const freed = await admin.from("sd_fleet_vehicles").update({ driver_id: null }).eq("fleet_id", fleet.id).eq("driver_id", me);
+  const left = freed.error ? freed : await admin.from("sd_fleet_drivers").delete().eq("fleet_id", fleet.id).eq("driver_id", me);
+  if (left.error) throw new Error("Départ impossible, réessayez");
+  await docs.clearFleetDocuments(admin, fleet.id, me).catch((e) => console.error("Documents flotte :", e?.message || e));
+  const sentence = `${await person()} a quitté votre flotte.`;
+  await tell(admin, fleet.owner_id, {
+    type: "fleet_answer", title: "Départ d’un chauffeur", body: sentence, subject: `StrasDrive — ${sentence}`,
+    text: `Bonjour,\n\n${sentence}\n\nVotre espace flotte : ${fleetUrl()}\n\nStrasDrive`, key: `fleet-leave-${fleet.id}-${me}-${Date.now()}`,
+  });
+  return view();
+}
+
 /** Espace flotte du site et des applications. Les droits restent vérifiés par les fonctions SQL ou par le propriétaire de la flotte. */
 export async function fleetRequest(context, body = {}) {
   const desk = body.desk === true;
@@ -75,9 +129,10 @@ export async function fleetRequest(context, body = {}) {
   if (!(desk ? DESK : FLEET).includes(action)) throw new Error("Action non disponible");
   if (desk) return rpc(context, "sd_fleet_desk", { action, p: payload });
   const view = () => rpc(context, "sd_fleet", { action: "view", payload: {} });
-  if (["view", "owner", "remove", "claim", "release"].includes(action)) return rpc(context, "sd_fleet", { action, payload });
+  if (["view", "owner", "claim", "release"].includes(action)) return rpc(context, "sd_fleet", { action, payload });
 
   const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
+  if (["switch", "leave", "member", "doc_send"].includes(action)) return memberRequest(context, admin, action, payload, view);
   if (action === "accept" || action === "decline") {
     const { data: member } = await admin.from("sd_fleet_drivers").select("fleet_id,accepted").eq("driver_id", context.userId).maybeSingle();
     const result = await rpc(context, "sd_fleet", { action, payload });
@@ -99,6 +154,29 @@ export async function fleetRequest(context, body = {}) {
   const { data: fleet, error } = await admin.from("sd_fleets").select("id,name").eq("owner_id", context.userId).maybeSingle();
   if (error) throw new Error("Flotte indisponible, réessayez");
   if (!fleet) throw new Error("Accès gérant requis");
+
+  if (["docs", "doc_review", "remove"].includes(action)) {
+    const driver = String(payload.driver || "");
+    const { data: member } = await admin.from("sd_fleet_drivers").select("accepted").eq("fleet_id", fleet.id).eq("driver_id", driver).maybeSingle();
+    if (!member) throw new Error("Ce chauffeur ne fait pas partie de votre flotte.");
+    const docs = await import("./fleet-documents.server");
+    if (action === "remove") {
+      const result = await rpc(context, "sd_fleet", { action, payload });
+      await docs.clearFleetDocuments(admin, fleet.id, driver).catch((e) => console.error("Documents flotte :", e?.message || e));
+      return result;
+    }
+    if (!member.accepted) throw new Error("Ce chauffeur n’a pas encore accepté l’invitation.");
+    if (action === "doc_review") {
+      const label = await docs.reviewFleetDocument(admin, fleet.id, driver, payload);
+      const verdict = payload.approve === true ? `${label} : document validé par ${fleet.name}.` : `${label} : refusé par ${fleet.name}. ${String(payload.reason || "").trim().slice(0, 150)}`;
+      await tell(admin, driver, {
+        type: "fleet_document", title: payload.approve === true ? "Document validé" : "Document refusé", body: verdict, subject: `StrasDrive — ${label}`,
+        text: `Bonjour,\n\n${verdict}\n\nOuvrez l’application StrasDrive, puis Menu > Gérer la flotte.\n\nStrasDrive`,
+        key: `fleet-review-${fleet.id}-${driver}-${payload.type}-${Date.now()}`,
+      });
+    }
+    return { documents: await docs.fleetDocuments(admin, fleet.id, driver) };
+  }
 
   if (action === "invite") {
     const known = new Set((await view()).drivers.map((d) => d.id));

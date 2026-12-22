@@ -348,6 +348,8 @@ private fun DriversPage(f: Json, busy: Boolean, filter: String, setFilter: (Stri
     var email by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Json?>(null) }
+    var docsOf by remember { mutableStateOf<Json?>(null) }
+    docsOf?.let { DriverDocs(it) { docsOf = null } }
     val vehicles = f.a("vehicles"); val all = f.a("drivers")
     fun car(d: Json) = vehicles.firstOrNull { it.s("driver") == d.s("id") }
     Kpis(
@@ -387,6 +389,7 @@ private fun DriversPage(f: Json, busy: Boolean, filter: String, setFilter: (Stri
         }
         Gap(10)
         if (!d.b("accepted")) { GoldButton("Renvoyer l’invitation", filled = false, enabled = !busy) { act("remind", json("driver" to d.s("id"))) {} }; Gap(8) }
+        if (d.b("accepted")) { GoldButton("Documents du chauffeur", filled = false) { docsOf = d }; Gap(8) }
         GoldButton(if (d.b("accepted")) "Retirer de la flotte" else "Annuler l’invitation", filled = false, danger = true, enabled = !busy) { confirm = d }
     }
     confirm?.let { d ->
@@ -661,67 +664,182 @@ private fun DocumentCard(kind: String, file: Json?, setDesk: (Json) -> Unit) {
 
 // MARK: Côté chauffeur : invitation et choix du véhicule
 
-/** Bandeau du menu chauffeur, visible seulement quand une flotte l'a invité. */
-@Composable
-fun FleetInvitationBanner(open: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { try { FleetAPI.fleet("view").let { if (it.s("role") == "invited") name = it.s("name", "Une flotte") } } catch (_: Exception) { } }
-    if (name.isNotEmpty()) Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.accent.copy(alpha = 0.12f))
-            .border(1.dp, Theme.accent, RoundedCornerShape(16.dp)).clickable(onClick = open).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Text("Invitation à rejoindre une flotte", style = txt(15.5f, FontWeight.Bold, Color.White))
-        Text("$name · Répondre", style = txt(13.5f, color = Theme.accent))
-    }
+private fun docState(status: String) = when (status) {
+    "approved" -> "Validé" to Theme.ok
+    "refused" -> "Refusé" to Theme.danger
+    "pending" -> "En attente" to Theme.warning
+    else -> "À envoyer" to Theme.muted
 }
 
+/** Invitation, puis « Gérer la flotte » : véhicule, documents remis au gérant, contact, départ. */
 @Composable
 fun FleetMemberView() {
     val scope = rememberCoroutineScope()
     var fleet by remember { mutableStateOf<Json?>(null) }
+    var member by remember { mutableStateOf(Json()) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf("") }
+    var leaving by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
-            try { val latest = FleetAPI.fleet("view"); if (!busy) fleet = latest } catch (e: CancellationException) { throw e } catch (e: Exception) { if (fleet == null) error = e.userMessage() }
+            try {
+                val latest = FleetAPI.fleet("view")
+                if (!busy) fleet = latest
+                if (latest.s("role") == "driver") { val details = FleetAPI.fleet("member"); if (sending.isEmpty()) member = details }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { if (fleet == null) error = e.userMessage() }
             delay(15_000)
         }
     }
     fun act(action: String, payload: Json = Json()) {
         if (busy) return
         busy = true; error = ""
-        scope.launch { try { fleet = FleetAPI.fleet(action, payload) } catch (e: Exception) { error = e.userMessage() }; busy = false }
+        scope.launch {
+            try {
+                fleet = FleetAPI.fleet(action, payload)
+                if (action == "accept") member = FleetAPI.fleet("member")
+            } catch (e: Exception) { error = e.userMessage() }
+            busy = false
+        }
     }
-    Screen("Ma flotte") {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val type = target
+        if (uri != null && type.isNotEmpty()) {
+            sending = type; error = ""
+            scope.launch {
+                var path = ""
+                try {
+                    val user = Session.user.s("id").ifEmpty { throw NativeError("Session indisponible, reconnectez-vous.") }
+                    val data = withContext(Dispatchers.IO) { Host.app.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                    if (data == null || data.size > 10 * 1024 * 1024) throw NativeError("Fichier illisible ou trop lourd (10 Mo maximum).")
+                    val mime = Host.app.contentResolver.getType(uri) ?: "image/jpeg"
+                    val ext = mapOf("application/pdf" to "pdf", "image/png" to "png", "image/webp" to "webp", "image/heic" to "heic", "image/jpeg" to "jpg")[mime] ?: throw NativeError("Choisissez un PDF ou une photo.")
+                    val file = "$user/flotte-$type-${System.currentTimeMillis()}.$ext"
+                    StorageUpload.put("driver-documents", file, data, mime); path = file
+                    member = FleetAPI.fleet("doc_send", json("type" to type, "path" to path))
+                } catch (e: Exception) {
+                    error = e.userMessage()
+                    if (path.isNotEmpty()) StorageUpload.remove("driver-documents", path)
+                }
+                sending = ""
+            }
+        }
+    }
+    val role = fleet?.s("role").orEmpty()
+    Screen(if (role == "driver") "Gérer la flotte" else if (role == "invited") "Invitation de flotte" else "Flotte") {
         ErrorText(error)
         val f = fleet
-        if (f == null) { if (error.isEmpty()) Loading() } else when (f.s("role")) {
+        if (f == null) { if (error.isEmpty()) Loading() } else when (role) {
             "invited" -> SdCard {
-                Heading("Invitation à rejoindre ${f.s("name")}"); Gap(8)
-                Note("Si vous acceptez, le gérant voit vos courses et votre position quand vous êtes en ligne."); Gap(12)
-                GoldButton("Accepter", loading = busy) { act("accept") }; Gap(8)
+                Text("${f.s("name", "Une flotte")} vous invite à la rejoindre", style = txt(20f, FontWeight.Bold)); Gap(8)
+                Note("Vous pourrez utiliser ses véhicules. Le gérant verra vos courses, et votre position quand vous êtes en ligne. Vous pourrez partir quand vous voulez."); Gap(12)
+                GoldButton("Rejoindre la flotte", loading = busy) { act("accept") }; Gap(8)
                 GoldButton("Refuser", filled = false, enabled = !busy) { act("decline") }
             }
             "driver" -> {
-                Heading(f.s("name"))
-                val all = f.a("vehicles"); val me = f.s("me"); val mine = all.any { it.s("driver") == me }
-                if (all.isEmpty()) Note("Aucun véhicule enregistré.")
-                for (v in all) key(v.s("id")) {
-                    val own = v.s("driver") == me
-                    SdCard {
-                        VehiclePhotos(v)
-                        Gap(8)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(v.s("model").ifEmpty { v.s("plate") }, style = txt(16f, FontWeight.SemiBold)); Note(v.s("plate")) }
-                            Pill(if (own) "Votre véhicule" else if (v.b("taken")) "Occupé" else if (usable(v)) "Disponible" else "En vérification", if (own) Theme.accent else if (v.b("taken") || !usable(v)) Theme.muted else Theme.ok)
+                val manager = member.o("manager")
+                SdCard {
+                    Text(f.s("name"), style = txt(20f, FontWeight.Bold))
+                    if (manager.s("name").isNotEmpty()) Note("Gérant : ${manager.s("name")}")
+                    Gap(12)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (manager.s("phone").isNotEmpty()) GoldButton("Appeler", Modifier.weight(1f), filled = false, icon = Lucide.Phone) { Browser.dial(manager.s("phone")) }
+                        if (manager.s("email").isNotEmpty()) GoldButton("E-mail", Modifier.weight(1f), filled = false, icon = Lucide.Mail) {
+                            try { Host.activity?.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, Uri.parse("mailto:${manager.s("email")}"))) } catch (_: Exception) { }
                         }
-                        if (own) { Gap(10); GoldButton("Libérer", filled = false, enabled = !busy) { act("release", json("id" to v.s("id"), "driver" to me)) } }
-                        else if (!mine && !v.b("taken") && usable(v)) { Gap(10); GoldButton("Choisir", enabled = !busy) { act("claim", json("id" to v.s("id"))) } }
+                    }
+                }
+                val me = f.s("me"); val mine = f.a("vehicles").firstOrNull { it.s("driver") == me }; val others = f.a("vehicles").filter { it.s("driver") != me }
+                Heading("Mon véhicule")
+                if (mine != null) MemberVehicle(mine, "Votre véhicule", Theme.ok) {
+                    GoldButton("Libérer le véhicule", filled = false, enabled = !busy) { act("release", json("id" to mine.s("id"), "driver" to me)) }
+                } else Note(if (others.isEmpty()) "Aucun véhicule enregistré par le gérant." else "Choisissez un véhicule disponible ci-dessous.")
+                if (others.isNotEmpty()) {
+                    Heading(if (mine == null) "Véhicules de la flotte" else "Changer de véhicule")
+                    for (v in others) key(v.s("id")) {
+                        val free = !v.b("taken") && usable(v)
+                        MemberVehicle(v, if (v.b("taken")) "Occupé" else if (free) "Disponible" else "En vérification", if (free) Theme.ok else Theme.muted) {
+                            if (free) GoldButton(if (mine == null) "Choisir" else "Prendre celui-ci", enabled = !busy) { act(if (mine == null) "claim" else "switch", json("id" to v.s("id"))) }
+                        }
+                    }
+                }
+                val documents = member.a("documents")
+                if (documents.isNotEmpty()) {
+                    Heading("Documents pour le gérant")
+                    Note("PDF ou photo, 10 Mo maximum. Seul votre gérant les voit.")
+                    for (d in documents) SdCard {
+                        val (label, color) = docState(d.s("status")); val todo = d.s("status") in listOf("missing", "refused")
+                        Row(verticalAlignment = Alignment.CenterVertically) { Text(d.s("label"), style = txt(16f, FontWeight.SemiBold), modifier = Modifier.weight(1f)); Pill(label, color) }
+                        if (d.s("reason").isNotEmpty()) Text(d.s("reason"), style = txt(14f, color = Theme.danger))
+                        Gap(10)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (d.s("url").isNotEmpty()) GoldButton("Voir", Modifier.weight(1f), filled = false) { Browser.open(d.s("url")) }
+                            GoldButton(if (d.s("status") == "missing") "Envoyer" else "Remplacer", Modifier.weight(1f), filled = todo, loading = sending == d.s("type"), enabled = sending.isEmpty()) {
+                                target = d.s("type"); picker.launch(arrayOf("application/pdf", "image/*"))
+                            }
+                        }
+                    }
+                }
+                GoldButton("Quitter la flotte", filled = false, danger = true, enabled = !busy) { leaving = true }
+            }
+            else -> Note("Vous ne faites partie d’aucune flotte. Un gérant peut vous inviter avec votre adresse e-mail chauffeur.")
+        }
+    }
+    if (leaving) ConfirmDialog("Quitter la flotte ?", "Votre véhicule sera libéré et vos documents remis au gérant seront supprimés.", "Quitter", onConfirm = { act("leave") }, onDismiss = { leaving = false })
+}
+
+@Composable
+private fun MemberVehicle(v: Json, state: String, color: Color, action: @Composable () -> Unit) = SdCard {
+    VehiclePhotos(v); Gap(8)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(v.s("model").ifEmpty { v.s("plate") }, style = txt(16f, FontWeight.SemiBold)); Note(v.s("plate")) }
+        Pill(state, color)
+    }
+    Gap(10)
+    action()
+}
+
+/** Côté gérant : documents remis par un chauffeur, à valider ou refuser. */
+@Composable
+private fun DriverDocs(driver: Json, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var documents by remember { mutableStateOf<List<Json>?>(null) }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var refusing by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { try { documents = FleetAPI.fleet("docs", json("driver" to driver.s("id"))).a("documents") } catch (e: Exception) { error = e.userMessage() } }
+    fun review(type: String, approve: Boolean) {
+        busy = true; error = ""
+        scope.launch {
+            try {
+                documents = FleetAPI.fleet("doc_review", json("driver" to driver.s("id"), "type" to type, "approve" to approve, "reason" to reason)).a("documents")
+                refusing = ""; reason = ""
+            } catch (e: Exception) { error = e.userMessage() }
+            busy = false
+        }
+    }
+    FullSheet(onClose, title = driver.s("name", "Chauffeur")) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            ErrorText(error)
+            if (documents == null && error.isEmpty()) Loading()
+            for (d in documents.orEmpty()) SdCard {
+                val type = d.s("type"); val status = d.s("status"); val (label, color) = docState(status)
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(d.s("label"), style = txt(16f, FontWeight.SemiBold), modifier = Modifier.weight(1f)); Pill(if (status == "missing") "Non reçu" else label, color) }
+                if (d.s("reason").isNotEmpty()) Text(d.s("reason"), style = txt(14f, color = Theme.danger))
+                if (d.s("url").isNotEmpty()) { Gap(10); GoldButton("Ouvrir le document", filled = false) { Browser.open(d.s("url")) } }
+                if (refusing == type) {
+                    Gap(10); Field("Motif du refus", reason, { reason = it }); Gap(10)
+                    GoldButton("Confirmer le refus", filled = false, danger = true, enabled = !busy && reason.trim().length >= 3) { review(type, false) }
+                } else if (status != "missing") {
+                    Gap(10)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (status != "refused") GoldButton("Refuser", Modifier.weight(1f), filled = false, danger = true, enabled = !busy) { refusing = type; reason = "" }
+                        if (status != "approved") GoldButton("Valider", Modifier.weight(1f), enabled = !busy) { review(type, true) }
                     }
                 }
             }
-            else -> Note("Aucun rattachement pour ce compte. Votre gérant peut vous inviter avec votre adresse e-mail chauffeur.")
         }
     }
 }

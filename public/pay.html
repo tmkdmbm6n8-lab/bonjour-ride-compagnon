@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="origin"><meta name="color-scheme" content="dark"><title>Paiement StrasDrive</title>
+<style>
+*{box-sizing:border-box;margin:0}html,body{background:#000}
+body{font:400 15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;color:#fff;padding:4px 18px calc(24px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+#form{min-height:120px}#go{width:100%;height:54px;margin-top:20px;border:0;border-radius:16px;background:#fff;color:#000;font-family:inherit;font-size:16.5px;font-weight:700}
+#go:disabled{opacity:.4}#go:active{opacity:.75}
+#error{color:#ff5c5c;margin-top:14px;text-align:center;font-weight:500}#error:empty{display:none}
+#safe{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:16px;color:#a4a9b4;font-size:13px;text-align:center}
+#safe svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
+</style></head><body>
+<div id="form"></div>
+<button id="go" type="button" disabled hidden></button>
+<p id="error" role="alert"></p>
+<p id="safe"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Vos numéros de carte vont directement à Stripe, jamais à StrasDrive.</p>
+<script src="https://js.stripe.com/dahlia/stripe.js"></script>
+<script>
+(() => {
+  // Formulaire de carte intégré à l'iPhone et à Android. La clé publique et le secret du paiement arrivent
+  // après le « # » : ils ne sont jamais envoyés à un serveur. L'app garde le reste (montant, titre, vérification).
+  const $ = (id) => document.getElementById(id), go = $("go");
+  const a = new URLSearchParams(location.hash.slice(1)), q = new URLSearchParams(location.search);
+  const post = (message) => {
+    const text = JSON.stringify(message);
+    if (window.webkit?.messageHandlers?.pay) window.webkit.messageHandlers.pay.postMessage(text);
+    else window.StrasDrivePay?.post(text);
+  };
+  const fail = (text) => { $("error").textContent = text || "Paiement impossible. Réessayez."; busy(false); post({ type: "ready" }); };
+  const busy = (on) => { go.disabled = on; go.textContent = on ? "Vérification…" : go.dataset.label; };
+  go.dataset.label = a.get("label") || "Valider";
+  try { history.replaceState(null, "", location.pathname); } catch {}
+  if (!window.Stripe) return fail("Connexion impossible. Vérifiez votre réseau puis réessayez.");
+
+  // Retour de la page de la banque, quand elle n'a pas pu s'afficher par-dessus le formulaire.
+  if (q.has("return")) {
+    $("form").hidden = true; $("safe").textContent = "Vérification…";
+    const secret = q.get("setup_intent_client_secret"), key = q.get("k") || "";
+    if (q.get("return") !== "setup") return post({ type: "done" });
+    if (!secret || !/^pk_/.test(key)) return fail("Carte non confirmée.");
+    Stripe(key, { locale: "fr" }).retrieveSetupIntent(secret).then(({ setupIntent }) =>
+      setupIntent?.status === "succeeded" ? post({ type: "done", paymentMethod: setupIntent.payment_method }) : fail("Carte non confirmée par la banque."));
+    return;
+  }
+
+  const key = a.get("k") || "", secret = a.get("s") || "", setup = a.get("type") === "setup";
+  if (!/^pk_/.test(key) || !secret) return fail("Lien de paiement incomplet.");
+  const appearance = { theme: "night", variables: { colorPrimary: "#ffffff", colorBackground: "#1a1a1d", colorText: "#ffffff", colorTextSecondary: "#a4a9b4", colorTextPlaceholder: "#6f737c",
+    colorDanger: "#ff5c5c", borderRadius: "14px", fontSizeBase: "16px", spacingUnit: "4.5px", fontFamily: '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif' },
+    rules: { ".Input": { border: "1px solid #2f2f33", boxShadow: "none" }, ".Input:focus": { border: "1px solid #ffffff", boxShadow: "none" }, ".Label": { color: "#a4a9b4", fontWeight: "500" },
+      ".Tab": { border: "1px solid #2f2f33", boxShadow: "none" }, ".Tab--selected": { border: "1px solid #ffffff" }, ".Block": { backgroundColor: "#141416", border: "1px solid #2f2f33", boxShadow: "none" } } };
+  const options = { layout: { type: "accordion", defaultCollapsed: false, radios: false, spacedAccordionItems: false }, wallets: { applePay: "never", googlePay: "never" } };
+  const stripe = Stripe(key, { locale: "fr" });
+  const show = (element) => {
+    element.on("ready", () => { go.hidden = false; busy(false); post({ type: "ready" }); });
+    element.on("loaderror", (e) => fail(e.error?.message));
+    element.mount("#form");
+  };
+
+  if (setup) {
+    const elements = stripe.elements({ clientSecret: secret, appearance });
+    show(elements.create("payment", options));
+    go.onclick = async () => {
+      $("error").textContent = ""; busy(true);
+      const back = `${location.origin}${location.pathname}?return=setup&k=${encodeURIComponent(key)}`;
+      const { error, setupIntent } = await stripe.confirmSetup({ elements, redirect: "if_required", confirmParams: { return_url: back } });
+      if (error) return fail(error.message);
+      if (setupIntent?.status !== "succeeded") return fail("Vérification de la banque non terminée.");
+      post({ type: "done", paymentMethod: setupIntent.payment_method });
+    };
+    return;
+  }
+
+  (async () => {
+    const checkout = stripe.initCheckoutElementsSdk({ clientSecret: secret, elementsOptions: { appearance } });
+    const loaded = await checkout.loadActions();
+    if (loaded.type !== "success") return fail(loaded.error.message);
+    const email = a.get("email");
+    if (email && !loaded.actions.getSession().email) await loaded.actions.updateEmail(email);
+    show(checkout.createPaymentElement(options));
+    go.onclick = async () => {
+      $("error").textContent = ""; busy(true);
+      const result = await loaded.actions.confirm({ redirect: "if_required" });
+      if (result.type !== "success") return fail(result.error.message);
+      post({ type: "done" });
+    };
+  })().catch((e) => fail(e?.message));
+})();
+</script></body></html>

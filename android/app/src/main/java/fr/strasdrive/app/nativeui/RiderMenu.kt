@@ -143,8 +143,8 @@ fun RiderMenuView() {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                         Text("@${u.s("username")}", style = txt(12f, color = rgb(0xA4A9B4)))
                         val r = u.o("rating")
-                        if (r.i("count") > 0) { Stars(r.d("average"), 11); Text("${r.i("count")} avis", style = txt(12f, color = rgb(0xA4A9B4))) }
-                        else Text("0 avis", style = txt(12f, color = rgb(0xA4A9B4)))
+                        Stars(r.d("average", 5.0), 11)
+                        Text(if (r.i("count") > 0) "${r.i("count")} avis" else "Nouveau", style = txt(12f, color = rgb(0xA4A9B4)))
                     }
                 }
                 if (!editing) GoldButton("Modifier", filled = false, fill = false, icon = Lucide.Pencil) {

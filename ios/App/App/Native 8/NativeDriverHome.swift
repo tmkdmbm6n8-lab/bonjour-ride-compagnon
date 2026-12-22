@@ -124,13 +124,17 @@ enum MapMark {
 
     static func person(_ color: UIColor) -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { _ in
-            let head = UIBezierPath(ovalIn: CGRect(x: 14, y: 5, width: 12, height: 12))
+            let head = UIBezierPath(ovalIn: CGRect(x: 13.4, y: 5.4, width: 13.2, height: 13.2))
+            // Épaules rondes et larges.
             let body = UIBezierPath()
-            body.move(to: CGPoint(x: 9, y: 34))
-            body.addCurve(to: CGPoint(x: 31, y: 34), controlPoint1: CGPoint(x: 9, y: 15), controlPoint2: CGPoint(x: 31, y: 15))
+            body.move(to: CGPoint(x: 7, y: 34.5)); body.addLine(to: CGPoint(x: 7, y: 31))
+            body.addCurve(to: CGPoint(x: 16, y: 22), controlPoint1: CGPoint(x: 7, y: 25.5), controlPoint2: CGPoint(x: 11, y: 22))
+            body.addLine(to: CGPoint(x: 24, y: 22))
+            body.addCurve(to: CGPoint(x: 33, y: 31), controlPoint1: CGPoint(x: 29, y: 22), controlPoint2: CGPoint(x: 33, y: 25.5))
+            body.addLine(to: CGPoint(x: 33, y: 34.5))
             body.close()
             UIColor.black.setStroke()
-            for shape in [head, body] { shape.lineWidth = 4; shape.lineJoinStyle = .round; shape.stroke() }
+            for shape in [head, body] { shape.lineWidth = 2.8; shape.lineJoinStyle = .round; shape.stroke() }
             color.setFill()
             for shape in [body, head] { shape.fill() }
         }
@@ -162,7 +166,7 @@ struct WebModal<Content: View>: View {
             Color.black.opacity(0.62).ignoresSafeArea().onTapGesture(perform: onClose)
             VStack(spacing: 0) {
                 HStack {
-                    Text(title).font(.system(size: 24, weight: .bold)).foregroundColor(.white)
+                    Text(title).font(.system(size: 24, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.65)
                     Spacer()
                     Button(action: onClose) {
                         Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).foregroundColor(Color(sd: 0xFFFFFF))
@@ -174,7 +178,7 @@ struct WebModal<Content: View>: View {
                     VStack(alignment: .leading, spacing: 14) { content }.padding(20)
                         .background(GeometryReader { Color.clear.preference(key: ModalHeightKey.self, value: $0.size.height) })
                 }
-                .frame(height: min(max(contentHeight, 60), UIScreen.main.bounds.height * 0.72))
+                .frame(height: min(max(contentHeight, 60), UIScreen.main.bounds.height * 0.62))
                 .onPreferenceChange(ModalHeightKey.self) { contentHeight = $0 }
             }
             .background(modalBg)
@@ -239,65 +243,32 @@ struct FeedbackModal: View {
     }
 }
 
-/// « Assistance Chauffeur & FAQ » : fenêtre compacte en bas d'écran, tout est visible sans défiler (comme le site).
+/// Questions fréquentes du chauffeur : bouton « ? » de l'accueil et page Assistance.
+let driverFaq: [(String, String)] = [
+    ("Comment fonctionne l'attribution des courses ?", "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Vous pouvez accepter depuis la notification, ou refuser sans aucune pénalité. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Votre position doit être à jour pour recevoir des courses. Si une attribution vous semble injuste, demandez à l'assistance : une personne la réexamine."),
+    ("Puis-je refuser les paiements en espèces ?", "Oui, utilisez le bouton Billet en haut à droite pour désactiver ou réactiver les courses en espèces à tout moment."),
+    ("Où trouver ma feuille de route ?", "Dès qu'une course est acceptée, le bouton « Feuille de route » s'affiche directement sur votre écran de navigation. Vous la retrouvez aussi dans le menu."),
+    ("Quand sont versés mes gains ?", "Les virements automatiques sont émis chaque lundi à minuit directement sur votre compte bancaire."),
+]
+
+/// « Assistance & FAQ » : fenêtre centrée ; le titre et le bouton X restent toujours visibles, seules les questions défilent.
 struct FaqModal: View {
     let onClose: () -> Void
     let onSupport: () -> Void
-    private let items: [(String, String)] = [
-        ("Comment fonctionne l'attribution des courses ?", "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Vous pouvez accepter depuis la notification, ou refuser sans aucune pénalité. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Votre position doit être à jour pour recevoir des courses. Si une attribution vous semble injuste, demandez à l'assistance : une personne la réexamine."),
-        ("Puis-je refuser les paiements en espèces ?", "Oui, utilisez le bouton Billet en haut à droite pour désactiver ou réactiver les courses en espèces à tout moment."),
-        ("Où trouver ma feuille de route ?", "Dès qu'une course est acceptée, le bouton \"Feuille de route\" s'affiche directement sur votre écran de navigation pour justification légale immédiate."),
-        ("Quand sont versés mes gains ?", "Les virements automatiques sont émis chaque lundi à minuit directement sur votre compte bancaire."),
-    ]
-    private let answer = Color(sd: 0xA4A9B4)
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Color.black.opacity(0.62).ignoresSafeArea().onTapGesture(perform: onClose)
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    Text("Assistance Chauffeur & FAQ").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
-                        .lineLimit(1).minimumScaleFactor(0.75)
-                    Spacer(minLength: 0)
-                    Button(action: onClose) {
-                        Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).foregroundColor(Color(sd: 0xFFFFFF))
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(ringLine.opacity(0.45), lineWidth: 1.2))
-                    }
+        WebModal(title: "Assistance & FAQ", onClose: onClose) {
+            ForEach(Array(driverFaq.enumerated()), id: \.offset) { _, item in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(item.0).font(.system(size: 15, weight: .bold)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                    Text(item.1).font(.system(size: 14)).foregroundColor(modalLabel).lineSpacing(2.5).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.bottom, 2)
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(item.0).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(item.1).font(.system(size: 14)).foregroundColor(answer).lineSpacing(2.5)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(sd: 0x1A1A1D))
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
-                }
-                HStack(spacing: 10) {
-                    Button(action: onSupport) {
-                        Text("Contacter le support").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1.2))
-                    }
-                    Button(action: onClose) {
-                        Text("Compris").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Color(sd: 0x000000)).clipShape(Capsule())
-                    }
-                }
-                .padding(.top, 6)
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(modalField).clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
             }
-            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 18)
-            .background(modalBg)
-            .clipShape(RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26).stroke(ringLine.opacity(0.28), lineWidth: 1.2))
-            .padding(.horizontal, 6).padding(.bottom, 6)
+            Button("Contacter l’assistance", action: onSupport).buttonStyle(ModalPill())
         }
     }
 }
@@ -501,7 +472,7 @@ struct DriverIdleView: View {
                 Spacer()
                 HStack(alignment: .bottom) {
                     VStack(spacing: 14) {
-                        round("lightbulb", tint: Color(sd: 0xFFFFFF), ring: Color.white.opacity(0.08)) { modal = "idea" }
+                        round("lightbulb.fill", tint: Color(sd: 0xFFFFFF), ring: Color.white.opacity(0.08)) { modal = "idea" }
                         round("exclamationmark.triangle", tint: Color(sd: 0xFFFFFF), ring: Color(sd: 0xFFFFFF, alpha: 0.4)) { modal = "report" }
                         // SOS du site : rond 44 px, fond rgba(14,16,22,.88), bord rose 40 %, texte 12/800 #FDA4AF.
                         Button { modal = "sos" } label: {
@@ -523,7 +494,7 @@ struct DriverIdleView: View {
             overlayModal
         }
         .navigationBarHidden(true)
-        .sheet(isPresented: $supportOpen) { NavigationView { SupportView() }.accentColor(Theme.accent) }
+        .sheet(isPresented: $supportOpen) { NavigationView { DriverSupportView() }.accentColor(Theme.accent) }
         .onAppear { loadGold(); statusOpen = false }
         .onChange(of: model.online) { on in
             if on { statusOpen = false; return }

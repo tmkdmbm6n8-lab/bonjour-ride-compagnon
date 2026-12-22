@@ -133,7 +133,7 @@ import {
   pickupZoneProblem,
   ARRIVAL_ZONE_METERS,
 } from "./vtc-dispatch";
-import { sanitizeTripPrefs, tripPrefsOf, riderAverage } from "./vtc-trip-prefs";
+import { sanitizeTripPrefs, tripPrefsOf } from "./vtc-trip-prefs";
 import { evaluateDriverProgress } from "./vtc-tracking";
 import { newlyOfferedDriverIds, validPushToken } from "./vtc-push";
 import { chainedDriverAllowed, sanitizeChainedRideSettings, DEFAULT_CHAINED_RIDE_SETTINGS } from "./chained-rides";
@@ -238,12 +238,14 @@ async function serialize(db, r, actor, raw = false) {
     const p = card.profile;
     const d = card.driver;
     isPriorityDriver = Boolean(d.is_priority);
+    // A driver's average moves slowly (500 rides, published after 12 h): kept 10 min per server copy.
+    const driverStars = await briefly(`driverRating:${r.driver_id}`, 600000, () => accountRating(db, r.driver_id, "driver"));
     driver = {
       id: p.id,
       name: p.name,
       avatar: p.avatar,
-      // A driver's average moves slowly (500 rides, published after 12 h): kept 10 min per server copy.
-      rating: (await briefly(`driverRating:${r.driver_id}`, 600000, () => accountRating(db, r.driver_id, "driver"))).average ?? 5,
+      rating: driverStars.average,
+      ratingCount: driverStars.count,
       totalTrips: d.stats?.totalTrips,
       vehicle: { ...d.vehicle, type: driverClass(d) },
       // A queued rider gets an ETA, never the previous passenger's detailed live trip.
@@ -310,11 +312,13 @@ async function serialize(db, r, actor, raw = false) {
   if (r.rider_id && (actor === r.driver_id || raw)) {
     try {
       const rp = required(await db.from("profiles").select("name,phone,rating,avatar").eq("id", r.rider_id).single());
+      const riderStars = await accountRating(db, r.rider_id, "rider");
       out.rider = {
         name: raw ? rp.name || "Passager" : passengerDisplayName(rp.name),
         avatar: rp.avatar || "",
         phone: rp.phone || "",
-        rating: (await accountRating(db, r.rider_id, "rider")).average ?? 5,
+        rating: riderStars.average,
+        ratingCount: riderStars.count,
       };
     } catch {
       out.rider = { name: "Passager", phone: "", rating: 5.0 };
@@ -990,6 +994,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       throw new Error("Trop de documents à effacer automatiquement. Contactez l'assistance.");
     const { closeGoldBillingForDeletedAccount } = await import("./driver-gold.server");
     await closeGoldBillingForDeletedAccount(admin, uid);
+    await (await import("./fleet-documents.server")).clearDriverFleetDocuments(admin, uid);
     const removed = required(await admin.rpc("admin_delete_account", { _user: uid }));
     required(await admin.from("push_tokens").delete().eq("user_id", uid));
     required(
@@ -1308,6 +1313,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   }
   if (p === "/api/drivers/me/gold" && method === "GET") {
     return { gold: await loadDriverGold(admin, uid) };
+  }
+  if (p === "/api/drivers/me/gold/account" && (method === "GET" || method === "POST")) {
+    const { goldAccount } = await import("./driver-gold.server");
+    return goldAccount(admin, uid, method === "GET" ? "view" : String(body.action || ""), body, context.claims?.email || profile.email);
   }
   if (p === "/api/drivers/me/gold" && method === "POST") {
     const { openGoldBilling } = await import("./driver-gold.server");
@@ -1962,17 +1971,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     await preparePassengerBooking(admin, uid, canDrive);
     const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
     // Note moyenne laissée par les chauffeurs, figée à la commande (filtre « note minimale » des chauffeurs).
-    const past = required(
-      await admin
-        .from("rides")
-        .select("rating")
-        .eq("rider_id", uid)
-        .eq("status", "completed")
-        .eq("is_test", false)
-        .order("completed_at", { ascending: false })
-        .limit(200),
-    );
-    const riderRating = riderAverage(past.map((x) => x.rating?.byDriver).filter((n) => n != null));
+    const riderRating = (await accountRating(admin, uid, "rider")).average;
     const r = required(
       await admin
         .from("rides")
@@ -2932,6 +2931,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
               ...r.rating,
               [field]: body.rating,
               [field === "byRider" ? "riderComment" : "driverComment"]: String(body.comment || "").slice(0, 500),
+              // Comme chez Uber : une note basse due aux bouchons ou à la météo ne compte pas dans la moyenne.
+              ...(body.outside === true && body.rating < 5 ? { [field === "byRider" ? "riderOutside" : "driverOutside"]: true } : {}),
             },
           })
           .eq("id", id),
@@ -3275,6 +3276,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     } catch {
       throw new Error("La facturation StrasDrive Gold doit être clôturée avant la suppression du compte.");
     }
+    await (await import("./fleet-documents.server")).clearDriverFleetDocuments(admin, target);
     const removed = required(await admin.rpc("admin_delete_account", { _user: target }));
     required(await admin.from("push_tokens").delete().eq("user_id", target));
     // Inbox threads are owned by immutable account id even after an e-mail change.

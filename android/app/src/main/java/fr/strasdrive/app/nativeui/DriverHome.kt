@@ -112,11 +112,11 @@ fun WebModal(title: String, onClose: () -> Unit, content: @Composable ColumnScop
                 .border(1.2.dp, ringLine.copy(alpha = 0.28f), RoundedCornerShape(26.dp)).tap { },
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = txt(24f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
+                Text(title, style = txt(if (title.length > 16) 20f else 24f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
                 RingClose(onClose)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-            Column(Modifier.heightIn(max = (screenH * 0.72f).dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+            Column(Modifier.heightIn(max = (screenH * 0.62f).dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
         }
     }
 }
@@ -172,45 +172,20 @@ fun FeedbackModal(kind: String, onClose: () -> Unit) {
     }
 }
 
-/** « Assistance Chauffeur & FAQ » : fenêtre compacte en bas d'écran, tout est visible sans défiler. */
+/** « Assistance & FAQ » : fenêtre centrée ; le titre et le bouton X restent toujours visibles, seules les questions défilent. */
 @Composable
-fun FaqModal(onClose: () -> Unit, onSupport: () -> Unit) {
-    val items = listOf(
-        "Comment fonctionne l'attribution des courses ?" to "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Vous pouvez accepter depuis la notification, ou refuser sans aucune pénalité. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Votre position doit être à jour pour recevoir des courses. Si une attribution vous semble injuste, demandez à l'assistance : une personne la réexamine.",
-        "Puis-je refuser les paiements en espèces ?" to "Oui, utilisez le bouton Billet en haut à droite pour désactiver ou réactiver les courses en espèces à tout moment.",
-        "Où trouver ma feuille de route ?" to "Dès qu'une course est acceptée, le bouton \"Feuille de route\" s'affiche directement sur votre écran de navigation pour justification légale immédiate.",
-        "Quand sont versés mes gains ?" to "Les virements automatiques sont émis chaque lundi à minuit directement sur votre compte bancaire.",
-    )
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).blockTouches().tap(onClose), contentAlignment = Alignment.BottomCenter) {
+fun FaqModal(onClose: () -> Unit, onSupport: () -> Unit) = WebModal("Assistance & FAQ", onClose) {
+    for ((q, a) in driverFaq) {
         Column(
-            Modifier.padding(6.dp).clip(RoundedCornerShape(26.dp)).background(modalBg).border(1.2.dp, ringLine.copy(alpha = 0.28f), RoundedCornerShape(26.dp))
-                .tap { }.padding(horizontal = 16.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(modalField).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Assistance Chauffeur & FAQ", style = txt(20f, FontWeight.Bold, Color.White), maxLines = 1, modifier = Modifier.weight(1f))
-                RingClose(onClose)
-            }
-            for ((q, a) in items) {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(q, style = txt(15f, FontWeight.Bold, Color.White))
-                    Text(a, style = txt(14f, color = rgb(0xA4A9B4)).copy(lineHeight = 19.sp))
-                }
-            }
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).border(1.2.dp, Color.White.copy(alpha = 0.18f), CircleShape).clickable(onClick = onSupport), contentAlignment = Alignment.Center) {
-                    Text("Contacter le support", style = txt(16f, FontWeight.SemiBold, Color.White), maxLines = 1)
-                }
-                Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(Color(0.04f, 0.04f, 0.05f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                    Text("Compris", style = txt(16f, FontWeight.SemiBold, Color.White))
-                }
-            }
+            Text(q, style = txt(15f, FontWeight.Bold, Color.White))
+            Text(a, style = txt(14f, color = modalLabel).copy(lineHeight = 20.sp))
         }
     }
+    ModalPill("Contacter l’assistance", onClick = onSupport)
 }
 
 /** « Mode Destination » : raccourcis, recherche d'adresse, Activer / Désactiver. */
@@ -385,7 +360,7 @@ fun DriverIdleView(model: DriverModel) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = if (model.online) 12.dp else 14.dp), verticalAlignment = Alignment.Bottom) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    RoundButton(Lucide.Lightbulb, "Vos idées", rgb(0xFFFFFF), Color.White.copy(alpha = 0.08f)) { modal = "idea" }
+                    RoundButton(Lucide.LightbulbFilled, "Vos idées", rgb(0xFFFFFF), Color.White.copy(alpha = 0.08f)) { modal = "idea" }
                     RoundButton(Lucide.TriangleAlert, "Signaler un problème", rgb(0xFFFFFF), rgb(0xFFFFFF, 0.4f)) { modal = "report" }
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).background(rgb(0x141416, 0.88f)).border(1.dp, rgb(0xFF5C5C, 0.4f), CircleShape).clickable { modal = "sos" },
@@ -417,7 +392,7 @@ fun DriverIdleView(model: DriverModel) {
             "sos" -> SOSView { modal = null }
         }
     }
-    if (supportOpen) FullSheet({ supportOpen = false }, title = "Assistance") { val n = remember { NavStack() }; NavHost(n) { SupportView(showBack = false) } }
+    if (supportOpen) FullSheet({ supportOpen = false }, title = "") { val n = remember { NavStack() }; NavHost(n) { DriverSupportView(showBack = false) } }
 }
 
 /** Règle serveur : à −20 € de solde ou moins, plus de courses en espèces ; sous −25 €, plus de passage en ligne. */

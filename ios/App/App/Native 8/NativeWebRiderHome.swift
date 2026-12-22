@@ -264,6 +264,8 @@ private struct BookingPanel: View {
     @State private var picking: String?
     @State private var locating = false
     @State private var booking = false
+    @State private var card: String?
+    @State private var cardForm: PayForm?
     @State private var error = ""
 
     var body: some View {
@@ -304,7 +306,7 @@ private struct BookingPanel: View {
                     }
                 }
                 HStack(spacing: 10) {
-                    paymentOption("creditcard", "Carte bancaire", "Apple Pay · Google Pay", key: "card", detail: Theme.cardBlue)
+                    paymentOption("creditcard", "Carte bancaire", card ?? "Ajouter une carte", key: "card", detail: Theme.cardBlue)
                     paymentOption("banknote", "Espèces", "Règlement au chauffeur", key: "cash", detail: Color(sd: 0x3FBF87))
                 }.padding(.top, 16)
                 if draft.payment == "cash" {
@@ -338,6 +340,8 @@ private struct BookingPanel: View {
             }
         }
         .onAppear { if draft.pickup == nil { locate() } }
+        .task { await loadCard() }
+        .sheet(item: $cardForm) { f in PaySheet(form: f) { id in saveCard(id) } }
         .sheet(item: Binding(get: { picking.map { PickTarget(id: $0) } }, set: { picking = $0?.id })) { target in
             PlaceSearchView(title: target.id == "pickup" ? "Lieu de prise en charge" : "Quelle est votre destination ?") { place in
                 if target.id == "pickup" { draft.pickup = place } else { draft.dropoff = place }
@@ -529,6 +533,15 @@ private struct BookingPanel: View {
         booking = true; error = ""
         Task {
             do {
+                // Payer par carte sans carte enregistrée : le formulaire s'ouvre ici, puis la course part toute seule.
+                if draft.payment == "card" {
+                    await loadCard()
+                    if card == nil {
+                        cardForm = try await RiderCards.form()
+                        booking = false
+                        return
+                    }
+                }
                 let res = try await NativeAPI.shared.call("POST", "/rides", body: [
                     "pickup": p.payload, "dropoff": d.payload, "vehicleType": favoriteChosen ? favorite.s("vehicleType") : draft.vehicle,
                     "paymentMethod": draft.payment, "favorite": favoriteChosen, "deviceKey": InstallKey.value,
@@ -538,6 +551,22 @@ private struct BookingPanel: View {
                 await model.refresh()
             } catch { self.error = error.localizedDescription }
             booking = false
+        }
+    }
+
+    private func loadCard() async {
+        guard let cards = try? await NativeAPI.shared.call("GET", "/rider/cards").a("cards") else { return }
+        card = (cards.first { $0.b("is_default") } ?? cards.first).map { RiderCards.label($0) }
+    }
+
+    private func saveCard(_ id: String) {
+        booking = true; error = ""
+        Task {
+            do { try await RiderCards.save(id); await loadCard() } catch { self.error = error.localizedDescription }
+            booking = false
+            guard self.error.isEmpty, card != nil else { return }
+            let favorite = draft.estimate?.o("favorite") ?? [:]
+            book(favoriteChosen: draft.favoriteSelected && favorite.s("status") == "available" && favorite.has("fare"), favorite: favorite)
         }
     }
 }
@@ -652,7 +681,7 @@ private struct ActivePanel: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(driver.s("name", "Chauffeur")).font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
                         HStack(spacing: 8) {
-                            Text("★ \(String(format: "%.1f", driver.d("rating", 5)))").font(.system(size: 12, weight: .semibold)).foregroundColor(WebTheme.accent)
+                            Text("★ \(String(format: "%.2f", driver.d("rating", 5)).replacingOccurrences(of: ".", with: ","))\(driver.i("ratingCount") == 0 ? " · Nouveau" : "")").font(.system(size: 12, weight: .semibold)).foregroundColor(WebTheme.accent)
                             Text("\(driver.i("totalTrips")) courses").font(.system(size: 12)).foregroundColor(slate)
                         }
                     }
@@ -835,6 +864,7 @@ private struct CompletedSheet: View {
     let ride: JSON
     let onDone: () -> Void
     @State private var rating = 0
+    @State private var outside = false
     @State private var comment = ""
     @State private var sending = false
     @State private var error = ""
@@ -874,6 +904,7 @@ private struct CompletedSheet: View {
                             }
                         }
                         if rating > 0 {
+                            if rating < 5 { OutsideToggle(on: $outside) }
                             TextField("Laisser un commentaire (facultatif)", text: $comment)
                                 .foregroundColor(.white).padding(14).frame(minHeight: 72, alignment: .top)
                                 .background(RoundedRectangle(cornerRadius: 12).fill(inputBg))
@@ -899,7 +930,7 @@ private struct CompletedSheet: View {
         if rating == 0 { onDone(); return }
         sending = true; error = ""
         Task {
-            do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/rate", body: ["rating": rating, "comment": String(comment.prefix(500))]); onDone() }
+            do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/rate", body: ["rating": rating, "comment": String(comment.prefix(500)), "outside": outside && rating < 5]); onDone() }
             catch { self.error = error.localizedDescription }
             sending = false
         }

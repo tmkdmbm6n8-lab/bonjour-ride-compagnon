@@ -427,7 +427,7 @@ fun DriverRootView(model: DriverModel) {
             { val n = remember { NavStack() }; NavHost(n) { DiscoverView() } },
             { val n = remember { NavStack() }; NavHost(n) { EarningsView() } },
             { val n = remember { NavStack() }; NavHost(n) { InboxView() } },
-            { val n = remember { NavStack() }; NavHost(n) { DriverMenuView(onInbox = { tab.intValue = 5 }) } },
+            { val n = remember { NavStack() }; NavHost(n) { DriverMenuView() } },
         ),
         selectedState = tab,
     )
@@ -1108,36 +1108,24 @@ fun EarningsView() {
 // MARK: Menu chauffeur
 
 @Composable
-fun DriverMenuView(onInbox: () -> Unit = {}) {
+fun DriverMenuView() {
     val nav = LocalNav.current
     var confirmSignOut by remember { mutableStateOf(false) }
     var titleTaps by remember { mutableIntStateOf(0) }
     var lastTitleTap by remember { mutableLongStateOf(0L) }
     var logsOpen by remember { mutableStateOf(false) }
     var waybillOpen by remember { mutableStateOf(false) }
-    var safetyOpen by remember { mutableStateOf(false) }
+    var fleetRole by remember { mutableStateOf("") }
+    // Relu à chaque retour sur le menu, puis toutes les 20 s.
+    LaunchedEffect(nav.entries.isEmpty()) {
+        while (nav.entries.isEmpty()) {
+            try { fleetRole = FleetAPI.fleet("view").s("role") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+            kotlinx.coroutines.delay(20_000)
+        }
+    }
     var vehicle by remember { mutableStateOf<Json?>(null) }
     LaunchedEffect(Unit) { vehicle = try { NativeAPI.call("GET", "/drivers/me").o("driver").o("vehicle") } catch (_: Exception) { null } }
     val tileGold = rgb(0xFFFFFF); val grey = rgb(0xA4A9B4)
-
-    /** .drv-tile : rayon 18, fond rgba(18,20,28,.7), bord or 26 %, icône 40 px. */
-    @Composable
-    fun tile(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, external: Boolean = false, open: () -> Unit) {
-        Column(
-            modifier.heightIn(min = 160.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x141416, 0.7f)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp))
-                .clickable(onClick = open).padding(16.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Icon(if (external) Lucide.ArrowUpRight else Lucide.ChevronRight, null, tint = grey, modifier = Modifier.size(16.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0xFFFFFF, 0.12f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = tileGold, modifier = Modifier.size(22.dp))
-            }
-            Text(title, style = txt(15f, FontWeight.SemiBold, Color.White), modifier = Modifier.padding(top = 12.dp))
-            Text(subtitle, style = txt(11.5f, color = grey), modifier = Modifier.padding(top = 4.dp))
-        }
-    }
 
     Column(
         Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
@@ -1170,31 +1158,21 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Lucide.Star, null, tint = tileGold, modifier = Modifier.size(14.dp))
-                Text(if (rating.i("count") > 0) String.format(Locale.FRANCE, "%.2f", rating.d("average")) else "—", style = txt(13f, FontWeight.Bold, tileGold))
+                Text(starsText(rating), style = txt(13f, FontWeight.Bold, tileGold))
             }
         }
         GoldButton("Passer en mode Passager", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(false) }
-        Text("ESPACE DE CONDUITE", style = txt(13f, FontWeight.SemiBold, Color.White).copy(letterSpacing = 1.3.sp), modifier = Modifier.padding(top = 10.dp))
-        FleetInvitationBanner { nav.push { FleetMemberView() } }
-        Box {
-            GoldButton("Ma flotte et mon véhicule", filled = false, fill = false) { nav.push { FleetMemberView() } }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            tile(Lucide.Crown, "StrasDrive Gold", "Gérer mon abonnement", Modifier.weight(1f)) { nav.push { GoldView() } }
-            tile(Lucide.Car, "Véhicule & Documents", "Gérer l'agrément et l'assurance", Modifier.weight(1f)) { nav.push { DocumentsView() } }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            tile(Lucide.CreditCard, "Portefeuille & Virements", "Solde et retraits automatiques", Modifier.weight(1f)) { nav.push { WalletView() } }
-            tile(Lucide.SlidersHorizontal, "Préférences de course", "Espèces, note min, GPS", Modifier.weight(1f)) { nav.push { DriverPrefsView() } }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            tile(Lucide.FileCheck, "Feuille de route VTC", "Registre officiel de la journée", Modifier.weight(1f), external = true) { waybillOpen = true }
-            Spacer(Modifier.weight(1f))
-        }
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D, 0.6f)).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp))) {
-            ListRow(Lucide.CircleHelp, "Assistance StrasDrive", "Discuter avec l’équipe de régulation", onInbox)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
-            ListRow(Lucide.ShieldCheck, "Sécurité & Charte", "Conseils et respect de la législation") { safetyOpen = true }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Le bouton flotte n'existe que pour un chauffeur invité ou déjà membre.
+            if (fleetRole == "invited") MenuCard(Lucide.Mail, "Vous avez reçu une invitation de flotte", "Appuyez pour rejoindre ou refuser", highlighted = true) { nav.push { FleetMemberView() } }
+            MenuCard(Lucide.Crown, "StrasDrive Gold", "Gérer mon abonnement") { nav.push { GoldView() } }
+            MenuCard(Lucide.CreditCard, "Portefeuille & Virements", "Solde et retraits automatiques") { nav.push { WalletView() } }
+            MenuCard(Lucide.SlidersHorizontal, "Préférences de course", "Espèces, note min, GPS") { nav.push { DriverPrefsView() } }
+            MenuCard(Lucide.Car, "Véhicule & Documents", "Agrément et assurance") { nav.push { DocumentsView() } }
+            if (fleetRole == "driver") MenuCard(Lucide.Users, "Gérer la flotte", "Véhicules, documents et gérant") { nav.push { FleetMemberView() } }
+            MenuCard(Lucide.FileText, "Feuille de route VTC", "Registre officiel de la journée") { waybillOpen = true }
+            MenuCard(Lucide.CircleHelp, "Assistance StrasDrive", "Questions fréquentes et messages") { nav.push { DriverSupportView() } }
+            MenuCard(Lucide.ShieldCheck, "Sécurité & Charte", "Urgences, conseils et règles VTC") { nav.push { SafetyView() } }
         }
         // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
         // .drv-logout-btn : pilule rouge centrée.
@@ -1212,26 +1190,7 @@ fun DriverMenuView(onInbox: () -> Unit = {}) {
     }
     if (logsOpen) AppLogSheet { logsOpen = false }
     if (waybillOpen) FullSheet({ waybillOpen = false }, title = "Feuille de route") { val n = remember { NavStack() }; NavHost(n) { WaybillView() } }
-    if (safetyOpen) WebModal("Sécurité & Assistance", { safetyOpen = false }) {
-        Text("Retrouvez vos documents professionnels, la discussion avec le client et les informations de votre course dans l’application.", style = txt(14.5f))
-        Text("Mes documents", style = txt(14.5f, FontWeight.SemiBold, Theme.accent), modifier = Modifier.clickable { safetyOpen = false; nav.push { DocumentsView() } })
-        Text("Contacter l’administration", style = txt(14.5f, FontWeight.SemiBold, Theme.accent), modifier = Modifier.clickable { safetyOpen = false; onInbox() })
-    }
     if (confirmSignOut) ConfirmDialog("Se déconnecter ?", null, "Se déconnecter", onConfirm = { Session.signOut() }, onDismiss = { confirmSignOut = false })
-}
-
-@Composable
-private fun ListRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(18.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = txt(15f, FontWeight.Medium, Color.White))
-            Text(subtitle, style = txt(12.5f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 2.dp))
-        }
-        Icon(Lucide.ChevronRight, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(18.dp))
-    }
 }
 
 /** Tarif de l'offre : 32 sp gras blanc, centimes surélevés (comme sur le site). */

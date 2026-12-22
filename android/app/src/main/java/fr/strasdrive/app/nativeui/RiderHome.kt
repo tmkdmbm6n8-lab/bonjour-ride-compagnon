@@ -268,6 +268,9 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
 
     // Départ = position actuelle au premier affichage.
     LaunchedEffect(Unit) { if (b.pickup == null) locate() }
+    var card by remember { mutableStateOf<String?>(null) }
+    var cardForm by remember { mutableStateOf<PayForm?>(null) }
+    LaunchedEffect(Unit) { try { card = RiderCards.current() } catch (_: Exception) { } }
 
     val est = b.estimate
     val favorite = est?.o("favorite") ?: Json()
@@ -353,21 +356,22 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
             Gap(16)
             // Mode de paiement : carte / espèces (.rider-payment-option).
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PaymentOption(Lucide.CreditCard, "Carte bancaire", "Apple Pay · Google Pay", b.payment == "card", Theme.cardBlue, Modifier.weight(1f)) { b.payment = "card" }
+                PaymentOption(Lucide.CreditCard, "Carte bancaire", card ?: "Ajouter une carte", b.payment == "card", Theme.cardBlue, Modifier.weight(1f)) { b.payment = "card" }
                 PaymentOption(Lucide.Banknote, "Espèces", "Règlement au chauffeur", b.payment == "cash", rgb(0x3FBF87), Modifier.weight(1f)) { b.payment = "cash" }
             }
             if (b.payment == "cash") Text("Règlement direct en espèces au chauffeur", style = txt(12f, color = slate), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             ErrorText(error)
             Gap(16)
-            BookButton(
-                busy = booking, enabled = !booking && !noDriver,
-                label = if (noDriver) "Aucun chauffeur disponible" else if (b.payment == "card") "Payer et réserver" else "Commander et payer",
-                amount = if (noDriver) null else euro(selectedFare?.d("total") ?: 0.0), card = b.payment == "card",
-            ) {
-                val p = b.pickup ?: return@BookButton; val d = b.dropoff ?: return@BookButton
+            fun book() {
+                val p = b.pickup ?: return; val d = b.dropoff ?: return
                 booking = true; error = ""
                 scope.launch {
                     try {
+                        // Payer par carte sans carte enregistrée : le formulaire s'ouvre ici, puis la course part toute seule.
+                        if (b.payment == "card") {
+                            card = RiderCards.current()
+                            if (card == null) { cardForm = RiderCards.form(); booking = false; return@launch }
+                        }
                         val type = if (favoriteChosen) favorite.s("vehicleType") else b.vehicle
                         val res = NativeAPI.call("POST", "/rides", json(
                             "pickup" to p.payload, "dropoff" to d.payload, "vehicleType" to type, "paymentMethod" to b.payment,
@@ -379,6 +383,19 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
                     } catch (e: Exception) { error = e.userMessage() }
                     booking = false
                 }
+            }
+            cardForm?.let { f ->
+                PaySheet(f, { cardForm = null }) { id ->
+                    booking = true; error = ""
+                    scope.launch { try { RiderCards.save(id); book() } catch (e: Exception) { error = e.userMessage(); booking = false } }
+                }
+            }
+            BookButton(
+                busy = booking, enabled = !booking && !noDriver,
+                label = if (noDriver) "Aucun chauffeur disponible" else if (b.payment == "card") "Payer et réserver" else "Commander et payer",
+                amount = if (noDriver) null else euro(selectedFare?.d("total") ?: 0.0), card = b.payment == "card",
+            ) {
+                book()
             }
             Text(
                 "Prix TTC garanti avant commande · Conditions d’annulation applicables", style = txt(12f, color = slate), textAlign = TextAlign.Center,
@@ -622,6 +639,7 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
                     Text(driver.s("name", "Chauffeur"), style = txt(16f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Stars(driver.d("rating", 5.0))
+                        if (driver.i("ratingCount") == 0) Text("Nouveau", style = txt(12f, FontWeight.SemiBold))
                         Text("${driver.i("totalTrips")} courses", style = txt(12f, color = slate))
                     }
                 }
@@ -716,7 +734,7 @@ fun Avatar(name: String, url: String, size: Int) {
 fun Stars(value: Double, size: Int = 13) {
     Row(horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
         for (i in 1..5) Icon(Lucide.Star, null, tint = if (i <= Math.round(value)) rgb(0xFFFFFF) else Color.White.copy(alpha = 0.2f), modifier = Modifier.size(size.dp))
-        Text(String.format(Locale.FRANCE, "%.1f", value), style = txt(12f, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp))
+        Text(String.format(Locale.FRANCE, "%.2f", value), style = txt(12f, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp))
     }
 }
 
@@ -803,6 +821,7 @@ private fun CancelSheet(model: RiderModel, ride: Json, onDismiss: () -> Unit) {
 private fun CompletedSheet(ride: Json, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var rating by remember { mutableIntStateOf(0) }
+    var outside by remember { mutableStateOf(false) }
     var comment by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -829,6 +848,7 @@ private fun CompletedSheet(ride: Json, onDone: () -> Unit) {
                     for (n in 1..5) Icon(Lucide.Star, "$n étoiles", tint = if (n <= rating) rgb(0xFFFFFF) else Color.White.copy(alpha = 0.25f),
                         modifier = Modifier.size(38.dp).clip(CircleShape).clickable { rating = n }.padding(3.dp))
                 }
+                if (rating in 1..4) OutsideToggle(outside) { outside = it }
                 if (rating > 0) {
                     BasicTextField(
                         comment, { comment = it.take(500) }, textStyle = txt(16f), cursorBrush = SolidColor(accentIcon),
@@ -843,7 +863,7 @@ private fun CompletedSheet(ride: Json, onDone: () -> Unit) {
                 if (rating == 0) { onDone(); return@GoldButton }
                 sending = true; error = ""
                 scope.launch {
-                    try { NativeAPI.call("POST", "/rides/${ride.s("id")}/rate", json("rating" to rating, "comment" to comment)); onDone() }
+                    try { NativeAPI.call("POST", "/rides/${ride.s("id")}/rate", json("rating" to rating, "comment" to comment, "outside" to (outside && rating < 5))); onDone() }
                     catch (e: Exception) { error = e.userMessage() }
                     sending = false
                 }

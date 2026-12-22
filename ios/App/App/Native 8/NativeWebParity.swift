@@ -286,7 +286,7 @@ struct WebDriverMenuView: View {
     var onInbox: () -> Void = {}
     @State private var vehicle: JSON = [:]
     @State private var confirmSignOut = false
-    @State private var safetyOpen = false
+    @State private var fleetRole = ""
     @State private var push: String?
     @State private var taps = 0
     @State private var lastTap = Date.distantPast
@@ -301,6 +301,8 @@ struct WebDriverMenuView: View {
             NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: DriverPrefsView(), tag: "prefs", selection: $push) { EmptyView() }
             NavigationLink(destination: WaybillView(), tag: "waybill", selection: $push) { EmptyView() }
+            NavigationLink(destination: DriverSupportView(), tag: "support", selection: $push) { EmptyView() }
+            NavigationLink(destination: SafetyView(), tag: "safety", selection: $push) { EmptyView() }
 
             Button { push = "ratings" } label: {
                 HStack(spacing: 14) {
@@ -313,7 +315,7 @@ struct WebDriverMenuView: View {
                     Spacer()
                     HStack(spacing: 6) {
                         Image(systemName: "star.fill").font(.system(size: 12))
-                        Text(session.user.o("rating").i("count") > 0 ? String(format: "%.2f", session.user.o("rating").d("average")) : "—").font(.system(size: 13, weight: .bold))
+                        Text(String(format: "%.2f", session.user.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ",")).font(.system(size: 13, weight: .bold))
                     }
                     .foregroundColor(WebTheme.accent)
                     .padding(.horizontal, 12).padding(.vertical, 6)
@@ -335,29 +337,17 @@ struct WebDriverMenuView: View {
                     if taps >= 5 { taps = 0; logsOpen = true }
                 }
                 .sheet(isPresented: $logsOpen) { AppLogView() }
-            FleetInvitationBanner { push = "fleet" }
-            WebButton(title: "Ma flotte et mon véhicule", full: false) { push = "fleet" }
-            HStack(spacing: 12) {
-                tile("crown", "StrasDrive Gold", "Gérer mon abonnement") { push = "gold" }
-                tile("car", "Véhicule & Documents", "Gérer l'agrément et l'assurance") { push = "docs" }
+            VStack(spacing: 10) {
+                if fleetRole == "invited" { menuCard("envelope.badge", "Vous avez reçu une invitation de flotte", "Appuyez pour rejoindre ou refuser", highlighted: true) { push = "fleet" } }
+                menuCard("crown", "StrasDrive Gold", "Gérer mon abonnement") { push = "gold" }
+                menuCard("creditcard", "Portefeuille & Virements", "Solde et retraits automatiques") { push = "wallet" }
+                menuCard("slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS") { push = "prefs" }
+                menuCard("car", "Véhicule & Documents", "Agrément et assurance") { push = "docs" }
+                if fleetRole == "driver" { menuCard("person.2", "Gérer la flotte", "Véhicules, documents et gérant") { push = "fleet" } }
+                menuCard("doc.text", "Feuille de route VTC", "Registre officiel de la journée") { push = "waybill" }
+                menuCard("questionmark.circle", "Assistance StrasDrive", "Questions fréquentes et messages") { push = "support" }
+                menuCard("checkmark.shield", "Sécurité & Charte", "Urgences, conseils et règles VTC") { push = "safety" }
             }
-            HStack(spacing: 12) {
-                tile("creditcard", "Portefeuille & Virements", "Solde et retraits automatiques") { push = "wallet" }
-                tile("slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS") { push = "prefs" }
-            }
-            HStack(spacing: 12) {
-                tile("doc.badge.ellipsis", "Feuille de route VTC", "Registre officiel de la journée", external: true) { push = "waybill" }
-                Color.clear.frame(maxWidth: .infinity)
-            }
-            VStack(spacing: 0) {
-                listRow("questionmark.circle", "Assistance StrasDrive", "Discuter avec l’équipe de régulation", onInbox)
-                Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
-                listRow("checkmark.shield", "Sécurité & Charte", "Conseils et respect de la législation") { safetyOpen = true }
-            }
-            .background(Color(sd: 0x1A1A1D, alpha: 0.6))
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
-            .padding(.top, 8)
             // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
             HStack {
                 Spacer()
@@ -380,47 +370,35 @@ struct WebDriverMenuView: View {
         .alert(isPresented: $confirmSignOut) {
             Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
         }
-        .sheet(isPresented: $safetyOpen) {
-            WebScreen {
-                Text("Sécurité & Assistance").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
-                Text("Retrouvez vos documents professionnels, la discussion avec le client et les informations de votre course dans l’application.").foregroundColor(.white)
-                Button("Mes documents") { safetyOpen = false; push = "docs" }.foregroundColor(WebTheme.accent)
-                Button("Contacter l’administration") { safetyOpen = false; onInbox() }.foregroundColor(WebTheme.accent)
+        // Le bouton flotte n'existe que pour un chauffeur invité ou déjà membre ; relu à chaque retour sur le menu.
+        .task(id: push) {
+            guard push == nil else { return }
+            while !Task.isCancelled {
+                if let f = try? await FleetAPI.fleet("view") { fleetRole = f.s("role") }
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
             }
         }
     }
 
-    private func tile(_ icon: String, _ title: String, _ subtitle: String, external: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack { Spacer(); Image(systemName: external ? "arrow.up.right" : "chevron.right").font(.system(size: 14)).foregroundColor(WebTheme.grey) }
-                Spacer(minLength: 12)
-                Image(systemName: icon).font(.system(size: 19)).foregroundColor(WebTheme.accent)
-                    .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).padding(.top, 12).multilineTextAlignment(.leading)
-                Text(subtitle).font(.system(size: 11.5)).foregroundColor(WebTheme.grey).padding(.top, 4).multilineTextAlignment(.leading)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
-            .background(Color(sd: 0x141416, alpha: 0.7))
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(WebTheme.cardLine, lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle())
-    }
-
-    private func listRow(_ icon: String, _ title: String, _ subtitle: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    /// Une option par ligne : icône, titre, explication.
+    private func menuCard(_ icon: String, _ title: String, _ subtitle: String, highlighted: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button { NativeSound.play("ui-click"); action() } label: {
             HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 17)).foregroundColor(WebTheme.accent)
-                    .frame(width: 36, height: 36).background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .medium)).foregroundColor(.white)
-                    Text(subtitle).font(.system(size: 12.5)).foregroundColor(WebTheme.grey)
+                Image(systemName: icon).font(.system(size: 17)).foregroundColor(highlighted ? .black : .white)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(highlighted ? Color.white : Color.white.opacity(0.11)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.leading)
+                    Text(subtitle).font(.system(size: 13)).foregroundColor(WebTheme.grey).multilineTextAlignment(.leading)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundColor(WebTheme.grey)
-            }.padding(16)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(highlighted ? .white : WebTheme.grey)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 66)
+            .background(WebTheme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(highlighted ? Color.white.opacity(0.6) : WebTheme.cardLine, lineWidth: 1))
+            .contentShape(Rectangle())
         }.buttonStyle(PlainButtonStyle())
     }
 }
@@ -2016,7 +1994,7 @@ struct WebRiderMenuView: View {
                     Text(u.s("name")).font(.system(size: 19.2, weight: .bold)).foregroundColor(.white)
                     HStack(spacing: 12) {
                         Text("@\(u.s("username"))")
-                        Text(u.o("rating").i("count") > 0 ? "★ \(String(format: "%.1f", u.o("rating").d("average"))) · \(u.o("rating").i("count")) avis" : "0 avis")
+                        Text("★ \(String(format: "%.2f", u.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ",")) · \(u.o("rating").i("count") > 0 ? "\(u.o("rating").i("count")) avis" : "Nouveau")")
                     }.font(.system(size: 12)).foregroundColor(WebTheme.slate)
                 }
                 Spacer()

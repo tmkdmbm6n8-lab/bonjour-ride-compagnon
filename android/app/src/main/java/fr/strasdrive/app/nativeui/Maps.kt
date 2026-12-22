@@ -98,9 +98,13 @@ object MapImages {
 
     /** Bonhomme : silhouette seule, sans rond ; le contour noir la garde lisible sur toutes les rues. */
     private fun figure(color: Int): Bitmap = bitmap(40) { c, _ ->
-        val head = RectF(14f, 5f, 26f, 17f)
-        val body = Path().apply { moveTo(9f, 34f); cubicTo(9f, 15f, 31f, 15f, 31f, 34f); close() }
-        val edge = paint(0xFF000000.toInt(), 4f); val fill = paint(color)
+        val head = RectF(13.4f, 5.4f, 26.6f, 18.6f)
+        // Épaules rondes et larges.
+        val body = Path().apply {
+            moveTo(7f, 34.5f); lineTo(7f, 31f); cubicTo(7f, 25.5f, 11f, 22f, 16f, 22f); lineTo(24f, 22f)
+            cubicTo(29f, 22f, 33f, 25.5f, 33f, 31f); lineTo(33f, 34.5f); close()
+        }
+        val edge = paint(0xFF000000.toInt(), 2.8f).apply { strokeJoin = Paint.Join.ROUND }; val fill = paint(color)
         c.drawOval(head, edge); c.drawPath(body, edge)
         c.drawPath(body, fill); c.drawOval(head, fill)
     }

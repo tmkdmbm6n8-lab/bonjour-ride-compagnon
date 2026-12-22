@@ -3,6 +3,7 @@ package fr.strasdrive.app.nativeui
 // Fichier généré depuis lucide-react (ISC) : les mêmes icônes que le site.
 // Régénérer : node lucide.mjs (voir android/README-native.md).
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 
 object Lucide {
@@ -79,6 +80,17 @@ object Lucide {
     val Layers: ImageVector by lazy { lucide("Layers", "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z", "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12", "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17") }
     val LayoutDashboard: ImageVector by lazy { lucide("LayoutDashboard", "M4,3h5a1,1 0 0 1 1,1v7a1,1 0 0 1 -1,1h-5a1,1 0 0 1 -1,-1v-7a1,1 0 0 1 1,-1Z", "M15,3h5a1,1 0 0 1 1,1v3a1,1 0 0 1 -1,1h-5a1,1 0 0 1 -1,-1v-3a1,1 0 0 1 1,-1Z", "M15,12h5a1,1 0 0 1 1,1v7a1,1 0 0 1 -1,1h-5a1,1 0 0 1 -1,-1v-7a1,1 0 0 1 1,-1Z", "M4,16h5a1,1 0 0 1 1,1v3a1,1 0 0 1 -1,1h-5a1,1 0 0 1 -1,-1v-3a1,1 0 0 1 1,-1Z") }
     val LifeBuoy: ImageVector by lazy { lucide("LifeBuoy", "M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0", "m4.93 4.93 4.24 4.24", "m14.83 9.17 4.24-4.24", "m14.83 14.83 4.24 4.24", "m9.17 14.83-4.24 4.24", "M8,12a4,4 0 1,0 8,0a4,4 0 1,0 -8,0") }
+    /** Ampoule au verre plein : le culot garde ses seuls traits. */
+    val LightbulbFilled: ImageVector by lazy {
+        ImageVector.Builder("LightbulbFilled", 24.dp, 24.dp, 24f, 24f).apply {
+            fun path(d: String) = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toNodes()
+            val ink = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black)
+            val round = androidx.compose.ui.graphics.StrokeCap.Round
+            addPath(path("M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5z"), fill = ink, stroke = ink, strokeLineWidth = 2f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round)
+            addPath(path("M9 18h6"), stroke = ink, strokeLineWidth = 2f, strokeLineCap = round)
+            addPath(path("M10 22h4"), stroke = ink, strokeLineWidth = 2f, strokeLineCap = round)
+        }.build()
+    }
     val Lightbulb: ImageVector by lazy { lucide("Lightbulb", "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5", "M9 18h6", "M10 22h4") }
     val Loader2: ImageVector by lazy { lucide("Loader2", "M21 12a9 9 0 1 1-6.219-8.56") }
     val LoaderCircle: ImageVector by lazy { lucide("LoaderCircle", "M21 12a9 9 0 1 1-6.219-8.56") }

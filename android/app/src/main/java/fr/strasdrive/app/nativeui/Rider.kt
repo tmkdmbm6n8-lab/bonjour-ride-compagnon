@@ -223,6 +223,7 @@ fun WalletView() {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var paying by remember { mutableStateOf(false) }
+    var form by remember { mutableStateOf<PayForm?>(null) }
 
     suspend fun load() {
         try {
@@ -257,17 +258,8 @@ fun WalletView() {
                         paying = true; error = ""
                         scope.launch {
                             try {
-                                val res = NativeAPI.call("POST", "/wallet/checkout", json("amount" to amount, "hosted" to true, "origin" to "https://strasdrive.fr", "view" to "rider"))
-                                val url = res.s("url")
-                                if (url.isEmpty() || !res.present("sessionId")) throw NativeError(res.s("error", "Recharge indisponible pour le moment."))
-                                val id = res.s("sessionId")
-                                Browser.open(url) {
-                                    AppScope.launch {
-                                        try { NativeAPI.call("GET", "/wallet/checkout?session_id=$id&hosted=1") } catch (_: Exception) { }
-                                        Session.refreshUser()
-                                        load()
-                                    }
-                                }
+                                form = PayForm("Recharger $amount €", "Payer $amount €", "checkout",
+                                    NativeAPI.call("POST", "/wallet/checkout", json("amount" to amount, "inApp" to true, "origin" to "https://strasdrive.fr")))
                             } catch (e: Exception) { error = e.userMessage() }
                             paying = false
                         }
@@ -291,6 +283,18 @@ fun WalletView() {
             }
         }
     }
+    form?.let { f ->
+        PaySheet(f, { form = null }) {
+            AppScope.launch {
+                try {
+                    val res = NativeAPI.call("GET", "/wallet/checkout?session_id=${f.session}&hosted=1")
+                    if (!res.b("paid")) error = res.s("error", "Paiement en cours de vérification : votre solde sera mis à jour dès sa confirmation.")
+                } catch (e: Exception) { error = e.userMessage() }
+                Session.refreshUser()
+                load()
+            }
+        }
+    }
 }
 
 // MARK: Profil (commun passager / chauffeur)
@@ -308,7 +312,7 @@ fun ProfileView(showBack: Boolean = true) {
         SdCard {
             Text(Session.name.ifEmpty { "Mon compte" }, style = txt(22f, FontWeight.Bold))
             Text(Session.user.s("email"), style = txt(15f, color = Theme.muted))
-            Text("★ ${String.format(Locale.FRANCE, "%.1f", Session.user.o("rating").d("average", 5.0))}", style = txt(15f, color = Theme.accent))
+            Text("★ ${starsText(Session.user.o("rating"))}", style = txt(15f, color = Theme.accent))
         }
         Field("Nom", name, { name = it })
         Field("Téléphone", phone, { phone = it }, keyboard = KeyboardType.Phone)
@@ -355,6 +359,7 @@ fun CardsView() {
     var cards by remember { mutableStateOf(listOf<Json>()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    var form by remember { mutableStateOf<PayForm?>(null) }
 
     suspend fun load() {
         try { cards = NativeAPI.call("GET", "/rider/cards").a("cards") } catch (e: Exception) { error = e.userMessage() }
@@ -390,18 +395,10 @@ fun CardsView() {
             error = ""
             scope.launch {
                 try {
-                    val res = NativeAPI.call("POST", "/rider/cards/hosted-setup", Json())
-                    val url = res.s("url")
-                    if (url.isEmpty()) throw NativeError("Ajout de carte indisponible.")
-                    val id = res.s("sessionId")
-                    Browser.open(url) {
-                        AppScope.launch {
-                            if (id.isNotEmpty()) try { NativeAPI.call("POST", "/rider/cards/hosted-save", json("sessionId" to id)) } catch (e: Exception) { error = e.userMessage() }
-                            load()
-                        }
-                    }
+                    form = RiderCards.form()
                 } catch (e: Exception) { error = e.userMessage() }
             }
         }
     }
+    form?.let { PaySheet(it, { form = null }) { card -> AppScope.launch { try { RiderCards.save(card) } catch (e: Exception) { error = e.userMessage() }; load() } } }
 }

@@ -995,7 +995,7 @@ private fun RiderProfileSheet(model: GuidanceModel, onDismiss: () -> Unit) {
             }
             RiderAvatar(model, 92.dp)
             Text(rider.s("name", "Passager"), style = txt(22f, FontWeight.Bold, Color.White))
-            Text("★ ${if (rider.present("rating")) String.format(java.util.Locale.FRANCE, "%.1f", rider.d("rating")) else "—"}", style = txt(16f, FontWeight.SemiBold, priceColor))
+            Text("★ ${String.format(java.util.Locale.FRANCE, "%.2f", rider.d("rating", 5.0))}${if (rider.i("ratingCount") == 0) " · Nouveau" else ""}", style = txt(16f, FontWeight.SemiBold, priceColor))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(sheetBg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val phone = rider.s("phone").trim()
                 if (phone.isNotEmpty()) {

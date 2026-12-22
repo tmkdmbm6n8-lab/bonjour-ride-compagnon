@@ -1,4 +1,5 @@
 import { paymentEnvironment } from "./payment-mode.server";
+import { paymentPublicKeys } from "./payment-public-keys";
 import { createStripeClient } from './stripe.server';
 import { resolveOrCreateCustomer } from './vtc-checkout.server';
 
@@ -47,7 +48,7 @@ export async function createCardSetupIntent(admin, { userId, email }) {
     customer: customerId, payment_method_types: ['card'], usage: 'off_session',
     metadata: { userId },
   }, { idempotencyKey: `card-setup-${userId}-${crypto.randomUUID()}` });
-  return { clientSecret: intent.client_secret, customerId };
+  return { clientSecret: intent.client_secret, customerId, publicKey: paymentPublicKeys[await paymentEnvironment()] };
 }
 
 /** App native : enregistrement de carte via la page Stripe hébergée (sans SDK dans l'app). */

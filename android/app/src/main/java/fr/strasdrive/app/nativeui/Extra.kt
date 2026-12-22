@@ -1,5 +1,8 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
@@ -353,6 +356,7 @@ fun DebtsView() {
     var view by remember { mutableStateOf(Json()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    var form by remember { mutableStateOf<PayForm?>(null) }
     suspend fun load() {
         try { view = NativeAPI.call("GET", "/riders/me/debts") } catch (e: Exception) { error = e.userMessage() }
         loading = false
@@ -374,19 +378,16 @@ fun DebtsView() {
             GoldButton("Régulariser maintenant") {
                 scope.launch {
                     try {
-                        val res = NativeAPI.call("POST", "/riders/me/debts/checkout", json("hosted" to true, "origin" to "https://strasdrive.fr"))
-                        val url = res.s("url")
-                        if (url.isEmpty()) throw NativeError(res.s("error", "Paiement indisponible."))
-                        val id = res.s("sessionId")
-                        Browser.open(url) {
-                            AppScope.launch {
-                                if (id.isNotEmpty()) try { NativeAPI.call("GET", "/riders/me/debts/checkout?session_id=$id&hosted=1") } catch (_: Exception) { }
-                                load()
-                            }
-                        }
+                        val res = NativeAPI.call("POST", "/riders/me/debts/checkout", json("inApp" to true, "origin" to "https://strasdrive.fr"))
+                        form = PayForm("Solde à régulariser", "Payer ${euro(res.d("amountCents") / 100)}", "checkout", res)
                     } catch (e: Exception) { error = e.userMessage() }
                 }
             }
+        }
+    }
+    form?.let { f ->
+        PaySheet(f, { form = null }) {
+            AppScope.launch { try { NativeAPI.call("GET", "/riders/me/debts/checkout?session_id=${f.session}&hosted=1") } catch (_: Exception) { }; load() }
         }
     }
 }
@@ -436,34 +437,112 @@ fun SupportView(showBack: Boolean = true) {
 
 // MARK: Chauffeur : Gold, destination, feuille de route, notes
 
+/** Abonnement Gold géré entièrement ici : état, prix, prochain paiement, carte, factures, résiliation. */
 @Composable
 fun GoldView() {
     val scope = rememberCoroutineScope()
-    var gold by remember { mutableStateOf(Json()) }
-    var loading by remember { mutableStateOf(true) }
+    var account by remember { mutableStateOf<Json?>(null) }
+    var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        try { gold = NativeAPI.call("GET", "/drivers/me/gold").o("gold") } catch (e: Exception) { error = e.userMessage() }
-        loading = false
+    var info by remember { mutableStateOf("") }
+    var form by remember { mutableStateOf<PayForm?>(null) }
+    var confirmCancel by remember { mutableStateOf(false) }
+    var allInvoices by remember { mutableStateOf(false) }
+    val price = euro((account?.d("monthlyCents", 1999.0) ?: 1999.0) / 100)
+    fun day(iso: String) = parseIso(iso)?.let { formatDate(it, "d MMMM yyyy") }.orEmpty()
+
+    suspend fun load(body: Json, quiet: Boolean = false) {
+        if (busy) return
+        busy = true; error = ""; info = ""
+        try {
+            val res = try { NativeAPI.call("POST", "/drivers/me/gold/account", body) }
+                catch (e: Exception) { if (quiet) NativeAPI.call("GET", "/drivers/me/gold/account") else throw e }
+            if (res.present("form")) {
+                val f = res.o("form"); val setup = f.s("type") == "setup"
+                form = PayForm(if (setup) "Carte de l’abonnement" else "Activer Gold", if (setup) "Enregistrer la carte" else "Payer $price par mois", f.s("type"), f)
+            }
+            if (res.present("account")) account = res.o("account")
+            info = res.s("message")
+        } catch (e: Exception) { error = e.userMessage() }
+        busy = false
     }
+    fun act(action: String) { scope.launch { load(json("action" to action)) } }
+    LaunchedEffect(Unit) { load(json("action" to "refresh"), quiet = true) }
+
     Screen("StrasDrive Gold") {
-        if (loading) LoadingBox()
+        val a = account
+        if (a == null && error.isEmpty()) LoadingBox()
         ErrorText(error)
-        SdCard {
-            Text(if (gold.b("active")) "Abonnement actif" else "Abonnement inactif", style = txt(20f, FontWeight.Bold, if (gold.b("active")) Theme.ok else Color.White)); Gap(8)
-            Text("Développez votre clientèle privée et retrouvez vos clients favoris en priorité.", style = txt(14f, color = Theme.muted))
-        }
-        GoldButton(if (gold.b("active")) "Gérer mon abonnement" else "Activer Gold") {
-            scope.launch {
-                try {
-                    val res = NativeAPI.call("POST", "/drivers/me/gold", json("manage" to gold.b("active")))
-                    val url = res.s("url")
-                    if (url.isEmpty()) throw NativeError(res.s("error", "Facturation indisponible."))
-                    Browser.open(url)
-                } catch (e: Exception) { error = e.userMessage() }
+        OkText(info)
+        if (a != null) {
+            val included = a.b("included"); val status = a.s("status"); val ending = a.b("canceling") && a.b("gold")
+            val subscribed = status in listOf("trialing", "active", "past_due")
+            val label = when { included -> "Inclus"; ending -> "Résilié"; status == "trialing" -> "Essai gratuit"; status == "active" -> "Actif"; status == "past_due" -> "Paiement refusé"; else -> "Inactif" }
+            val tint = when { status == "past_due" -> Theme.danger; ending -> Theme.warning; a.b("gold") || included -> Theme.ok; else -> Theme.muted }
+            SdCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Lucide.Crown, null, tint = Color.White, modifier = Modifier.size(24.dp)); Grow()
+                    Pill(label, tint, 13.sp)
+                }
+                Gap(10)
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (included) "Inclus" else price, style = txt(34f, FontWeight.Bold))
+                    if (!included) Text("par mois", style = txt(15f, color = Theme.muted), modifier = Modifier.padding(bottom = 6.dp))
+                }
+                Gap(6)
+                Text(when {
+                    included -> "Gold est offert sur votre compte : aucun prélèvement."
+                    ending -> "Actif jusqu’au ${day(a.s("endsAt"))}, puis plus aucun prélèvement."
+                    status == "trialing" -> if (a.present("renewsAt")) "Gratuit jusqu’au ${day(a.s("renewsAt"))}, puis $price par mois." else "Gratuit jusqu’au ${day(a.s("endsAt"))}."
+                    status == "active" -> "Prochain paiement de $price le ${day(a.s("renewsAt"))}."
+                    status == "past_due" -> "Votre banque a refusé le dernier paiement. Changez de carte pour garder Gold."
+                    else -> "Développez votre clientèle privée et retrouvez vos clients favoris en priorité."
+                }, style = txt(14.5f, color = Theme.muted))
+            }
+            if (subscribed) SdCard {
+                val card = a.o("card"); val none = card.isEmptyJson()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Icon(Lucide.CreditCard, null, tint = Theme.cardBlue, modifier = Modifier.size(22.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (none) "Aucune carte" else RiderCards.label(card), style = txt(16f, FontWeight.SemiBold))
+                        Text(if (none) "Ajoutez-en une pour continuer après l’essai" else "Expire ${card.i("expMonth")}/${card.i("expYear")}", style = txt(13f, color = Theme.muted))
+                    }
+                    GoldButton(if (none) "Ajouter" else "Changer", filled = false, fill = false, enabled = !busy) { act("card") }
+                }
+            }
+            if (!included) {
+                if (!subscribed) {
+                    val trial = a.b("trialAvailable")
+                    GoldButton(if (trial) "Essayer ${a.i("trialDays", 7)} jours gratuits" else "Activer Gold · $price par mois", loading = busy) { act("start") }
+                    Text(if (trial) "Sans carte. Ensuite $price par mois si vous en ajoutez une." else "Sans engagement, résiliable ici à tout moment.", style = txt(13f, color = Theme.muted))
+                } else if (a.b("canceling")) GoldButton("Reprendre mon abonnement", loading = busy) { act("resume") }
+                else GoldButton("Résilier", filled = false, danger = true, loading = busy) { confirmCancel = true }
+            }
+            val invoices = a.a("invoices")
+            if (invoices.isNotEmpty()) {
+                Text("Factures", style = txt(18f, FontWeight.Bold), modifier = Modifier.padding(top = 8.dp))
+                SdCard {
+                    invoices.take(if (allInvoices) 100 else 4).forEachIndexed { index, f ->
+                        if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
+                        val paid = f.s("status") == "paid"
+                        Row(Modifier.fillMaxWidth().clickable(enabled = f.s("pdf").isNotEmpty()) { Browser.open(f.s("pdf")) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(day(f.s("createdAt")), style = txt(15f, FontWeight.SemiBold))
+                                Text(if (paid) "Payée" else "À payer", style = txt(13f, color = if (paid) Theme.muted else Theme.danger))
+                            }
+                            Text(euro(f.d("cents") / 100), style = txt(15f, FontWeight.SemiBold))
+                            Icon(Lucide.Download, null, tint = Theme.muted, modifier = Modifier.padding(start = 10.dp).size(18.dp))
+                        }
+                    }
+                }
+                if (invoices.size > 4 && !allInvoices) GoldButton("Voir toutes les factures", filled = false) { allInvoices = true }
             }
         }
     }
+    form?.let { f ->
+        PaySheet(f, { form = null }) { card -> scope.launch { load(if (f.type == "setup") json("action" to "card-save", "paymentMethodId" to card) else json("action" to "refresh")) } }
+    }
+    if (confirmCancel) ConfirmDialog("Résilier StrasDrive Gold ?", "Vous gardez Gold jusqu’à la fin de la période en cours. Rien ne sera prélevé ensuite.", "Résilier", cancel = "Garder Gold", onConfirm = { act("cancel") }, onDismiss = { confirmCancel = false })
 }
 
 @Composable
