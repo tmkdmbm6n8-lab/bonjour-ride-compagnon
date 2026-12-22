@@ -393,14 +393,14 @@ private struct BookingPanel: View {
         let sub = !known ? item.2 : (free ? (avail.i("etaMinutes") > 0 ? "\(avail.i("etaMinutes")) min" : "Disponible") : "Aucun chauffeur disponible")
         return Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { draft.favoriteSelected = false; draft.vehicle = type } } label: {
             HStack(spacing: 14) {
-                Image(systemName: ["pet": "pawprint", "xl": "person.3", "comfort": "star"][type] ?? "car").font(.system(size: 19)).foregroundColor(.white).scaleEffect(on ? 1.25 : 1).frame(width: 34)
+                Image(systemName: ["pet": "pawprint", "xl": "person.3", "comfort": "star"][type] ?? "car").font(.system(size: 19)).foregroundColor(.white).scaleEffect(CGFloat(on ? 1.25 : 1)).frame(width: 34)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.1).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(on ? 1.2 : 1, anchor: .leading)
+                    Text(item.1).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(CGFloat(on ? 1.2 : 1), anchor: .leading)
                     Text(sub).font(.system(size: 13)).foregroundColor(slate).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(euro(fare.d("total"))).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(on ? 1.2 : 1, anchor: .trailing)
+                    Text(euro(fare.d("total"))).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(CGFloat(on ? 1.2 : 1), anchor: .trailing)
                     if fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0 { Text(euro(fare.d("originalTotal"))).font(.system(size: 12)).strikethrough().foregroundColor(slate) }
                 }
             }

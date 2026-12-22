@@ -1181,7 +1181,7 @@ struct RPHour: View {
             step("minus", -5)
             Spacer()
             DatePicker("", selection: $date, displayedComponents: .hourAndMinute).labelsHidden().colorScheme(.dark)
-                .environment(\.locale, Locale(identifier: "fr_FR")).environment(\.timeZone, TimeZone(identifier: "Europe/Paris") ?? .current).scaleEffect(1.35)
+                .environment(\.locale, Locale(identifier: "fr_FR")).environment(\.timeZone, TimeZone(identifier: "Europe/Paris") ?? .current).scaleEffect(CGFloat(1.35))
             Spacer()
             step("plus", 5)
         }
