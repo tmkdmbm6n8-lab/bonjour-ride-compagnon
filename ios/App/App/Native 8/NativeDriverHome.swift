@@ -194,8 +194,8 @@ enum MapMark {
 
 // MARK: - Fenêtres du site (même habillage)
 
-private let modalBg = Color(sd: 0x000000)
-private let modalField = Color(sd: 0x000000)
+private let modalBg = Color(sd: 0x141416)
+private let modalField = Color(sd: 0x1A1A1D)
 private let modalLabel = Color(sd: 0xA4A9B4)
 private let ringLine = Color(sd: 0xFFFFFF)
 
@@ -221,7 +221,7 @@ struct WebModal<Content: View>: View {
                     Spacer()
                     CloseX(onClose)
                 }.padding(.horizontal, 20).padding(.vertical, 16)
-                Rectangle().fill(Theme.line).frame(height: 1)
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) { content }.padding(20)
                         .background(GeometryReader { Color.clear.preference(key: ModalHeightKey.self, value: $0.size.height) })
@@ -268,7 +268,7 @@ struct FeedbackModal: View {
             TextEditor(text: $message)
                 .frame(height: 150).padding(8).foregroundColor(.white)
                 .background(modalField).clipShape(RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1.5))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.14), lineWidth: 1.5))
             if !error.isEmpty { Text(error).foregroundColor(Theme.danger).font(.system(size: 14)) }
             if sent { Text(kind == "idea" ? "Idée envoyée" : "Signalement envoyé").foregroundColor(Theme.ok) }
             Button(action: send) { Text(sending ? "Envoi…" : "Envoyer") }
@@ -315,7 +315,7 @@ struct FaqModal: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(modalField).clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
             }
             Button("Contacter l’assistance", action: onSupport).buttonStyle(ModalPill())
         }
@@ -368,9 +368,9 @@ struct DestinationModal: View {
                         VStack(spacing: 6) {
                             Image(systemName: s.icon).font(.system(size: 20)).foregroundColor(selected ? Theme.accent : Color(white: 0.85))
                                 .frame(width: 58, height: 58)
-                                .background(selected ? Theme.accent.opacity(0.12) : Color(sd: 0x000000))
+                                .background(selected ? Theme.accent.opacity(0.12) : Color(sd: 0x1A1A1D))
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.accent : Theme.line, lineWidth: 1.4))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.accent : Color.white.opacity(0.12), lineWidth: 1.4))
                             Text(s.label).font(.system(size: 13.5)).foregroundColor(Color(white: 0.85)).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity)
@@ -392,7 +392,7 @@ struct DestinationModal: View {
                             Spacer()
                         }
                         .padding(.horizontal, 18).frame(minHeight: 62).background(modalField)
-                        .clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line, lineWidth: 1.5))
+                        .clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.14), lineWidth: 1.5))
                     }
                     Button { change("activate") } label: { Text("Activer") }
                         .buttonStyle(ModalPill(enabled: target != nil && !busy)).disabled(target == nil || busy)
@@ -482,7 +482,7 @@ struct DriverIdleView: View {
                 Spacer(minLength: 0)
             }
             .padding(12)
-            .background(Color(sd: 0x000000).opacity(0.95))
+            .background(Color(sd: 0x242428).opacity(0.95))
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.warning.opacity(0.6), lineWidth: 1))
             .padding(.horizontal, 12).padding(.top, 8)
@@ -583,7 +583,7 @@ struct DriverIdleView: View {
     private var bulbButton: some View {
         Button { modal = "idea" } label: {
             Image(systemName: "lightbulb.fill").font(.system(size: 16)).foregroundColor(.white)
-                .frame(width: Self.small, height: Self.small).background(Color(sd: 0x000000).opacity(0.92)).clipShape(Circle())
+                .frame(width: Self.small, height: Self.small).background(Color(sd: 0x141416).opacity(0.92)).clipShape(Circle())
                 .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1.6))
                 .shadow(color: Color.white.opacity(0.65), radius: 7)
                 .frame(width: 44, height: 44).contentShape(Circle())
@@ -598,7 +598,7 @@ struct DriverIdleView: View {
                 .frame(width: 34, height: 34)
                 .background(Color.black)
                 .clipShape(Circle())
-                .overlay(Circle().stroke(active ? Color.white : Color(sd: 0x3A3A3F), lineWidth: 1.5))
+                .overlay(Circle().stroke(active ? Color.white : Color(sd: 0x2F2F33), lineWidth: 1.5))
                 .animation(.easeInOut(duration: 0.25), value: active)
                 .opacity(busy ? 0.6 : 1)
         }.disabled(busy)
@@ -632,7 +632,7 @@ struct DriverIdleView: View {
                 islandButton("banknote", active: cashActive, busy: model.toggling == "cash") { model.toggleCash() }
                 islandButton("pin", active: destinationActive, busy: false) { modal = "destination" }
             }
-            Rectangle().fill(Theme.line).frame(height: 1)
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
             Button { withAnimation { showLast.toggle() } } label: {
                 VStack(spacing: 1) {
                     Text(showLast ? "Dernière course" : "Aujourd'hui").font(.system(size: 12, weight: .medium)).foregroundColor(Color(sd: 0xA4A9B4))
@@ -683,7 +683,7 @@ struct DriverIdleView: View {
         }.buttonStyle(PlainButtonStyle()).disabled(model.busy)
     }
 
-    private var stripColor: Color { Color(sd: 0x000000) }
+    private var stripColor: Color { Color(sd: 0x141416) }
 
     private var onlineStrip: some View {
         let panelH = max(210, UIScreen.main.bounds.height * 0.5 - 150)
@@ -796,7 +796,7 @@ struct PowerOrbit: View {
     private let red = Color(sd: 0xFF5C5C)
     var body: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [Color(sd: 0x2A0B0E), Color(sd: 0x000000)], startPoint: .top, endPoint: .bottom))
+            Circle().fill(LinearGradient(colors: [Color(sd: 0x2A0B0E), Color(sd: 0x141416)], startPoint: .top, endPoint: .bottom))
                 .frame(width: 72, height: 72)
             Circle().stroke(red.opacity(0.45), lineWidth: 1.5).frame(width: 72, height: 72)
             Image(systemName: "power").font(.system(size: 30, weight: .medium)).foregroundColor(red)

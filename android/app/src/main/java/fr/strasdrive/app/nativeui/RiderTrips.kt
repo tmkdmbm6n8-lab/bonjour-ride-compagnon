@@ -59,7 +59,7 @@ fun VoyagerPanel(places: Json, busy: Boolean, error: String, onSearch: () -> Uni
 ) {
     @Composable
     fun spot(name: String, detail: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) = Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(Color.Black).border(1.dp, frameLine, RoundedCornerShape(18.dp)).clickable(enabled = !busy, onClick = onClick).padding(horizontal = 9.dp, vertical = 12.dp),
+        modifier.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(rgb(0x1F1F23), rgb(0x141416)))).border(1.dp, frameLine, RoundedCornerShape(18.dp)).clickable(enabled = !busy, onClick = onClick).padding(horizontal = 9.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.padding(bottom = 6.dp).size(21.dp))
@@ -253,7 +253,7 @@ fun FavoriteView(showBack: Boolean = true) {
                 Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val rides = d.i("completedTogether")
                     for ((value, name) in listOf("$rides" to if (rides > 1) "courses ensemble" else "course ensemble", (if (d.present("yourRating")) "${d.i("yourRating")} ★" else "–") to "votre note")) Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color.Black).border(1.dp, frameLine, RoundedCornerShape(14.dp)).padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.05f)).padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     ) { Text(value, style = txt(19f, FontWeight.Bold)); Text(name, style = txt(13f, color = Theme.muted)) }
                 }
                 RpButton("Commander avec ${d.s("name").substringBefore(" ").ifEmpty { "lui" }}", icon = Lucide.Car, enabled = state == "available") { nav.popToRoot(); RiderFlow.order(null, withFavorite = true) }

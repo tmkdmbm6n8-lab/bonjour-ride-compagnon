@@ -459,9 +459,9 @@ struct OfferView: View {
     private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
     }
-    private let cardTop = OfferView.rgb(0x000000), cardBottom = OfferView.rgb(0x000000)
-    private let titleColor = OfferView.rgb(0xFFFFFF), borderColor = OfferView.rgb(0x3A3A3F)
-    private let priceBorder = OfferView.rgb(0x3A3A3F), priceBg = OfferView.rgb(0x000000)
+    private let cardTop = OfferView.rgb(0x141416), cardBottom = OfferView.rgb(0x141416)
+    private let titleColor = OfferView.rgb(0xFFFFFF), borderColor = OfferView.rgb(0x2F2F33)
+    private let priceBorder = OfferView.rgb(0x2F2F33), priceBg = OfferView.rgb(0x1A1A1D)
     private let green = OfferView.rgb(0x3FBF87)
     private let red = OfferView.rgb(0xFF5C5C)
     private let soft = OfferView.rgb(0xA4A9B4)
@@ -507,7 +507,7 @@ struct OfferView: View {
                     Text(euro(offer.d("earnings"))).font(.system(size: 34, weight: .heavy)).foregroundColor(Theme.text).minimumScaleFactor(0.6).lineLimit(1)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 20)
-                .background(best ? Color(sd: 0x000000) : priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
+                .background(best ? Color(sd: 0x1A1A1D) : priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(best ? Color(sd: 0x3FBF87) : priceBorder, lineWidth: best ? 2 : 1))
                 .padding(.top, best ? 8 : 22)
                 if !offer.s("scheduledAt").isEmpty {
@@ -519,7 +519,7 @@ struct OfferView: View {
                 OfferMiniMap(offer: offer)
                     .frame(minHeight: 150, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
                     .accessibilityLabel("Carte : départ \(offer.o("pickup").s("address")), arrivée \(offer.o("dropoff").s("address"))")
                 Text("\(kmLabel(offer.d("distanceMeters"))) · \(minutesLabel(offer.d("durationSeconds")))")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 12).padding(.bottom, 16)
@@ -589,7 +589,7 @@ struct ReservationOfferView: View {
         Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
     }
     private let plain = Color.white
-    private let box = ReservationOfferView.rgb(0x000000)
+    private let box = ReservationOfferView.rgb(0x242428)
     private let red = ReservationOfferView.rgb(0xFF5C5C)
     private let soft = ReservationOfferView.rgb(0xA4A9B4)
 
@@ -652,7 +652,7 @@ struct ReservationOfferView: View {
                     OfferMiniMap(offer: data)
                         .frame(minHeight: 150, maxHeight: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
                         .accessibilityLabel("Carte : départ \(reservation.s("pickup_address")), arrivée \(reservation.s("dropoff_address"))")
                         .padding(.top, 12)
                     if data.d("distanceMeters") > 0 {
@@ -665,10 +665,10 @@ struct ReservationOfferView: View {
                     Spacer(minLength: 0)
                 } else {
                     ZStack {
-                        ReservationOfferView.rgb(0x000000)
+                        ReservationOfferView.rgb(0x1A1A1D)
                         ProgressView().tint(plain)
                     }
-                    .frame(minHeight: 150, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 1)).padding(.top, 12)
+                    .frame(minHeight: 150, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.top, 12)
                 }
                 ErrorText(message: model.error).padding(.top, 8)
                 HStack(spacing: 12) {
@@ -700,7 +700,7 @@ struct ReservationOfferView: View {
                 .padding(.top, 14)
             }
             .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 18)
-            .background(LinearGradient(colors: [ReservationOfferView.rgb(0x000000), ReservationOfferView.rgb(0x000000)], startPoint: .top, endPoint: .bottom))
+            .background(LinearGradient(colors: [ReservationOfferView.rgb(0x1A1A1D), ReservationOfferView.rgb(0x141416)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 30))
             .overlay(RoundedRectangle(cornerRadius: 30).stroke(Theme.line, lineWidth: 1))
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)

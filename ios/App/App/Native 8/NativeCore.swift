@@ -417,10 +417,9 @@ enum Theme {
     static let accent = Color.white
     static let accentSoft = Color.white.opacity(0.08)
     static let bg = rgb(0x000000)
-    static let card = rgb(0x000000)
-    static let raised = rgb(0x000000)
-    /// Tout est noir : c'est ce contour gris qui dessine les blocs.
-    static let line = rgb(0x3A3A3F)
+    static let card = rgb(0x141416)
+    static let raised = rgb(0x1A1A1D)
+    static let line = Color.white.opacity(0.10)
     static let text = Color.white
     static let muted = rgb(0xA4A9B4)
     static let tabBar = UIColor.black
@@ -824,7 +823,6 @@ struct PlaceSearchView: View {
                     TextField("Rechercher une adresse", text: $query)
                         .foregroundColor(.white).padding(14).background(Theme.card)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
                         .onChange(of: query) { _ in schedule() }
                     if let here = NativeLocation.shared.last {
                         Button { pickCurrent(here) } label: {

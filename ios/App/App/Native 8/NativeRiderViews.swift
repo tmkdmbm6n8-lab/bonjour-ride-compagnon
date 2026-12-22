@@ -256,7 +256,6 @@ struct BookingView: View {
                     .padding(16)
                     .background(vehicle == item.0 ? Theme.accent : Theme.card)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
                 }
             }
             Picker("Paiement", selection: $payment) {
@@ -556,7 +555,6 @@ struct ChatView: View {
                         TextField("Votre message", text: $text)
                             .foregroundColor(Theme.text).padding(12).background(Theme.card)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
                         Button { send() } label: { Image(systemName: "paperplane.fill").foregroundColor(.black).padding(12).background(Theme.accent).clipShape(Circle()) }
                             .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                     }.padding(12)
@@ -591,7 +589,6 @@ struct ChatView: View {
             } else {
                 Text(kind == "location" ? "📍 Position partagée" : m.s("text")).foregroundColor(mine ? .black : .white).padding(10)
                     .background(mine ? Theme.accent : Theme.card).clipShape(RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(mine ? Color.clear : Theme.line, lineWidth: 1))
             }
             if !mine { Spacer() }
         }
@@ -851,13 +848,13 @@ struct ProfileView: View {
 
     private func linkLabel(_ title: String) -> some View {
         HStack { Text(title).foregroundColor(Theme.text); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
-            .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+            .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func linkRow(_ title: String, _ url: String) -> some View {
         Button { legal = WebPage(url: URL(string: url)!) } label: {
             HStack { Text(title).foregroundColor(Theme.text); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
-                .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
 

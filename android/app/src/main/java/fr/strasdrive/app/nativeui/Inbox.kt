@@ -119,7 +119,7 @@ fun InboxView() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Inbox", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9f).sp()), modifier = Modifier.weight(1f))
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x000000)).border(1.dp, Theme.line, RoundedCornerShape(14.dp))
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
                     .clickable { compose = true; selectedId = null },
                 contentAlignment = Alignment.Center,
             ) { Icon(Lucide.Plus, "Écrire à l'administration", tint = Color.White, modifier = Modifier.size(20.dp)) }
@@ -130,7 +130,7 @@ fun InboxView() {
         )
         if (warnings > 0) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x000000)).border(1.dp, Theme.warning.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.warning.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                     .clickable { warningOpen = true }.padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -216,7 +216,7 @@ private fun Float.sp() = androidx.compose.ui.unit.TextUnit(this, androidx.compos
 private fun InboxCard(t: Json, unread: Boolean, onClick: () -> Unit) {
     val msgs = t.a("messages")
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (unread) rgb(0x000000) else rgb(0x000000))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (unread) rgb(0x1A1A1D) else rgb(0x1A1A1D))
             .border(1.dp, if (unread) rgb(0xFFFFFF, 0.35f) else Theme.cardLine, RoundedCornerShape(24.dp)).clickable(onClick = onClick)
             .padding(horizontal = 17.dp, vertical = 16.dp),
     ) {
@@ -235,7 +235,7 @@ private fun InboxCard(t: Json, unread: Boolean, onClick: () -> Unit) {
         Text(t.s("subject"), style = txt(15f, FontWeight.Bold, Color.White), modifier = Modifier.padding(top = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(msgs.lastOrNull()?.s("text")?.ifEmpty { null } ?: "Nouvelle discussion ouverte", style = txt(13.5f, color = rgb(0xA4A9B4)),
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(Theme.line))
+        Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val n = maxOf(1, msgs.size)
             Text("$n message${if (n > 1) "s" else ""}", style = txt(11.5f, color = rgb(0xA4A9B4)), modifier = Modifier.weight(1f))
@@ -283,14 +283,14 @@ fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSe
             if (compose) {
                 Text("Objet de la demande", style = txt(13f, FontWeight.SemiBold), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x000000))
-                        .border(1.dp, Theme.line, RoundedCornerShape(12.dp)).clickable { pickOpen = !pickOpen }.padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1A1A1D))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).clickable { pickOpen = !pickOpen }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(when (category) { "" -> "Choisissez un objet"; "other" -> "Autre"; else -> category }, style = txt(15f, color = if (category.isEmpty()) Theme.muted else Theme.text), modifier = Modifier.weight(1f))
                     Icon(Lucide.ChevronDown, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
                 }
-                if (pickOpen) Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x000000)).border(1.dp, Theme.line, RoundedCornerShape(12.dp))) {
+                if (pickOpen) Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))) {
                     (INBOX_SUBJECTS + "other").forEach { opt ->
                         Text(if (opt == "other") "Autre" else opt, style = txt(14.5f, if (opt == category) FontWeight.Bold else FontWeight.Normal, if (opt == category) Theme.accent else Theme.text),
                             modifier = Modifier.fillMaxWidth().clickable { category = opt; pickOpen = false; error = "" }.padding(horizontal = 14.dp, vertical = 11.dp))
@@ -304,8 +304,8 @@ fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSe
                         val mine = m.s("from") == "driver"
                         Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                             Column(
-                                Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(if (mine) rgb(0xFFFFFF, 0.16f) else rgb(0x000000))
-                                    .border(1.dp, if (mine) rgb(0xFFFFFF, 0.35f) else Theme.line, RoundedCornerShape(16.dp)).padding(12.dp),
+                                Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(if (mine) rgb(0xFFFFFF, 0.16f) else rgb(0x1A1A1D))
+                                    .border(1.dp, if (mine) rgb(0xFFFFFF, 0.35f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(12.dp),
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(when (m.s("from")) { "admin" -> "StrasDrive Régulation"; "driver" -> "Vous"; else -> "Passager" }, style = txt(11.5f, FontWeight.SemiBold, if (mine) rgb(0xFFFFFF) else rgb(0xA4A9B4)))
@@ -321,8 +321,8 @@ fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSe
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicTextField(
                     text, { text = it.take(4000) }, textStyle = txt(15f), cursorBrush = SolidColor(Theme.accent),
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x000000))
-                        .border(1.dp, Theme.line, RoundedCornerShape(14.dp)).padding(14.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp)).padding(14.dp),
                     decorationBox = { inner -> Box { if (text.isEmpty()) Text("Écrivez votre message…", style = txt(15f, color = Theme.muted)); inner() } },
                 )
                 val canSend = !sending && text.isNotBlank() && (!compose || subject.isNotEmpty())

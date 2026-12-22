@@ -100,11 +100,10 @@ object Theme {
     val accent = Color.White
     val accentSoft = Color.White.copy(alpha = 0.08f)
     val bg = rgb(0x000000)
-    val card = rgb(0x000000)
-    val surface = rgb(0x000000)
-    val raised = rgb(0x000000)
-    /** Tout est noir : c'est ce contour gris qui dessine les blocs. */
-    val line = rgb(0x3A3A3F)
+    val card = rgb(0x141416)
+    val surface = rgb(0x1A1A1D)
+    val raised = rgb(0x1A1A1D)
+    val line = Color.White.copy(alpha = 0.10f)
     val cardLine = line
     val lineStrong = Color.White.copy(alpha = 0.16f)
     val accentLine = Color.White.copy(alpha = 0.32f)
@@ -144,7 +143,7 @@ fun GoldButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val fg = if (filled) (if (danger) Color.White else Color.Black) else (if (danger) Theme.danger else Theme.text)
-    val bgColor = if (filled) (if (danger) Theme.danger else Theme.accent) else (if (danger) Theme.danger.copy(alpha = 0.12f) else Color.Black)
+    val bgColor = if (filled) (if (danger) Theme.danger else Theme.accent) else (if (danger) Theme.danger.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.06f))
     // .btn-primary : pilule blanche ; .btn-secondary : rectangle arrondi 12 px, fond blanc 6 %, bord blanc 12 %.
     val shape = if (filled) CircleShape else RoundedCornerShape(12.dp)
     val brush = if (filled && !danger) androidx.compose.ui.graphics.Brush.linearGradient(listOf(rgb(0xFFFFFF), rgb(0xFFFFFF))) else SolidColor(bgColor)
@@ -156,7 +155,7 @@ fun GoldButton(
             .alpha(if (!enabled) 0.5f else if (pressed) 0.85f else 1f)
             .clip(shape)
             .background(brush)
-            .then(if (!filled) Modifier.border(1.dp, if (danger) Theme.danger.copy(alpha = 0.4f) else Theme.line, shape) else Modifier)
+            .then(if (!filled) Modifier.border(1.dp, if (danger) Theme.danger.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.12f), shape) else Modifier)
             .foundationClickable(interactionSource = source, indication = null, enabled = enabled && !loading) {
                 NativeSound.play("ui-click"); onClick()
             }
@@ -255,7 +254,7 @@ fun SdSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, si
         Text(title, style = txt(size, color = color), modifier = Modifier.weight(1f))
         Switch(
             checked = checked, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Theme.ok, uncheckedTrackColor = rgb(0x3A3A40)),
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Theme.ok, uncheckedTrackColor = Theme.raised),
         )
     }
 }
@@ -264,7 +263,7 @@ fun SdSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, si
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Theme.raised).border(1.dp, Theme.line, RoundedCornerShape(10.dp)).padding(3.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Theme.raised).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         for ((value, label) in options) {
@@ -397,7 +396,7 @@ fun CloseCircle(onClick: () -> Unit) {
 /** Dessin du X, le même partout dans l'app. */
 @Composable
 fun CloseMark(modifier: Modifier = Modifier, label: String = "Fermer") {
-    Box(Modifier.size(44.dp).clip(CircleShape).background(rgb(0x000000)).border(1.dp, rgb(0x3A3A3F), CircleShape).then(modifier), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, rgb(0x2F2F33), CircleShape).then(modifier), contentAlignment = Alignment.Center) {
         Icon(Lucide.X, label, tint = Color.White, modifier = Modifier.size(28.dp))
     }
 }
@@ -416,7 +415,6 @@ fun ConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Theme.card,
-        modifier = Modifier.border(1.dp, Theme.line, androidx.compose.material3.AlertDialogDefaults.shape),
         titleContentColor = Theme.text,
         textContentColor = Theme.muted,
         title = { Text(title, style = txt(18f, FontWeight.Bold)) },

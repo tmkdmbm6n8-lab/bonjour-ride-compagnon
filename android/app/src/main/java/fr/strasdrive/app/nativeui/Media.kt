@@ -14,7 +14,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -123,7 +122,7 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
                         else Text(
                             if (kind == "location") "📍 Position partagée" else m.s("text"),
                             style = txt(15f, color = if (mine) Color.Black else Color.White),
-                            modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.accent else Theme.card).border(1.dp, if (mine) Theme.accent else Theme.line, RoundedCornerShape(14.dp)).padding(10.dp),
+                            modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.accent else Theme.card).padding(10.dp),
                         )
                         if (!mine) Spacer(Modifier.weight(1f))
                     }
@@ -149,12 +148,12 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
                 )
                 BasicTextField(
                     value = text, onValueChange = { text = it }, textStyle = txt(15f), cursorBrush = SolidColor(Theme.accent),
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(12.dp)).padding(12.dp),
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Theme.card).padding(12.dp),
                     decorationBox = { inner -> Box { if (text.isEmpty()) Text("Votre message", style = txt(15f, color = Theme.muted)); inner() } },
                 )
                 val canSend = text.trim().isNotEmpty()
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(if (canSend) Theme.accent else Theme.raised).border(1.dp, if (canSend) Theme.accent else Theme.line, CircleShape).clickable(enabled = canSend) {
+                    Modifier.size(44.dp).clip(CircleShape).background(if (canSend) Theme.accent else Theme.raised).clickable(enabled = canSend) {
                         val t = text.trim(); text = ""
                         scope.launch {
                             try {
@@ -199,7 +198,7 @@ fun ChatMediaView(rideId: String, message: Json, mine: Boolean) {
         if (u.isNotEmpty()) url = u else failed = true
     }
     DisposableEffect(Unit) { onDispose { audio.release() } }
-    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.accent else Theme.card).border(1.dp, if (mine) Theme.accent else Theme.line, RoundedCornerShape(14.dp)).padding(10.dp)) {
+    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.accent else Theme.card).padding(10.dp)) {
         if (message.s("type") == "image") {
             if (url != null) RemoteImage(url, Modifier.widthIn(max = 220.dp).heightIn(max = 260.dp))
             else Text(if (failed) "Photo indisponible" else "Chargement…", style = txt(14f, color = Theme.muted))

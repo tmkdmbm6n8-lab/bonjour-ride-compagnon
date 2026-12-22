@@ -143,7 +143,6 @@ struct NewScheduledView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
         }
     }
 
@@ -503,7 +502,7 @@ struct GoldView: View {
     private func benefit(_ icon: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white)
-                .frame(width: 40, height: 40).background(RoundedRectangle(cornerRadius: 12).fill(Color.black)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                .frame(width: 40, height: 40).background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.11)))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
                 Text(text).font(.system(size: 13.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -523,7 +522,7 @@ struct GoldView: View {
                 }
                 Spacer()
                 Button(card.isEmpty ? "Ajouter" : "Changer") { act("card") }.font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 9).background(Capsule().fill(Theme.raised)).overlay(Capsule().stroke(Theme.line, lineWidth: 1)).disabled(busy)
+                    .padding(.horizontal, 14).padding(.vertical, 9).background(Capsule().fill(Theme.raised)).disabled(busy)
             }
         }
     }
@@ -961,7 +960,7 @@ struct RPBox<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 }
 
@@ -971,13 +970,13 @@ struct RPPanel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [Color(sd: 0x000000), Color(sd: 0x000000)], startPoint: .top, endPoint: .bottom))
+            .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 }
 
-struct RPLine: View { var body: some View { Rectangle().fill(Theme.line).frame(height: 1) } }
+struct RPLine: View { var body: some View { Rectangle().fill(Color(sd: 0x242428)).frame(height: 1) } }
 
 struct RPTitle: View {
     let text: String
@@ -997,8 +996,7 @@ struct RPIcon: View {
     var body: some View {
         Image(systemName: icon).font(.system(size: 17)).foregroundColor(danger ? Theme.danger : .white)
             .frame(width: 42, height: 42)
-            .background(RoundedRectangle(cornerRadius: 13).fill(danger ? Theme.danger.opacity(0.12) : Color.black))
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(danger ? Color.clear : Theme.line, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 13).fill(danger ? Theme.danger.opacity(0.12) : Color(sd: 0x242428)))
     }
 }
 
@@ -1009,7 +1007,7 @@ struct RPDate: View {
             Text(webFormatIso(iso, "d")).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
             Text(webFormatIso(iso, "MMM").uppercased()).font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.muted)
         }
-        .frame(width: 46, height: 50).background(RoundedRectangle(cornerRadius: 14).fill(Color.black)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
+        .frame(width: 46, height: 50).background(RoundedRectangle(cornerRadius: 14).fill(Color(sd: 0x242428)))
     }
 }
 
@@ -1065,7 +1063,7 @@ struct RPButton: View {
             .foregroundColor(white ? .black : tint).padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(Capsule().fill(white ? Color.white : Theme.raised))
-            .overlay(Capsule().stroke(white ? Color.clear : Color(sd: 0x3A3A3F), lineWidth: 1))
+            .overlay(Capsule().stroke(white ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
         }.buttonStyle(TapStyle()).disabled(busy)
     }
 }
@@ -1078,7 +1076,7 @@ struct RPSmall: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: 13.5, weight: .bold)).foregroundColor(white ? .black : tint)
-                .padding(.horizontal, 15).frame(minHeight: 38).background(Capsule().fill(white ? Color.white : Color.black)).overlay(Capsule().stroke(white ? Color.clear : Theme.line, lineWidth: 1))
+                .padding(.horizontal, 15).frame(minHeight: 38).background(Capsule().fill(white ? Color.white : Color.white.opacity(0.08)))
         }.buttonStyle(TapStyle())
     }
 }
@@ -1092,7 +1090,7 @@ struct RPRound: View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundColor(white ? .black : .white)
                 .frame(width: 44, height: 44).background(Circle().fill(white ? Color.white : Theme.raised))
-                .overlay(Circle().stroke(white ? Color.clear : Color(sd: 0x3A3A3F), lineWidth: 1))
+                .overlay(Circle().stroke(white ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
         }.buttonStyle(TapStyle()).accessibilityLabel(label)
     }
 }
@@ -1118,7 +1116,7 @@ struct RPSegment: View {
                 }.buttonStyle(TapStyle())
             }
         }
-        .padding(4).background(Capsule().fill(Theme.card)).overlay(Capsule().stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+        .padding(4).background(Capsule().fill(Theme.card)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 }
 
@@ -1151,7 +1149,7 @@ struct RPRoute: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
         .sheet(item: $picking) { kind in
             PlaceSearchView(title: kind.id == "pickup" ? "Lieu de départ" : "Où allez-vous ?") { place in
                 if kind.id == "pickup" { pickup = place } else { dropoff = place }
@@ -1188,7 +1186,7 @@ struct RPHour: View {
             step("plus", 5)
         }
         .padding(9).background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
     private func step(_ icon: String, _ minutes: Double) -> some View {
         Button {
@@ -1196,7 +1194,7 @@ struct RPHour: View {
             if webFormat(next, "yyyy-MM-dd") == webFormat(date, "yyyy-MM-dd") { date = next }
         } label: {
             Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(.white)
-                .frame(width: 48, height: 48).background(RoundedRectangle(cornerRadius: 14).fill(Color.black)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
+                .frame(width: 48, height: 48).background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.08)))
         }.buttonStyle(TapStyle()).accessibilityLabel(minutes < 0 ? "5 minutes plus tôt" : "5 minutes plus tard")
     }
 }
@@ -1249,8 +1247,8 @@ struct RPHero<Content: View>: View {
             content
         }
         .padding(16).frame(maxWidth: .infinity)
-        .background(LinearGradient(colors: [Color(sd: 0x000000), Color(sd: 0x000000)], startPoint: .top, endPoint: .bottom))
-        .clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+        .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .top, endPoint: .bottom))
+        .clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 }
 
@@ -1395,7 +1393,7 @@ struct RiderRidesView: View {
             }.padding(.horizontal, 13).padding(.bottom, 13)
         }
         .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 
     private func small(_ list: [JSON]) -> some View {
@@ -1499,7 +1497,7 @@ struct RiderRideDetail: View {
                 Text(done ? "Terminée" : "Annulée").font(.system(size: 13.5, weight: .semibold)).foregroundColor(done ? Theme.ok : Theme.danger)
             }.padding(15)
         }
-        .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+        .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 
     private func leg(_ name: String, _ address: String, _ at: String) -> some View {
@@ -1913,8 +1911,8 @@ struct HelpDeskView: View {
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
                 }
-                .padding(13).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x000000)))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+                .padding(13).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x1A1A1D)))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
             }.buttonStyle(TapStyle())
         }
         RPTitle(text: "Comment peut-on vous aider ?")
@@ -1945,8 +1943,8 @@ struct HelpDeskView: View {
                 Text(item.1).font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1)
             }
             .padding(15).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-            .background(LinearGradient(colors: [Color(sd: 0x000000), Color(sd: 0x000000)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+            .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
         }.buttonStyle(TapStyle())
     }
 
@@ -2001,8 +1999,7 @@ struct HelpDeskView: View {
                 Text(text).font(.system(size: 15.5)).foregroundColor(mine ? .black : .white)
                 Text(note).font(.system(size: 11.5)).foregroundColor(mine ? Color(sd: 0x55585F) : Theme.muted)
             }
-            .padding(.horizontal, 15).padding(.vertical, 11).background(RoundedRectangle(cornerRadius: 20).fill(mine ? Color.white : Color.black))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(mine ? Color.clear : Theme.line, lineWidth: 1))
+            .padding(.horizontal, 15).padding(.vertical, 11).background(RoundedRectangle(cornerRadius: 20).fill(mine ? Color.white : Color(sd: 0x1F1F23)))
             if !mine { Spacer(minLength: 50) }
         }
     }
@@ -2016,7 +2013,7 @@ struct HelpDeskView: View {
             }.font(.system(size: 16)).padding(.leading, 8)
             RPRound(icon: "arrow.up", white: true, label: "Envoyer") { send() }.disabled(empty || sending).opacity(empty || sending ? 0.5 : 1)
         }
-        .padding(6).background(RoundedRectangle(cornerRadius: 26).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 26).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+        .padding(6).background(RoundedRectangle(cornerRadius: 26).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 26).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 
     private func load() async {
@@ -2131,7 +2128,7 @@ struct PrivacyView: View {
                 Text(state == 1 ? "Autorisé" : state == 2 ? "Refusé" : "À demander").font(.system(size: 13)).foregroundColor(state == 1 ? Theme.ok : Theme.muted)
             }
             .padding(.vertical, 13).padding(.horizontal, 4).frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x000000))).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x3A3A3F), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x1A1A1D))).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
         }.buttonStyle(TapStyle())
     }
 

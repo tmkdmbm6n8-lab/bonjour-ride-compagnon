@@ -144,7 +144,7 @@ fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Bo
             .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (highlighted) Color.White else Color.Black).border(1.dp, if (highlighted) Color.White else Theme.line, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (highlighted) Color.White else Color.White.copy(alpha = 0.11f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = if (highlighted) Color.Black else Color.White, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -428,9 +428,9 @@ fun RiderReportSheet(ride: Json, dispute: Boolean = false, first: String = "", o
                 GoldButton("Fermer") { onDismiss() }
             } else {
                 Text(if (dispute) "Que s’est-il passé ?" else "Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.", style = txt(14.5f, color = Theme.muted))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, rgb(0x3A3A3F), RoundedCornerShape(18.dp))) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp))) {
                     (if (dispute) DISPUTE_REASONS else REPORT_REASONS).forEachIndexed { i, (key, label) ->
-                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(rgb(0x3A3A3F)))
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(rgb(0x2F2F33)))
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { reason = key; error = "" }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(if (reason == key) Lucide.CircleCheck else Lucide.Circle, null, tint = if (reason == key) Color.White else Theme.muted, modifier = Modifier.size(20.dp))
                             Text(label, style = txt(15f, if (reason == key) FontWeight.SemiBold else FontWeight.Normal), modifier = Modifier.weight(1f))

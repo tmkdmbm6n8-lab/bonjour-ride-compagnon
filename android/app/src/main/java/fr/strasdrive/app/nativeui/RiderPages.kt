@@ -462,7 +462,7 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
     androidx.activity.compose.BackHandler(enabled = step != "home" && LocalTabActive.current) { close() }
     @Composable
     fun bubble(message: String, note: String, mine: Boolean) = Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-        Column(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(20.dp)).background(if (mine) Color.White else Color.Black).border(1.dp, if (mine) Color.White else frameLine, RoundedCornerShape(20.dp)).padding(horizontal = 15.dp, vertical = 11.dp)) {
+        Column(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(20.dp)).background(if (mine) Color.White else rgb(0x1F1F23)).padding(horizontal = 15.dp, vertical = 11.dp)) {
             Text(message, style = txt(15.5f, color = if (mine) Color.Black else Color.White))
             Text(note, style = txt(11.5f, color = if (mine) rgb(0x55585F) else Theme.muted), modifier = Modifier.padding(top = 3.dp))
         }
@@ -546,7 +546,7 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
 
 @Composable
 private fun HelpTile(name: String, hint: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.heightIn(min = 108.dp).clip(RoundedCornerShape(20.dp)).background(Color.Black).border(1.dp, frameLine, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(15.dp),
+    modifier.heightIn(min = 108.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(rgb(0x1F1F23), rgb(0x141416)))).border(1.dp, frameLine, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(15.dp),
 ) {
     Icon(icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
     Spacer(Modifier.height(16.dp))
