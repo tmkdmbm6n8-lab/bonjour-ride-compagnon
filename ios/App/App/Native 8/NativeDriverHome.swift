@@ -521,19 +521,19 @@ struct DriverIdleView: View {
                 Spacer()
                 HStack(alignment: .bottom) {
                     VStack(spacing: 14) {
-                        round("lightbulb.fill", tint: Color(sd: 0xFFFFFF), ring: Color.white.opacity(0.08)) { modal = "idea" }
-                        round("exclamationmark.triangle", tint: Color(sd: 0xFFFFFF), ring: Color(sd: 0xFFFFFF, alpha: 0.4)) { modal = "report" }
-                        // SOS du site : rond 44 px, fond rgba(14,16,22,.88), bord rose 40 %, texte 12/800 #FDA4AF.
+                        round("lightbulb.fill", tint: Color(sd: 0xFFFFFF), ring: Color(sd: 0x78787C)) { modal = "idea" }
+                        round("exclamationmark.triangle", tint: Color(sd: 0xFFFFFF), ring: Color(sd: 0x78787C)) { modal = "report" }
+                        // SOS : rond 44 px, fond noir, bord rouge 40 %.
                         Button { modal = "sos" } label: {
                             Text("SOS").font(.system(size: 12, weight: .heavy)).foregroundColor(Color(sd: 0xFF5C5C))
-                                .frame(width: 44, height: 44).background(Color(sd: 0x141416, alpha: 0.88)).clipShape(Circle())
+                                .frame(width: 44, height: 44).background(Color.black).clipShape(Circle())
                                 .overlay(Circle().stroke(Color(sd: 0xFF5C5C, alpha: 0.4), lineWidth: 1))
                         }
                     }
                     Spacer()
                     if !model.online { goButton }
                     Spacer()
-                    round("questionmark.circle", tint: .white, ring: Color.white.opacity(0.08)) { modal = "faq" }
+                    round("questionmark.circle", tint: .white, ring: Color(sd: 0x78787C)) { modal = "faq" }
                 }
                 .padding(.horizontal, 14).padding(.bottom, model.online ? 12 : 14)
                 // Au-dessus de GO : la bande le recouvre en montant et le découvre en descendant.
@@ -572,9 +572,9 @@ struct DriverIdleView: View {
 
     private func round(_ icon: String, tint: Color, ring: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            // Boutons latéraux du site : 44 px, fond rgba(14,16,22,.88), ombre.
+            // Boutons latéraux : 44 px, fond noir, contour gris.
             Image(systemName: icon).font(.system(size: 17)).foregroundColor(tint)
-                .frame(width: 44, height: 44).background(Color(sd: 0x141416, alpha: 0.88)).clipShape(Circle())
+                .frame(width: 44, height: 44).background(Color.black).clipShape(Circle())
                 .overlay(Circle().stroke(ring, lineWidth: 1))
                 .shadow(color: Color.black.opacity(0.45), radius: 8, y: 4)
         }
@@ -592,14 +592,13 @@ struct DriverIdleView: View {
 
     private func islandButton(_ icon: String, active: Bool, busy: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            // .drv-island-btn : 34 px ; actif = fond or 20 %, bord #F3F4F6 et halo doré.
+            // 34 px, fond noir ; allumé = contour blanc, éteint = contour gris.
             Image(systemName: icon).font(.system(size: 15, weight: .regular))
                 .foregroundColor(active ? .white : Color(sd: 0xA4A9B4))
                 .frame(width: 34, height: 34)
-                .background(active ? Color(sd: 0xFFFFFF, alpha: 0.2) : Color.white.opacity(0.06))
+                .background(Color.black)
                 .clipShape(Circle())
-                .overlay(Circle().stroke(active ? Color(sd: 0xFFFFFF) : Color.white.opacity(0.1), lineWidth: 1.5))
-                .shadow(color: active ? Color(sd: 0xFFFFFF, alpha: 0.6) : .clear, radius: 7)
+                .overlay(Circle().stroke(active ? Color.white : Color(sd: 0x2F2F33), lineWidth: 1.5))
                 .animation(.easeInOut(duration: 0.25), value: active)
                 .opacity(busy ? 0.6 : 1)
         }.disabled(busy)
@@ -609,14 +608,15 @@ struct DriverIdleView: View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
                 StrasDriveLogo().frame(width: 24, height: 24)
+                    // Fond noir : un bord blanc fin garde le logo visible.
+                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color(sd: 0xEBEBEE), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text("StrasDrive").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                         if goldActive {
-                            Text("Gold").font(.system(size: 9.3, weight: .semibold)).foregroundColor(Color(sd: 0xE5B869))
+                            Text("Gold").font(.system(size: 9.3, weight: .semibold)).foregroundColor(.white)
                                 .padding(.horizontal, 5).padding(.vertical, 1)
-                                .background(RoundedRectangle(cornerRadius: 5).fill(Color(sd: 0xE5B869, alpha: 0.12)))
-                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(sd: 0xE5B869, alpha: 0.55), lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.45), lineWidth: 1))
                         }
                     }
                     HStack(spacing: 5) {
@@ -643,11 +643,11 @@ struct DriverIdleView: View {
                 .transition(.opacity)
             }
         }
-        // .drv-cockpit-hud du site : rayon 24, fond rgba(14,16,22,.78), bord blanc 8 %, ombre.
+        // Même section que le site : rayon 24, fond noir pur, bord gris fin, ombre.
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color(sd: 0x141416, alpha: 0.92))
+        .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(sd: 0x3E3E42), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, y: 8)
         .padding(.horizontal, 12).padding(.top, 12)
     }
@@ -674,11 +674,10 @@ struct DriverIdleView: View {
                         }
                     }
                 }
-                // .drv-go-btn : 93 × 55, dégradé #1F1B11 → #12100A, bord or 40 %, anneau #FACC15 2 px.
-                Capsule().stroke(Color(sd: 0xFFFFFF), lineWidth: 2).frame(width: 93, height: 55)
-                Capsule().fill(Color.white).frame(width: 87, height: 49)
-                Capsule().stroke(Color(sd: 0xFFFFFF, alpha: 0.4), lineWidth: 1).frame(width: 87, height: 49)
-                if model.busy { ProgressView().tint(.black) } else { Text("GO").font(.system(size: 16, weight: .heavy)).tracking(1).foregroundColor(.black) }
+                // Comme le site : 93 × 55, fond noir, contour blanc fin.
+                Capsule().fill(Color.black).frame(width: 93, height: 55)
+                Capsule().stroke(Color(sd: 0xFFFFFF, alpha: 0.4), lineWidth: 1).frame(width: 93, height: 55)
+                if model.busy { ProgressView().tint(.white) } else { Text("GO").font(.system(size: 16, weight: .heavy)).tracking(1).foregroundColor(.white) }
             }
             .frame(width: 130, height: 90).offset(y: -8)
         }.buttonStyle(PlainButtonStyle()).disabled(model.busy)
