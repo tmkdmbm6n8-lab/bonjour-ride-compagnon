@@ -138,6 +138,7 @@ class RiderModel {
 fun RiderRootView() {
     val model = remember { RiderModel() }
     DisposableEffect(Unit) {
+        RiderFlow.tab.intValue = 0
         model.start()
         NativeLocation.start(background = false)
         onDispose { model.stop() }
@@ -155,6 +156,7 @@ fun RiderRootView() {
             { val n = remember { NavStack() }; NavHost(n) { RecurringView() } },
             { val n = remember { NavStack() }; NavHost(n) { RiderMenuView() } },
         ),
+        selectedState = RiderFlow.tab,
     )
 }
 
@@ -208,7 +210,6 @@ fun RideDetailView(ride: Json, view: String) {
             }
         }
         if (ride.s("status") == "completed" && view == "rider") RideDisputeSection(ride)
-        if (ride.s("status") == "completed") GoldButton("Voir la facture", filled = false) { WebFallback.open("/rides/${ride.s("id")}") }
     }
 }
 
@@ -216,14 +217,11 @@ fun RideDetailView(ride: Json, view: String) {
 
 @Composable
 fun WalletView() {
-    val scope = rememberCoroutineScope()
     val nav = LocalNav.current
     var balance by remember { mutableDoubleStateOf(0.0) }
     var transactions by remember { mutableStateOf(listOf<Json>()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
-    var paying by remember { mutableStateOf(false) }
-    var form by remember { mutableStateOf<PayForm?>(null) }
 
     suspend fun load() {
         try {
@@ -250,23 +248,6 @@ fun WalletView() {
             Text("Solde", style = txt(14f, color = Theme.muted))
             Text(euro(balance), style = txt(34f, FontWeight.Bold, Theme.accent))
         }
-        SdCard {
-            Text("Recharger", style = txt(13f, color = Theme.muted)); Gap(10)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (amount in listOf(10, 20, 50, 100)) {
-                    GoldButton("$amount €", Modifier.weight(1f), filled = false, enabled = !paying) {
-                        paying = true; error = ""
-                        scope.launch {
-                            try {
-                                form = PayForm("Recharger $amount €", "Payer $amount €", "checkout",
-                                    NativeAPI.call("POST", "/wallet/checkout", json("amount" to amount, "inApp" to true, "origin" to "https://strasdrive.fr")))
-                            } catch (e: Exception) { error = e.userMessage() }
-                            paying = false
-                        }
-                    }
-                }
-            }
-        }
         GoldButton("Mes cartes bancaires", filled = false) { nav.push { CardsView() } }
         ErrorText(error)
         if (loading) LoadingBox()
@@ -280,18 +261,6 @@ fun WalletView() {
                     val amount = t.d("amount")
                     Text("${if (amount >= 0) "+" else "−"}${euro(kotlin.math.abs(amount))}", style = txt(15f, FontWeight.Bold, if (amount >= 0) Theme.ok else Color.White))
                 }
-            }
-        }
-    }
-    form?.let { f ->
-        PaySheet(f, { form = null }) {
-            AppScope.launch {
-                try {
-                    val res = NativeAPI.call("GET", "/wallet/checkout?session_id=${f.session}&hosted=1")
-                    if (!res.b("paid")) error = res.s("error", "Paiement en cours de vérification : votre solde sera mis à jour dès sa confirmation.")
-                } catch (e: Exception) { error = e.userMessage() }
-                Session.refreshUser()
-                load()
             }
         }
     }
@@ -335,12 +304,11 @@ fun ProfileView(showBack: Boolean = true) {
         }
         // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
         if (!Session.canDrive && !Session.isAdmin) GoldButton("Devenir chauffeur", filled = false) { nav.push { BecomeDriverView() } }
-        ChevronRow("Mes courses") { nav.push { RidesListView("rider") } }
-        ChevronRow("Portefeuille") { nav.push { WalletView() } }
-        ChevronRow("Arrivées gare et aéroport") { nav.push { TransportBoardView() } }
+        ChevronRow("Mes courses") { nav.push { RiderRidesView() } }
+        ChevronRow("Portefeuille") { nav.push { RiderWalletView() } }
         ChevronRow("Mon chauffeur favori") { nav.push { FavoriteView() } }
         ChevronRow("Solde à régulariser") { nav.push { DebtsView() } }
-        ChevronRow("Assistance") { nav.push { SupportView() } }
+        ChevronRow("Assistance") { nav.push { HelpDeskView() } }
         ChevronRow("Conditions d’utilisation") { Browser.open("https://strasdrive.fr/terms") }
         ChevronRow("Politique de confidentialité") { Browser.open("https://strasdrive.fr/privacy") }
         ChevronRow("Mentions légales") { Browser.open("https://strasdrive.fr/mentions-legales") }

@@ -349,19 +349,20 @@ fun NavHost(stack: NavStack, root: @Composable () -> Unit) {
 
 /** Titre et X sur la même ligne, collés sous la barre d'état. */
 @Composable
-fun PageHeader(title: String, onClose: (() -> Unit)?) {
+fun PageHeader(title: String, action: (@Composable () -> Unit)? = null, onClose: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = txt(if (title.length > 24) 22f else 28f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f).padding(end = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        action?.invoke()
         if (onClose != null) CloseCircle(onClose)
     }
 }
 
 /** Page : le titre et le X restent en haut, seul le contenu défile. Le X apparaît dès que la page a été ouverte depuis une autre. */
 @Composable
-fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, onClose: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, onClose: (() -> Unit)? = null, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize().background(Theme.bg).windowInsetsPadding(WindowInsets.statusBars)) {
-        PageHeader(title, onClose ?: if (showBack && nav.entries.isNotEmpty()) { { nav.pop() } } else null)
+        PageHeader(title, action, onClose ?: if (showBack && nav.entries.isNotEmpty()) { { nav.pop() } } else null)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -381,7 +382,7 @@ fun FullSheet(onDismiss: () -> Unit, title: String? = null, content: @Composable
             Modifier.fillMaxSize().background(Theme.bg)
                 .windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars).imePadding(),
         ) {
-            if (title != null) PageHeader(title, onDismiss)
+            if (title != null) PageHeader(title, onClose = onDismiss)
             content()
         }
     }
@@ -437,6 +438,7 @@ fun WebTabHost(tabs: List<WebTab>, pages: List<@Composable () -> Unit>, selected
     val own = remember { mutableIntStateOf(0) }
     val sel = selectedState ?: own
     val visited = remember { mutableStateListOf(0) }
+    androidx.compose.runtime.LaunchedEffect(sel.intValue) { if (!visited.contains(sel.intValue)) visited.add(sel.intValue) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             pages.forEachIndexed { i, page ->

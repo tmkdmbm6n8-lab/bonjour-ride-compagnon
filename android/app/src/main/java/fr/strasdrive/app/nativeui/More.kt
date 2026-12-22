@@ -654,64 +654,6 @@ private fun TrafficPage(page: Modifier) {
     }
 }
 
-// MARK: Données personnelles et suppression du compte
-
-@Composable
-fun PrivacyView() {
-    val scope = rememberCoroutineScope()
-    var confirm by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    var working by remember { mutableStateOf(false) }
-    var exporting by remember { mutableStateOf(false) }
-    Screen("Données personnelles") {
-        SdCard { Text("Vous pouvez demander l’export de vos données depuis le site, ou supprimer définitivement votre compte ici.", style = txt(14f, color = Theme.muted)) }
-        GoldButton("Exporter mes données", filled = false, loading = exporting) {
-            exporting = true; error = ""
-            scope.launch {
-                try {
-                    var result = Json()
-                    val keys = listOf("rides", "walletTransactions", "supportRequests")
-                    val collections = keys.associateWith { JSONArray() }
-                    val seen = keys.associateWith { mutableSetOf<String>() }
-                    var page = 0
-                    while (true) {
-                        var path = "/users/me/export?page=$page"
-                        if (result.present("exportedAt")) path += "&until=" + enc(result.s("exportedAt"))
-                        val data = NativeAPI.call("GET", path)
-                        if (result.isEmptyJson()) result = data
-                        for (key in keys) for (row in data.a(key)) {
-                            val id = row.s("id")
-                            if (id.isNotEmpty()) { if (seen.getValue(key).contains(id)) continue; seen.getValue(key).add(id) }
-                            collections.getValue(key).put(row)
-                        }
-                        if (!data.o("pagination").b("hasMore") || page > 400) break
-                        page++
-                    }
-                    for ((k, v) in collections) result.put(k, v)
-                    result.remove("pagination")
-                    val file = File(Host.app.cacheDir, "strasdrive-mes-donnees.json")
-                    withContext(Dispatchers.IO) { file.writeText(result.toString(2)) }
-                    Browser.shareFile(file, "application/json")
-                } catch (e: Exception) { error = e.userMessage() }
-                exporting = false
-            }
-        }
-        ErrorText(error)
-        GoldButton("Supprimer mon compte", filled = false, danger = true, loading = working) { confirm = true }
-    }
-    if (confirm) ConfirmDialog(
-        "Supprimer le compte ?", "Cette action est définitive. Votre compte et vos données personnelles seront effacés.", "Supprimer",
-        onConfirm = {
-            working = true; error = ""
-            scope.launch {
-                try { NativeAPI.call("POST", "/users/me/deletion-request", Json()); Session.signOut() } catch (e: Exception) { error = e.userMessage() }
-                working = false
-            }
-        },
-        onDismiss = { confirm = false },
-    )
-}
-
 // MARK: QR code d'invitation
 
 fun qrBitmap(text: String, size: Int = 640): Bitmap? = try {

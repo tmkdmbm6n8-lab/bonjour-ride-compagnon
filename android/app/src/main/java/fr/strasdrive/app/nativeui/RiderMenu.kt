@@ -75,11 +75,13 @@ fun RiderMenuView() {
     var user by remember { mutableStateOf<Json?>(null) }
     var error by remember { mutableStateOf("") }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var due by remember { mutableStateOf(0.0) }
     var titleTaps by remember { mutableIntStateOf(0) }
     var logsOpen by remember { mutableStateOf(false) }
     // Relu à chaque retour sur le menu : nom, photo et note à jour.
-    LaunchedEffect(nav.entries.isEmpty()) {
+    LaunchedEffect(nav.entries.isEmpty(), RiderFlow.tab.intValue) {
         if (nav.entries.isNotEmpty()) return@LaunchedEffect
+        launch { try { due = NativeAPI.call("GET", "/riders/me/debts").a("debts").sumOf { it.d("dueCents") } / 100 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } }
         try { user = NativeAPI.call("GET", "/users/me?view=rider").o("user"); error = "" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (user == null) error = e.userMessage() }
     }
     val u = user ?: Session.user
@@ -110,11 +112,12 @@ fun RiderMenuView() {
         // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (user != null && !Session.canDrive && u.s("role") != "driver") MenuCard(Lucide.CarFront, "Devenir chauffeur", "Rejoindre StrasDrive", highlighted = true) { nav.push { BecomeDriverView() } }
-            MenuCard(Lucide.Clock, "Mes courses", "Historique et reçus") { nav.push { RidesListView("rider") } }
-            MenuCard(Lucide.CreditCard, "Portefeuille", "Solde, recharge et cartes bancaires") { nav.push { WalletView() } }
-            MenuCard(Lucide.Receipt, "Solde à régulariser", "Frais en attente de paiement") { nav.push { DebtsView() } }
-            MenuCard(Lucide.CircleHelp, "Assistance StrasDrive", "Mes demandes et réclamations") { nav.push { SupportView() } }
-            MenuCard(Lucide.ShieldCheck, "Mes données personnelles", "Télécharger ou supprimer mon compte") { nav.push { PrivacyView() } }
+            MenuCard(Lucide.Clock, "Mes courses", "Historique et reçus") { nav.push { RiderRidesView() } }
+            MenuCard(Lucide.CreditCard, "Portefeuille", "Cartes et paiements") { nav.push { RiderWalletView() } }
+            // Visible seulement quand il y a quelque chose à payer.
+            if (due > 0) MenuCard(Lucide.CircleAlert, "Solde à régulariser", "${euro(due)} à payer", danger = true) { nav.push { DebtsView() } }
+            MenuCard(Lucide.CircleHelp, "Assistance", "Une question, un problème") { nav.push { HelpDeskView() } }
+            MenuCard(Lucide.ShieldCheck, "Mes données", "Autorisations, téléchargement, suppression") { nav.push { PrivacyView() } }
             MenuCard(Lucide.FileText, "Conditions d’utilisation", "Règles, prix et annulation") { Browser.open("https://strasdrive.fr/terms") }
             MenuCard(Lucide.Info, "Mentions légales", "Informations sur StrasDrive") { Browser.open("https://strasdrive.fr/mentions-legales") }
         }
@@ -209,76 +212,6 @@ fun RiderAccountView() {
                 row("Téléphone", u.s("phone")) { Field("+33 6 12 34 56 78", phone, { phone = it }, keyboard = KeyboardType.Phone) }
                 row("E-mail", u.s("email")) { Field("you@example.com", email, { email = it }, keyboard = KeyboardType.Email) }
                 row("Membre depuis", parseIso(u.s("createdAt"))?.let { formatDate(it, "MMMM yyyy") }, null)
-            }
-        }
-    }
-}
-
-// MARK: Récurrents (ScheduledRequestsPage kind="recurring")
-
-private val DAYS = listOf("Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi")
-
-@Composable
-fun RecurringView() {
-    val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf(listOf<Json>()) }
-    var pickup by remember { mutableStateOf("") }
-    var dropoff by remember { mutableStateOf("") }
-    var weekday by remember { mutableStateOf("1") }
-    var time by remember { mutableStateOf("07:00") }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    suspend fun load() {
-        try { items = NativeAPI.call("GET", "/riders/me/scheduled-requests").a("requests").filter { it.s("kind") == "recurring" } } catch (e: Exception) { error = e.userMessage() }
-    }
-    LaunchedEffect(Unit) { load() }
-    Screen("Trajets récurrents", showBack = false, subtitle = "Préparez un trajet hebdomadaire accessible à tous les chauffeurs disponibles, avec ou sans abonnement.") {
-        Field("Adresse de départ", pickup, { pickup = it.take(240) })
-        Field("Adresse d'arrivée", dropoff, { dropoff = it.take(240) })
-        Text("Jour de la semaine", style = txt(13.6f, FontWeight.SemiBold))
-        SelectBox(DAYS.mapIndexed { i, d -> i.toString() to d }, weekday) { weekday = it }
-        Text("Heure habituelle", style = txt(13.6f, FontWeight.SemiBold))
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                .clickable {
-                    val act = Host.activity ?: return@clickable
-                    val parts = time.split(":").map { it.toIntOrNull() ?: 0 }
-                    android.app.TimePickerDialog(act, android.R.style.Theme_DeviceDefault_Dialog, { _, h, m -> time = String.format("%02d:%02d", h, m) }, parts.getOrElse(0) { 7 }, parts.getOrElse(1) { 0 }, true).show()
-                }.padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { Text(time, style = txt(15f, color = Color.White)) }
-        ErrorText(error)
-        OkText(message)
-        GoldButton(if (busy) "Enregistrement…" else "Enregistrer ma demande", enabled = !busy) {
-            if (pickup.trim().length < 5 || dropoff.trim().length < 5) { error = "Indiquez des adresses complètes."; return@GoldButton }
-            busy = true; error = ""; message = ""
-            scope.launch {
-                try {
-                    NativeAPI.call("POST", "/riders/me/scheduled-requests", json(
-                        "kind" to "recurring", "pickupAddress" to pickup, "dropoffAddress" to dropoff, "weekday" to weekday.toInt(), "localTime" to time,
-                        "transportType" to "flight", "transportNumber" to "", "adjustmentConsent" to false,
-                    ))
-                    message = "Demande enregistrée. Elle n'est pas encore une course confirmée."
-                    load()
-                } catch (e: Exception) { error = e.userMessage() }
-                busy = false
-            }
-        }
-        Text("Mes demandes", style = txt(20f, FontWeight.Bold, Color.White), modifier = Modifier.padding(top = 16.dp))
-        if (items.isEmpty()) Text("Aucune demande enregistrée.", style = txt(15f, color = Theme.muted))
-        for (item in items) SdCard {
-            Text("${item.s("pickup_address")} → ${item.s("dropoff_address")}", style = txt(15f, FontWeight.Bold))
-            Text("${DAYS.getOrElse(item.i("weekday")) { "" }} à ${item.s("local_time").take(5)}", style = txt(14.5f), modifier = Modifier.padding(top = 6.dp))
-            Text("Statut : ${when (item.s("status")) { "pending" -> "En attente"; "canceled" -> "Annulée"; else -> "Confirmée" }}", style = txt(14.5f), modifier = Modifier.padding(top = 6.dp))
-            if (item.s("status") == "pending") Box(Modifier.padding(top = 10.dp)) {
-                GoldButton("Annuler la demande", filled = false, fill = false, enabled = !busy) {
-                    busy = true; error = ""
-                    scope.launch {
-                        try { NativeAPI.call("DELETE", "/riders/me/scheduled-requests", json("id" to item.s("id"))); load() } catch (e: Exception) { error = e.userMessage().ifEmpty { "Annulation impossible" } }
-                        busy = false
-                    }
-                }
             }
         }
     }

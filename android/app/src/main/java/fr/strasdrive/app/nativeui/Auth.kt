@@ -76,7 +76,6 @@ fun LoginView() {
             Text("Confidentialité", style = txt(13f, color = Theme.muted), modifier = Modifier.clickable { legal("/privacy") })
             Text("Contact", style = txt(13f, color = Theme.muted), modifier = Modifier.clickable { legal("/contact") })
         }
-        Text("Ouvrir la version web", style = txt(13f, color = Theme.muted), modifier = Modifier.clickable { WebFallback.open("/login") }.padding(4.dp))
         Spacer(Modifier.height(30.dp))
     }
 }

@@ -137,7 +137,7 @@ fun OutsideToggle(on: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Une option par ligne : icône, titre, explication. */
 @Composable
-fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Boolean = false, onClick: () -> Unit) {
+fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(shape).background(Theme.card).border(1.dp, if (highlighted) Color.White.copy(alpha = 0.6f) else Theme.cardLine, shape)
@@ -149,7 +149,7 @@ fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Bo
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = txt(16f, FontWeight.SemiBold))
-            Text(subtitle, style = txt(13f, color = Theme.muted))
+            Text(subtitle, style = if (danger) txt(13f, FontWeight.SemiBold, Theme.danger) else txt(13f, color = Theme.muted))
         }
         Icon(Lucide.ChevronRight, null, tint = if (highlighted) Color.White else Theme.muted, modifier = Modifier.size(18.dp))
     }

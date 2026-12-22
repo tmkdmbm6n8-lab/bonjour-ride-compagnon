@@ -127,6 +127,7 @@ fun RiderHomeView(model: RiderModel) {
     val done = model.completed
     val nearby = remember { mutableStateOf(listOf<Json>()) }
     val availability = remember { mutableStateOf(Json()) }
+    var seen by remember { mutableStateOf(false) }
     val booking = remember { BookingState() }
     var cancelOpen by remember { mutableStateOf(false) }
     var chatOpen by remember { mutableStateOf(false) }
@@ -134,11 +135,11 @@ fun RiderHomeView(model: RiderModel) {
     // Chauffeurs proches du départ (toutes les 10 s, comme le site).
     val pickup = booking.pickup
     LaunchedEffect(ride == null, pickup?.lat, pickup?.lng) {
-        if (ride != null || pickup == null) { nearby.value = emptyList(); availability.value = Json(); return@LaunchedEffect }
+        if (ride != null || pickup == null) { nearby.value = emptyList(); availability.value = Json(); seen = false; return@LaunchedEffect }
         while (isActive) {
             try {
                 val res = NativeAPI.call("GET", "/drivers/nearby?lat=${pickup.lat}&lng=${pickup.lng}")
-                nearby.value = res.a("drivers"); availability.value = res.o("availability")
+                nearby.value = res.a("drivers"); availability.value = res.o("availability"); seen = true
             } catch (_: Exception) { }
             delay(10_000)
         }
@@ -186,7 +187,7 @@ fun RiderHomeView(model: RiderModel) {
                 TripCard(booking.pickup?.address ?: "Départ", booking.dropoff?.address ?: "Destination", onPickup = { booking.picking = "pickup" }, onDropoff = { booking.picking = "dropoff" }) {
                     booking.dropoff = null; booking.estimate = null; booking.favoriteSelected = false
                 }
-            }
+            } else if (model.loaded && seen) NearbyBadge(nearby.value.size, Modifier.align(Alignment.Center))
         }
         if (ride != null && !chatOpen) MessageAlert(model, ride) { chatOpen = true; model.unread = 0; model.lastMessage = null }
     }
@@ -248,22 +249,6 @@ private fun Skeleton(h: androidx.compose.ui.unit.Dp, width: Float = 1f) {
     Box(Modifier.fillMaxWidth(width).height(h).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = a)))
 }
 
-/** Champ d'adresse du site : 48 px, rayon 12, fond #141722, bord blanc 12 %, icône dorée 17 px. */
-@Composable
-private fun AddressInput(icon: ImageVector, value: String?, placeholder: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).background(inputBg).border(1.dp, inputLine, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(icon, null, tint = accentIcon, modifier = Modifier.size(17.dp))
-        Text(
-            value?.takeIf { it.isNotEmpty() } ?: placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = txt(16f, color = if (value.isNullOrEmpty()) slate else Theme.text),
-        )
-    }
-}
-
 @Composable
 private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json) {
     val scope = rememberCoroutineScope()
@@ -271,6 +256,9 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
     var locating by remember { mutableStateOf(false) }
     var booking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var places by remember { mutableStateOf(Json()) }
+    var planning by remember { mutableStateOf(false) }
+    var setting by remember { mutableStateOf("") }
 
     fun estimate() {
         val p = b.pickup; val d = b.dropoff
@@ -281,7 +269,9 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
                 val res = NativeAPI.call("POST", "/rides/estimate", json("pickup" to json("lat" to p.lat, "lng" to p.lng), "dropoff" to json("lat" to d.lat, "lng" to d.lng)))
                 if (res.present("estimates")) {
                     b.estimate = res
-                    if (res.o("favorite").s("status") != "available") b.favoriteSelected = false
+                    val free = res.o("favorite").s("status") == "available" && res.o("favorite").present("fare")
+                    if (!free) b.favoriteSelected = false else if (RiderFlow.favorite) b.favoriteSelected = true
+                    RiderFlow.favorite = false
                     if (!res.o("estimates").present(b.vehicle)) VEHICLES.firstOrNull { res.o("estimates").present(it.first) }?.let { b.vehicle = it.first }
                 } else { b.estimate = null; error = res.s("error", "Impossible d’estimer le tarif — réessayez dans un instant") }
             } catch (e: Exception) { b.estimate = null; error = e.userMessage() }
@@ -296,7 +286,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
             var waited = 0
             while (NativeLocation.last == null && waited < 10) { delay(1000); waited++ }
             val here = NativeLocation.last
-            if (here == null) { locating = false; error = "Impossible d’obtenir votre position — autorisez la localisation"; return@launch }
+            if (here == null) { locating = false; if (b.dropoff != null) { setting = ""; planning = true }; return@launch }
             var address = "Position actuelle"
             try {
                 NativeAPI.call("GET", "/geo/search?reverse=1&lat=${here.latitude}&lng=${here.longitude}").a("results").firstOrNull()?.let { address = it.s("address", address) }
@@ -309,6 +299,35 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
 
     // Départ = position actuelle au premier affichage.
     LaunchedEffect(Unit) { if (b.pickup == null) locate() }
+    // Retour sur Voyager depuis un autre onglet : trajet à refaire, ou commande avec le chauffeur favori.
+    val tab = RiderFlow.tab.intValue
+    LaunchedEffect(tab) {
+        if (tab != 0) return@LaunchedEffect
+        val trip = RiderFlow.again
+        if (trip != null) {
+            RiderFlow.again = null
+            if (trip.pickup != null) b.pickup = trip.pickup
+            b.dropoff = trip.dropoff; estimate()
+        } else if (RiderFlow.favorite && b.estimate == null) { setting = ""; planning = true }
+        try { places = NativeAPI.call("GET", "/riders/me/places") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    }
+    // Libre, en course ou hors ligne : l'état du favori suit pendant que le client choisit.
+    val favoriteId = b.estimate?.o("favorite")?.s("id") ?: ""
+    LaunchedEffect(favoriteId) {
+        while (favoriteId.isNotEmpty()) {
+            delay(8000)
+            val p = b.pickup ?: continue
+            try {
+                val live = NativeAPI.call("GET", "/riders/me/favorite/location?lat=${p.lat}&lng=${p.lng}")
+                val now = b.estimate ?: continue
+                if (live.s("driverId") != favoriteId || now.o("favorite").s("id") != favoriteId) continue
+                var f = now.o("favorite").with("status", live.s("availability", "offline"))
+                if (live.present("etaMinutes")) f = f.with("etaMinutes", live.i("etaMinutes"))
+                b.estimate = now.with("favorite", f)
+                if (f.s("status") != "available") b.favoriteSelected = false
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+        }
+    }
     var card by remember { mutableStateOf<String?>(null) }
     var cardForm by remember { mutableStateOf<PayForm?>(null) }
     LaunchedEffect(Unit) { try { card = RiderCards.current() } catch (_: Exception) { } }
@@ -349,7 +368,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
         }
     }
     if (est != null && !b.estimating) RiderPanel(12.dp, footer = {
-        PaymentLine(b.payment == "cash", card, payOpen, onToggle = { payOpen = !payOpen }) { b.payment = it; payOpen = false }
+        PaymentLine(b.payment, card, est.d("remaining").takeIf { it > 0 && it >= (selectedFare?.d("total") ?: Double.MAX_VALUE) }, payOpen, onToggle = { payOpen = !payOpen }) { b.payment = it; payOpen = false }
         ErrorText(error)
         Gap(10)
         BookButton(
@@ -362,7 +381,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { Browser.open("https://strasdrive.fr/terms") },
         )
     }) {
-        if (favorite.s("status") == "available" && favorite.present("fare")) { FavoriteRow(favorite, favoriteChosen) { b.favoriteSelected = !b.favoriteSelected }; Gap(4) }
+        if (favorite.s("id").isNotEmpty()) { FavoriteRow(favorite, favoriteChosen) { b.favoriteSelected = !b.favoriteSelected }; Gap(4) }
         for (item in VEHICLES.filter { est.o("estimates").present(it.first) }) VehicleRow(item, est.o("estimates").o(item.first), if (availability.present(item.first)) availability.o(item.first) else null, !favoriteChosen && b.vehicle == item.first) {
             b.favoriteSelected = false; b.vehicle = item.first
         }
@@ -374,29 +393,12 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
                 if (selectedFare.d("discount") > 0) Text("${if (selectedFare.d("priceEndingDiscount") > 0) "Ajustement du prix" else "Remise de ${Math.round(selectedFare.d("discountRate") * 100)} %"} : −${euro(selectedFare.d("discount"))}", style = txt(12f))
             }
         }
-    } else RiderPanel {
-        Text("Où allez-vous ?", style = txt(20f, FontWeight.Bold, Color.White))
-        Gap(14)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AddressInput(Lucide.Circle, b.pickup?.address, "Lieu de prise en charge", Modifier.weight(1f)) { b.picking = "pickup" }
-            Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0xFFFFFF, 0.10f))
-                    .border(1.dp, rgb(0xFFFFFF, 0.35f), RoundedCornerShape(14.dp)).clickable(enabled = !locating) { locate() },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (locating) Spinner(rgb(0xFFFFFF), 18.dp) else Icon(Lucide.LocateFixed, "Me localiser", tint = rgb(0xFFFFFF), modifier = Modifier.size(18.dp))
-            }
-        }
-        Gap(12)
-        AddressInput(Lucide.MapPin, b.dropoff?.address, "Quelle est votre destination ?", Modifier.fillMaxWidth()) { b.picking = "dropoff" }
-        if (b.estimating) {
-            Gap(16)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spinner(slate, 16.dp); Text("Calcul des tarifs…", style = txt(13.6f, color = slate))
-            }
-        }
-        ErrorText(error)
-    }
+    } else VoyagerPanel(places, busy = b.estimating || (locating && b.dropoff != null), error = error, onSearch = { setting = ""; planning = true }, onGo = { place ->
+        // Raccourci : l'arrivée est connue, le départ est la position du client.
+        b.dropoff = place; b.favoriteSelected = false
+        if (b.pickup != null) estimate() else locate()
+    }, onSet = { setting = it; planning = true })
+    if (planning) TripPage(b, places, setting, onPlaces = { places = it }, onDismiss = { planning = false }) { estimate() }
 
     b.picking?.let { kind ->
         PlaceSearchSheet(if (kind == "pickup") "Lieu de prise en charge" else "Quelle est votre destination ?", onDismiss = { b.picking = null }) { place ->
@@ -410,18 +412,22 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
 
 @Composable
 private fun FavoriteRow(favorite: Json, selected: Boolean, onClick: () -> Unit) {
+    val free = favorite.s("status") == "available" && favorite.present("fare")
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) rgb(0xFFFFFF, 0.10f) else Color.White.copy(alpha = 0.03f))
-            .border(1.5.dp, if (selected) accentIcon else Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().alpha(if (free) 1f else 0.6f).clip(RoundedCornerShape(14.dp)).background(if (selected) rgb(0xFFFFFF, 0.10f) else Color.White.copy(alpha = 0.03f))
+            .border(1.5.dp, if (selected) accentIcon else Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).clickable(enabled = free, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Icon(Lucide.Heart, null, tint = accentIcon, modifier = Modifier.size(22.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Mon chauffeur favori", style = txt(13.6f, FontWeight.Bold))
-            Text(favorite.o("driver").s("name", "Votre chauffeur"), style = txt(12f, color = slate))
+        Avatar(favorite.s("name"), favorite.s("avatar"), 42)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(favorite.s("name", "Votre chauffeur"), style = txt(15f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Lucide.Heart, null, tint = accentIcon, modifier = Modifier.size(13.dp))
+            }
+            FavoriteState(favorite.s("status", "offline"), if (favorite.present("etaMinutes")) favorite.i("etaMinutes") else null)
         }
-        Text(euro(favorite.o("fare").d("total")), style = txt(13.6f, FontWeight.Bold))
+        if (favorite.present("fare")) Text(euro(favorite.o("fare").d("total")), style = txt(15f, FontWeight.Bold))
     }
 }
 
@@ -451,19 +457,22 @@ private fun VehicleRow(item: Triple<String, String, String>, fare: Json, avail: 
 
 /** Paiement sur une ligne ; un appui montre carte et espèces. */
 @Composable
-private fun PaymentLine(cash: Boolean, card: String?, open: Boolean, onToggle: () -> Unit, onPick: (String) -> Unit) {
+private fun PaymentLine(method: String, card: String?, left: Double?, open: Boolean, onToggle: () -> Unit, onPick: (String) -> Unit) {
+    val cash = method == "cash"; val wallet = method == "wallet"
     Row(
         Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x141416)).clickable(onClick = onToggle).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(if (cash) Lucide.Banknote else Lucide.CreditCard, null, tint = if (cash) Theme.ok else Theme.cardBlue, modifier = Modifier.size(20.dp))
-        Text(if (cash) "Espèces, au chauffeur" else card ?: "Ajouter une carte", style = txt(15f, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+        Icon(if (cash) Lucide.Banknote else if (wallet) Lucide.Wallet else Lucide.CreditCard, null, tint = if (cash) Theme.ok else if (wallet) Color.White else Theme.cardBlue, modifier = Modifier.size(20.dp))
+        Text(if (cash) "Espèces, au chauffeur" else if (wallet) "Solde" else card ?: "Ajouter une carte", style = txt(15f, FontWeight.SemiBold), modifier = Modifier.weight(1f))
         Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = slate, modifier = Modifier.size(18.dp))
     }
     if (open) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PaymentOption(Lucide.CreditCard, "Carte bancaire", card ?: "Ajouter une carte", !cash, Theme.cardBlue, Modifier.weight(1f)) { onPick("card") }
+        PaymentOption(Lucide.CreditCard, "Carte bancaire", card ?: "Ajouter une carte", method == "card", Theme.cardBlue, Modifier.weight(1f)) { onPick("card") }
         PaymentOption(Lucide.Banknote, "Espèces", "Règlement au chauffeur", cash, Theme.ok, Modifier.weight(1f)) { onPick("cash") }
     }
+    // Reste d'une ancienne recharge, proposé seulement s'il couvre la course.
+    if (open && left != null) Row(Modifier.padding(top = 8.dp)) { PaymentOption(Lucide.Wallet, "Solde", "Il vous reste ${euro(left)}", wallet, Color.White, Modifier.fillMaxWidth()) { onPick("wallet") } }
 }
 
 @Composable
