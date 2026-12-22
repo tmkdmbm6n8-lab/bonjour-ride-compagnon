@@ -595,15 +595,17 @@ class NavEngine(private val context: Context) {
 
 // MARK: Écran du guidage
 
-private val sheetBg = rgb(0x0E121B)
-private val priceGold = rgb(0xF5B800)
-private val money = rgb(0x34D399)
-private val greenBg = rgb(0x0B2A1E)
-private val greenLine = rgb(0x16A34A)
-private val redBg = rgb(0x2A0E12)
-private val redLine = rgb(0x7F1D1D)
-private val redSoft = rgb(0xF87171)
-private val soft = rgb(0xA9B1C2)
+// Palette neutre : graphite et ivoire, une seule touche champagne pour le prix et la distance.
+private val sheetBg = rgb(0x131417)
+private val priceGold = rgb(0xE6D3A8)
+private val mainBg = rgb(0xF2F0EB)
+private val mainText = rgb(0x15161A)
+private val surface = rgb(0x1E1F23)
+private val lineColor = rgb(0x34363D)
+private val ivory = rgb(0xD8D3C7)
+private val muted = rgb(0xB4B7BD)
+private val rose = rgb(0xD99A94)
+private val soft = rgb(0xA3A5AB)
 
 @Composable
 fun GuidanceScreen(model: GuidanceModel) {
@@ -726,7 +728,7 @@ fun GuidanceScreen(model: GuidanceModel) {
 @Composable
 private fun RoundNavButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, highlight: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(49.dp).clip(CircleShape).background(rgb(0x0E1117)).border(1.5.dp, if (highlight) priceGold else rgb(0x2E3442), CircleShape).clickable(onClick = onClick),
+        Modifier.size(49.dp).clip(CircleShape).background(rgb(0x17181B)).border(1.5.dp, if (highlight) priceGold else rgb(0x34363D), CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }
@@ -741,7 +743,7 @@ private fun stageOf(status: String) = when (status) {
 private fun RiderAvatar(model: GuidanceModel, size: androidx.compose.ui.unit.Dp) {
     val rider = model.ride.o("rider")
     val initial = rider.s("name", "Passager").trim().take(1).uppercase()
-    Box(Modifier.size(size).clip(CircleShape).background(rgb(0x1E1A10)).border(1.5.dp, rgb(0x78590A), CircleShape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(rgb(0x1E1F23)).border(1.5.dp, rgb(0x4A4740), CircleShape), contentAlignment = Alignment.Center) {
         Text(initial.ifEmpty { "?" }, style = txt(size.value * 0.42f, FontWeight.Bold, Color.White))
         if (rider.s("avatar").isNotEmpty()) RemoteImage(rider.s("avatar"), Modifier.fillMaxSize(), crop = true)
     }
@@ -765,7 +767,7 @@ private fun GuidanceBanner(model: GuidanceModel, modifier: Modifier, onChat: () 
             Text(model.street.ifEmpty { stageOf(model.status) }, style = txt(20f, FontWeight.Black, Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (model.distance.isNotEmpty()) Text(model.distance, style = txt(17f, FontWeight.Black, priceGold))
         }
-        Box(Modifier.size(46.dp).clip(CircleShape).background(rgb(0x161A24)).border(1.5.dp, rgb(0x2E3442), CircleShape).clickable(onClick = onChat), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(rgb(0x1E1F23)).border(1.5.dp, rgb(0x34363D), CircleShape).clickable(onClick = onChat), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Outlined.Chat, "Chat avec le passager", tint = Color.White, modifier = Modifier.size(21.dp))
         }
         Box(Modifier.clip(CircleShape).clickable(onClick = onProfile)) { RiderAvatar(model, 46.dp) }
@@ -795,25 +797,25 @@ private fun GuidanceSheet(
                 }
             }
             Text(euro(model.ride.o("fare").d("driverEarnings")), style = txt(24f, FontWeight.Black, priceGold), maxLines = 1)
-            Icon(if (cash) Icons.Filled.Payments else Icons.Filled.CreditCard, if (cash) "Paiement en espèces" else "Paiement par carte", tint = money, modifier = Modifier.size(22.dp))
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).clickable(onClick = toggleDetails), contentAlignment = Alignment.Center) {
-                Icon(if (detailsOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, "Détails", tint = Color.White)
+            Icon(if (cash) Icons.Filled.Payments else Icons.Filled.CreditCard, if (cash) "Paiement en espèces" else "Paiement par carte", tint = muted, modifier = Modifier.size(22.dp))
+            Box(Modifier.size(42.dp).clip(CircleShape).background(surface).border(1.dp, lineColor, CircleShape).clickable(onClick = toggleDetails), contentAlignment = Alignment.Center) {
+                Icon(if (detailsOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, "Détails", tint = ivory)
             }
         }
         // Adresses cachées : elles n'apparaissent qu'en ouvrant le volet (flèche), avec le bouton Sécurité.
         if (detailsOpen) {
             Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AddressDetail(Icons.Filled.Circle, rgb(0x2EE07B), "Prise en charge", model.ride.o("pickup").s("address", "Non renseignée"), 10)
-                    AddressDetail(Icons.Filled.Flag, redSoft, "Dépôt", model.ride.o("dropoff").s("address", "Non renseignée"), 14)
+                    AddressDetail(Icons.Filled.Circle, priceGold, "Prise en charge", model.ride.o("pickup").s("address", "Non renseignée"), 10)
+                    AddressDetail(Icons.Filled.Flag, ivory, "Dépôt", model.ride.o("dropoff").s("address", "Non renseignée"), 14)
                 }
                 Column(
-                    Modifier.width(70.dp).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(rgb(0x0F1C33)).border(1.5.dp, rgb(0x3B82F6), RoundedCornerShape(16.dp))
+                    Modifier.width(70.dp).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(surface).border(1.dp, lineColor, RoundedCornerShape(16.dp))
                         .clickable(onClick = onSafety).padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
-                    Icon(Icons.Outlined.VerifiedUser, "Sécurité et assistance", tint = rgb(0x93C5FD), modifier = Modifier.size(24.dp))
-                    Text("Sécurité", style = txt(11f, FontWeight.Bold, rgb(0x93C5FD)))
+                    Icon(Icons.Outlined.VerifiedUser, "Sécurité et assistance", tint = ivory, modifier = Modifier.size(24.dp))
+                    Text("Sécurité", style = txt(11f, FontWeight.Bold, ivory))
                 }
             }
         }
@@ -823,7 +825,7 @@ private fun GuidanceSheet(
             WaitingBars(elapsed)
             if (elapsed >= 420) {
                 Box(
-                    Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1D25)).border(1.5.dp, rgb(0x3A3F4B), RoundedCornerShape(16.dp))
+                    Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x1E1F23)).border(1.5.dp, rgb(0x34363D), RoundedCornerShape(16.dp))
                         .clickable(enabled = !model.busy, onClick = onNoShow),
                     contentAlignment = Alignment.Center,
                 ) { Text("Annuler et recevoir la compensation", style = txt(16f, FontWeight.Bold, Color.White), maxLines = 1) }
@@ -837,19 +839,19 @@ private fun GuidanceSheet(
                 else -> "Terminer la course" to Icons.Outlined.CheckCircle
             }
             Row(
-                Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(16.dp)).background(greenBg).border(1.5.dp, greenLine, RoundedCornerShape(16.dp))
+                Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(16.dp)).background(mainBg)
                     .clickable(enabled = !model.busy, onClick = onMain).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (model.busy) Spinner(money, 18.dp) else Icon(icon, null, tint = money, modifier = Modifier.size(18.dp))
-                Text(title, style = txt(17f, FontWeight.Bold, money), maxLines = 1)
+                if (model.busy) Spinner(mainText, 18.dp) else Icon(icon, null, tint = mainText, modifier = Modifier.size(18.dp))
+                Text(title, style = txt(17f, FontWeight.Bold, mainText), maxLines = 1)
             }
             RidePauseControl(model.id)
             if (model.status != "in_progress") {
                 Box(
-                    Modifier.size(54.dp).clip(CircleShape).background(redBg).border(2.dp, redLine, CircleShape).clickable(enabled = !model.busy, onClick = onCancel),
+                    Modifier.size(54.dp).clip(CircleShape).background(surface).border(1.dp, lineColor, CircleShape).clickable(enabled = !model.busy, onClick = onCancel),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Close, "Annuler la course", tint = redSoft) }
+                ) { Icon(Icons.Filled.Close, "Annuler la course", tint = rose) }
             }
         }
     }
@@ -888,7 +890,7 @@ private fun WaitingBars(elapsed: Int) {
             Text(String.format(java.util.Locale.FRANCE, "%02d:%02d", elapsed / 60, elapsed % 60), style = txt(20f, FontWeight.Medium, Color.White).copy(fontFamily = FontFamily.Monospace))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((p, c) in listOf(p1 to rgb(0xDFBC79), p2 to rgb(0xE99A46), p3 to rgb(0x4ADE80))) {
+            for ((p, c) in listOf(p1 to rgb(0xE6D3A8), p2 to rgb(0xC9A36A), p3 to rgb(0x9DB8A4))) {
                 Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(rgb(0x393B42))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(CircleShape).background(c))
                 }
@@ -909,7 +911,7 @@ fun RidePauseControl(rideId: String) {
     val seconds = if (startedAt > 0 && !stopped) max(0, kotlin.math.ceil(startedAt + 120 - now).toInt()) else 0
     val used = startedAt > 0 && seconds == 0
     Box(
-        Modifier.size(54.dp).clip(CircleShape).background(Color(0.1f, 0.08f, 0.02f)).border(2.dp, priceGold, CircleShape)
+        Modifier.size(54.dp).clip(CircleShape).background(surface).border(1.dp, lineColor, CircleShape)
             .then(if (used) Modifier.scale(1f) else Modifier).clickable(enabled = !used) {
                 now = System.currentTimeMillis() / 1000.0
                 if (startedAt == 0.0) {
@@ -922,7 +924,7 @@ fun RidePauseControl(rideId: String) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        val tint = priceGold.copy(alpha = if (used) 0.4f else 1f)
+        val tint = ivory.copy(alpha = if (used) 0.4f else 1f)
         if (seconds > 0) Text("${seconds / 60}:${String.format(java.util.Locale.FRANCE, "%02d", seconds % 60)}", style = txt(13f, FontWeight.Bold, tint))
         else Icon(Icons.Filled.PanTool, if (used) "Pause utilisée" else "Pause de 2 minutes", tint = tint, modifier = Modifier.size(20.dp))
     }
@@ -966,17 +968,17 @@ private fun FinishSheet(model: GuidanceModel, onDismiss: () -> Unit) {
             Text("Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination prévue.", style = txt(15f, color = soft))
             if (model.error.isNotEmpty()) Text(model.error, style = txt(14f, color = Theme.danger))
             Box(
-                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x1E222B)).border(1.5.dp, rgb(0x353A46), RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x1E1F23)).border(1.5.dp, rgb(0x34363D), RoundedCornerShape(16.dp))
                     .clickable(enabled = !model.busy, onClick = onDismiss),
                 contentAlignment = Alignment.Center,
             ) { Text("Non, continuer la course", style = txt(17f, FontWeight.Bold, Color.White)) }
             Row(
-                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(greenBg).border(1.5.dp, greenLine, RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(mainBg)
                     .clickable(enabled = !model.busy) { scope.launch { model.act("complete") } },
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (model.busy) Spinner(money, 18.dp)
-                Text(if (model.busy) "Validation…" else "Oui, terminer la course", style = txt(17f, FontWeight.Bold, money))
+                if (model.busy) Spinner(mainText, 18.dp)
+                Text(if (model.busy) "Validation…" else "Oui, terminer la course", style = txt(17f, FontWeight.Bold, mainText))
             }
         }
     }
@@ -1028,7 +1030,7 @@ private fun SafetySheet(model: GuidanceModel, onDismiss: () -> Unit) {
     FullSheet(onDismiss) {
         Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sécurité et assistance", style = txt(20f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, rgb(0x5A4A2A), CircleShape).clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, rgb(0x34363D), CircleShape).clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Fermer", tint = Color.White)
             }
         }
@@ -1063,7 +1065,7 @@ private fun DangerButton(title: String, onClick: () -> Unit) {
 @Composable
 private fun PlainButton(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x1E222B)).border(1.5.dp, rgb(0x353A46), RoundedCornerShape(18.dp)).clickable(onClick = onClick),
+        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp)).background(rgb(0x1E1F23)).border(1.5.dp, rgb(0x34363D), RoundedCornerShape(18.dp)).clickable(onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))

@@ -147,6 +147,15 @@ private struct BottomRounded: Shape {
     }
 }
 
+/// Appui visible tout de suite, sans aucune animation : un bouton ne traîne jamais derrière le volet.
+private struct StillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(Rectangle())
+            .transaction { $0.animation = nil }
+    }
+}
+
 struct GuidanceOverlayView: View {
     @ObservedObject var model: GuidanceModel
     var bottomInset: CGFloat = 0
@@ -168,15 +177,16 @@ struct GuidanceOverlayView: View {
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     // Couleurs du volet du site (drv-b).
-    private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
+    static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
     }
-    private let sheetBg = GuidanceOverlayView.rgb(0x0E121B)
-    private let priceGold = GuidanceOverlayView.rgb(0xF5B800)
-    private let money = GuidanceOverlayView.rgb(0x34D399)
-    private let greenBg = GuidanceOverlayView.rgb(0x0B2A1E), greenLine = GuidanceOverlayView.rgb(0x16A34A)
-    private let redBg = GuidanceOverlayView.rgb(0x2A0E12), redLine = GuidanceOverlayView.rgb(0x7F1D1D), red = GuidanceOverlayView.rgb(0xF87171)
-    private let soft = GuidanceOverlayView.rgb(0xA9B1C2)
+    // Palette neutre : graphite et ivoire, une seule touche champagne pour le prix et la distance.
+    private let sheetBg = GuidanceOverlayView.rgb(0x131417)
+    private let priceGold = GuidanceOverlayView.rgb(0xE6D3A8)
+    private let mainBg = GuidanceOverlayView.rgb(0xF2F0EB), mainText = GuidanceOverlayView.rgb(0x15161A)
+    private let surface = GuidanceOverlayView.rgb(0x1E1F23), line = GuidanceOverlayView.rgb(0x34363D)
+    private let ivory = GuidanceOverlayView.rgb(0xD8D3C7), muted = GuidanceOverlayView.rgb(0xB4B7BD), rose = GuidanceOverlayView.rgb(0xD99A94)
+    private let soft = GuidanceOverlayView.rgb(0xA3A5AB)
 
     private var target: JSON { model.status == "in_progress" ? model.ride.o("dropoff") : model.ride.o("pickup") }
     private var cash: Bool { model.ride.o("payment").s("method") == "cash" }
@@ -199,8 +209,8 @@ struct GuidanceOverlayView: View {
                     }
                     .foregroundColor(.white)
                     .frame(width: roundSize, height: roundSize)
-                    .background(GuidanceOverlayView.rgb(0x0E1117)).clipShape(Circle())
-                    .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2E3442), lineWidth: 1.5))
+                    .background(GuidanceOverlayView.rgb(0x17181B)).clipShape(Circle())
+                    .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x34363D), lineWidth: 1.5))
                 }
                 .accessibilityLabel("Son du guidage")
                 .reportsOverlayRect()
@@ -211,8 +221,8 @@ struct GuidanceOverlayView: View {
                 Button(action: { model.userMoved = false; recenter() }) {
                     Image(systemName: "scope").font(.system(size: roundSize * 0.42, weight: .semibold)).foregroundColor(.white)
                         .frame(width: roundSize, height: roundSize)
-                        .background(GuidanceOverlayView.rgb(0x0E1117)).clipShape(Circle())
-                        .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2E3442), lineWidth: 1.5))
+                        .background(GuidanceOverlayView.rgb(0x17181B)).clipShape(Circle())
+                        .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x34363D), lineWidth: 1.5))
                 }
                 .accessibilityLabel("Recentrer la carte")
                 .reportsOverlayRect()
@@ -224,6 +234,7 @@ struct GuidanceOverlayView: View {
                     Color.clear.preference(key: SheetTopKey.self, value: g.frame(in: .global).minY)
                 })
         }
+        .buttonStyle(StillButtonStyle())
         .ignoresSafeArea()
         .onPreferenceChange(OverlayRectsKey.self) { rects in NativeGuidance.setOverlayHoles(rects) }
         // Le volet change de hauteur (détails ouverts, attente…) : le bouton du son et la caméra suivent.
@@ -285,8 +296,8 @@ struct GuidanceOverlayView: View {
             Spacer(minLength: 6)
             Button { showChat = true } label: {
                 Image(systemName: "message").font(.system(size: 19, weight: .semibold)).foregroundColor(.white)
-                    .frame(width: 46, height: 46).background(GuidanceOverlayView.rgb(0x161A24)).clipShape(Circle())
-                    .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2E3442), lineWidth: 1.5))
+                    .frame(width: 46, height: 46).background(GuidanceOverlayView.rgb(0x1E1F23)).clipShape(Circle())
+                    .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x34363D), lineWidth: 1.5))
             }.accessibilityLabel("Chat avec le passager")
             Button { profileOpen = true } label: { avatar(size: 46) }
                 .accessibilityLabel("Informations du passager")
@@ -300,7 +311,7 @@ struct GuidanceOverlayView: View {
     /// Photo de profil du passager (ou son initiale), cerclée de doré.
     private func avatar(size: CGFloat) -> some View {
         ZStack {
-            Circle().fill(GuidanceOverlayView.rgb(0x1E1A10))
+            Circle().fill(GuidanceOverlayView.rgb(0x1E1F23))
             Text(initial.isEmpty ? "?" : initial).font(.system(size: size * 0.42, weight: .bold)).foregroundColor(.white)
             if let url = URL(string: rider.s("avatar")), !rider.s("avatar").isEmpty {
                 AsyncImage(url: url) { phase in
@@ -309,7 +320,7 @@ struct GuidanceOverlayView: View {
             }
         }
         .frame(width: size, height: size).clipShape(Circle())
-        .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x78590A), lineWidth: 1.5))
+        .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x4A4740), lineWidth: 1.5))
     }
 
     private var profileSheet: some View {
@@ -398,21 +409,27 @@ struct GuidanceOverlayView: View {
                 Spacer(minLength: 6)
                 Text(euro(model.ride.o("fare").d("driverEarnings"))).font(.system(size: 24, weight: .heavy)).foregroundColor(priceGold)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                Image(systemName: cash ? "banknote" : "creditcard").font(.system(size: 20, weight: .semibold)).foregroundColor(money)
+                Image(systemName: cash ? "banknote" : "creditcard").font(.system(size: 20, weight: .semibold)).foregroundColor(muted)
                     .accessibilityLabel(cash ? "Paiement en espèces" : "Paiement par carte")
-                Button { detailsOpen.toggle() } label: {  // sans animation : le volet et les boutons bougent ensemble
-                    Image(systemName: detailsOpen ? "chevron.down" : "chevron.up").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                        .frame(width: 42, height: 42).background(Color.white.opacity(0.08)).clipShape(Circle())
-                }.accessibilityLabel("Détails")
+                // Sans animation : le volet et tous ses boutons bougent ensemble. Le style par défaut animait
+                // l'appui, et le rond de la flèche glissait encore après le volet.
+                Button { detailsOpen.toggle() } label: {
+                    Image(systemName: "chevron.up").font(.system(size: 15, weight: .semibold)).foregroundColor(ivory)
+                        .rotationEffect(.degrees(detailsOpen ? 180 : 0))
+                        .frame(width: 42, height: 42).background(surface).clipShape(Circle())
+                        .overlay(Circle().stroke(line, lineWidth: 1))
+                }
+                .buttonStyle(StillButtonStyle())
+                .accessibilityLabel(detailsOpen ? "Masquer les détails" : "Afficher les détails")
             }
 
             // Adresses cachées : elles n'apparaissent qu'en ouvrant le volet (flèche), avec le bouton Sécurité.
             if detailsOpen {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 10) {
-                        addressLine(icon: "circle.fill", tint: GuidanceOverlayView.rgb(0x2EE07B), title: "Prise en charge",
+                        addressLine(icon: "circle.fill", tint: priceGold, title: "Prise en charge",
                                     value: model.ride.o("pickup").s("address", "Non renseignée"))
-                        addressLine(icon: "flag.fill", tint: red, title: "Dépôt",
+                        addressLine(icon: "flag.fill", tint: ivory, title: "Dépôt",
                                     value: model.ride.o("dropoff").s("address", "Non renseignée"))
                     }
                     Spacer(minLength: 0)
@@ -421,10 +438,10 @@ struct GuidanceOverlayView: View {
                             Image(systemName: "checkmark.shield").font(.system(size: 24, weight: .semibold))
                             Text("Sécurité").font(.system(size: 11, weight: .bold))
                         }
-                        .foregroundColor(GuidanceOverlayView.rgb(0x93C5FD))
+                        .foregroundColor(ivory)
                         .frame(width: 70).frame(maxHeight: .infinity).padding(.vertical, 10)
-                        .background(GuidanceOverlayView.rgb(0x0F1C33)).clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(GuidanceOverlayView.rgb(0x3B82F6), lineWidth: 1.5))
+                        .background(surface).clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(line, lineWidth: 1))
                     }
                     .accessibilityLabel("Sécurité et assistance")
                 }
@@ -439,8 +456,8 @@ struct GuidanceOverlayView: View {
                         Text("Annuler et recevoir la compensation").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity).frame(height: 50)
-                            .background(GuidanceOverlayView.rgb(0x1A1D25)).clipShape(RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(GuidanceOverlayView.rgb(0x3A3F4B), lineWidth: 1.5))
+                            .background(GuidanceOverlayView.rgb(0x1E1F23)).clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(GuidanceOverlayView.rgb(0x34363D), lineWidth: 1.5))
                     }.disabled(model.busy)
                 }
             }
@@ -452,9 +469,9 @@ struct GuidanceOverlayView: View {
                 RidePauseControl(rideId: model.id)
                 if model.status != "in_progress" {
                     Button { confirmCancel = true } label: {
-                        Image(systemName: "xmark").font(.system(size: 18, weight: .bold)).foregroundColor(red)
-                            .frame(width: 54, height: 54).background(redBg).clipShape(Circle())
-                            .overlay(Circle().stroke(redLine, lineWidth: 2))
+                        Image(systemName: "xmark").font(.system(size: 18, weight: .bold)).foregroundColor(rose)
+                            .frame(width: 54, height: 54).background(surface).clipShape(Circle())
+                            .overlay(Circle().stroke(line, lineWidth: 1))
                     }.disabled(model.busy).accessibilityLabel("Annuler la course")
                 }
             }
@@ -495,7 +512,7 @@ struct GuidanceOverlayView: View {
                     Spacer()
                     Button { safetyOpen = false } label: {
                         Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(GuidanceOverlayView.rgb(0x5A4A2A), lineWidth: 1.5))
+                            .frame(width: 44, height: 44).overlay(Circle().stroke(GuidanceOverlayView.rgb(0x34363D), lineWidth: 1.5))
                     }.accessibilityLabel("Fermer")
                 }
                 .padding(20)
@@ -561,8 +578,8 @@ struct GuidanceOverlayView: View {
             }
             .font(.system(size: 16, weight: .bold)).foregroundColor(.white)
             .frame(maxWidth: .infinity).frame(height: 54)
-            .background(GuidanceOverlayView.rgb(0x1E222B)).clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(GuidanceOverlayView.rgb(0x353A46), lineWidth: 1.5))
+            .background(GuidanceOverlayView.rgb(0x1E1F23)).clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(GuidanceOverlayView.rgb(0x34363D), lineWidth: 1.5))
         }
     }
 
@@ -594,9 +611,9 @@ struct GuidanceOverlayView: View {
                     .foregroundColor(.white)
             }
             HStack(spacing: 6) {
-                bar(p1, GuidanceOverlayView.rgb(0xDFBC79))
-                bar(p2, GuidanceOverlayView.rgb(0xE99A46))
-                bar(p3, GuidanceOverlayView.rgb(0x4ADE80))
+                bar(p1, GuidanceOverlayView.rgb(0xE6D3A8))
+                bar(p2, GuidanceOverlayView.rgb(0xC9A36A))
+                bar(p3, GuidanceOverlayView.rgb(0x9DB8A4))
             }
         }
         .padding(.vertical, 2)
@@ -615,24 +632,23 @@ struct GuidanceOverlayView: View {
     @ViewBuilder private var mainAction: some View {
         switch model.status {
         case "accepted":
-            greenButton("Je suis arrivé", icon: "flag") { Task { await model.act("arrive") } }
+            mainButton("Je suis arrivé", icon: "flag") { Task { await model.act("arrive") } }
         case "arrived":
-            greenButton("Saisir le PIN pour démarrer", icon: "key.fill") { model.pin = ""; pinOpen = true }
+            mainButton("Saisir le PIN pour démarrer", icon: "key.fill") { model.pin = ""; pinOpen = true }
         default:
-            greenButton("Terminer la course", icon: "checkmark.circle") { confirmFinish = true }
+            mainButton("Terminer la course", icon: "checkmark.circle") { confirmFinish = true }
         }
     }
 
-    private func greenButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func mainButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if model.busy { ProgressView().tint(money) } else { Image(systemName: icon).font(.system(size: 16, weight: .semibold)) }
+                if model.busy { ProgressView().tint(mainText) } else { Image(systemName: icon).font(.system(size: 16, weight: .semibold)) }
                 Text(title).font(.system(size: 17, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundColor(money)
+            .foregroundColor(mainText)
             .frame(maxWidth: .infinity).frame(height: 54)
-            .background(greenBg).clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(greenLine, lineWidth: 1.5))
+            .background(mainBg).clipShape(RoundedRectangle(cornerRadius: 16))
         }.disabled(model.busy)
     }
 
@@ -648,8 +664,8 @@ struct GuidanceOverlayView: View {
                 Button { confirmFinish = false } label: {
                     Text("Non, continuer la course").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
                         .frame(maxWidth: .infinity).frame(height: 54)
-                        .background(GuidanceOverlayView.rgb(0x1E222B)).clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(GuidanceOverlayView.rgb(0x353A46), lineWidth: 1.5))
+                        .background(GuidanceOverlayView.rgb(0x1E1F23)).clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(GuidanceOverlayView.rgb(0x34363D), lineWidth: 1.5))
                 }.disabled(model.busy)
                 Button {
                     Task {
@@ -661,12 +677,11 @@ struct GuidanceOverlayView: View {
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        if model.busy { ProgressView().tint(money) }
+                        if model.busy { ProgressView().tint(mainText) }
                         Text(model.busy ? "Validation…" : "Oui, terminer la course").font(.system(size: 17, weight: .bold))
                     }
-                    .foregroundColor(money).frame(maxWidth: .infinity).frame(height: 54)
-                    .background(greenBg).clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(greenLine, lineWidth: 1.5))
+                    .foregroundColor(mainText).frame(maxWidth: .infinity).frame(height: 54)
+                    .background(mainBg).clipShape(RoundedRectangle(cornerRadius: 16))
                 }.disabled(model.busy)
                 Spacer(minLength: 0)
             }
@@ -719,14 +734,14 @@ struct RidePauseControl: View {
     var body: some View {
         Button(action: press) {
             ZStack {
-                Circle().fill(Color(red: 0.1, green: 0.08, blue: 0.02))
-                Circle().stroke(Color(red: 245 / 255, green: 184 / 255, blue: 0), lineWidth: 2)
+                Circle().fill(GuidanceOverlayView.rgb(0x1E1F23))
+                Circle().stroke(GuidanceOverlayView.rgb(0x34363D), lineWidth: 1)
                 if seconds > 0 {
                     Text("\(seconds / 60):\(String(format: "%02d", seconds % 60))").font(.system(size: 13, weight: .bold)).monospacedDigit()
-                        .foregroundColor(Color(red: 245 / 255, green: 184 / 255, blue: 0))
+                        .foregroundColor(GuidanceOverlayView.rgb(0xD8D3C7))
                 } else {
                     Image(systemName: "hand.raised.fill").font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(Color(red: 245 / 255, green: 184 / 255, blue: 0))
+                        .foregroundColor(GuidanceOverlayView.rgb(0xD8D3C7))
                 }
             }
             .frame(width: 54, height: 54)
