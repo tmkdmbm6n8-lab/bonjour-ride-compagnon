@@ -1,5 +1,6 @@
 import { pushUsers } from "./vtc-push.server";
 import { sendMail } from "./mail.server";
+import { plateOf } from "./vehicle-review";
 import { notifyAdmins } from "./admin-notify.server";
 
 const FLEET = ["view", "owner", "accept", "decline", "invite", "remind", "vehicle", "vehicle_update", "vehicle_delete", "remove", "claim", "release"];
@@ -14,10 +15,10 @@ async function rpc(context, name, args) {
 }
 
 /** Notification et e-mail partent ensemble ; un échec n’annule jamais l’action déjà enregistrée. */
-export async function tell(admin, userId, { title, body, subject, text, key, type }) {
+export async function tell(admin, userId, { title, body, subject, text, key, type, path = FLEET_PAGE }) {
   const push = pushUsers(admin, [userId], {
     notification: { title, body },
-    data: { type, path: FLEET_PAGE },
+    data: { type, path },
     android: { priority: "high", notification: { channel_id: "ride_offers", tag: key } },
   }).catch((e) => { console.error("Flotte, notification :", e?.message || e); return false; });
   const mail = (async () => {
@@ -46,12 +47,11 @@ function noticeText(sent) {
   return "Invitation enregistrée, mais ni la notification ni l’e-mail n’ont pu partir. Prévenez le chauffeur directement.";
 }
 
-const plateOf = (value) => String(value || "").toUpperCase().replace(/[ -]/g, "");
 
 /** Le gérant ne donne que la plaque : la fiche et les photos sont remplies par l’administrateur (vehicle-review.server.js). */
 function plateFrom(payload) {
   const plate = plateOf(payload.plate);
-  if (!/^[A-Z0-9]{2,15}$/.test(plate)) throw new Error("Plaque invalide");
+  if (!/^[A-Z0-9]{2,15}$/.test(plate)) throw new Error("Vérifiez la plaque (exemple : AB-123-CD).");
   return plate;
 }
 

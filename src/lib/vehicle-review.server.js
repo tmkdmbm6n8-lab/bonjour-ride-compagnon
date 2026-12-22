@@ -5,17 +5,34 @@ import { MAX_VEHICLE_PHOTOS, VEHICLE_PHOTOS_BUCKET as BUCKET } from "./vehicle-r
 const COLUMNS = "id,model,plate,specs,status,reason,photos,submitted_at,reviewed_at,driver_id,sd_fleets(name,owner_id)";
 const fileOf = (url) => String(url).split("/").pop();
 
-/** Véhicules de toutes les flottes, les plus anciens dossiers en attente d’abord. */
+const REQUESTS = "driver_vehicle_requests";
+const REQUEST_COLUMNS = "user_id,model,plate,specs,status,reason,photos,submitted_at,reviewed_at";
+
+/** Véhicules des flottes et des chauffeurs, les plus anciens dossiers d’abord. */
 export async function listVehicleReviews(admin) {
-  const { data, error } = await admin.from("sd_fleet_vehicles").select(COLUMNS).order("submitted_at", { ascending: true }).limit(1000);
+  const [fleet, solo] = await Promise.all([
+    admin.from("sd_fleet_vehicles").select(COLUMNS).order("submitted_at", { ascending: true }).limit(1000),
+    admin.from(REQUESTS).select(REQUEST_COLUMNS).order("submitted_at", { ascending: true }).limit(1000),
+  ]);
+  const error = fleet.error || solo.error;
   if (error) { console.error("Véhicules à valider :", error.message); return { ready: false, vehicles: [] }; }
-  return { ready: true, vehicles: data.map(({ sd_fleets: fleet, driver_id, ...v }) => ({ ...v, photos: v.photos || [], fleet: fleet?.name || "", inUse: Boolean(driver_id) })) };
+  const ids = solo.data.map((v) => v.user_id), names = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await admin.from("profiles").select("id,name").in("id", ids.slice(i, i + 100));
+    for (const p of data || []) names.set(p.id, p.name);
+  }
+  const vehicles = [
+    ...fleet.data.map(({ sd_fleets: f, driver_id, ...v }) => ({ ...v, kind: "fleet", photos: v.photos || [], owner: `Flotte ${f?.name || ""}`, inUse: Boolean(driver_id) })),
+    ...solo.data.map(({ user_id, ...v }) => ({ ...v, id: user_id, kind: "driver", photos: v.photos || [], owner: `Chauffeur ${names.get(user_id) || ""}`, inUse: false })),
+  ].sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
+  return { ready: true, vehicles };
 }
 
-async function findVehicle(admin, id) {
-  const { data, error } = await admin.from("sd_fleet_vehicles").select(COLUMNS).eq("id", String(id || "")).maybeSingle();
+async function findVehicle(admin, kind, id) {
+  const solo = kind === "driver";
+  const { data, error } = await admin.from(solo ? REQUESTS : "sd_fleet_vehicles").select(solo ? REQUEST_COLUMNS : COLUMNS).eq(solo ? "user_id" : "id", String(id || "")).maybeSingle();
   if (error || !data) throw new Error("Véhicule introuvable");
-  return data;
+  return solo ? { ...data, id: data.user_id, owner: data.user_id } : { ...data, owner: data.sd_fleets?.owner_id };
 }
 
 /** Efface les photos qui ne sont plus affichées (un échec ne bloque rien). */
@@ -26,7 +43,8 @@ export async function clearVehiclePhotos(admin, id, keep = []) {
 }
 
 export async function reviewVehicle(admin, body) {
-  const vehicle = await findVehicle(admin, body.id);
+  const solo = body.kind === "driver";
+  const vehicle = await findVehicle(admin, body.kind, body.id);
   const store = admin.storage.from(BUCKET);
   if (body.action === "upload") {
     const count = Number(body.count);
@@ -36,11 +54,11 @@ export async function reviewVehicle(admin, body) {
     return { uploads: uploads.map((u) => ({ path: u.data.path, token: u.data.token })) };
   }
 
-  // La décision porte sur la fiche affichée : si le gérant a changé la plaque entre-temps, il faut la relire.
+  // La décision porte sur la fiche affichée : si la plaque a changé la plaque entre-temps, il faut la relire.
   if (body.submittedAt !== vehicle.submitted_at) throw new Error("La fiche vient d’être modifiée : rechargez la page.");
   let change;
   if (body.action === "approve") {
-    if (!["pending", "approved"].includes(vehicle.status)) throw new Error("Ce véhicule a été refusé : le gérant doit d’abord renvoyer la plaque.");
+    if (!["pending", "approved"].includes(vehicle.status)) throw new Error("Ce véhicule a été refusé : la plaque doit d’abord être renvoyée.");
     const model = String(body.vehicle?.model || "").trim();
     if (!model || model.length > 100) throw new Error("Indiquez la marque et le modèle");
     const specs = assertVtcVehicle(body.vehicle);
@@ -57,10 +75,19 @@ export async function reviewVehicle(admin, body) {
     change = { status: "refused", reason };
   } else throw new Error("Action inconnue");
 
-  const { data, error } = await admin.from("sd_fleet_vehicles").update({ ...change, reviewed_at: new Date().toISOString() })
-    .eq("id", vehicle.id).eq("submitted_at", vehicle.submitted_at).eq("status", vehicle.status).select("id");
+  const { data, error } = await admin.from(solo ? REQUESTS : "sd_fleet_vehicles").update({ ...change, reviewed_at: new Date().toISOString() })
+    .eq(solo ? "user_id" : "id", vehicle.id).eq("submitted_at", vehicle.submitted_at).eq("status", vehicle.status).select("status");
   if (error) throw new Error("Enregistrement impossible, réessayez");
   if (!data.length) throw new Error("La fiche vient d’être modifiée : rechargez la page.");
+  if (solo && change.status === "approved") {
+    const { applyDriverVehicle } = await import("./driver-vehicle.server");
+    try { await applyDriverVehicle(admin, vehicle.id, { ...change, plate: vehicle.plate }); }
+    catch (e) {
+      // Fiche validée mais véhicule non mis en service : le dossier revient à son état d’avant.
+      await admin.from(REQUESTS).update({ status: vehicle.status }).eq("user_id", vehicle.id).eq("submitted_at", vehicle.submitted_at);
+      throw e;
+    }
+  }
   if (change.photos) await clearVehiclePhotos(admin, vehicle.id, change.photos.map(fileOf)).catch((e) => console.error("Anciennes photos :", e?.message || e));
 
   // Véhicule déjà en service : le modèle vu par les clients suit la fiche.
@@ -70,14 +97,14 @@ export async function reviewVehicle(admin, body) {
   }
 
   // Corriger la fiche ou les photos d’un véhicule déjà validé ne dérange pas le gérant.
-  if (change.status !== vehicle.status && vehicle.sd_fleets?.owner_id) {
+  if (change.status !== vehicle.status && vehicle.owner) {
     const { tell, fleetUrl } = await import("./fleet.server");
     const ok = change.status === "approved", name = ok ? `${change.model} (${vehicle.plate})` : `Le véhicule ${vehicle.plate}`;
-    const sentence = ok ? `${name} est validé. Vos chauffeurs peuvent le choisir.` : `${name} est refusé : ${change.reason}`;
-    await tell(admin, vehicle.sd_fleets.owner_id, {
-      type: "fleet_vehicle", title: ok ? "Véhicule validé" : "Véhicule refusé", body: sentence.slice(0, 180),
+    const sentence = ok ? `${name} est validé. ${solo ? "Vous pouvez rouler avec." : "Vos chauffeurs peuvent le choisir."}` : `${name} est refusé : ${change.reason}`;
+    await tell(admin, vehicle.owner, {
+      type: "fleet_vehicle", path: solo ? "/driver/profile" : undefined, title: ok ? "Véhicule validé" : "Véhicule refusé", body: sentence.slice(0, 180),
       subject: `StrasDrive — véhicule ${ok ? "validé" : "refusé"} : ${vehicle.plate}`,
-      text: `Bonjour,\n\n${sentence}${ok ? "" : "\n\nCorrigez la plaque ou envoyez un autre véhicule depuis votre espace flotte."}\n\nVotre espace flotte : ${fleetUrl()}\n\nStrasDrive`,
+      text: `Bonjour,\n\n${sentence}${ok ? "" : "\n\nCorrigez la plaque ou envoyez un autre véhicule."}\n\n${solo ? "Votre véhicule : https://strasdrive.fr/driver/profile" : `Votre espace flotte : ${fleetUrl()}`}\n\nStrasDrive`,
       key: `fleet-vehicle-${vehicle.id}-${change.status}-${Date.parse(vehicle.submitted_at)}`,
     });
   }

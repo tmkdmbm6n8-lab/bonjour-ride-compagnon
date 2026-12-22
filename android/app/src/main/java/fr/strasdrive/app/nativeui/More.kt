@@ -120,49 +120,48 @@ fun DriverPrefsView() {
 
 // MARK: Véhicule
 
+/** Le chauffeur donne sa plaque ; StrasDrive remplit la fiche et les photos à la validation. */
 @Composable
 fun VehicleView() {
     val scope = rememberCoroutineScope()
-    var make by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf<Json?>(null) }
     var plate by remember { mutableStateOf("") }
-    var year by remember { mutableStateOf("") }
-    var color by remember { mutableStateOf("") }
-    var extra by remember { mutableStateOf(Json()) }
-    var loading by remember { mutableStateOf(true) }
-    var saving by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
-        try {
-            val v = NativeAPI.call("GET", "/drivers/me").o("driver").o("vehicle")
-            make = v.s("make"); model = v.s("model"); plate = v.s("plate")
-            year = if (v.present("year")) v.i("year").toString() else ""; color = v.s("color")
-            extra = v
-        } catch (e: Exception) { error = e.userMessage() }
-        loading = false
+        while (true) {
+            try { val latest = NativeAPI.call("GET", "/drivers/me/vehicle"); if (!busy) state = latest }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { if (state == null) error = e.userMessage() }
+            kotlinx.coroutines.delay(30_000)
+        }
     }
     Screen("Mon véhicule") {
-        if (loading) LoadingBox()
-        Field("Marque", make, { make = it })
-        Field("Modèle", model, { model = it })
-        Field("Plaque d’immatriculation", plate, { plate = it })
-        Field("Année", year, { year = it }, keyboard = KeyboardType.Number)
-        Field("Couleur", color, { color = it })
         ErrorText(error)
-        OkText(message)
-        GoldButton("Enregistrer", loading = saving, enabled = !loading) {
-            val y = year.toIntOrNull() ?: run { error = "Indiquez une année valide."; return@GoldButton }
-            saving = true; error = ""; message = ""
-            scope.launch {
-                val vehicle = extra.copy().apply {
-                    put("make", make.trim()); put("model", model.trim()); put("plate", plate.trim().uppercase())
-                    put("year", y); put("color", color.trim())
-                    remove("operator"); remove("type")
-                }
-                try { NativeAPI.call("PATCH", "/drivers/me", json("vehicle" to vehicle)); message = "Véhicule enregistré." } catch (e: Exception) { error = e.userMessage() }
-                saving = false
+        val s = state
+        if (s == null) { if (error.isEmpty()) LoadingBox() } else {
+            val car = s.o("current"); val request = s.o("request")
+            val has = car.s("plate").isNotEmpty(); val status = request.s("status")
+            if (has) SdCard {
+                if (status == "approved") VehiclePhotos(request)
+                Text("${car.s("make")} ${car.s("model")}".trim(), style = txt(17f, FontWeight.SemiBold))
+                Text(car.s("plate"), style = txt(14f, color = Theme.muted))
+                if (status == "approved") Text(vehicleFacts(request.o("specs")), style = txt(14f, color = Theme.muted))
             }
+            if (status == "pending") Text("Plaque ${request.s("plate")} en cours de vérification. Vous serez prévenu dès qu’elle est validée." + if (has) " Vous pouvez continuer à rouler avec votre véhicule actuel." else "", style = txt(15f, color = Theme.gold))
+            if (status == "refused") Text("Plaque ${request.s("plate")} refusée : ${request.s("reason")}", style = txt(15f, color = Theme.danger))
+            if (editing || !(has || status == "pending")) {
+                Field("Plaque d’immatriculation (AB-123-CD)", plate, { plate = it.uppercase() })
+                Text("StrasDrive vérifie le véhicule, puis ajoute sa fiche et ses photos.", style = txt(13f, color = Theme.muted))
+                GoldButton("Envoyer en vérification", loading = busy, enabled = plate.trim().length >= 2) {
+                    busy = true; error = ""
+                    scope.launch {
+                        try { state = NativeAPI.call("POST", "/drivers/me/vehicle", json("plate" to plate)); plate = ""; editing = false } catch (e: Exception) { error = e.userMessage() }
+                        busy = false
+                    }
+                }
+            } else GoldButton(if (status == "pending") "Corriger la plaque" else "Changer de véhicule", filled = false) { editing = true }
         }
     }
 }

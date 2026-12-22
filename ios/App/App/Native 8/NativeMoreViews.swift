@@ -78,64 +78,63 @@ struct DriverPrefsView: View {
 
 // MARK: - Véhicule
 
+/// Le chauffeur donne sa plaque ; StrasDrive remplit la fiche et les photos à la validation.
 struct VehicleView: View {
-    @State private var make = ""
-    @State private var model = ""
+    @State private var state: JSON?
     @State private var plate = ""
-    @State private var year = ""
-    @State private var color = ""
-    @State private var extra: JSON = [:]
-    @State private var loading = true
-    @State private var saving = false
-    @State private var message = ""
+    @State private var editing = false
+    @State private var busy = false
     @State private var error = ""
 
     var body: some View {
         Screen("Mon véhicule") {
-            if loading { ProgressView() }
-            Field(title: "Marque", text: $make)
-            Field(title: "Modèle", text: $model)
-            Field(title: "Plaque d’immatriculation", text: $plate)
-            Field(title: "Année", text: $year, keyboard: .numberPad)
-            Field(title: "Couleur", text: $color)
             ErrorText(message: error)
-            Text(message).foregroundColor(Theme.ok).font(.system(size: 14))
-            Button { save() } label: { if saving { ProgressView() } else { Text("Enregistrer") } }
-                .buttonStyle(GoldButtonStyle()).disabled(saving || loading)
+            if let s = state { content(s) } else if error.isEmpty { ProgressView() }
         }
-        .onAppear { load() }
-    }
-
-    private func load() {
-        Task {
-            do {
-                let res = try await NativeAPI.shared.call("GET", "/drivers/me")
-                let v = res.o("driver").o("vehicle")
-                make = v.s("make"); model = v.s("model"); plate = v.s("plate")
-                year = v.has("year") ? String(v.i("year")) : ""; color = v.s("color")
-                extra = v
-            } catch { self.error = error.localizedDescription }
-            loading = false
+        .task {
+            while !Task.isCancelled {
+                do { let latest = try await NativeAPI.shared.call("GET", "/drivers/me/vehicle"); if !busy { state = latest } }
+                catch { if state == nil && !Task.isCancelled { self.error = error.localizedDescription } }
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+            }
         }
     }
 
-    private func save() {
-        guard let y = Int(year) else { error = "Indiquez une année valide."; return }
-        saving = true; error = ""; message = ""
+    @ViewBuilder private func content(_ s: JSON) -> some View {
+        let car = s.o("current"), request = s.o("request")
+        let has = !car.s("plate").isEmpty, status = request.s("status")
+        if has {
+            Card {
+                VStack(alignment: .leading, spacing: 8) {
+                    if status == "approved" { VehiclePhotos(vehicle: request) }
+                    Text("\(car.s("make")) \(car.s("model"))").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.text)
+                    Text(car.s("plate")).font(.system(size: 14)).foregroundColor(Theme.muted)
+                    if status == "approved" { Text(vehicleFacts(request.o("specs"))).font(.system(size: 14)).foregroundColor(Theme.muted) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        if status == "pending" {
+            Text("Plaque \(request.s("plate")) en cours de vérification. Vous serez prévenu dès qu’elle est validée." + (has ? " Vous pouvez continuer à rouler avec votre véhicule actuel." : ""))
+                .font(.system(size: 15)).foregroundColor(Theme.gold)
+        } else if status == "refused" {
+            Text("Plaque \(request.s("plate")) refusée : \(request.s("reason"))").font(.system(size: 15)).foregroundColor(Theme.danger)
+        }
+        if editing || !(has || status == "pending") {
+            Field(title: "Plaque d’immatriculation (AB-123-CD)", text: $plate)
+            Text("StrasDrive vérifie le véhicule, puis ajoute sa fiche et ses photos.").font(.system(size: 13)).foregroundColor(Theme.muted)
+            Button { send() } label: { if busy { ProgressView() } else { Text("Envoyer en vérification") } }
+                .buttonStyle(GoldButtonStyle()).disabled(busy || plate.trimmingCharacters(in: .whitespaces).count < 2)
+        } else {
+            Button(status == "pending" ? "Corriger la plaque" : "Changer de véhicule") { editing = true }.buttonStyle(GoldButtonStyle(filled: false))
+        }
+    }
+
+    private func send() {
+        busy = true; error = ""
         Task {
-            var vehicle = extra
-            vehicle["make"] = make.trimmingCharacters(in: .whitespaces)
-            vehicle["model"] = model.trimmingCharacters(in: .whitespaces)
-            vehicle["plate"] = plate.trimmingCharacters(in: .whitespaces).uppercased()
-            vehicle["year"] = y
-            vehicle["color"] = color.trimmingCharacters(in: .whitespaces)
-            vehicle.removeValue(forKey: "operator")
-            vehicle.removeValue(forKey: "type")
-            do {
-                _ = try await NativeAPI.shared.call("PATCH", "/drivers/me", body: ["vehicle": vehicle])
-                message = "Véhicule enregistré."
-            } catch { self.error = error.localizedDescription }
-            saving = false
+            do { state = try await NativeAPI.shared.call("POST", "/drivers/me/vehicle", body: ["plate": plate]); plate = ""; editing = false }
+            catch { self.error = error.localizedDescription }
+            busy = false
         }
     }
 }

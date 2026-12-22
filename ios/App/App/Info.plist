@@ -33,7 +33,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>StrasDrive utilise votre position pour vous proposer des courses à proximité.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>StrasDrive utilise le microphone lorsque vous enregistrez un message vocal dans une discussion de course.</string>
+	<string>StrasDrive utilise le microphone lorsque vous enregistrez un message vocal ou passez un appel dans une discussion de course.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>StrasDrive vous permet de sélectionner une photo pour votre profil, une discussion de course ou vos documents chauffeur.</string>
 	<key>NSSupportsLiveActivities</key>

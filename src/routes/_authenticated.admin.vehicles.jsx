@@ -73,7 +73,7 @@ function Review({ vehicle, onDone, onCancel }) {
   const approve = () => run("Envoi des photos…", async () => {
     const fresh = photos.filter((p) => p.blob && !p.path);
     if (fresh.length) {
-      const { uploads } = await call({ action: "upload", id: vehicle.id, count: fresh.length });
+      const { uploads } = await call({ action: "upload", kind: vehicle.kind, id: vehicle.id, count: fresh.length });
       const store = supabase.storage.from(VEHICLE_PHOTOS_BUCKET);
       await Promise.all(fresh.map(async (p, i) => {
         const { error } = await store.uploadToSignedUrl(uploads[i].path, uploads[i].token, p.blob, { contentType: "image/jpeg", cacheControl: "31536000" });
@@ -81,13 +81,13 @@ function Review({ vehicle, onDone, onCancel }) {
         p.path = uploads[i].path;
       }));
     }
-    const result = await call({ action: "approve", id: vehicle.id, submittedAt: vehicle.submitted_at, vehicle: f, photos: photos.map((p) => p.path || p.url) });
+    const result = await call({ action: "approve", kind: vehicle.kind, id: vehicle.id, submittedAt: vehicle.submitted_at, vehicle: f, photos: photos.map((p) => p.path || p.url) });
     toast(pending ? "Véhicule validé" : "Fiche enregistrée", "success");
     return result;
   });
   const refuse = (event) => {
     event.preventDefault();
-    run("Refus…", async () => { const r = await call({ action: "refuse", id: vehicle.id, submittedAt: vehicle.submitted_at, reason }); toast("Véhicule refusé", "success"); return r; });
+    run("Refus…", async () => { const r = await call({ action: "refuse", kind: vehicle.kind, id: vehicle.id, submittedAt: vehicle.submitted_at, reason }); toast("Véhicule refusé", "success"); return r; });
   };
 
   return <div className="flex-col gap-3">
@@ -118,7 +118,7 @@ function Review({ vehicle, onDone, onCancel }) {
       {onCancel && <button className="btn btn-secondary" disabled={!!busy} onClick={onCancel}>Annuler</button>}
     </div>
     {reason !== null && <form className="flex-col gap-2" onSubmit={refuse}>
-      <label className="field">Motif du refus, envoyé au gérant<textarea className="input" required minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      <label className="field">Motif du refus, envoyé à la flotte ou au chauffeur<textarea className="input" required minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
       <div className="flex wrap gap-2"><button className="btn btn-secondary fleet-warn" disabled={!!busy}>Confirmer le refus</button><button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => setReason(null)}>Annuler</button></div>
     </form>}
   </div>;
@@ -127,7 +127,7 @@ function Review({ vehicle, onDone, onCancel }) {
 function VehicleCard({ vehicle: v, onDone }) {
   const [open, setOpen] = useState(false);
   return <article className="card card-pad flex-col gap-3">
-    <div><strong>{v.plate}{v.model && ` · ${v.model}`}</strong><p className="small muted">{v.fleet} · envoyé le {day(v.submitted_at)}{v.inUse && " · un chauffeur l’utilise"}</p></div>
+    <div><strong>{v.plate}{v.model && ` · ${v.model}`}</strong><p className="small muted">{v.owner} · envoyé le {day(v.submitted_at)}{v.inUse && " · un chauffeur l’utilise"}</p></div>
     {v.status !== "pending" && vehicleFacts(v.specs) && <p className="small">{vehicleFacts(v.specs)}</p>}
     {v.status === "pending" && <div><a className="btn btn-secondary" href="https://immatriculation-auto.info/" target="_blank" rel="noreferrer" onClick={() => { void navigator.clipboard?.writeText(v.plate).catch(() => {}); }}>Copier la plaque et ouvrir la recherche</a></div>}
     {v.status === "refused" && <p className="small fleet-warn">Motif : {v.reason}</p>}
@@ -148,13 +148,13 @@ function VehiclesPage() {
   const list = of(tab);
   return <AdminLayout>
     <AdminPage accent="#22d3ee" eyebrow="ACTIVITÉ" icon={CarFront} title="Véhicules à valider"
-      subtitle="Les plaques envoyées par les flottes arrivent ici. Remplissez la fiche, ajoutez les photos, puis validez."
+      subtitle="Les plaques envoyées par les flottes et les chauffeurs arrivent ici. Remplissez la fiche, ajoutez les photos, puis validez."
       actions={<button className="btn btn-secondary" onClick={load}>Actualiser</button>}
       kpis={data && [kpi("pending", "En attente", Hourglass, "amber"), kpi("approved", "Validés", CircleCheck, "green"), kpi("refused", "Refusés", CircleX, "violet")]}>
       {!data ? <Loading /> : <div className="flex-col gap-4">
         {!data.ready && <p role="alert" className="input-error-msg">La validation des véhicules n’est pas encore activée dans la base de données.</p>}
         {data.ready && !list.length && <p className="muted">{tab === "pending" ? "Aucun véhicule en attente." : "Aucun véhicule."}</p>}
-        {list.map((v) => <VehicleCard key={`${v.id}-${v.status}-${v.submitted_at}`} vehicle={v} onDone={setData} />)}
+        {list.map((v) => <VehicleCard key={`${v.kind}-${v.id}-${v.status}-${v.submitted_at}`} vehicle={v} onDone={setData} />)}
       </div>}
     </AdminPage>
   </AdminLayout>;

@@ -31,8 +31,10 @@ enum NativeSound {
         guard let data = wav(for: kind) else { return }
         DispatchQueue.main.async {
             let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try? session.setActive(true)
+            if !callInProgress {
+                try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try? session.setActive(true)
+            }
             guard let player = try? AVAudioPlayer(data: data) else { return }
             player.volume = 1
             players.removeAll { !$0.isPlaying }

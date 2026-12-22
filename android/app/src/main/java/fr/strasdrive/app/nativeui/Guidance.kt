@@ -189,6 +189,7 @@ class GuidanceModel(ride: Json) {
         }
         val before = status
         ride = next
+        CallCenter.inspect(next, "driver")
         if (next.s("status") != before) {
             AppLog.log("guidage : statut $before → ${next.s("status")}")
             onStatusChange?.invoke(next.s("status"))

@@ -142,6 +142,7 @@ final class DriverModel: ObservableObject {
         if let res = try? await NativeAPI.shared.call("GET", "/rides/active?view=driver") {
             ride = res["ride"] as? JSON
             nextRide = res["nextRide"] as? JSON
+            if let ride { await MainActor.run { CallCenter.shared.inspect(ride, me: "driver") } }
             updateTracking()
         }
     }
@@ -1316,7 +1317,7 @@ struct DriverMenuView: View {
                         tile(RatingsView(), "star", "Mes notes", "Avis des passagers")
                         tile(RoadAlertsView(), "exclamationmark.triangle", "Alertes routières", "Police et radars")
                         tile(DestinationModeView(), "location", "Mode destination", "Courses vers ma direction")
-                        tile(VehicleView(), "car", "Mon véhicule", "Modèle, plaque, couleur")
+                        tile(VehicleView(), "car", "Mon véhicule", "Plaque, fiche et photos")
                     }
                     Text("ASSISTANCE & LÉGAL").font(.system(size: 13, weight: .bold)).tracking(1).foregroundColor(Theme.text).padding(.top, 14)
                     VStack(spacing: 0) {

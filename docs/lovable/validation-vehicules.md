@@ -1,4 +1,4 @@
-# Texte à envoyer à Lovable — validation des véhicules de flotte
+# Texte à envoyer à Lovable — validation des véhicules et appels vocaux
 
 Modifie uniquement la base de données et le stockage. Ne modifie aucun fichier du site ni des applications : le code est déjà prêt sur `main`.
 
@@ -17,5 +17,13 @@ Modifie uniquement la base de données et le stockage. Ne modifie aucun fichier 
 4. **Fonction `public.sd_fleet`** : ajoute `'status', v.status, 'reason', v.reason, 'photos', v.photos` à chaque objet de la liste `vehicles`. Garde tout le reste à l’identique.
 
 5. **Stockage** : crée le bucket `vehicle-photos`, public en lecture, 5 Mo par fichier, type `image/jpeg` seulement. N’ajoute aucune règle d’écriture, de modification, de suppression ou de liste pour `anon` ou `authenticated` : seuls le serveur (`service_role`) et ses liens d’envoi signés écrivent.
+
+6. **Véhicules des chauffeurs** : crée `public.driver_vehicle_requests` : `user_id uuid primary key references auth.users on delete cascade`, `plate text not null`, `status text not null default 'pending' check (status in ('pending','approved','refused'))`, `reason text not null default ''`, `model text not null default ''`, `specs jsonb`, `photos jsonb not null default '[]'`, `submitted_at timestamptz not null default now()`, `reviewed_at timestamptz`. RLS activée sans politique, `revoke all` pour `anon` et `authenticated`, accès complet pour `service_role`.
+   Retire aussi le droit `UPDATE (vehicle)` sur `public.drivers` à `authenticated` : seul le serveur change désormais le véhicule. Garde ses droits sur `location`, `is_online` et `updated_at`. Ne modifie aucun véhicule existant.
+
+7. **Appels vocaux** : crée `public.ride_calls` : `id uuid primary key default gen_random_uuid()`, `ride_id uuid not null references public.rides on delete cascade`, `caller_id uuid not null references auth.users on delete cascade`, `callee_id uuid not null references auth.users on delete cascade`, `status text not null default 'ringing' check (status in ('ringing','active','ended','missed','declined'))`, `offer text`, `answer text`, `created_at timestamptz not null default now()`, `answered_at timestamptz`, `ended_at timestamptz`. Index unique partiel sur `(ride_id)` where `status in ('ringing','active')`. RLS activée sans politique, `revoke all` pour `anon` et `authenticated`, accès complet pour `service_role`.
+   Ajoute à la purge quotidienne existante la suppression des lignes de plus de 14 jours.
+
+8. **Secrets à prévoir, sans les écrire dans le code** : `CLOUDFLARE_TURN_KEY_ID` et `CLOUDFLARE_TURN_API_TOKEN` (relais des appels). Le propriétaire les remplira ; sans eux, les appels directs marchent quand même.
 
 Vérifie avec des données annulées ensuite : un ajout est `pending` ; un chauffeur ne peut pas le choisir ; après `approved` il peut ; écrire `plate` le remet en `pending` ; écrire ensemble `model`, `specs`, `photos` et `status = 'approved'` le laisse `approved`. Indique ce qui a été appliqué.

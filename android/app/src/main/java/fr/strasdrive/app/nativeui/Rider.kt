@@ -114,6 +114,7 @@ class RiderModel {
                     if (!chatOpen) { unread += added; lastMessage = fromDriver.last(); Haptics.pattern(longArrayOf(0, 120, 60, 120)) }
                 }
                 ride = next
+                CallCenter.inspect(next, "rider")
             } else ride?.let { old ->
                 seenDriverMessages = -1; unread = 0; lastMessage = null
                 ride = null

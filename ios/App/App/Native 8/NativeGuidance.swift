@@ -64,6 +64,7 @@ final class GuidanceModel: ObservableObject {
         }
         let before = status
         ride = next
+        await MainActor.run { CallCenter.shared.inspect(next, me: "driver") }
         if next.s("status") != before {
             AppLog.log("guidage : statut \(before) → \(next.s("status"))")
             onStatusChange?(next.s("status"))

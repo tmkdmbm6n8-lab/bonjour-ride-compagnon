@@ -3,6 +3,7 @@ export function assertRideActionMethod(action, method) {
   const readOnly = ["route", "radars", "media", "cancellation-policy"];
   const mutations = [
     "accept",
+    "call",
     "decline",
     "arrive",
     "start",

@@ -6,9 +6,10 @@ import ChatAttachments from "./ChatAttachments";
 import ChatMedia from "./ChatMedia";
 import { CHAT_NOTICE } from "@/lib/ride-chat";
 import {apiFetch as fetch} from '@/lib/archive-fetch';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import RideCall from './RideCall';
 import { createPortal } from 'react-dom';
-import { Send, MessageCircle } from 'lucide-react';
+import { Phone, Send, MessageCircle } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import useVisualViewport from '@/hooks/useVisualViewport';
 
@@ -16,7 +17,18 @@ import useVisualViewport from '@/hooks/useVisualViewport';
  * In-ride chat panel. Messages arrive via the socket (parent owns the
  * list); sending goes through the REST API so it's persisted.
  */
-export default function ChatSheet({ rideId, role, messages, open, onClose, counterpartName }) {
+export default function ChatSheet(props) {
+  const [calling, setCalling] = useState(false);
+  const endCall = useCallback(() => setCalling(false), []);
+  // L’appel reste ouvert quand la discussion est fermée.
+  return <>
+    <RideCall key={props.rideId} rideId={props.rideId} role={props.role} messages={props.messages} outgoing={calling} onEnd={endCall}
+      name={props.counterpartName || (props.role === 'rider' ? 'Votre chauffeur' : 'Passager')} />
+    <ChatPanel {...props} calling={calling} onCall={() => setCalling(true)} />
+  </>;
+}
+
+function ChatPanel({ rideId, role, messages, open, onClose, counterpartName, calling, onCall }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -115,6 +127,7 @@ export default function ChatSheet({ rideId, role, messages, open, onClose, count
           </span>
         </div>
         <div className="flex items-center gap-2">
+          <button type="button" className="btn btn-primary btn-sm btn-icon" disabled={calling} onClick={onCall} aria-label="Appeler"><Phone size={16} /></button>
           <button type="button" className="btn btn-sm" disabled={moderating}
             onClick={() => blocked ? moderate('unblock') : setConfirmBlock(true)}>
             {blocked ? 'Débloquer' : 'Bloquer'}

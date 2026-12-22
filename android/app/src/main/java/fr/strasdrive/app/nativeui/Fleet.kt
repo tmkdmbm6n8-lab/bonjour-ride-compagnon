@@ -183,7 +183,7 @@ private fun usable(v: Json) = v.s("status").let { it.isEmpty() || it == "approve
 
 /** Photos ajoutées par StrasDrive à la validation. */
 @Composable
-private fun VehiclePhotos(v: Json) {
+fun VehiclePhotos(v: Json) {
     val urls = if (v.s("status") == "approved") v.strings("photos") else emptyList()
     if (urls.isEmpty()) Box(Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) { Note("Photos ajoutées à la validation") }
     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -466,7 +466,7 @@ private fun VehicleForm(vehicle: Json?, busy: Boolean, cancel: () -> Unit, save:
 }
 
 /** Caractéristiques lisibles d’un véhicule validé. */
-private fun vehicleFacts(s: Json) = listOfNotNull(
+fun vehicleFacts(s: Json) = listOfNotNull(
     s.s("energy").ifEmpty { null }, s.s("color").ifEmpty { null },
     s.i("seats").takeIf { it > 0 }?.let { "$it places" },
     s.s("firstRegistration").ifEmpty { null }?.let { "depuis le ${frenchDay(it)}" },

@@ -198,7 +198,7 @@ private struct FleetPeriod: View {
 private func usable(_ v: JSON) -> Bool { ["", "approved"].contains(v.s("status")) }
 
 /// Photos ajoutées par StrasDrive à la validation.
-private struct VehiclePhotos: View {
+struct VehiclePhotos: View {
     let vehicle: JSON
     private var urls: [URL] {
         guard vehicle.s("status") == "approved" else { return [] }
@@ -610,7 +610,7 @@ private struct FleetVehicleForm: View {
 }
 
 /// Caractéristiques lisibles d'un véhicule validé.
-private func vehicleFacts(_ s: JSON) -> String {
+func vehicleFacts(_ s: JSON) -> String {
     var out: [String] = []
     if !s.s("energy").isEmpty { out.append(s.s("energy")) }
     if !s.s("color").isEmpty { out.append(s.s("color")) }

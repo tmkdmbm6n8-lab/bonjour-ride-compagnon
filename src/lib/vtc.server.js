@@ -486,7 +486,8 @@ async function announceAfter(input, context, run) {
   const result = await run();
   if ((input.method || "GET") === "GET") return result;
   const match = String(input.path || "").match(/^\/api\/rides\/([0-9a-f-]{36})\/([\w-]+)$/i);
-  if (!match || !LIVE_RIDE_ACTIONS.has(match[2])) return result;
+  const ringing = match?.[2] === "call" && input.body?.action === "start";
+  if (!match || (!ringing && !LIVE_RIDE_ACTIONS.has(match[2]))) return result;
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: ride } = await supabaseAdmin
@@ -495,7 +496,7 @@ async function announceAfter(input, context, run) {
       .eq("id", match[1])
       .maybeSingle();
     if (ride) {
-      const event = match[2] === "messages" || match[2] === "attachment" ? "chat" : "ride";
+      const event = match[2] === "messages" || match[2] === "attachment" || ringing ? "chat" : "ride";
       const people = [ride.rider_id, ride.driver_id].filter((id) => id && id !== context.userId);
       const sends = [publishLive(people, event, { rideId: ride.id, status: ride.status })];
       if (match[2] === "accept" || match[2] === "cancel") {
@@ -1540,14 +1541,22 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (action === "deactivate") await refreshDriverDestinationOffers(admin, uid);
     return destination;
   }
+  if (p === "/api/drivers/me/vehicle") {
+    if (!canDrive) throw new Error("Accès chauffeur requis");
+    const vehicle = await import("./driver-vehicle.server");
+    if (method === "GET") return vehicle.driverVehicle(admin, uid);
+    if (method !== "POST") throw new Error("Méthode non autorisée");
+    return vehicle.submitDriverPlate(admin, uid, body.plate);
+  }
   if (p === "/api/drivers/me") {
     if (method === "PATCH") {
-      const cur = required(await db.from("drivers").select("vehicle_class,vehicle").eq("user_id", uid).single());
-      // La gamme est attribuée par StrasDrive : le chauffeur ne peut pas la changer lui-même.
-      const v = { ...(body.vehicle || {}), operator: cur.vehicle?.operator || {}, type: driverClass(cur) };
-      if (!v.make || !v.model || !v.plate || !Number.isInteger(v.year) || v.year < 1990 || v.year > 2030)
-        throw new Error("Vérifiez les informations du véhicule");
-      required(await db.from("drivers").update({ vehicle: v }).eq("user_id", uid));
+      // Anciennes versions des apps : seule la plaque compte, elle part en vérification.
+      const cur = required(await admin.from("drivers").select("vehicle").eq("user_id", uid).single());
+      const { plateOf } = await import("./vehicle-review");
+      if (plateOf(body.vehicle?.plate) !== plateOf(cur.vehicle?.plate)) {
+        const { submitDriverPlate } = await import("./driver-vehicle.server");
+        await submitDriverPlate(admin, uid, body.vehicle?.plate);
+      }
     }
     const driverRow = required(await db.from("drivers").select("*").eq("user_id", uid).single());
     const { getDriverDecisions } = await import("./driver-warnings.server");
@@ -1732,7 +1741,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           );
         throw new Error("Votre inscription doit être approuvée");
       }
-      if (!d.vehicle.plate) throw new Error("Ajoutez votre véhicule");
+      if (!d.vehicle.plate) throw new Error("Envoyez la plaque de votre véhicule dans votre profil et attendez sa validation.");
       if (!d.documents_override) {
         const dc = driverCompliance(
           required(await db.from("driver_documents").select("doc_type,status,valid_until").eq("user_id", uid)),
@@ -2881,6 +2890,9 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           }),
       );
       return { ok: true };
+    } else if (action === "call") {
+      const { rideCall } = await import("./ride-call.server");
+      return rideCall(admin, r, uid, body);
     } else if (action === "attachment") {
       if (!participant) throw new Error("Accès refusé");
       await sendChatAttachment(admin, r, uid, body);

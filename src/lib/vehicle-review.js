@@ -10,3 +10,5 @@ export function vehicleFacts(specs) {
   return [s.energy, s.color, s.seats && `${s.seats} places`, s.firstRegistration && `1re immatriculation ${s.firstRegistration.split("-").reverse().join("/")}`,
     s.doors && `${s.doors} portes`, s.length && s.width && `${String(s.length).replace(".", ",")} × ${String(s.width).replace(".", ",")} m`, s.power && `${s.power} kW`].filter(Boolean).join(" · ");
 }
+/** Plaque sans séparateur, quel que soit le tiret ou l’espace tapé (les téléphones en insèrent plusieurs sortes). */
+export const plateOf = (value) => String(value || "").normalize("NFKC").toUpperCase().replace(/[^\p{L}\p{N}]/gu, "");

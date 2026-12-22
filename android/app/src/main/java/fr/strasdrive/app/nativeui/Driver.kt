@@ -220,6 +220,7 @@ class DriverModel {
             val res = NativeAPI.call("GET", "/rides/active?view=driver")
             ride = if (res.present("ride")) res.o("ride") else null
             nextRide = if (res.present("nextRide")) res.o("nextRide") else null
+            ride?.let { CallCenter.inspect(it, "driver") }
             updateTracking()
         } catch (_: Exception) { }
     }

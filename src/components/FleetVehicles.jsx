@@ -27,7 +27,7 @@ function PlateForm({ plate = "", busy, onSave, onCancel }) {
     if (await onSave({ plate: value }) && !plate) setValue("");
   }
   return <form className="flex-col gap-2 mt-3" onSubmit={send}>
-    <label className="field">Immatriculation<input className="input" name="plate" required maxLength={15} placeholder="AB-123-CD" autoCapitalize="characters" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value.toUpperCase())} /></label>
+    <label className="field">Immatriculation<input className="input" name="plate" required maxLength={20} placeholder="AB-123-CD" autoCapitalize="characters" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value.toUpperCase())} /></label>
     <p className="small muted">StrasDrive vérifie le véhicule, puis ajoute sa fiche et ses photos.</p>
     <div className="flex wrap gap-2"><button disabled={busy} className="btn btn-primary">Envoyer en vérification</button>{onCancel && <button type="button" className="btn btn-secondary" onClick={onCancel}>Annuler</button>}</div>
   </form>;

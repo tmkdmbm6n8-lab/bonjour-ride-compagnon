@@ -73,6 +73,7 @@ final class RiderModel: ObservableObject {
                     if !chatOpen { unread += added; lastMessage = fromDriver.last }
                 }
                 ride = next
+                await MainActor.run { CallCenter.shared.inspect(next, me: "rider") }
             } else if let old = ride {
                 seenDriverMessages = -1; unread = 0; lastMessage = nil
                 ride = nil
@@ -517,6 +518,7 @@ struct ChatView: View {
     @State private var task: Task<Void, Never>?
     @State private var pickingPhoto = false
     @StateObject private var voice = VoiceRecorder()
+    @ObservedObject private var calls = CallCenter.shared
 
     var body: some View {
         NavigationView {
@@ -544,7 +546,11 @@ struct ChatView: View {
                 }
             }
             .navigationBarTitle("Messages", displayMode: .inline)
-            .navigationBarItems(trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.gold))
+            .navigationBarItems(
+                leading: Button { CallCenter.shared.start(ride: rideId, me: me) } label: { Label("Appeler", systemImage: "phone.fill").labelStyle(.titleAndIcon) }
+                    .foregroundColor(Theme.gold).disabled(calls.active),
+                trailing: Button("Fermer") { presentation.wrappedValue.dismiss() }.foregroundColor(Theme.gold)
+            )
         }
         .accentColor(Theme.gold)
         .sheet(isPresented: $pickingPhoto) { PhotoPicker { sendPhoto($0) } }

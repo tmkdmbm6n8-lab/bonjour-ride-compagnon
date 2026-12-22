@@ -112,6 +112,7 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
 
     FullSheet(onDismiss, title = "Messages") {
         Column(Modifier.fillMaxSize()) {
+            Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { GoldButton("Appeler", filled = false, enabled = !CallCenter.active) { CallCenter.start(rideId, me) } }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(messages) { _, m ->
                     val mine = m.s("from") == me
