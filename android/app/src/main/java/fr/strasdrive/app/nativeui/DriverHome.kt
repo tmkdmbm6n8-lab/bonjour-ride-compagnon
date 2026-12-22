@@ -308,7 +308,7 @@ fun DriverIdleView(model: DriverModel) {
     val destinationActive = model.driver.o("destination").b("active")
 
     Box(Modifier.fillMaxSize()) {
-        MapPane(emptyList(), Modifier.fillMaxSize(), follow = true, online = model.online)
+        MapPane(emptyList(), Modifier.fillMaxSize(), follow = true, online = model.online, showsPerson = false)
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
             // Carte du haut : logo, état, boutons Pet / Espèces / Destination, gains du jour.
             // .drv-cockpit-hud du site : rayon 24, fond rgba(14,16,22,.78), bord blanc 8 %, ombre.

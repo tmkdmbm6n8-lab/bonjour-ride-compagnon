@@ -219,6 +219,7 @@ export default function DriverHome({
           homeZoomTransition
           userPosition={(online ? localPosition || position : position || localPosition) || undefined}
           navigationMode={online}
+          hideUser
           followPosition={online && position ? position : undefined}
         />
         <div className="drv-desktop-destination">

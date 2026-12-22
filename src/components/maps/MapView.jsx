@@ -49,6 +49,7 @@ export default function MapView({
   compact = false,
   followPosition,
   navigationMode = false,
+  hideUser = false,
   homeZoomTransition = false,
   onClick,
   className = "",
@@ -159,7 +160,7 @@ export default function MapView({
       ["dropoff", dropoff, "marker-pin dropoff", SQUARE],
       ["destination", destination, "marker-pin driver-destination-marker", DOT],
       ["driver", driverPosition, "marker-driver", CAR],
-      ["user", navigationMode ? null : userPosition, "marker-dot-simple", USER],
+      ["user", navigationMode || hideUser ? null : userPosition, "marker-dot-simple", USER],
     ];
     for (const [key, pos, cls, svg] of entries) {
       let marker = markersRef.current.get(key);
@@ -174,7 +175,7 @@ export default function MapView({
       } else marker.setLngLat([pos.lng, pos.lat]);
       if (key === "destination") marker.getElement().title = pos.address || "";
     }
-  }, [pickup, dropoff, destination, driverPosition, userPosition, navigationMode]);
+  }, [pickup, dropoff, destination, driverPosition, userPosition, navigationMode, hideUser]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -264,8 +265,8 @@ export default function MapView({
         lastDraw = time;
         drawRoute(map, onRoute ? [[pos.lng, pos.lat], ...route.slice(snap.index + 1)] : route);
         if (Date.now() >= zoomAnimUntilRef.current && Date.now() - lastUserMoveRef.current >= 6000)
-          // Accueil : la carte suit le curseur sans changer de forme (pas de zoom ni d'inclinaison forcés).
-          map.jumpTo({ center: [pos.lng, pos.lat], bearing: 0, pitch: 0 });
+          // Accueil : la carte avance et tourne avec la voiture, la route vers le haut et le curseur sous le milieu.
+          map.jumpTo({ center: [pos.lng, pos.lat], bearing, pitch: 0, padding: { top: map.getContainer().clientHeight * 0.2, bottom: 0, left: 0, right: 0 } });
       }
     };
     frame = requestAnimationFrame(tick);
@@ -276,7 +277,7 @@ export default function MapView({
   }, [navigationMode]);
 
   useEffect(() => {
-    if (!navigationMode && mapRef.current) mapRef.current.easeTo({ pitch: 0, bearing: 0, duration: 350 });
+    if (!navigationMode && mapRef.current) mapRef.current.easeTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 350 });
   }, [navigationMode]);
 
   // Le premier point GPS reste visible

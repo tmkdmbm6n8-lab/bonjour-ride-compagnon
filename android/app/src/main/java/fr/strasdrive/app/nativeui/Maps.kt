@@ -1,5 +1,11 @@
 package fr.strasdrive.app.nativeui
 
+import com.mapbox.maps.plugin.gestures.OnMoveListener
+import com.mapbox.maps.plugin.gestures.gestures
+import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateBearing
+import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateOptions
+import com.mapbox.maps.plugin.viewport.viewport
+
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -219,7 +225,17 @@ private fun applyPuck(map: MapView, online: Boolean) {
 fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0, topPad: Double = 0.0, showsPerson: Boolean = true) {
     val context = LocalContext.current
     val here = NativeLocation.last
-    val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null; var person = true } }
+    val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null; var person = true; var following = false; var resume: Runnable? = null } }
+    // Accueil du chauffeur : la carte suit la voiture en ligne, et rien ne s'affiche hors ligne.
+    val drives = !showsPerson && pins.isEmpty() && follow
+    fun track(map: MapView) {
+        state.following = true
+        state.resume?.let { map.removeCallbacks(it) }
+        // La flèche se place sous le milieu de l'écran, pour voir plus loin devant.
+        val ahead = com.mapbox.maps.EdgeInsets(map.resources.displayMetrics.heightPixels * 0.2, 0.0, 0.0, 0.0)
+        val options = FollowPuckViewportStateOptions.Builder().padding(ahead).zoom(16.4).pitch(0.0).bearing(FollowPuckViewportStateBearing.SyncWithLocationPuck).build()
+        map.viewport.transitionTo(map.viewport.makeFollowPuckViewportState(options))
+    }
     AndroidView(
         modifier = modifier,
         factory = {
@@ -227,6 +243,16 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
             newMapView(context, start?.latitude ?: STRASBOURG_LAT, start?.longitude ?: STRASBOURG_LNG, 15.2).also { map ->
                 state.lines = map.annotations.createPolylineAnnotationManager()
                 state.manager = map.annotations.createPointAnnotationManager()
+                // Un doigt sur la carte met le suivi en pause ; il reprend tout seul 6 s après.
+                map.gestures.addOnMoveListener(object : OnMoveListener {
+                    override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) { state.resume?.let { map.removeCallbacks(it) } }
+                    override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector) = false
+                    override fun onMoveEnd(detector: com.mapbox.android.gestures.MoveGestureDetector) {
+                        if (!state.following) return
+                        state.resume?.let { map.removeCallbacks(it) }
+                        state.resume = Runnable { if (state.following) track(map) }.also { map.postDelayed(it, 6000) }
+                    }
+                })
             }
         },
         update = { map ->
@@ -234,16 +260,19 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
                 val first = state.online == null
                 state.online = online
                 applyPuck(map, online)
-                if (!first && here != null && pins.isEmpty()) {
+                if (drives && online) { state.centered = true; track(map) }
+                else if (state.following) { state.following = false; state.resume?.let { map.removeCallbacks(it) }; map.viewport.idle() }
+                if (!(drives && online) && !first && here != null && pins.isEmpty()) {
                     map.camera.easeTo(
                         CameraOptions.Builder().center(Point.fromLngLat(here.longitude, here.latitude))
-                            .zoom(if (online) 16.0 else 13.0).bearing(0.0).pitch(0.0).build(),
+                            .zoom(if (online) 16.0 else 13.0).bearing(0.0).pitch(0.0).padding(com.mapbox.maps.EdgeInsets(0.0, 0.0, 0.0, 0.0)).build(),
                         MapAnimationOptions.mapAnimationOptions { duration(if (online) 1400 else 650) },
                     )
                 }
             }
             // Choix du véhicule : seulement le départ et l'arrivée.
-            if (state.person != showsPerson) { state.person = showsPerson; map.location.updateSettings { enabled = showsPerson && NativeLocation.hasPermission() } }
+            val shown = showsPerson || (drives && online)
+            if (state.person != shown) { state.person = shown; map.location.updateSettings { enabled = shown && NativeLocation.hasPermission() } }
             val manager = state.manager ?: return@AndroidView
             if (pins.isEmpty()) {
                 manager.deleteAll()

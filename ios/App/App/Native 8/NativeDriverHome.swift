@@ -34,17 +34,31 @@ struct MapPane: UIViewRepresentable {
 
         map.location.options.puckBearingEnabled = true
         context.coordinator.manager = map.annotations.makePointAnnotationManager()
-        Self.applyPuck(map, online: online)
+        Self.applyPuck(map, online: online, isClient: isClient)
         context.coordinator.online = online
+        if !isClient {
+            // Un doigt sur la carte met le suivi en pause ; il reprend tout seul 6 s après.
+            let c = context.coordinator
+            c.map = map
+            let touch = ScrollLockGesture(target: nil, action: nil)
+            touch.delegate = c
+            touch.onTouch = { [weak c] in c?.pauseFollow() }
+            map.addGestureRecognizer(touch)
+            if online { c.follow() }
+        }
         return map
     }
 
     func updateUIView(_ map: MapView, context: Context) {
         let c = context.coordinator
         if c.online != online {
-            Self.applyPuck(map, online: online); c.online = online
-            if let here = location.last?.coordinate, pins.isEmpty {
-                let target = CameraOptions(center: here, zoom: online ? CGFloat(16) : CGFloat(13), bearing: 0, pitch: 0)
+            Self.applyPuck(map, online: online, isClient: isClient); c.online = online
+            if !online { c.stopFollow() }
+            if !isClient && online {
+                c.centered = true
+                c.follow()
+            } else if let here = location.last?.coordinate, pins.isEmpty {
+                let target = CameraOptions(center: here, padding: UIEdgeInsets.zero, zoom: online ? CGFloat(16) : CGFloat(13), bearing: 0, pitch: 0)
                 let seconds: TimeInterval = online ? 1.4 : 0.65
                 _ = map.camera.ease(to: target, duration: seconds, curve: .easeInOut, completion: nil)
             }
@@ -52,7 +66,7 @@ struct MapPane: UIViewRepresentable {
         let here = location.last?.coordinate
         if pins.isEmpty {
             c.manager?.annotations = []
-            if follow, !c.centered, let here = here {
+            if follow, !c.centered, !c.following, let here = here {
                 c.centered = true
                 map.mapboxMap.setCamera(to: CameraOptions(center: here, zoom: 15.2))
             }
@@ -77,14 +91,51 @@ struct MapPane: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var manager: PointAnnotationManager?
         var centered = false
         var pinKey = ""
         var online = false
+        var following = false
+        weak var map: MapView?
+        private var resume: DispatchWorkItem?
+
+        /// En ligne : la carte avance et tourne avec la voiture, la route toujours vers le haut.
+        func follow() {
+            resume?.cancel()
+            guard let map = map else { return }
+            following = true
+            // La flèche se place sous le milieu de l'écran, pour voir plus loin devant.
+            let ahead = UIEdgeInsets(top: UIScreen.main.bounds.height * 0.2, left: 0, bottom: 0, right: 0)
+            let options = FollowPuckViewportStateOptions(padding: ahead, zoom: CGFloat(16.4), bearing: .course, pitch: CGFloat(0))
+            map.viewport.transition(to: map.viewport.makeFollowPuckViewportState(options: options))
+        }
+
+        func stopFollow() {
+            resume?.cancel()
+            guard following, let map = map else { return }
+            following = false
+            map.viewport.idle()
+        }
+
+        func pauseFollow() {
+            guard following else { return }
+            resume?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self = self, self.following else { return }
+                self.follow()
+            }
+            resume = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
-    private static func applyPuck(_ map: MapView, online: Bool) {
+    private static func applyPuck(_ map: MapView, online: Bool, isClient: Bool) {
+        // Chauffeur hors ligne : rien sur la carte.
+        if !isClient && !online { map.location.options.puckType = nil; return }
+        map.location.options.puckBearing = .course
         let image = online ? arrowImage() : personImage()
         // Hors ligne : la silhouette reste toujours droite (aucune rotation selon le cap).
         map.location.options.puckBearingEnabled = online
