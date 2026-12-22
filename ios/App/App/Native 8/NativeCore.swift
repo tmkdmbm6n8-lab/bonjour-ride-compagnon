@@ -218,7 +218,7 @@ final class NativeAPI {
                          expiresAt: SharedSession.expiryMs(shared.access), accountId: current?.accountId ?? ""))
     }
 
-    var hasSession: Bool { lock.lock(); defer { lock.unlock() }; return tokens != nil }
+    var hasSession: Bool { currentTokens() != nil }
 
     private func setTokens(_ t: Tokens?) {
         lock.lock()
@@ -229,6 +229,8 @@ final class NativeAPI {
 
     private func currentTokens() -> Tokens? {
         lock.lock(); defer { lock.unlock() }
+        // iOS peut lancer l'app avant le premier déverrouillage : le coffre s'ouvre un peu plus tard.
+        if tokens == nil { tokens = TokenStore.load() }
         return tokens
     }
 
@@ -258,13 +260,17 @@ final class NativeAPI {
         setTokens(nil)
     }
 
-    private func refreshIfNeeded(force: Bool) async -> Bool {
-        guard let t = currentTokens() else { return false }
-        let now = Date().timeIntervalSince1970 * 1000
-        if !force && t.expiresAt - now > 60_000 { return true }
-        if let running = refreshing { return await running.value }
+    /// Un seul renouvellement à la fois. Faux seulement si le serveur refuse vraiment la session.
+    private func renewal(_ rejected: String?) -> Task<Bool, Never> {
+        lock.lock(); defer { lock.unlock() }
+        if let running = refreshing { return running }
         let task = Task<Bool, Never> { [weak self] in
-            guard let self = self else { return false }
+            guard let self = self else { return true }
+            defer { self.lock.lock(); self.refreshing = nil; self.lock.unlock() }
+            guard let t = self.currentTokens() else { return false }
+            // Déjà renouvelée entre-temps par une autre requête.
+            if let rejected = rejected { if t.access != rejected { return true } }
+            else if t.expiresAt - Date().timeIntervalSince1970 * 1000 > 60_000 { return true }
             do {
                 let res = try await self.raw("POST", "/auth/refresh", body: ["refreshToken": t.refresh], authorized: false)
                 try self.store(res)
@@ -277,14 +283,18 @@ final class NativeAPI {
             }
         }
         refreshing = task
-        let ok = await task.value
-        refreshing = nil
-        return ok
+        return task
+    }
+
+    private func refreshIfNeeded(rejected: String? = nil) async -> Bool {
+        guard let t = currentTokens() else { return false }
+        if rejected == nil && t.expiresAt - Date().timeIntervalSince1970 * 1000 > 60_000 { return true }
+        return await renewal(rejected).value
     }
 
     /// Jeton d'accès valide (renouvelé si besoin), pour les envois directs vers le stockage.
     func validAccessToken() async -> String? {
-        guard currentTokens() != nil, await refreshIfNeeded(force: false) else { return nil }
+        guard currentTokens() != nil, await refreshIfNeeded() else { return nil }
         return currentTokens()?.access
     }
 
@@ -293,13 +303,17 @@ final class NativeAPI {
     func call(_ method: String, _ path: String, body: JSON? = nil) async throws -> JSON {
         if paused && !path.hasSuffix("/call") { throw NativeError(message: "En pause", code: "PAUSED") }
         guard currentTokens() != nil else { throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
-        if !(await refreshIfNeeded(force: false)) { expire(); throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
+        if !(await refreshIfNeeded()) { expire(); throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
+        let used = currentTokens()?.access
         do {
             return try await raw(method, path, body: body, authorized: true)
         } catch let e as NativeError where e.code == "SESSION_EXPIRED" {
-            if await refreshIfNeeded(force: true) {
+            if await refreshIfNeeded(rejected: used ?? "") {
                 do { return try await raw(method, path, body: body, authorized: true) }
-                catch let e2 as NativeError where e2.code == "SESSION_EXPIRED" { expire(); throw e2 }
+                catch let e2 as NativeError where e2.code == "SESSION_EXPIRED" {
+                    // Le renouvellement n'a pas été refusé : panne passagère, on reste connecté.
+                    throw NativeError(message: "Connexion indisponible. Réessayez.", code: "OFFLINE")
+                }
             }
             expire()
             throw e

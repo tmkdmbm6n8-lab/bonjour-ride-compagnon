@@ -113,7 +113,9 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="fr" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html:
-          'if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add("capacitor-native")',
+          'if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add("capacitor-native");'
+          // Dans l’application, l’écran natif gère seul la connexion : deux renouvellements en parallèle la feraient annuler.
+          + 'if (window.Capacitor?.isNativePlatform?.()) try { Object.keys(localStorage).forEach(function (k) { if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k) }) } catch (e) {}',
         }} />
         <HeadContent />
       </head>

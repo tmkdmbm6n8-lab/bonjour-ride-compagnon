@@ -5,7 +5,6 @@ import {supabase} from '@/integrations/supabase/client';
 import {apiFetch} from './archive-fetch';
 import {clearRideDraft} from './ride-draft';
 import {localSessionUser} from './offline-session';
-import {restoreSessionFromKeychain,startSessionKeychain} from './session-keychain';
 // The route guard and provider can start together on a protected deep link.
 let pendingUserVerification;
 export function verifySessionUser() {
@@ -14,7 +13,6 @@ export function verifySessionUser() {
  const verification = (async () => {
   // The phone's saved session decides first; the network only confirms it.
   // A failed or slow check (airplane mode, tunnel) never signs the driver out.
-  await restoreSessionFromKeychain();
   const local = await localSessionUser();
   try {
    const res = await Promise.race([supabase.auth.getUser(), new Promise((resolve) => setTimeout(() => resolve(null), 4000))]);
@@ -52,13 +50,12 @@ export function SessionProvider({children}) {
  useEffect(()=>{
   let active=true;
   update().catch(()=>{if(active)setStatus('unauthenticated');});
-  const stopKeychain=startSessionKeychain();
   const {data:{subscription}}=supabase.auth.onAuthStateChange(event=>{
    if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(event)) pendingUserVerification = null;
    if(event==='SIGNED_OUT'){++updateRequest.current;setData(null);setLive(null);setStatus('unauthenticated');}
    else if(['SIGNED_IN','USER_UPDATED'].includes(event))setTimeout(()=>{if(active)void update().catch(()=>{});},0);
   });
-  return ()=>{active=false;subscription.unsubscribe();stopKeychain();};
+  return ()=>{active=false;subscription.unsubscribe();};
  },[update]);
  useEffect(()=>{
   if(status!=='authenticated'||!data?.user?.id)return;

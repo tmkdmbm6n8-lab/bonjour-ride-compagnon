@@ -22,9 +22,10 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
   // l’hôte (site ou application) fait les requêtes à sa place.
   const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
   const caller = q.get("role") !== "callee";
-  let callId = q.get("call") || "", pc, channel, mic, done = false, accepting = false, connectedAt = 0, ringer, clock, lostAt = 0;
+  let callId = q.get("call") || "", pc, channel, mic, done = false, accepting = false, connectedAt = 0, ringer, clock, guard, relay = false, lostAt = 0;
   $("name").textContent = q.get("name") || "Appel";
   const say = (t) => { $("state").textContent = t; };
+  const sound = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const waiting = new Map(); let sequence = 0;
@@ -64,10 +65,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
   }
   function listen(c) { channel = c; c.onmessage = (e) => { if (e.data === "bye") finish("Appel terminé", false); }; }
 
-  async function connect() {
-    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  async function connect(ready) {
+    try { mic ||= await navigator.mediaDevices.getUserMedia({ audio: sound }); }
     catch { throw Error("Autorisez le micro pour appeler."); }
-    const { iceServers } = await api({ action: "ice" });
+    const { iceServers } = ready?.iceServers ? ready : await api({ action: "ice" });
+    relay = JSON.stringify(iceServers).includes('"turn');
     if (done) { mic.getTracks().forEach((t) => t.stop()); throw Error("Appel terminé"); }
     pc = new RTCPeerConnection({ iceServers });
     mic.getTracks().forEach((t) => pc.addTrack(t, mic));
@@ -89,39 +91,42 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
     };
   }
   // Toutes les adresses réseau partent en une fois : un seul aller-retour par le serveur.
-  const gathered = () => new Promise((r) => {
-    if (pc.iceGatheringState === "complete") return r();
-    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") r(); });
-    setTimeout(r, 2500);
-  });
+  // On part dès que l’adresse utile est là (relais s’il existe, sinon adresse publique).
+  const gathered = async (max) => {
+    for (let t = 0; t < max; t += 100) {
+      if (pc.iceGatheringState === "complete") return;
+      if (t >= 300 && pc.localDescription.sdp.includes(relay ? " typ relay" : " typ srflx")) return void await sleep(150);
+      await sleep(100);
+    }
+  };
   const endings = { declined: "Appel refusé", missed: caller ? "Pas de réponse" : "Appel manqué", ended: "Appel terminé" };
   async function follow() {
     let failures = 0, answered = !caller;
     while (!done) {
-      await sleep(connectedAt ? 10000 : 1500);
+      await sleep(connectedAt ? 10000 : caller ? 700 : 1500);
       if (done) return;
       try {
         const s = await api({ action: "state", callId }); failures = 0;
         if (done || accepting) continue;
         if (endings[s.status]) return finish(endings[s.status], false);
-        if (caller && !answered && s.answer) { answered = true; tone(false); say("Connexion…"); await pc.setRemoteDescription({ type: "answer", sdp: s.answer }); watchdog(); }
+        if (caller && !answered && s.answer) { answered = true; tone(false); say("Connexion…"); watchdog();
+          try { await pc.setRemoteDescription({ type: "answer", sdp: s.answer }); } catch { return finish("Appel impossible, réessayez"); } }
       } catch (e) { if (++failures > 5 && !connectedAt) return finish(e.message); }
     }
   }
-  const watchdog = () => setTimeout(() => { if (!connectedAt) finish("Connexion impossible sur ce réseau"); }, 20000);
+  const watchdog = () => { clearTimeout(guard); guard = setTimeout(() => { if (!connectedAt) finish("Connexion impossible sur ce réseau"); }, 25000); };
 
   $("no").onclick = () => finish(caller || connectedAt ? "Appel terminé" : "Appel refusé");
   $("mute").onclick = () => { const on = $("mute").getAttribute("aria-pressed") !== "true"; $("mute").setAttribute("aria-pressed", on); mic?.getAudioTracks().forEach((t) => { t.enabled = !on; }); };
   $("yes").onclick = async () => {
-    accepting = true; $("yes").hidden = true; tone(false); say("Connexion…");
+    accepting = true; $("yes").hidden = true; tone(false); say("Connexion…"); watchdog();
     try {
-      const { offer } = await api({ action: "state", callId });
+      const [{ offer }] = await Promise.all([api({ action: "state", callId, wait: true }), connect()]);
       if (!offer) throw Error("Appel terminé");
-      await connect();
       await pc.setRemoteDescription({ type: "offer", sdp: offer });
-      await pc.setLocalDescription(await pc.createAnswer()); await gathered();
+      await pc.setLocalDescription(await pc.createAnswer()); await gathered(3000);
       await api({ action: "answer", callId, answer: pc.localDescription.sdp });
-      accepting = false; watchdog();
+      accepting = false;
     } catch (e) { finish(e.message); }
   };
   (async () => {
@@ -131,13 +136,16 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
       return follow(); }
     say("Appel…");
     try {
-      await connect(); listen(pc.createDataChannel("fin"));
-      await pc.setLocalDescription(await pc.createOffer()); await gathered();
-      if (done) return;
-      callId = (await api({ action: "start", offer: pc.localDescription.sdp })).callId;
-      if (done) return void api({ action: "end", callId }).catch(() => {});
+      // L’autre téléphone sonne d’abord ; la liaison se prépare pendant ce temps.
+      mic = await navigator.mediaDevices.getUserMedia({ audio: sound }).catch(() => { throw Error("Autorisez le micro pour appeler."); });
+      const ready = await api({ action: "start" });
+      callId = ready.callId;
+      if (done) { mic.getTracks().forEach((t) => t.stop()); return void api({ action: "end", callId }).catch(() => {}); }
       say("Ça sonne…"); tone(true, 440); follow();
-    } catch (e) { finish(e.message); }
+      await connect(ready); listen(pc.createDataChannel("fin"));
+      await pc.setLocalDescription(await pc.createOffer()); await gathered(5000);
+      if (!done) await api({ action: "offer", callId, offer: pc.localDescription.sdp });
+    } catch (e) { if (!connectedAt) finish(e.message); }
   })();
 })();
 </script></body></html>

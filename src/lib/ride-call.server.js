@@ -40,7 +40,8 @@ export async function rideCall(admin, ride, uid, body) {
 
   if (body.action === "start") {
     if (!open) throw new Error("Vous pouvez appeler seulement pendant la course.");
-    const offer = description(body.offer), other = ride.rider_id === uid ? ride.driver_id : ride.rider_id;
+    // L’appel sonne tout de suite ; l’appelant envoie sa description réseau juste après (action « offer »).
+    const offer = body.offer ? description(body.offer) : null, other = ride.rider_id === uid ? ride.driver_id : ride.rider_id;
     const { data: old, error: failure } = await admin.from(TABLE).select("id,status,created_at").eq("ride_id", ride.id).in("status", ["ringing", "active"]);
     if (failure) { console.error("Appels :", failure.message); throw new Error(NOT_READY); }
     for (const call of old) {
@@ -50,16 +51,17 @@ export async function rideCall(admin, ride, uid, body) {
     const { data, error } = await admin.from(TABLE).insert({ ride_id: ride.id, caller_id: uid, callee_id: other, status: "ringing", offer }).select("id").single();
     if (error) throw new Error(error.code === "23505" ? "Un appel est déjà en cours." : NOT_READY);
     const from = ride.rider_id === uid ? "rider" : "driver";
-    try {
-      // Ce message fait sonner l’autre appareil et garde une trace dans la discussion.
-      await appendChat(admin, ride.id, uid, { id: data.id, from, at: new Date().toISOString(), type: "call", text: "📞 Appel vocal" });
-    } catch (e) { await close(admin, data, "ended"); throw e; }
-    await pushCall(admin, other, {
+    // Ce message fait sonner l’appareil déjà ouvert et garde une trace dans la discussion.
+    const trace = appendChat(admin, ride.id, uid, { id: data.id, from, at: new Date().toISOString(), type: "call", text: "📞 Appel vocal" })
+      .then(() => null, (e) => e);
+    const ring = pushCall(admin, other, {
       callId: data.id, rideId: ride.id, seconds: RING_MS / 1000, name: from === "driver" ? "Votre chauffeur" : "Passager",
       notification: { title: from === "driver" ? "Votre chauffeur vous appelle" : "Votre passager vous appelle", body: "Touchez pour répondre." },
       path: from === "driver" ? "/dashboard" : "/driver/dashboard",
     }).catch((e) => console.error("Appel, sonnerie :", e?.message || e));
-    return { callId: data.id };
+    const [failed, , servers] = await Promise.all([trace, ring, offer ? null : iceServers()]);
+    if (failed) { await close(admin, data, "ended"); throw failed; }
+    return { callId: data.id, ...(servers ? { iceServers: servers } : {}) };
   }
   if (body.action === "ice") {
     if (!open) throw new Error("Vous pouvez appeler seulement pendant la course.");
@@ -80,6 +82,19 @@ export async function rideCall(admin, ride, uid, body) {
   if (live && (!open || expired)) {
     await close(admin, call, call.status === "active" ? "ended" : "missed");
     return { status: call.status === "active" ? "ended" : "missed" };
+  }
+  if (body.action === "offer") {
+    if (callee) throw new Error("Accès refusé");
+    const { data, error: failure } = await admin.from(TABLE).update({ offer: description(body.offer) }).eq("id", call.id).eq("status", "ringing").select("id");
+    if (failure) throw new Error("Appel indisponible, réessayez");
+    if (!data.length) throw new Error("L’appel est terminé.");
+    return { status: "ringing" };
+  }
+  // Réponse très rapide : la description de l’appelant arrive une à deux secondes après la sonnerie.
+  for (let i = 0; body.action === "state" && body.wait === true && callee && call.status === "ringing" && !call.offer && i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 400));
+    const { data: fresh } = await admin.from(TABLE).select("status,offer").eq("id", call.id).maybeSingle();
+    if (fresh) Object.assign(call, fresh);
   }
   if (body.action === "state")
     return { status: call.status, ...(callee && call.status === "ringing" ? { offer: call.offer } : {}), ...(!callee && call.status === "active" ? { answer: call.answer } : {}) };

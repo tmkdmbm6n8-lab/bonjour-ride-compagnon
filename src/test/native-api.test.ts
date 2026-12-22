@@ -45,7 +45,7 @@ describe("passerelle de l’application native", () => {
   });
 
   it("refuse un jeton rejeté par le service d’authentification", async () => {
-    mocks.getClaims.mockResolvedValue({ data: null, error: new Error("invalid") });
+    mocks.getClaims.mockResolvedValue({ data: null, error: Object.assign(new Error("invalid"), { status: 401 }) });
     const response = await handleNativeApiRequest(authenticatedRequest());
     expect(response.status).toBe(401);
     expect(mocks.handleVtc).not.toHaveBeenCalled();

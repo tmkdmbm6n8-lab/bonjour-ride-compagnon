@@ -140,8 +140,9 @@ final class CallCenter: NSObject, ObservableObject {
         try await NativeAPI.shared.call("POST", "/rides/\(ride)/call", body: body)
     }
 
-    private func makePeer(_ c: Call) async throws -> CallPeer {
-        let servers = try await api(c.rideId, ["action": "ice"]).a("iceServers")
+    private func makePeer(_ c: Call, servers known: [JSON] = []) async throws -> CallPeer {
+        var servers = known
+        if servers.isEmpty { servers = try await api(c.rideId, ["action": "ice"]).a("iceServers") }
         guard call?.uuid == c.uuid else { throw CancellationError() }
         let p = try CallPeer(servers: servers)
         p.onState = { [weak self] state in Task { @MainActor in self?.changed(state, c.uuid) } }
@@ -153,16 +154,19 @@ final class CallCenter: NSObject, ObservableObject {
     private func dial(_ c: Call) {
         Task {
             do {
-                let p = try await makePeer(c)
-                let offer = try await p.offer()
-                guard call?.uuid == c.uuid else { return }
-                let id = try await api(c.rideId, ["action": "start", "offer": offer]).s("callId")
+                // L'autre téléphone sonne d'abord ; la liaison se prépare pendant ce temps.
+                let ready = try await api(c.rideId, ["action": "start"])
+                let id = ready.s("callId")
                 guard call?.uuid == c.uuid else { _ = try? await api(c.rideId, ["action": "end", "callId": id]); return }
                 call?.id = id
                 status = "Ça sonne…"
                 provider.reportOutgoingCall(with: c.uuid, startedConnectingAt: nil)
                 watch()
-            } catch { if call?.uuid == c.uuid { finish(error.localizedDescription, reason: .failed) } }
+                let p = try await makePeer(c, servers: ready.a("iceServers"))
+                let offer = try await p.offer()
+                guard call?.uuid == c.uuid else { return }
+                _ = try await api(c.rideId, ["action": "offer", "callId": id, "offer": offer])
+            } catch { if call?.uuid == c.uuid, connectedAt == nil { finish(error.localizedDescription, reason: .failed) } }
         }
     }
 
@@ -170,15 +174,15 @@ final class CallCenter: NSObject, ObservableObject {
         answered = true
         status = "Connexion…"
         showPanel()
+        giveUpLater()
         Task {
             do {
-                let offer = try await api(c.rideId, ["action": "state", "callId": c.id]).s("offer")
+                let offer = try await api(c.rideId, ["action": "state", "callId": c.id, "wait": true]).s("offer")
                 guard !offer.isEmpty else { throw NativeError(message: "Appel terminé") }
                 let p = try await makePeer(c)
                 let answer = try await p.answer(offer)
                 guard call?.uuid == c.uuid else { return }
                 _ = try await api(c.rideId, ["action": "answer", "callId": c.id, "answer": answer])
-                giveUpLater()
             } catch { if call?.uuid == c.uuid { finish(error.localizedDescription, reason: .failed) } }
         }
     }
@@ -189,7 +193,7 @@ final class CallCenter: NSObject, ObservableObject {
         follow = Task {
             var failures = 0, first = true
             while !Task.isCancelled, let c = call {
-                if !first { try? await Task.sleep(nanoseconds: connectedAt == nil ? 1_500_000_000 : 10_000_000_000) }
+                if !first { try? await Task.sleep(nanoseconds: connectedAt != nil ? 10_000_000_000 : (c.outgoing ? 700_000_000 : 1_500_000_000)) }
                 first = false
                 if Task.isCancelled || call?.uuid != c.uuid { return }
                 do {
@@ -204,8 +208,9 @@ final class CallCenter: NSObject, ObservableObject {
                     }
                     if c.outgoing, !answered, s.has("answer") {
                         answered = true; status = "Connexion…"
-                        try await peer?.accept(s.s("answer"))
                         giveUpLater()
+                        do { try await peer?.accept(s.s("answer")) }
+                        catch { if call?.uuid == c.uuid { finish("Appel impossible, réessayez", reason: .failed) }; return }
                     }
                 } catch {
                     if Task.isCancelled { return }
@@ -220,7 +225,7 @@ final class CallCenter: NSObject, ObservableObject {
     private func giveUpLater() {
         watchdog?.cancel()
         watchdog = Task {
-            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            try? await Task.sleep(nanoseconds: 25_000_000_000)
             if !Task.isCancelled, call != nil, connectedAt == nil { finish("Connexion impossible sur ce réseau", reason: .failed) }
         }
     }
@@ -441,6 +446,7 @@ final class CallPeer: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
     private var connection: RTCPeerConnection!
     private var channel: RTCDataChannel?
     private let track: RTCAudioTrack
+    private var relay = false
 
     static func prepareAudio() {
         try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth])
@@ -457,6 +463,7 @@ final class CallPeer: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         }
         guard let pc = Self.factory.peerConnection(with: config, constraints: Self.none, delegate: self) else { throw NativeError(message: "Appel impossible") }
         connection = pc
+        relay = config.iceServers.contains { $0.urlStrings.contains { $0.hasPrefix("turn") } }
         pc.add(track, streamIds: ["appel"])
     }
 
@@ -468,7 +475,7 @@ final class CallPeer: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
                 if let sdp { done.resume(returning: sdp) } else { done.resume(throwing: error ?? NativeError(message: "Appel impossible")) }
             }
         }
-        return try await local(sdp)
+        return try await local(sdp, tenths: 50)
     }
 
     func answer(_ offer: String) async throws -> String {
@@ -478,7 +485,7 @@ final class CallPeer: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
                 if let sdp { done.resume(returning: sdp) } else { done.resume(throwing: error ?? NativeError(message: "Appel impossible")) }
             }
         }
-        return try await local(sdp)
+        return try await local(sdp, tenths: 30)
     }
 
     func accept(_ answer: String) async throws { try await remote(RTCSessionDescription(type: .answer, sdp: answer)) }
@@ -491,13 +498,21 @@ final class CallPeer: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         }
     }
 
-    private func local(_ sdp: RTCSessionDescription) async throws -> String {
+    private func local(_ sdp: RTCSessionDescription, tenths: Int) async throws -> String {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             connection.setLocalDescription(sdp) { error in
                 if let error { done.resume(throwing: error) } else { done.resume() }
             }
         }
-        for _ in 0..<25 where connection.iceGatheringState != .complete { try await Task.sleep(nanoseconds: 100_000_000) }
+        // On part dès que l'adresse utile est là : relais s'il existe, sinon adresse publique.
+        for i in 0..<tenths {
+            if connection.iceGatheringState == .complete { break }
+            if i >= 3, connection.localDescription?.sdp.contains(relay ? " typ relay" : " typ srflx") == true {
+                try await Task.sleep(nanoseconds: 150_000_000)
+                break
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
         return connection.localDescription?.sdp ?? sdp.sdp
     }
 

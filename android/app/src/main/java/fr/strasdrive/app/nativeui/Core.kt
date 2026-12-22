@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -352,10 +353,10 @@ object NativeAPI {
     // Le canal temps réel est propre à chaque compte : il est fermé à la déconnexion.
     fun signOut() { NativeLive.stop(); setTokens(null) }
 
-    private suspend fun refreshIfNeeded(force: Boolean): Boolean {
-        val t = current() ?: return false
-        val now = System.currentTimeMillis().toDouble()
-        if (!force && t.expiresAt - now > 60_000) return true
+    /** Un seul renouvellement à la fois. Faux seulement si le serveur refuse vraiment la session. */
+    private suspend fun refreshIfNeeded(rejected: String? = null): Boolean {
+        fun fresh(t: Tokens) = if (rejected != null) t.access != rejected else t.expiresAt - System.currentTimeMillis() > 60_000
+        if (fresh(current() ?: return false)) return true
         val wait: CompletableDeferred<Boolean>
         val mine: Boolean
         refreshMutex.withLock {
@@ -365,22 +366,25 @@ object NativeAPI {
             }
         }
         if (!mine) return wait.await()
-        val ok = try {
-            val res = raw("POST", "/auth/refresh", json("refreshToken" to t.refresh), authorized = false)
-            store(res)
-            true
-        } catch (e: NativeError) {
-            // Réseau indisponible : on garde la session et on réessaiera.
-            !(e.code == "SESSION_EXPIRED" || e.code == "INVALID_BODY")
-        } catch (_: Exception) { true }
-        refreshMutex.withLock { refreshing = null }
-        wait.complete(ok)
-        return ok
+        // Écran fermé pendant ce temps : le nouveau jeton doit quand même être enregistré.
+        return withContext(NonCancellable) {
+            val t = current()
+            val ok = if (t == null) false else if (fresh(t)) true else try {
+                store(raw("POST", "/auth/refresh", json("refreshToken" to t.refresh), authorized = false))
+                true
+            } catch (e: NativeError) {
+                // Réseau indisponible : on garde la session et on réessaiera.
+                !(e.code == "SESSION_EXPIRED" || e.code == "INVALID_BODY")
+            } catch (_: Exception) { true }
+            refreshMutex.withLock { refreshing = null }
+            wait.complete(ok)
+            ok
+        }
     }
 
     /** Jeton d'accès valide (renouvelé si besoin), pour les envois directs vers le stockage. */
     suspend fun validAccessToken(): String? {
-        if (current() == null || !refreshIfNeeded(false)) return null
+        if (current() == null || !refreshIfNeeded()) return null
         return current()?.access
     }
 
@@ -388,15 +392,16 @@ object NativeAPI {
     suspend fun call(method: String, path: String, body: Json? = null): Json {
         if (paused && !path.endsWith("/call")) throw NativeError("En pause", "PAUSED")
         if (current() == null) throw NativeError("Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED")
-        if (!refreshIfNeeded(false)) { expire(); throw NativeError("Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED") }
+        if (!refreshIfNeeded()) { expire(); throw NativeError("Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED") }
+        val used = current()?.access.orEmpty()
         return try {
             raw(method, path, body, authorized = true)
         } catch (e: NativeError) {
             if (e.code != "SESSION_EXPIRED") throw e
-            if (refreshIfNeeded(true)) {
+            if (refreshIfNeeded(used)) {
                 try { return raw(method, path, body, authorized = true) } catch (e2: NativeError) {
-                    if (e2.code == "SESSION_EXPIRED") { expire() }
-                    throw e2
+                    // Le renouvellement n'a pas été refusé : panne passagère, on reste connecté.
+                    throw if (e2.code == "SESSION_EXPIRED") NativeError("Connexion indisponible. Réessayez.", "OFFLINE") else e2
                 }
             }
             expire()

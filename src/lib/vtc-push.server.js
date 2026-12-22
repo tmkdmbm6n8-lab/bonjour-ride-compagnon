@@ -102,7 +102,7 @@ async function sendApple(token, message, options = {}) {
       const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(input));
       jwtCache = { time: now, value: input + "." + b64(String.fromCharCode(...new Uint8Array(sig))) };
     }
-    const host = APNS_ENV === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
+    const host = (APNS_ENV === "sandbox") !== (options.otherHost === true) ? "api.sandbox.push.apple.com" : "api.push.apple.com";
     const payload = liveActivity || voip
       ? message
       : { ...message.data, aps: { alert: message.notification, sound: "default", ...message.apns?.payload?.aps } };
@@ -144,6 +144,8 @@ async function sendApple(token, message, options = {}) {
       outcome: ok ? "success" : "failed",
     });
     console.info("[APNs]", channel, response.status, reason || "accepted");
+    // Appareil installé depuis Xcode ou TestFlight : son jeton n’est connu que d’un des deux serveurs d’Apple.
+    if (reason === "BadDeviceToken" && !options.otherHost) return sendApple(token, message, { ...options, otherHost: true });
     return { ok, status: response.status, reason, stale: response.status === 410 };
   } catch (e) {
     log({

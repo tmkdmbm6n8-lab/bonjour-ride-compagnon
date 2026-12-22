@@ -114,7 +114,16 @@ async function authenticate(request: Request) {
     },
     auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
   });
-  const { data, error } = await supabase.auth.getClaims(token);
+  // Un jeton refusé ferme la session ; une panne passagère du service de connexion ne déconnecte personne.
+  const { data, error } = await supabase.auth.getClaims(token).catch((reason: unknown) => {
+    if (reason instanceof Error && /jwt|expired/i.test(reason.message)) {
+      throw new NativeApiError(401, "Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED");
+    }
+    throw new NativeApiError(503, "Le service de connexion est momentanément indisponible", "AUTH_UNAVAILABLE");
+  });
+  if (error && (!error.status || error.status === 429 || error.status >= 500)) {
+    throw new NativeApiError(503, "Le service de connexion est momentanément indisponible", "AUTH_UNAVAILABLE");
+  }
   if (error || !data?.claims || typeof data.claims.sub !== "string" || !data.claims.sub) {
     throw new NativeApiError(401, "Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED");
   }
@@ -255,7 +264,7 @@ function businessFailure(error: unknown): Response {
   if (message === "DRIVER_SUSPENDED") {
     return jsonResponse({ error: "Votre accès chauffeur est suspendu. Contactez l’assistance." }, 403, "DRIVER_SUSPENDED");
   }
-  if (/ACCOUNT_UNAVAILABLE|unauthori[sz]ed|authorization header|jwt/i.test(message)) {
+  if (/^ACCOUNT_UNAVAILABLE$|jwt expired/i.test(message)) {
     return jsonResponse({ error: "Votre session a expiré : reconnectez-vous" }, 401, "SESSION_EXPIRED");
   }
   if (/Accès .* requis/i.test(message)) return jsonResponse({ error: message }, 403, "FORBIDDEN");
