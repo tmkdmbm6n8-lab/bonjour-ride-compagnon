@@ -5,7 +5,7 @@ import { getStripeEnvironment } from "@/lib/stripe";
 import EmbeddedPayment from "@/components/payments/EmbeddedPayment";
 
 /** Unpaid balance shown to the rider; every amount comes from the server. */
-export default function UnpaidBalanceCard() {
+export default function UnpaidBalanceCard({ showEmpty = false }) {
   const [view, setView] = useState(null);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
@@ -17,7 +17,7 @@ export default function UnpaidBalanceCard() {
     if (!sessionId) return load();
     getStripeEnvironment().then(env => apiFetch(`/api/riders/me/debts/checkout?session_id=${encodeURIComponent(sessionId)}&env=${env}`)).catch(() => {}).finally(load);
   }, [load]);
-  if (!view?.blocked) return null;
+  if (!view?.blocked) return showEmpty ? <p className="small muted">{view ? "Aucun montant à régler." : "Chargement…"}</p> : null;
   const fetchClientSecret = async () => {
     const r = await apiFetch("/api/riders/me/debts/checkout", {
       method: "POST",

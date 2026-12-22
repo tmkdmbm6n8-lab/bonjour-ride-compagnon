@@ -36,7 +36,7 @@ function prepareAvatar(file) {
 }
 
 /** Shared profile editor for riders and drivers. */
-export default function ProfileCard({ children, mode = 'rider' }) {
+export default function ProfileCard({ children, mode = 'rider', only = false }) {
   const toast = useToast();
   const { update } = useSession();
   const [user, setUser] = useState(null);
@@ -221,13 +221,13 @@ export default function ProfileCard({ children, mode = 'rider' }) {
 
       {children}
 
-      <PersonalDataCard />
+      {!only && <PersonalDataCard />}
 
-      <button
+      {!only && <button
         className="btn btn-danger btn-full mt-4"
         onClick={() => signOut({ callbackUrl: '/' })}
       >
-        <LogOut size={17} /> Se déconnecter </button>
+        <LogOut size={17} /> Se déconnecter </button>}
     </>
   );
 }
@@ -244,7 +244,7 @@ function FieldRow({ label, children }) {
 }
 
 /** Droits RGPD : accès / portabilité (export) et effacement (demande traitée sous un mois). */
-function PersonalDataCard() {
+export function PersonalDataCard({ support = true }) {
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
 
@@ -294,7 +294,7 @@ function PersonalDataCard() {
 
   return (
     <div className="card card-pad mt-4">
-      <PersonalSupport/>
+      {support && <PersonalSupport/>}
       <h3 className="small mb-1" style={{ fontWeight: 700 }}>Mes données personnelles</h3>
       <p className="tiny muted mb-4" style={{ lineHeight: 1.6 }}>
         Téléchargez une copie de vos données ou supprimez définitivement votre compte. Détails dans la{' '}

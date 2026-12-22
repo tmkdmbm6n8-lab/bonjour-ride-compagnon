@@ -32,7 +32,7 @@ enum NativeSound {
         DispatchQueue.main.async {
             let session = AVAudioSession.sharedInstance()
             if !callInProgress {
-                try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                if session.category != .playback { try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers]) }
                 try? session.setActive(true)
             }
             guard let player = try? AVAudioPlayer(data: data) else { return }

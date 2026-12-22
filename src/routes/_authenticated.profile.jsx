@@ -1,41 +1,77 @@
-import DriverReturnBar from '@/components/shell/DriverReturnBar';
-import { useEffect, useState } from 'react';
-import { CarFront, ChevronRight } from 'lucide-react';
-import Link from '@/lib/archive-navigation';
-import { apiFetch } from '@/lib/archive-fetch';
-import {createFileRoute} from '@tanstack/react-router';
-import RiderLayout from '@/components/RiderLayout';
-'use client';
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Car, Clock, CreditCard, FileText, HelpCircle, Info, LogOut, ReceiptText, ShieldCheck, Star } from "lucide-react";
+import RiderLayout from "@/components/RiderLayout";
+import DriverReturnBar from "@/components/shell/DriverReturnBar";
+import MenuCard from "@/components/shell/MenuCard";
+import ProfileCard, { PersonalDataCard } from "@/components/profile/ProfileCard";
+import PersonalSupport from "@/components/profile/PersonalSupport";
+import RiderCardsSection from "@/components/wallet/RiderCardsSection";
+import UnpaidBalanceCard from "@/components/ride/UnpaidBalanceCard";
+import Modal from "@/components/ui/Modal";
+import { Avatar } from "@/components/ui/bits";
+import { apiFetch } from "@/lib/archive-fetch";
+import { signOut, useSession } from "@/lib/archive-auth";
 
-import ProfileCard from '@/components/profile/ProfileCard';
-
-function DriverApplicationLink() {
-  const [canDrive, setCanDrive] = useState(null);
-  useEffect(() => {
-    let ignore = false;
-    apiFetch("/api/users/me").then(async (res) => {
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!ignore) setCanDrive(data.user?.canDrive === true || data.user?.role === "driver");
-    }).catch(() => {});
-    return () => { ignore = true; };
-  }, []);
-  if (canDrive !== false) return null;
-  return <Link href="/become-driver" className="sd-become-driver-menu-link">
-    <CarFront size={21} aria-hidden="true" />
-    <span>Devenir chauffeur <small>Rejoindre StrasDrive</small></span>
-    <ChevronRight size={20} aria-hidden="true" />
-  </Link>;
-}
+const PANELS = {
+  profile: ["Mon profil", () => <ProfileCard only />],
+  cards: ["Cartes bancaires", () => <RiderCardsSection />],
+  debts: ["Solde à régulariser", () => <UnpaidBalanceCard showEmpty />],
+  support: ["Assistance StrasDrive", () => <PersonalSupport alwaysOpen />],
+  data: ["Mes données personnelles", () => <PersonalDataCard support={false} />],
+};
 
 function RiderProfilePage() {
+  const { data: session } = useSession();
+  const [loaded, setLoaded] = useState(null);
+  const [panel, setPanel] = useState(null);
+  // Relu à chaque retour sur le menu : nom, photo et note à jour.
+  useEffect(() => {
+    if (panel) return undefined;
+    let ignore = false;
+    apiFetch("/api/users/me?view=rider")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!ignore) setLoaded(data.user);
+      })
+      .catch(() => {});
+    return () => { ignore = true; };
+  }, [panel]);
+  const user = loaded || session?.user || {};
+  const [title, Content] = PANELS[panel] || [];
   return (
-    <div className="content-pad" style={{ maxWidth: 640 }}>
-      <h1 className="page-title">Menu</h1>
-      <p className="page-sub mb-6">Les informations de votre compte</p>
-      <DriverReturnBar/>
-      <DriverApplicationLink />
-      <ProfileCard />
+    <div className="content-pad rider-menu-page">
+      <button type="button" className="drv-hero-card driver-profile-open" onClick={() => setPanel("profile")} aria-label="Voir et modifier mon profil">
+        <Avatar name={user.name || ""} src={user.avatar || ""} size="lg" />
+        <div className="drv-hero-info">
+          <h1>{user.name || "Mon compte"}</h1>
+          <p className="drv-hero-vehicle">Voir et modifier mon profil</p>
+        </div>
+        <div className="drv-hero-rating">
+          <Star size={14} fill="currentColor" />
+          <span>{Number(user.rating?.average || 5).toFixed(2).replace(".", ",")}</span>
+        </div>
+      </button>
+      <DriverReturnBar />
+      <nav className="drv-menu-cards" aria-label="Menu client">
+        {loaded && loaded.canDrive !== true && loaded.role !== "driver" && (
+          <MenuCard icon={Car} title="Devenir chauffeur" text="Rejoindre StrasDrive" href="/become-driver" highlighted />
+        )}
+        <MenuCard icon={Clock} title="Mes courses" text="Historique et reçus" href="/rides" />
+        <MenuCard icon={CreditCard} title="Cartes bancaires" text="Ajouter ou supprimer une carte" onClick={() => setPanel("cards")} />
+        <MenuCard icon={ReceiptText} title="Solde à régulariser" text="Frais en attente de paiement" onClick={() => setPanel("debts")} />
+        <MenuCard icon={HelpCircle} title="Assistance StrasDrive" text="Mes demandes et réclamations" onClick={() => setPanel("support")} />
+        <MenuCard icon={ShieldCheck} title="Mes données personnelles" text="Télécharger ou supprimer mon compte" onClick={() => setPanel("data")} />
+        <MenuCard icon={FileText} title="Conditions d’utilisation" text="Règles, prix et annulation" href="/terms" />
+        <MenuCard icon={Info} title="Mentions légales" text="Informations sur StrasDrive" href="/mentions-legales" />
+      </nav>
+      <button type="button" className="rider-menu-logout" onClick={() => signOut({ callbackUrl: "/" })}>
+        <LogOut size={16} aria-hidden="true" /> Se déconnecter
+      </button>
+      <Modal open={Boolean(panel)} onClose={() => setPanel(null)} title={title} maxWidth={560}>
+        {Content ? <Content /> : null}
+      </Modal>
     </div>
   );
 }

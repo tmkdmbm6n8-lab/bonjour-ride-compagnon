@@ -201,6 +201,7 @@ private struct ModalPill: ButtonStyle {
             .overlay(Capsule().stroke(outlined ? Color.white.opacity(0.18) : Color.clear, lineWidth: 1.2))
             .clipShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
+            .tapSound(configuration.isPressed)
     }
 }
 
@@ -450,7 +451,7 @@ struct DriverIdleView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.danger.opacity(0.5), lineWidth: 1))
                     .shadow(color: Color.black.opacity(0.45), radius: 10, y: 4)
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(TapStyle())
             .padding(.horizontal, 24).padding(.top, 12)
             .transition(.opacity)
             .task(id: model.error) {
@@ -632,7 +633,7 @@ struct DriverIdleView: View {
                 if model.busy { ProgressView().tint(.black) } else { Text("GO").font(.system(size: 16, weight: .heavy)).tracking(1).foregroundColor(.black) }
             }
             .frame(width: 130, height: 90).offset(y: -8)
-        }.disabled(model.busy)
+        }.buttonStyle(PlainButtonStyle()).disabled(model.busy)
     }
 
     private var stripColor: Color { Color(sd: 0x141416) }
@@ -658,7 +659,7 @@ struct DriverIdleView: View {
                 .padding(.horizontal, 18).frame(minHeight: 64).frame(maxWidth: .infinity)
                 .background(WaveSweep())
                 .contentShape(Rectangle())
-            }.buttonStyle(PlainButtonStyle())
+            }.buttonStyle(TapStyle())
             VStack(spacing: 10) {
                 Circle().fill(Theme.ok).frame(width: 7, height: 7).padding(.top, 14)
                 Text("Prêt pour votre prochaine course").font(.system(size: 15, weight: .medium)).foregroundColor(.white)

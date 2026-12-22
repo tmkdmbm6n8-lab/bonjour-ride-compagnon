@@ -11,7 +11,6 @@ import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -138,7 +137,7 @@ fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Bo
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(shape).background(Theme.card).border(1.dp, if (highlighted) Color.White.copy(alpha = 0.6f) else Theme.cardLine, shape)
-            .clickable { NativeSound.play("ui-click"); onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (highlighted) Color.White else Color.White.copy(alpha = 0.11f)), contentAlignment = Alignment.Center) {

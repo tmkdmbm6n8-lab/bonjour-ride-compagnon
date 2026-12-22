@@ -33,6 +33,7 @@ struct NativeRootView: View {
             }
         }
         .environmentObject(session)
+        .buttonStyle(TapStyle())
         .preferredColorScheme(.dark)
         .accentColor(Theme.accent)
         .onAppear {

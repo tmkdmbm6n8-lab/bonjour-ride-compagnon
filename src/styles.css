@@ -12919,3 +12919,54 @@ body:has(.mobile-ride-chat input:focus) {
 .drv-emergency { display: flex; align-items: center; gap: 14px; padding: 18px; border-radius: 18px; background: #c93a3a; color: #fff; }
 .drv-emergency strong { display: block; font-size: 17px; }
 .drv-emergency small { font-size: 13.5px; opacity: 0.85; }
+
+/* Accueil client : adresses en haut de la carte, véhicules en liste, place du chauffeur. */
+.shell-rider .rider-trip-card { position: fixed; z-index: 44; top: calc(max(10px, env(safe-area-inset-top)) + 2px); left: 12px; right: 12px; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border: 1px solid #2f2f33; border-radius: 18px; background: #000; color: #fff; }
+.rider-trip-card > div { flex: 1; min-width: 0; }
+.rider-trip-card button:not(.close-control), .rider-trip-card p { margin: 0; }
+.rider-trip-card > div > * { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 32px; padding: 0; border: 0; background: none; color: #fff; font-size: 14.5px; text-align: left; }
+.rider-trip-card > div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rider-trip-card i { flex: none; width: 9px; height: 9px; }
+.rider-trip-card i.from { border-radius: 50%; background: #3fbf87; }
+.rider-trip-card i.to { border-radius: 2px; background: #ff5c5c; }
+.shell-rider .rider-trip-panel.is-choosing { display: flex; flex-direction: column; overflow: hidden; }
+.shell-rider .rider-trip-panel.is-choosing > .rider-booking-card { flex: 0 1 auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px !important; border: 1px solid #2f2f33; border-radius: 22px; background: #000 !important; overflow: hidden; }
+.rider-choice-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.rider-choice-scroll::-webkit-scrollbar { display: none; }
+.rider-vehicle-line { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; padding: 0 12px; border: 1.5px solid transparent; border-radius: 16px; background: none; color: #fff; text-align: left; }
+.rider-vehicle-line[aria-checked="true"] { border-color: #fff; background: #1a1a1d; }
+.rider-vehicle-line.is-empty { opacity: 0.55; }
+.rider-vehicle-line > svg { flex: none; }
+.rider-vehicle-line > span:nth-child(2) { flex: 1; min-width: 0; }
+.rider-vehicle-line strong { display: block; font-size: 16px; font-weight: 700; }
+.rider-vehicle-line small, .rider-vehicle-line s { display: block; margin-top: 2px; color: #a4a9b4; font-size: 13px; }
+.rider-vehicle-price { flex: none; text-align: right; }
+.rider-choice-details { display: grid; gap: 5px; padding: 8px 8px 0; }
+.rider-choice-details p { margin: 0; color: #a4a9b4; font-size: 12px; line-height: 1.4; }
+.rider-choice-details p.is-strong { color: #fff; }
+.rider-pay-line { display: flex; flex: none; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 14px; border: 0; border-radius: 14px; background: #141416; color: #fff; font-size: 15px; font-weight: 600; text-align: left; }
+.rider-pay-line > span { flex: 1; }
+.rider-pay-line > svg:last-child { color: #a4a9b4; transition: transform 0.2s; }
+.rider-pay-line > svg.is-open { transform: rotate(90deg); }
+.is-choosing .rider-book-button { flex: none; margin: 0; }
+.is-choosing .rider-legal-line { flex: none; margin: 0; font-size: 11.5px; }
+.rider-vehicle-line:focus-visible, .rider-pay-line:focus-visible, .rider-search-cancel:focus-visible, .rider-trip-card button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.shell-rider .rider-search-card { padding: 12px; border: 1px solid #2f2f33; border-radius: 22px; background: #000 !important; text-align: center; }
+.rider-search-card h3 { margin: 16px 0 4px; color: #fff; font-size: 17px; font-weight: 700; }
+.rider-search-cancel { width: 100%; min-height: 46px; border: 0; background: none; color: #a4a9b4; font-size: 15.5px; font-weight: 600; }
+.rider-driver-slot { display: flex; align-items: center; gap: 13px; padding: 14px; border-radius: 16px; background: #141416; }
+.rider-driver-slot > span { display: grid; flex: 1; gap: 10px; }
+.rider-driver-slot i { display: block; height: 12px; border-radius: 99px; background: linear-gradient(100deg, #242428 35%, #4a4a50 50%, #242428 65%) 0 0 / 300% 100%; animation: rider-shimmer 1.6s linear infinite; }
+.rider-driver-slot i.is-round { flex: none; width: 56px; height: 56px; border-radius: 50%; }
+.rider-driver-slot i.is-plate { flex: none; width: 62px; height: 28px; border-radius: 8px; }
+@keyframes rider-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .rider-driver-slot i { animation: none; } }
+.shell-rider .rider-active-card > .rider-active-driver:first-child { padding: 14px; border-radius: 16px; background: #141416; }
+@media (max-width: 900px) {
+  .shell-rider .rider-workspace > .rider-trip-panel.is-choosing { max-height: calc(100dvh - 86px - env(safe-area-inset-bottom) - max(10px, env(safe-area-inset-top)) - 200px) !important; min-height: 330px; padding-bottom: 0; }
+}
+@media (min-width: 901px) {
+  .shell-rider .rider-trip-card { position: absolute; top: 16px; left: auto; right: 16px; width: 360px; }
+}
+.rider-menu-page { max-width: 640px; }
+.rider-menu-logout { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 28px auto 12px; padding: 14px 36px; border: 1px solid rgba(255, 92, 92, 0.35); border-radius: 99px; background: rgba(255, 92, 92, 0.1); color: #ff5c5c; font-size: 15px; font-weight: 500; }

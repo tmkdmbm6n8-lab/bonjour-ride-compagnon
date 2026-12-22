@@ -1,9 +1,9 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.foundation.clickable as foundationClickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -156,7 +156,7 @@ fun GoldButton(
             .clip(shape)
             .background(brush)
             .then(if (!filled) Modifier.border(1.dp, if (danger) Theme.danger.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.12f), shape) else Modifier)
-            .clickable(interactionSource = source, indication = null, enabled = enabled && !loading) {
+            .foundationClickable(interactionSource = source, indication = null, enabled = enabled && !loading) {
                 NativeSound.play("ui-click"); onClick()
             }
             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -300,7 +300,13 @@ fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent() }
 }
 
-fun Modifier.tap(onClick: () -> Unit): Modifier = clickable(interactionSource = null, indication = null, onClick = onClick)
+/** Appui avec le son du site : remplace « clickable » dans toute l'interface native. */
+fun Modifier.clickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = silentClickable(enabled) { NativeSound.play("ui-click"); onClick() }
+
+/** Boutons qui ont leur propre son (accepter, refuser, en ligne, fermer). */
+fun Modifier.silentClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = foundationClickable(enabled = enabled, onClick = onClick)
+
+fun Modifier.tap(onClick: () -> Unit): Modifier = foundationClickable(interactionSource = null, indication = null, onClick = onClick)
 
 // MARK: Pile de navigation (équivalent de NavigationView / NavigationLink)
 
@@ -383,7 +389,7 @@ fun FullSheet(onDismiss: () -> Unit, title: String? = null, content: @Composable
 
 @Composable
 fun CloseCircle(onClick: () -> Unit, size: Dp = 36.dp, bg: Color = Color.White.copy(alpha = 0.1f)) {
-    Box(Modifier.size(size).clip(CircleShape).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(bg).silentClickable { NativeSound.play("offer-dismissed"); onClick() }, contentAlignment = Alignment.Center) {
         Icon(Icons.Filled.Close, "Fermer", tint = Theme.text, modifier = Modifier.size(size * 0.5f))
     }
 }
@@ -455,7 +461,8 @@ fun WebTabHost(tabs: List<WebTab>, pages: List<@Composable () -> Unit>, selected
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
                         .background(if (on && !driver) rgb(0xFFFFFF, 0.10f) else Color.Transparent)
-                        .clickable(interactionSource = null, indication = null) {
+                        .foundationClickable(interactionSource = null, indication = null) {
+                            NativeSound.play("ui-click")
                             if (!visited.contains(i)) visited.add(i)
                             sel.intValue = i
                         },

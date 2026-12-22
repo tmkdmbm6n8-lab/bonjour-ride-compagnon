@@ -89,7 +89,7 @@ struct WebButton: View {
     var busy = false
     let action: () -> Void
     var body: some View {
-        Button(action: { NativeSound.play("ui-click"); action() }) {
+        Button(action: action) {
             HStack(spacing: 8) {
                 if busy { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: primary ? .black : .white)) }
                 else {
@@ -112,7 +112,7 @@ struct WebButton: View {
                 if !primary { RoundedRectangle(cornerRadius: 12).stroke(danger ? Color(sd: 0xFF5C5C, alpha: 0.4) : Color.white.opacity(0.12), lineWidth: 1) }
             })
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(TapStyle())
         .disabled(busy)
     }
 }
@@ -136,7 +136,7 @@ struct WebSquareIcon: View {
                 .background(WebTheme.stone)
                 .clipShape(circle ? SDShape(Circle()) : SDShape(RoundedRectangle(cornerRadius: 14)))
                 .overlay((circle ? SDShape(Circle()) : SDShape(RoundedRectangle(cornerRadius: 14))).stroke(circle ? WebTheme.cardLine : Color.white.opacity(0.1), lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 }
 
@@ -199,7 +199,7 @@ struct WebInputBox: View {
             .background(Color(sd: 0x1A1A1D))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 }
 
@@ -252,7 +252,7 @@ struct SDTabBar: View {
                     .frame(maxWidth: .infinity)
                     .background(rider && on ? RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.10)) : nil)
                 }
-                .buttonStyle(PlainButtonStyle())
+                .buttonStyle(TapStyle())
             }
         }
         .padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 4)
@@ -328,7 +328,7 @@ struct WebDriverMenuView: View {
                 .background(Color(sd: 0x141416, alpha: 0.7))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
-            }.buttonStyle(PlainButtonStyle())
+            }.buttonStyle(TapStyle())
 
             WebButton(title: "Passer en mode Passager", icon: "arrow.left.arrow.right") { session.setDriverMode(false) }
             // 5 appuis rapides : journal de l'app (comme avant).
@@ -341,15 +341,15 @@ struct WebDriverMenuView: View {
                 }
                 .sheet(isPresented: $logsOpen) { AppLogView() }
             VStack(spacing: 10) {
-                if fleetRole == "invited" { menuCard("envelope.badge", "Vous avez reçu une invitation de flotte", "Appuyez pour rejoindre ou refuser", highlighted: true) { push = "fleet" } }
-                menuCard("crown", "StrasDrive Gold", "Gérer mon abonnement") { push = "gold" }
-                menuCard("creditcard", "Portefeuille & Virements", "Solde et retraits automatiques") { push = "wallet" }
-                menuCard("slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS") { push = "prefs" }
-                menuCard("car", "Véhicule & Documents", "Agrément et assurance") { push = "docs" }
-                if fleetRole == "driver" { menuCard("person.2", "Gérer la flotte", "Véhicules, documents et gérant") { push = "fleet" } }
-                menuCard("doc.text", "Feuille de route VTC", "Registre officiel de la journée") { push = "waybill" }
-                menuCard("questionmark.circle", "Assistance StrasDrive", "Questions fréquentes et messages") { push = "support" }
-                menuCard("checkmark.shield", "Sécurité & Charte", "Urgences, conseils et règles VTC") { push = "safety" }
+                if fleetRole == "invited" { MenuCard("envelope.badge", "Vous avez reçu une invitation de flotte", "Appuyez pour rejoindre ou refuser", highlighted: true) { push = "fleet" } }
+                MenuCard("crown", "StrasDrive Gold", "Gérer mon abonnement") { push = "gold" }
+                MenuCard("creditcard", "Portefeuille & Virements", "Solde et retraits automatiques") { push = "wallet" }
+                MenuCard("slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS") { push = "prefs" }
+                MenuCard("car", "Véhicule & Documents", "Agrément et assurance") { push = "docs" }
+                if fleetRole == "driver" { MenuCard("person.2", "Gérer la flotte", "Véhicules, documents et gérant") { push = "fleet" } }
+                MenuCard("doc.text", "Feuille de route VTC", "Registre officiel de la journée") { push = "waybill" }
+                MenuCard("questionmark.circle", "Assistance StrasDrive", "Questions fréquentes et messages") { push = "support" }
+                MenuCard("checkmark.shield", "Sécurité & Charte", "Urgences, conseils et règles VTC") { push = "safety" }
             }
             // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
             HStack {
@@ -363,7 +363,7 @@ struct WebDriverMenuView: View {
                     .padding(.horizontal, 36).padding(.vertical, 14)
                     .background(Capsule().fill(Color(sd: 0xFF5C5C, alpha: 0.10)))
                     .overlay(Capsule().stroke(Color(sd: 0xFF5C5C, alpha: 0.35), lineWidth: 1))
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(TapStyle())
                 Spacer()
             }.padding(.top, 18)
         }
@@ -382,10 +382,17 @@ struct WebDriverMenuView: View {
             }
         }
     }
+}
 
-    /// Une option par ligne : icône, titre, explication.
-    private func menuCard(_ icon: String, _ title: String, _ subtitle: String, highlighted: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button { NativeSound.play("ui-click"); action() } label: {
+/// Une option par ligne : icône, titre, explication (menus chauffeur et client).
+struct MenuCard: View {
+    let icon: String, title: String, subtitle: String, highlighted: Bool
+    let action: () -> Void
+    init(_ icon: String, _ title: String, _ subtitle: String, highlighted: Bool = false, _ action: @escaping () -> Void) {
+        self.icon = icon; self.title = title; self.subtitle = subtitle; self.highlighted = highlighted; self.action = action
+    }
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: icon).font(.system(size: 17)).foregroundColor(highlighted ? .black : .white)
                     .frame(width: 40, height: 40)
@@ -402,7 +409,7 @@ struct WebDriverMenuView: View {
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(highlighted ? Color.white.opacity(0.6) : WebTheme.cardLine, lineWidth: 1))
             .contentShape(Rectangle())
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 }
 
@@ -489,7 +496,7 @@ struct WebEarningsView: View {
                                 .background(Circle().fill(on ? Color(sd: 0xFFFFFF, alpha: 0.15) : Color.clear))
                                 .overlay(Circle().stroke(on ? Color(sd: 0xFFFFFF) : Color.clear, lineWidth: 1))
                         }.frame(maxWidth: .infinity)
-                    }.buttonStyle(PlainButtonStyle())
+                    }.buttonStyle(TapStyle())
                 }
             }.frame(height: 64).padding(.top, 14)
         }
@@ -502,7 +509,7 @@ struct WebEarningsView: View {
         HStack(spacing: 10) {
             stat("Temps de connexion", WebEarningsView.work(selected?.d("onlineSeconds") ?? week.d("onlineSeconds")))
             stat("Courses", "\(selected?.i("trips") ?? week.i("trips"))")
-            Button { push = "ratings" } label: { stat("Note chauffeur", String(format: "%.2f", d.o("stats").d("averageRating", 5))) }.buttonStyle(PlainButtonStyle())
+            Button { push = "ratings" } label: { stat("Note chauffeur", String(format: "%.2f", d.o("stats").d("averageRating", 5))) }.buttonStyle(TapStyle())
         }
 
         let comps = d.a("cancellationCompensations")
@@ -551,7 +558,7 @@ struct WebEarningsView: View {
             }
             .padding(18).background(WebTheme.stone).clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
         Button { push = "wallet" } label: {
             HStack(spacing: 10) {
                 Image(systemName: "play.fill").font(.system(size: 11)).foregroundColor(.white)
@@ -560,14 +567,14 @@ struct WebEarningsView: View {
             }
             .padding(18).background(WebTheme.stone).clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 
     private func circle(_ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(Color(sd: 0xFFFFFF))
                 .frame(width: 38, height: 38).background(Circle().fill(Color(sd: 0x242428)))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 
     private func stat(_ label: String, _ value: String) -> some View {
@@ -638,7 +645,7 @@ struct WebInboxView: View {
                     }
                     .padding(16).background(Color(sd: 0x1A1A1D)).clipShape(RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.warning.opacity(0.45), lineWidth: 1))
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(TapStyle())
             }
             if !error.isEmpty { ErrorText(message: error); WebButton(title: "Réessayer", full: false) { tick += 1 } }
             if threads == nil && error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
@@ -649,7 +656,7 @@ struct WebInboxView: View {
                     Button { compose = true } label: {
                         Text("Écrire à l'administration").font(.system(size: 14, weight: .semibold)).foregroundColor(WebTheme.page)
                             .padding(.horizontal, 18).padding(.vertical, 10).background(Capsule().fill(WebTheme.accent))
-                    }.buttonStyle(PlainButtonStyle())
+                    }.buttonStyle(TapStyle())
                 }.frame(maxWidth: .infinity).padding(.top, 40)
             }
             ForEach(Array((threads ?? []).enumerated()), id: \.offset) { _, t in
@@ -743,7 +750,7 @@ struct WebInboxView: View {
             .background(unread ? Color(sd: 0x1A1A1D) : WebTheme.stone)
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .overlay(RoundedRectangle(cornerRadius: 24).stroke(unread ? Color(sd: 0xFFFFFF, alpha: 0.35) : WebTheme.cardLine, lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 }
 
@@ -814,7 +821,7 @@ struct WebConversationView: View {
                             .foregroundColor(WebTheme.page).padding(.horizontal, 16).frame(height: 52)
                             .background(RoundedRectangle(cornerRadius: 14).fill(WebTheme.accent))
                         }
-                        .buttonStyle(PlainButtonStyle())
+                        .buttonStyle(TapStyle())
                         .disabled(sending || text.trimmingCharacters(in: .whitespaces).isEmpty || (compose && subject.isEmpty))
                         .opacity(sending || text.trimmingCharacters(in: .whitespaces).isEmpty || (compose && subject.isEmpty) ? 0.5 : 1)
                     }.padding(16)
@@ -885,7 +892,7 @@ struct WebDriverReservationsView: View {
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x242428) : WebTheme.stone))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? plain : Color.white.opacity(0.12), lineWidth: 1))
-                    }.buttonStyle(PlainButtonStyle())
+                    }.buttonStyle(TapStyle())
                 }
             }
             Text("VOS PROCHAINES COURSES").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 6)
@@ -1227,7 +1234,7 @@ struct WebTrafficView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(RoundedRectangle(cornerRadius: 20).fill(on ? Color(sd: 0x242428) : Color.clear))
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(TapStyle())
             }
         }
         .padding(5).background(RoundedRectangle(cornerRadius: 24).fill(WebTheme.stone))
@@ -1246,7 +1253,7 @@ struct WebTrafficView: View {
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0x1A1A1D) : WebTheme.stone))
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color(sd: 0xFFFFFF, alpha: 0.45) : Color.white.opacity(0.08), lineWidth: 1))
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(TapStyle())
             }
         }
         if !changes.isEmpty {
@@ -1259,7 +1266,7 @@ struct WebTrafficView: View {
                     Button { selected = c } label: {
                         Text(["\(c.s("number")) · \(c.s("city")) · \(c.s("statusText"))", c.s("estimated").isEmpty ? nil : clock(c.s("estimated")), c.s("platform").isEmpty ? nil : "voie \(c.s("platform"))"].compactMap { $0 }.joined(separator: " · "))
                             .font(.system(size: 13.5)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(PlainButtonStyle())
+                    }.buttonStyle(TapStyle())
                 }
             }
             .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0xFFFFFF, alpha: 0.08)))
@@ -1296,14 +1303,14 @@ struct WebTrafficView: View {
                                 .font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
                         }
                     }.padding(14)
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(TapStyle())
                 Button {
                     saved = isSaved ? saved.filter { $0 != item.s("id") } : Array((saved + [item.s("id")]).suffix(300))
                     UserDefaults.standard.set(saved, forKey: savedKey)
                 } label: {
                     Image(systemName: isSaved ? "bookmark.fill" : "bookmark").font(.system(size: 14)).foregroundColor(isSaved ? WebTheme.accent : Color(sd: 0xA4A9B4))
                         .frame(width: 36, height: 36).background(Circle().fill(isSaved ? Color(sd: 0xFFFFFF, alpha: 0.15) : Color.white.opacity(0.05)))
-                }.buttonStyle(PlainButtonStyle()).padding(.trailing, 10)
+                }.buttonStyle(TapStyle()).padding(.trailing, 10)
             }
             .background(RoundedRectangle(cornerRadius: 18).fill(WebTheme.stone))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(WebTheme.cardLine, lineWidth: 1))
@@ -1497,7 +1504,7 @@ struct WebTransportView: View {
                     .foregroundColor(showMine ? accent : .white).frame(maxWidth: .infinity).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 14).fill(showMine ? accent.opacity(0.15) : WebTheme.stone))
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(showMine ? accent : Color.white.opacity(0.1), lineWidth: 1))
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(TapStyle())
                 if showMine {
                     if resLoading { Text("Chargement des réservations…").font(.system(size: 13.6)).foregroundColor(Theme.muted) }
                     ErrorText(message: resError)
@@ -1585,7 +1592,7 @@ struct WebTransportView: View {
                     Spacer()
                     Image(systemName: open ? "chevron.up" : "chevron.down").foregroundColor(Color(sd: 0xA4A9B4))
                 }.padding(.horizontal, 18).padding(.vertical, 16)
-            }.buttonStyle(PlainButtonStyle())
+            }.buttonStyle(TapStyle())
             if open {
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {
@@ -1596,14 +1603,14 @@ struct WebTransportView: View {
                                     .frame(maxWidth: .infinity, minHeight: 40)
                                     .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x1A1A1D) : WebTheme.page))
                                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color(sd: 0xFFFFFF, alpha: 0.45) : Color.white.opacity(0.1), lineWidth: 1))
-                            }.buttonStyle(PlainButtonStyle())
+                            }.buttonStyle(TapStyle())
                         }
                     }
                     if board == nil && boardError.isEmpty { Text(kind == "flight" ? "Chargement des vols…" : "Chargement des trains…").font(.system(size: 13.6)).foregroundColor(Theme.muted) }
                     ErrorText(message: boardError)
                     if board != nil && shown.isEmpty { Text(kind == "flight" ? "Aucun vol répertorié pour le moment." : "Aucun train répertorié pour le moment.").font(.system(size: 13.6)).foregroundColor(Theme.muted).padding(.vertical, 10) }
                     ForEach(Array(shown.enumerated()), id: \.offset) { _, item in
-                        Button { select(item, proxy) } label: { transportRow(item) }.buttonStyle(PlainButtonStyle())
+                        Button { select(item, proxy) } label: { transportRow(item) }.buttonStyle(TapStyle())
                     }
                 }.padding([.horizontal, .bottom], 14)
             }
@@ -1659,7 +1666,7 @@ struct WebTransportView: View {
                             .foregroundColor(.white).padding(.horizontal, 14).padding(.vertical, 10)
                             .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
-                    }.buttonStyle(PlainButtonStyle())
+                    }.buttonStyle(TapStyle())
                 }
                 WebInputBox(icon: "mappin.and.ellipse", value: pickup?.address ?? "", placeholder: "Ex : 12 rue du Dôme, Strasbourg") { picking = "pickup" }
             }
@@ -1726,7 +1733,7 @@ struct WebTransportView: View {
                 else { RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)) }
             })
             .overlay(Group { if !on { RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1) } })
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 
     private func locate() {
@@ -1874,22 +1881,17 @@ struct WebRecurringView: View {
 struct WebRiderMenuView: View {
     @EnvironmentObject var session: Session
     @State private var user: JSON?
-    @State private var editing = false
-    @State private var name = ""
-    @State private var phone = ""
-    @State private var email = ""
-    @State private var saving = false
     @State private var error = ""
     @State private var confirmSignOut = false
     @State private var push: String?
-    @State private var pickPhoto = false
-    @State private var uploading = false
     @State private var taps = 0
     @State private var lastTap = Date.distantPast
     @State private var logsOpen = false
 
     var body: some View {
-        WebScreen(rider: true, links: AnyView(Group {
+        let u = user ?? session.user
+        return WebScreen(rider: true, links: AnyView(Group {
+            NavigationLink(destination: RiderAccountView(), tag: "account", selection: $push) { EmptyView() }
             NavigationLink(destination: BecomeDriverView(), tag: "become", selection: $push) { EmptyView() }
             NavigationLink(destination: SupportView(), tag: "support", selection: $push) { EmptyView() }
             NavigationLink(destination: PrivacyView(), tag: "privacy", selection: $push) { EmptyView() }
@@ -1897,63 +1899,95 @@ struct WebRiderMenuView: View {
             NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: DebtsView(), tag: "debts", selection: $push) { EmptyView() }
         })) {
-            VStack(alignment: .leading, spacing: 4) {
-                // 5 appuis rapides sur « Menu » : journal de l'app.
-                WebTitle(text: "Menu", rider: true)
-                    .onTapGesture {
-                        let now = Date()
-                        taps = now.timeIntervalSince(lastTap) < 1.2 ? taps + 1 : 1
-                        lastTap = now
-                        if taps >= 5 { taps = 0; logsOpen = true }
+            Button { push = "account" } label: {
+                HStack(spacing: 14) {
+                    WebAvatar(name: u.s("name"), url: u.s("avatar"))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(u.s("name", "Mon compte")).font(.system(size: 18, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        Text("Voir et modifier mon profil").font(.system(size: 13)).foregroundColor(WebTheme.grey).lineLimit(1)
                     }
-                    .sheet(isPresented: $logsOpen) { AppLogView() }
-                Text("Les informations de votre compte").font(.system(size: 15.2)).foregroundColor(WebTheme.slate)
-            }
-            if session.canDrive { WebButton(title: "Passer en mode Chauffeur", icon: "arrow.left.arrow.right") { session.setDriverMode(true) } }
-            // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
-            if let u = user, !session.canDrive, u.s("role") != "driver" {
-                Button { push = "become" } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "car.side").font(.system(size: 20)).foregroundColor(Color(sd: 0xFFFFFF))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Devenir chauffeur").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                            Text("Rejoindre StrasDrive").font(.system(size: 13)).foregroundColor(Color(sd: 0xA4A9B4))
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundColor(.white)
+                    Spacer()
+                    HStack(spacing: 6) {
+                        Image(systemName: "star.fill").font(.system(size: 12))
+                        Text(String(format: "%.2f", u.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ",")).font(.system(size: 13, weight: .bold))
                     }
-                    .padding(18)
-                    .background(LinearGradient(colors: [Color(sd: 0x1A1A1D), Color(sd: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0xFFFFFF, alpha: 0.45), lineWidth: 1))
-                }.buttonStyle(PlainButtonStyle())
-            }
-            ErrorText(message: error)
-            if let u = user { profileCard(u) } else { ProgressView().frame(maxWidth: .infinity) }
-            WebCard {
-                WebButton(title: "Mes demandes et réclamations", full: false) { push = "support" }
-                Text("Mes données personnelles").font(.system(size: 13.6, weight: .bold)).foregroundColor(.white).padding(.top, 18)
-                Text("Téléchargez une copie de vos données ou supprimez définitivement votre compte. Détails dans la politique de confidentialité.")
-                    .font(.system(size: 12)).foregroundColor(WebTheme.slate).padding(.top, 4)
-                    .onTapGesture { if let u = URL(string: "https://strasdrive.fr/privacy") { UIApplication.shared.open(u) } }
-                WebButton(title: "Télécharger mes données", icon: "square.and.arrow.down", full: false) { push = "privacy" }.padding(.top, 16)
-                Button("Supprimer mon compte") { push = "privacy" }.font(.system(size: 13.6, weight: .semibold)).foregroundColor(WebTheme.slate).padding(.top, 12)
-            }
-            VStack(spacing: 0) {
-                link("Mes courses") { push = "rides" }
-                link("Portefeuille") { push = "wallet" }
-                link("Solde à régulariser") { push = "debts" }
-                link("Conditions d’utilisation") { if let u = URL(string: "https://strasdrive.fr/terms") { UIApplication.shared.open(u) } }
-                link("Mentions légales") { if let u = URL(string: "https://strasdrive.fr/mentions-legales") { UIApplication.shared.open(u) } }
-            }
-            Button { confirmSignOut = true } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                    Text("Se déconnecter").font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white).padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
                 }
-                .foregroundColor(Color(sd: 0xFF5C5C)).frame(maxWidth: .infinity, minHeight: 52)
-                .background(Capsule().fill(Color(sd: 0x1A1A1D)))
-            }.buttonStyle(PlainButtonStyle())
+                .padding(16).frame(minHeight: 94)
+                .background(Color(sd: 0x141416, alpha: 0.7))
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
+                .contentShape(Rectangle())
+            }.buttonStyle(TapStyle())
+            if session.canDrive { WebButton(title: "Passer en mode Chauffeur", icon: "arrow.left.arrow.right") { session.setDriverMode(true) } }
+            // 5 appuis rapides : journal de l'app.
+            Text("MON ESPACE").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 10)
+                .onTapGesture {
+                    let now = Date()
+                    taps = now.timeIntervalSince(lastTap) < 1.2 ? taps + 1 : 1
+                    lastTap = now
+                    if taps >= 5 { taps = 0; logsOpen = true }
+                }
+                .sheet(isPresented: $logsOpen) { AppLogView() }
+            ErrorText(message: error)
+            // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
+            VStack(spacing: 10) {
+                if user != nil && !session.canDrive && u.s("role") != "driver" {
+                    MenuCard("car", "Devenir chauffeur", "Rejoindre StrasDrive", highlighted: true) { push = "become" }
+                }
+                MenuCard("clock.arrow.circlepath", "Mes courses", "Historique et reçus") { push = "rides" }
+                MenuCard("creditcard", "Portefeuille", "Solde, recharge et cartes bancaires") { push = "wallet" }
+                MenuCard("eurosign.circle", "Solde à régulariser", "Frais en attente de paiement") { push = "debts" }
+                MenuCard("questionmark.circle", "Assistance StrasDrive", "Mes demandes et réclamations") { push = "support" }
+                MenuCard("lock.shield", "Mes données personnelles", "Télécharger ou supprimer mon compte") { push = "privacy" }
+                MenuCard("doc.text", "Conditions d’utilisation", "Règles, prix et annulation") { web("terms") }
+                MenuCard("building.columns", "Mentions légales", "Informations sur StrasDrive") { web("mentions-legales") }
+            }
+            HStack {
+                Spacer()
+                Button { confirmSignOut = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "rectangle.portrait.and.arrow.right").font(.system(size: 15))
+                        Text("Se déconnecter").font(.system(size: 15, weight: .medium))
+                    }
+                    .foregroundColor(Color(sd: 0xFF5C5C)).padding(.horizontal, 36).padding(.vertical, 14)
+                    .background(Capsule().fill(Color(sd: 0xFF5C5C, alpha: 0.10)))
+                    .overlay(Capsule().stroke(Color(sd: 0xFF5C5C, alpha: 0.35), lineWidth: 1))
+                }.buttonStyle(TapStyle())
+                Spacer()
+            }.padding(.top, 18)
+        }
+        // Relu à chaque retour sur le menu : nom, photo et note à jour.
+        .task(id: push) {
+            guard push == nil else { return }
+            do { user = try await NativeAPI.shared.call("GET", "/users/me?view=rider").o("user"); error = "" } catch { if user == nil { self.error = error.localizedDescription } }
+        }
+        .alert(isPresented: $confirmSignOut) {
+            Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
+        }
+    }
+
+    private func web(_ page: String) { if let u = URL(string: "https://strasdrive.fr/\(page)") { UIApplication.shared.open(u) } }
+}
+
+/// Profil du client : photo, nom, téléphone et e-mail.
+struct RiderAccountView: View {
+    @EnvironmentObject var session: Session
+    @State private var user: JSON?
+    @State private var editing = false
+    @State private var name = ""
+    @State private var phone = ""
+    @State private var email = ""
+    @State private var saving = false
+    @State private var error = ""
+    @State private var pickPhoto = false
+    @State private var uploading = false
+
+    var body: some View {
+        Screen("Mon profil") {
+            ErrorText(message: error)
+            if let u = user { profileCard(u) } else if error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
         }
         .task {
             do { user = try await NativeAPI.shared.call("GET", "/users/me?view=rider").o("user") } catch { self.error = error.localizedDescription }
@@ -1963,9 +1997,6 @@ struct WebRiderMenuView: View {
                 pickPhoto = false
                 if let image = UIImage(data: data) { upload(image) }
             }
-        }
-        .alert(isPresented: $confirmSignOut) {
-            Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
         }
     }
 
@@ -2000,7 +2031,7 @@ struct WebRiderMenuView: View {
                         }
                         .frame(width: 22, height: 22).background(Circle().fill(WebTheme.accent)).overlay(Circle().stroke(Theme.card, lineWidth: 2))
                     }
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(TapStyle())
                 VStack(alignment: .leading, spacing: 4) {
                     Text(u.s("name")).font(.system(size: 19.2, weight: .bold)).foregroundColor(.white)
                     HStack(spacing: 12) {
@@ -2034,13 +2065,6 @@ struct WebRiderMenuView: View {
             if editing { edit() }
             else { Text(value.isEmpty ? "Non renseigné" : value).font(.system(size: 13.6)).foregroundColor(value.isEmpty ? WebTheme.slate : .white) }
         }
-    }
-
-    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack { Text(title).foregroundColor(.white); Spacer(); Image(systemName: "chevron.right").foregroundColor(Theme.muted) }
-                .font(.system(size: 15)).padding(.vertical, 14)
-        }.buttonStyle(PlainButtonStyle())
     }
 
     private func save(_ u: JSON) {

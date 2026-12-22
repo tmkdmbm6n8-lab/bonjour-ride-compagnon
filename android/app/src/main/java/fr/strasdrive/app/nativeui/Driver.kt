@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -533,7 +532,7 @@ fun OfferView(model: DriverModel, offer: Json) {
             Icon(payIcon, if (payment == "cash") "Paiement en espèces" else if (payment == "card") "Paiement par carte" else "Paiement portefeuille",
                 tint = if (payment == "cash") green else if (payment == "card") Theme.cardBlue else Theme.text, modifier = Modifier.size(24.dp))
             CountdownRing(remaining, duration)
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, goldBorder, CircleShape).clickable(enabled = !model.busy) { decline() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, goldBorder, CircleShape).silentClickable(enabled = !model.busy) { decline() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Refuser", tint = Theme.text)
             }
         }
@@ -563,12 +562,12 @@ fun OfferView(model: DriverModel, offer: Json) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.raised).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
-                    .clickable(enabled = !model.busy) { decline() },
+                    .silentClickable(enabled = !model.busy) { decline() },
                 contentAlignment = Alignment.Center,
             ) { Text("Refuser", style = txt(19f, FontWeight.Black, red)) }
             Box(
                 Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.muted)
-                    .clickable(enabled = !model.busy && remaining > 0) { scope.launch { model.rideAction(offer.s("rideId"), "accept") } },
+                    .silentClickable(enabled = !model.busy && remaining > 0) { scope.launch { model.rideAction(offer.s("rideId"), "accept") } },
             ) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Color.White))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -616,7 +615,7 @@ fun ReservationOfferView(model: DriverModel, reservation: Json) {
             Icon(Icons.Filled.EventAvailable, null, tint = blue, modifier = Modifier.size(22.dp))
             Text("COURSE PLANIFIÉE", style = txt(18f, FontWeight.Bold, blue), modifier = Modifier.weight(1f), maxLines = 1)
             Icon(if (payment == "cash") Icons.Filled.Payments else Icons.Filled.CreditCard, null, tint = Theme.payment(payment == "cash"), modifier = Modifier.size(24.dp))
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, Theme.line, CircleShape).clickable(enabled = !model.busy) { model.dismissReservation() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, Theme.line, CircleShape).silentClickable(enabled = !model.busy) { model.dismissReservation() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Fermer la demande", tint = Theme.text)
             }
         }
@@ -658,12 +657,12 @@ fun ReservationOfferView(model: DriverModel, reservation: Json) {
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.raised).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
-                    .clickable(enabled = !model.busy) { model.dismissReservation() },
+                    .silentClickable(enabled = !model.busy) { model.dismissReservation() },
                 contentAlignment = Alignment.Center,
             ) { Text("Refuser", style = txt(19f, FontWeight.Black, red)) }
             Box(
                 Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.muted)
-                    .clickable(enabled = !model.busy && remaining > 0) { scope.launch { model.acceptReservation() } },
+                    .silentClickable(enabled = !model.busy && remaining > 0) { scope.launch { model.acceptReservation() } },
             ) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Color.White))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

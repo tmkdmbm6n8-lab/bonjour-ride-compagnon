@@ -11,7 +11,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +72,69 @@ private fun avatarDataUrl(uri: Uri): String? = try {
 @Composable
 fun RiderMenuView() {
     val nav = LocalNav.current
+    var user by remember { mutableStateOf<Json?>(null) }
+    var error by remember { mutableStateOf("") }
+    var confirmSignOut by remember { mutableStateOf(false) }
+    var titleTaps by remember { mutableIntStateOf(0) }
+    var logsOpen by remember { mutableStateOf(false) }
+    // Relu à chaque retour sur le menu : nom, photo et note à jour.
+    LaunchedEffect(nav.entries.isEmpty()) {
+        if (nav.entries.isNotEmpty()) return@LaunchedEffect
+        try { user = NativeAPI.call("GET", "/users/me?view=rider").o("user"); error = "" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (user == null) error = e.userMessage() }
+    }
+    val u = user ?: Session.user
+    Column(
+        Modifier.fillMaxSize().background(Theme.bg).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 94.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416, 0.7f))
+                .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { RiderAccountView() } }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Avatar(u.s("name"), u.s("avatar"), 56)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(u.s("name").ifEmpty { "Mon compte" }, style = txt(18f, FontWeight.Bold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text("Voir et modifier mon profil", style = txt(13f, color = Theme.muted), maxLines = 1)
+            }
+            Row(Modifier.clip(CircleShape).background(rgb(0xFFFFFF, 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Lucide.Star, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Text(starsText(u.o("rating")), style = txt(13f, FontWeight.Bold))
+            }
+        }
+        if (Session.canDrive) GoldButton("Passer en mode Chauffeur", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(true) }
+        // 5 appuis : journal de l'app.
+        Text("MON ESPACE", style = txt(13f, FontWeight.SemiBold).copy(letterSpacing = 1.3.sp), modifier = Modifier.padding(top = 10.dp).tap { titleTaps++; if (titleTaps >= 5) { titleTaps = 0; logsOpen = true } })
+        ErrorText(error)
+        // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (user != null && !Session.canDrive && u.s("role") != "driver") MenuCard(Lucide.CarFront, "Devenir chauffeur", "Rejoindre StrasDrive", highlighted = true) { nav.push { BecomeDriverView() } }
+            MenuCard(Lucide.Clock, "Mes courses", "Historique et reçus") { nav.push { RidesListView("rider") } }
+            MenuCard(Lucide.CreditCard, "Portefeuille", "Solde, recharge et cartes bancaires") { nav.push { WalletView() } }
+            MenuCard(Lucide.Receipt, "Solde à régulariser", "Frais en attente de paiement") { nav.push { DebtsView() } }
+            MenuCard(Lucide.CircleHelp, "Assistance StrasDrive", "Mes demandes et réclamations") { nav.push { SupportView() } }
+            MenuCard(Lucide.ShieldCheck, "Mes données personnelles", "Télécharger ou supprimer mon compte") { nav.push { PrivacyView() } }
+            MenuCard(Lucide.FileText, "Conditions d’utilisation", "Règles, prix et annulation") { Browser.open("https://strasdrive.fr/terms") }
+            MenuCard(Lucide.Info, "Mentions légales", "Informations sur StrasDrive") { Browser.open("https://strasdrive.fr/mentions-legales") }
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.clip(CircleShape).background(rgb(0xFF5C5C, 0.10f)).border(1.dp, rgb(0xFF5C5C, 0.35f), CircleShape).clickable { confirmSignOut = true }.padding(horizontal = 36.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Lucide.LogOut, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(16.dp))
+                Text("Se déconnecter", style = txt(15f, FontWeight.Medium, rgb(0xFF5C5C)))
+            }
+        }
+    }
+    if (logsOpen) AppLogSheet { logsOpen = false }
+    if (confirmSignOut) ConfirmDialog("Se déconnecter ?", null, "Se déconnecter", onConfirm = { Session.signOut() }, onDismiss = { confirmSignOut = false })
+}
+
+/** Profil du client : photo, nom, téléphone et e-mail. */
+@Composable
+fun RiderAccountView() {
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf<Json?>(null) }
     var editing by remember { mutableStateOf(false) }
@@ -82,9 +144,6 @@ fun RiderMenuView() {
     var saving by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var confirmSignOut by remember { mutableStateOf(false) }
-    var titleTaps by remember { mutableIntStateOf(0) }
-    var logsOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try { user = NativeAPI.call("GET", "/users/me?view=rider").o("user") } catch (e: Exception) { error = e.userMessage() }
     }
@@ -101,35 +160,9 @@ fun RiderMenuView() {
         }
     }
     val u = user
-    Column(
-        Modifier.fillMaxSize().background(Theme.bg).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Column {
-            Text("Menu", style = txt(25.6f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.64).sp), modifier = Modifier.clickable {
-                titleTaps++; if (titleTaps >= 5) { titleTaps = 0; logsOpen = true }
-            })
-            Text("Les informations de votre compte", style = txt(15.2f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 4.dp))
-        }
-        if (Session.canDrive) GoldButton("Passer en mode Chauffeur", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(true) }
-        // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
-        if (u != null && !Session.canDrive && u.s("role") != "driver") {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(rgb(0x1A1A1D), rgb(0x141416))))
-                    .border(1.dp, rgb(0xFFFFFF, 0.45f), RoundedCornerShape(20.dp)).clickable { nav.push { BecomeDriverView() } }.padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Icon(Lucide.CarFront, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(21.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Devenir chauffeur", style = txt(16f, FontWeight.Bold, Color.White))
-                    Text("Rejoindre StrasDrive", style = txt(13f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 2.dp))
-                }
-                Icon(Lucide.ChevronRight, null, tint = Color.White, modifier = Modifier.size(20.dp))
-            }
-        }
+    Screen("Mon profil") {
         ErrorText(error)
-        if (u == null) LoadingBox() else SdCard {
+        if (u == null) { if (error.isEmpty()) LoadingBox() } else SdCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.clickable(enabled = !uploading) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Avatar(u.s("name"), u.s("avatar"), 58)
@@ -178,38 +211,7 @@ fun RiderMenuView() {
                 row("Membre depuis", parseIso(u.s("createdAt"))?.let { formatDate(it, "MMMM yyyy") }, null)
             }
         }
-        SdCard {
-            GoldButton("Mes demandes et réclamations", filled = false, fill = false) { nav.push { SupportView() } }
-            Text("Mes données personnelles", style = txt(13.6f, FontWeight.Bold, Color.White), modifier = Modifier.padding(top = 18.dp))
-            Text("Téléchargez une copie de vos données ou supprimez définitivement votre compte. Détails dans la", style = txt(12f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 4.dp))
-            Text("politique de confidentialité.", style = txt(12f, FontWeight.SemiBold, Color.White).copy(textDecoration = TextDecoration.Underline),
-                modifier = Modifier.clickable { Browser.open("https://strasdrive.fr/privacy") })
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GoldButton("Télécharger mes données", filled = false, fill = false, icon = Lucide.Download) { nav.push { PrivacyView() } }
-            }
-            Text("Supprimer mon compte", style = txt(13.6f, FontWeight.SemiBold, rgb(0xA4A9B4)),
-                modifier = Modifier.padding(top = 8.dp).clickable { nav.push { PrivacyView() } }.padding(vertical = 8.dp))
-        }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            listOf(
-                "Mes courses" to { nav.push { RidesListView("rider") } },
-                "Portefeuille" to { nav.push { WalletView() } },
-                "Solde à régulariser" to { nav.push { DebtsView() } },
-                "Conditions d’utilisation" to { Browser.open("https://strasdrive.fr/terms") },
-                "Mentions légales" to { Browser.open("https://strasdrive.fr/mentions-legales") },
-            ).forEach { (label, go) -> ChevronRow(label) { go() } }
-        }
-        // .btn-danger : pilule claire, texte rouge.
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(rgb(0x1A1A1D)).clickable { confirmSignOut = true },
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Lucide.LogOut, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(17.dp))
-            Text("Se déconnecter", style = txt(16f, FontWeight.SemiBold, rgb(0xFF5C5C)))
-        }
     }
-    if (logsOpen) AppLogSheet { logsOpen = false }
-    if (confirmSignOut) ConfirmDialog("Se déconnecter ?", null, "Se déconnecter", onConfirm = { Session.signOut() }, onDismiss = { confirmSignOut = false })
 }
 
 // MARK: Récurrents (ScheduledRequestsPage kind="recurring")

@@ -1,4 +1,4 @@
-
+import MenuCard from "@/components/shell/MenuCard";
 import GoldAccount from "@/components/driver/GoldAccount";
 import { DriverSafety, DriverSupport } from "@/components/driver/DriverHelp";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,7 +6,7 @@ import DriverProfileOverview from "@/components/driver/DriverProfileOverview";
 import AccountModeSwitch from '@/components/shell/AccountModeSwitch';
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Car, ChevronRight, CreditCard, Crown, FileText, HelpCircle, LogOut, Mail, ShieldCheck, SlidersHorizontal, Star, Users } from "lucide-react";
+import { Car, CreditCard, Crown, FileText, HelpCircle, LogOut, Mail, ShieldCheck, SlidersHorizontal, Star, Users } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import Link, { useSearchParams } from "@/lib/archive-navigation";
 import { signOut, useSession } from "@/lib/archive-auth";
@@ -14,12 +14,6 @@ import useDriverData from "@/hooks/useDriverData";
 import { Avatar } from "@/components/ui/bits";
 import Modal from "@/components/ui/Modal";
 import Waybill from "@/components/driver/Waybill";
-
-function MenuCard({ icon: Icon, title, text, href, onClick, highlighted }) {
-  const body = <><span className="drv-menu-icon"><Icon size={20} aria-hidden="true" /></span><span><strong>{title}</strong><small>{text}</small></span><ChevronRight size={18} aria-hidden="true" /></>;
-  const className = `drv-menu-card${highlighted ? " highlighted" : ""}`;
-  return href ? <Link href={href} className={className}>{body}</Link> : <button type="button" className={className} onClick={onClick}>{body}</button>;
-}
 
 function DriverMenuPage() {
   const { data: session } = useSession();

@@ -457,6 +457,19 @@ enum Theme {
 }
 
 /// Bouton « pilule » du site : blanc plein, ou contour discret.
+/// Son du site au toucher. Les boutons qui ont leur propre son (accepter, refuser, en ligne, X) gardent « PlainButtonStyle ».
+struct TapStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1).tapSound(configuration.isPressed)
+    }
+}
+
+extension View {
+    func tapSound(_ pressed: Bool) -> some View {
+        onChange(of: pressed) { if $0 { NativeSound.play("ui-click") } }
+    }
+}
+
 struct GoldButtonStyle: ButtonStyle {
     var filled: Bool = true
     var danger: Bool = false
@@ -471,6 +484,7 @@ struct GoldButtonStyle: ButtonStyle {
             .clipShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
+            .tapSound(configuration.isPressed)
     }
 }
 
@@ -536,7 +550,7 @@ struct CloseX: View {
     let action: () -> Void
     init(_ action: @escaping () -> Void) { self.action = action }
     var body: some View {
-        Button(action: action) {
+        Button { NativeSound.play("offer-dismissed"); action() } label: {
             Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
                 .frame(width: 44, height: 44).background(Circle().fill(Theme.raised)).overlay(Circle().stroke(Theme.line, lineWidth: 1))
         }.buttonStyle(PlainButtonStyle()).accessibilityLabel("Fermer")

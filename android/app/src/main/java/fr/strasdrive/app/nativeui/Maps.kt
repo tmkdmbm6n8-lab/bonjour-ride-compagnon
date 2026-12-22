@@ -9,7 +9,6 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -182,7 +181,7 @@ fun newMapView(context: android.content.Context, lat: Double, lng: Double, zoom:
 }
 
 /** Cadre un ensemble de points (Mercator exact), avec une marge autour. */
-fun fitCamera(map: MapView, points: List<Point>, padPx: Double = 48.0, animated: Boolean = false, maxZoom: Double = 16.0, bottomPx: Double = 0.0) {
+fun fitCamera(map: MapView, points: List<Point>, padPx: Double = 48.0, animated: Boolean = false, maxZoom: Double = 16.0, bottomPx: Double = 0.0, topPx: Double = 0.0) {
     if (points.isEmpty()) return
     val w = map.width.toDouble(); val h = map.height.toDouble()
     if (w < 50 || h < 50) return
@@ -192,12 +191,12 @@ fun fitCamera(map: MapView, points: List<Point>, padPx: Double = 48.0, animated:
     fun latFromY(y: Double) = (2 * atan(exp(y)) - Math.PI / 2) * 180 / Math.PI
     val yMin = mercY(lats.min()); val yMax = mercY(lats.max())
     val center = Point.fromLngLat((lngs.min() + lngs.max()) / 2, latFromY((yMin + yMax) / 2))
-    val ww = maxOf(40.0, w / density - padPx * 2); val hh = maxOf(40.0, h / density - padPx * 2 - bottomPx)
+    val ww = maxOf(40.0, w / density - padPx * 2); val hh = maxOf(40.0, h / density - padPx * 2 - bottomPx - topPx)
     // Au zoom z, le monde fait 512·2^z points de large (tuiles Mapbox).
     val spanX = maxOf((lngs.max() - lngs.min()) / 360, 0.000002)
     val spanY = maxOf((yMax - yMin) / (2 * Math.PI), 0.000002)
     val zoom = maxOf(3.0, minOf(maxZoom, minOf(log2(ww / (512 * spanX)), log2(hh / (512 * spanY)))))
-    val target = CameraOptions.Builder().center(center).zoom(zoom).bearing(0.0).pitch(0.0).padding(EdgeInsets(0.0, 0.0, bottomPx, 0.0)).build()
+    val target = CameraOptions.Builder().center(center).zoom(zoom).bearing(0.0).pitch(0.0).padding(EdgeInsets(topPx * density, 0.0, bottomPx * density, 0.0)).build()
     if (animated) map.camera.easeTo(target, MapAnimationOptions.mapAnimationOptions { duration(450) })
     else map.mapboxMap.setCamera(target)
 }
@@ -217,7 +216,7 @@ private fun applyPuck(map: MapView, online: Boolean) {
 
 /** Carte Mapbox (même style sombre que le site : mapbox/dark-v11). */
 @Composable
-fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0) {
+fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0, topPad: Double = 0.0) {
     val context = LocalContext.current
     val here = NativeLocation.last
     val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null } }
@@ -273,7 +272,7 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
             val coords = (pins.filter { it.kind != PinKind.CAR }.map { Point.fromLngLat(it.lng, it.lat) } + route).toMutableList()
             if (coords.isEmpty()) return@AndroidView
             if (here != null && route.isEmpty() && pins.none { it.kind == PinKind.DROPOFF }) coords.add(Point.fromLngLat(here.longitude, here.latitude))
-            map.post { fitCamera(map, coords, 36.0, bottomPx = bottomPad) }
+            map.post { fitCamera(map, coords, 36.0, bottomPx = bottomPad, topPx = topPad) }
         },
     )
 }

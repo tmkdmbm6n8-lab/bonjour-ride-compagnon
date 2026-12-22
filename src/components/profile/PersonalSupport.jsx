@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/archive-fetch";
 
-export default function PersonalSupport() {
-  const [open, setOpen] = useState(false),
+export default function PersonalSupport({ alwaysOpen = false }) {
+  const [open, setOpen] = useState(alwaysOpen),
     [rows, setRows] = useState([]),
     [page, setPage] = useState(0),
     [more, setMore] = useState(false);
@@ -53,9 +53,10 @@ export default function PersonalSupport() {
       setBusy(false);
     }
   }
+  useEffect(() => { if (alwaysOpen) load(0); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="mb-4">
-      <button
+      {!alwaysOpen && <button
         type="button"
         className="btn btn-secondary btn-sm"
         aria-expanded={open}
@@ -65,7 +66,7 @@ export default function PersonalSupport() {
         }}
       >
         Mes demandes et réclamations
-      </button>
+      </button>}
       {open && (
         <div className="mt-3">
           <p className="tiny muted mb-3">

@@ -437,7 +437,7 @@ private struct Fold: View {
                 if open { Text(text).font(.system(size: 14.5)).foregroundColor(Theme.muted).lineSpacing(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
             }
             .padding(.horizontal, 16).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 }
 
@@ -481,7 +481,7 @@ struct DriverSupportView: View {
                                 Spacer()
                                 Text(webFormatIso(t.s("updatedAt"), "d MMM")).font(.system(size: 12.5)).foregroundColor(Theme.muted)
                             }.padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
-                        }.buttonStyle(PlainButtonStyle())
+                        }.buttonStyle(TapStyle())
                     }
                 }
             }
@@ -520,7 +520,7 @@ struct SafetyView: View {
                     }
                     Spacer()
                 }.foregroundColor(.white).padding(18).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0xC93A3A)))
-            }.buttonStyle(PlainButtonStyle())
+            }.buttonStyle(TapStyle())
             HStack(spacing: 10) {
                 Button { sos = true } label: { Text("Autres numéros") }.buttonStyle(GoldButtonStyle(filled: false))
                 Button { report = true } label: { Text("Signaler") }.buttonStyle(GoldButtonStyle(filled: false))
@@ -713,7 +713,7 @@ struct GoldView: View {
                             Text(euro(f.d("cents") / 100)).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
                             Image(systemName: "arrow.down.circle").foregroundColor(Theme.muted)
                         }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
-                    }.buttonStyle(PlainButtonStyle()).disabled(f.s("pdf").isEmpty)
+                    }.buttonStyle(TapStyle()).disabled(f.s("pdf").isEmpty)
                 }
             }
             .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))

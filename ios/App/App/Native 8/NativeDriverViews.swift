@@ -388,9 +388,9 @@ struct DriverHomeView: View {
             if let ride = model.ride {
                 DriverRideView(ride: ride).environmentObject(model)
             } else if let offer = model.offer {
-                OfferView(offer: offer).environmentObject(model)
+                OfferView(offer: offer).environmentObject(model).buttonStyle(PlainButtonStyle())
             } else if let reservation = model.reservation {
-                ReservationOfferView(reservation: reservation).environmentObject(model).id(reservation.s("id"))
+                ReservationOfferView(reservation: reservation).environmentObject(model).buttonStyle(PlainButtonStyle()).id(reservation.s("id"))
             } else {
                 idle
             }

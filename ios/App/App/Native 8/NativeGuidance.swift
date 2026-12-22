@@ -153,6 +153,7 @@ private struct StillButtonStyle: ButtonStyle {
         configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(Rectangle())
             .transaction { $0.animation = nil }
+            .tapSound(configuration.isPressed)
     }
 }
 

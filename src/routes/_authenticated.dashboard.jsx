@@ -1,5 +1,5 @@
 import { waitingRate } from "@/lib/ride-waiting";
-import CloseControl from "@/components/ui/CloseControl";
+import TripCard from "@/components/ride/TripCard";
 import CancellationPolicyNotice from "@/components/ride/CancellationPolicyNotice";
 import ReportDriverButton from "@/components/ride/ReportDriverButton";
 import RideSafety from "@/components/ride/RideSafety";
@@ -26,10 +26,9 @@ import {
   X,
   ShieldCheck,
   Copy,
-  TrendingUp,
   LocateFixed,
   Loader2,
-  ChevronLeft,
+  Star,
   ChevronRight,
 } from "lucide-react";
 import Link from "@/lib/archive-navigation";
@@ -40,7 +39,7 @@ import MessageAlert from "@/components/ride/MessageAlert";
 import { whenChatMessageReady } from "@/lib/chat-media-cache";
 import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { Avatar, Stars, StarPicker, VEHICLE_LABELS, money } from "@/components/ui/bits";
+import { Avatar, Stars, StarPicker, money } from "@/components/ui/bits";
 import useRiderRide from "@/hooks/useRiderRide";
 import { paymentMethodLabel } from "@/lib/vtc-pricing";
 import FavoriteQuoteRow from "@/components/private-clients/FavoriteQuoteRow";
@@ -64,10 +63,10 @@ import {
   etaMinutes as etaFor,
 } from "@/lib/utils/geo";
 const VEHICLE_META = {
-  economy: { icon: Car, blurb: "Des courses au quotidien à prix avantageux" },
-  comfort: { icon: Car, blurb: "Voitures récentes, plus d’espace pour les jambes" },
-  pet: { icon: PawPrint, blurb: "Voyagez sereinement avec votre animal de compagnie" },
-  xl: { icon: Users, blurb: "Jusqu’à 8 passagers" },
+  economy: { name: "Go", icon: Car, blurb: "Des courses au quotidien à prix avantageux" },
+  comfort: { name: "Comfort", icon: Star, blurb: "Voitures récentes, plus d’espace pour les jambes" },
+  pet: { name: "Pet", icon: PawPrint, blurb: "Voyagez sereinement avec votre animal de compagnie" },
+  xl: { name: "XL", icon: Users, blurb: "Jusqu’à 8 passagers" },
 };
 const CANCEL_REASONS = [
   "Le chauffeur met trop de temps",
@@ -177,7 +176,6 @@ function RiderDashboard() {
     ride,
     driverPosition,
     etaMinutes,
-    offersSent,
     completedRide,
     clearCompleted,
     loadingActive,
@@ -402,6 +400,8 @@ function RiderDashboard() {
 
   const favoriteChosen = favoriteSelected && estimate?.favorite?.status === "available" && estimate.favorite.fare;
   const selectedFare = favoriteChosen ? estimate.favorite.fare : estimate?.estimates?.[vehicleType];
+  const [payOpen, setPayOpen] = useState(false);
+  const choosing = phase === "idle" && Boolean(estimate) && !estimating && !searchFocused;
   const surge = selectedFare?.surgeMultiplier > 1;
   const selectedAvailability = availability?.[vehicleType];
   const noDriverForSelected = !favoriteChosen && selectedAvailability != null && selectedAvailability.count === 0;
@@ -422,6 +422,16 @@ function RiderDashboard() {
         // Before pickup, zoom on the driver coming to the rider
         fitTo: beforePickup && driverPosition ? [p, driverPosition] : undefined,
         fitKey: `${ride.status}|${driverPosition ? "d" : "-"}`,
+      };
+    }
+    if (phase === "searching" && ride) {
+      return {
+        pickup: { lat: ride.pickup.lat, lng: ride.pickup.lng },
+        dropoff: { lat: ride.dropoff.lat, lng: ride.dropoff.lng },
+        routeGeometry: drawableRoute(ride.route?.geometry),
+        userPosition: geo || undefined,
+        fit: true,
+        fitKey: `searching|${ride.id}`,
       };
     }
     // Once an address is set, frame the nearby available drivers around it
@@ -455,6 +465,21 @@ function RiderDashboard() {
     };
   }, [phase, ride, driverPosition, pickup, dropoff, estimate, nearby, geo, liveRoute]);
 
+  const closeEstimate = () => {
+    clearTimeout(blurTimerRef.current);
+    document.activeElement?.blur?.();
+    setSearchFocused(false);
+    setDropoff(null);
+    setDropoffText("");
+    setEstimate(null);
+    setEstimating(false);
+  };
+  const editTrip = () => {
+    setEstimate(null);
+    setEstimating(false);
+    setFavoriteSelected(false);
+  };
+
   const center = geo || { lat: 48.5734, lng: 7.7521 };
 
   return (
@@ -462,9 +487,11 @@ function RiderDashboard() {
       <div className="map-fill">
         <MapView center={center} zoom={13} {...mapProps} />
       </div>
+      {choosing && <TripCard pickup={pickupText} dropoff={dropoffText} onEdit={editTrip} onClose={closeEstimate} disabled={booking} />}
+      {phase === "searching" && ride && <TripCard pickup={ride.pickup?.address} dropoff={ride.dropoff?.address} />}
 
       <div
-        className={`ride-panel rider-trip-panel ${searchFocused ? "is-editing" : ""} ${phase === "idle" && estimate && !estimating ? "has-estimate" : ""}`}
+        className={`ride-panel rider-trip-panel ${searchFocused ? "is-editing" : ""} ${choosing ? "is-choosing" : ""}`}
         ref={bookingPanelRef}
         style={
           phase === "active" && vv
@@ -495,57 +522,18 @@ function RiderDashboard() {
                 favori
               </Link>
             )}
-            <div className="rider-booking-heading">
+            {!choosing && <div className="rider-booking-heading">
               <h2 style={{ fontSize: "1.25rem", marginBottom: 0 }}>
                 <span className="rider-mobile-heading">Où allez-vous ?</span>
                 <span className="rider-desktop-heading">Votre prochain trajet</span>
               </h2>
-              {estimate && (
-                <CloseControl
-                  className="rider-close-estimate"
-                  label="Fermer les tarifs"
-                  title="Fermer les tarifs"
-                  disabled={booking}
-                  onClick={() => {
-                    clearTimeout(blurTimerRef.current);
-                    document.activeElement?.blur?.();
-                    setSearchFocused(false);
-                    setDropoff(null);
-                    setDropoffText("");
-                    setEstimate(null);
-                    setEstimating(false);
-                  }}
-                />
-              )}
-            </div>
+            </div>}
 
-            <p className="rider-desktop-intro">
+            {!choosing && <p className="rider-desktop-intro">
               Indiquez votre départ et votre destination pour découvrir votre trajet.
-            </p>
+            </p>}
 
-            {estimate && !searchFocused ? (
-              <div className="rider-route-summary-compact" aria-label="Itinéraire sélectionné">
-                <div className="rider-route-summary-addresses">
-                  <span className="rider-route-summary-pickup" title={pickupText}>
-                    {pickupText || "Départ"}
-                  </span>
-                  <span className="rider-route-summary-dropoff" title={dropoffText}>
-                    ➜ {dropoffText || "Destination"}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="rider-route-summary-edit"
-                  onClick={() => {
-                    setEstimate(null);
-                    setEstimating(false);
-                    setFavoriteSelected(false);
-                  }}
-                >
-                  Modifier
-                </button>
-              </div>
-            ) : (
+            {!(estimate && !searchFocused) && (
               <>
                 <div className="flex-col gap-3">
                   <div className="rider-pickup-row">
@@ -631,180 +619,114 @@ function RiderDashboard() {
               </div>
             )}
 
-            {estimate && !estimating && !searchFocused && (
+            {choosing && (
               <>
-                <div className="flex items-center justify-between mt-4 mb-2">
-                  <span className="tiny" style={{ minWidth: 0 }}>
-                    <span className="muted" style={{ display: "block" }}>
-                      {formatDistance(estimate.route.distanceMeters)} · {estimate.route.approximate ? "~" : ""}
-                      {formatDuration(estimate.route.durationSeconds)} de trajet · arrivée vers{" "}
-                      {arrivalClock(estimate.route.durationSeconds)}
-                    </span>
-                    <span
-                      style={{
-                        display: "block",
-                        color: estimate.route.approximate ? "var(--warning)" : "var(--text-2)",
-                      }}
-                    >
-                      {routeQualityLabel(estimate.route)}
-                    </span>
-                  </span>
-                  {surge && (
-                    <span className="badge badge-warning">
-                      <TrendingUp size={12} /> {selectedFare.surgeMultiplier}× demande
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex-col gap-2">
+                <div className="rider-choice-scroll">
                   <FavoriteQuoteRow
                     favorite={estimate.favorite}
                     selected={Boolean(favoriteChosen)}
                     onSelect={() => setFavoriteSelected((selected) => !selected)}
                   />
-                  {(() => {
-                    const types = ["economy", "comfort", "pet", "xl"].filter((type) => estimate.estimates[type]);
-                    const index = Math.max(0, types.indexOf(vehicleType));
-                    const type = types[index];
-                    if (!type) return null;
-                    const fare = estimate.estimates[type];
-                    const Meta = VEHICLE_META[type];
-                    const avail = availability?.[type];
-                    const changeType = (nextIndex) => {
-                      setFavoriteSelected(false);
-                      setVehicleType(types[nextIndex]);
-                    };
-                    return (
-                      <div className="rider-vehicle-carousel" aria-label="Choisir une catégorie de course">
+                  <div className="rider-vehicle-list" role="radiogroup" aria-label="Choisir un véhicule">
+                    {["economy", "comfort", "pet", "xl"].filter((type) => estimate.estimates[type]).map((type) => {
+                      const fare = estimate.estimates[type];
+                      const Meta = VEHICLE_META[type];
+                      const avail = availability?.[type];
+                      const free = !avail || avail.count > 0;
+                      return (
                         <button
+                          key={type}
                           type="button"
-                          className="rider-vehicle-arrow"
-                          aria-label="Catégorie précédente"
-                          disabled={index === 0}
-                          onClick={() => changeType(index - 1)}
+                          role="radio"
+                          aria-checked={!favoriteChosen && vehicleType === type}
+                          className={`rider-vehicle-line${free ? "" : " is-empty"}`}
+                          onClick={() => {
+                            setFavoriteSelected(false);
+                            setVehicleType(type);
+                          }}
                         >
-                          <ChevronLeft size={22} />
-                        </button>
-                        <div
-                          className={`vehicle-row rider-vehicle-carousel-card${favoriteChosen ? "" : " selected"}`}
-                          aria-live="polite"
-                        >
-                          <Meta.icon size={25} style={{ color: "var(--gold-600)", flexShrink: 0 }} />
-                          <span className="flex-1" style={{ minWidth: 0 }}>
-                            <span className="small" style={{ display: "block", fontWeight: 700 }}>
-                              {VEHICLE_LABELS[type]}
-                            </span>
-                            <span className="tiny muted" style={{ display: "block" }}>
-                              {Meta.blurb}
-                            </span>
-                            {avail && (
-                              <span
-                                className="tiny vehicle-availability"
-                                style={{
-                                  display: "block",
-                                  fontWeight: 600,
-                                  color: avail.count ? "var(--success)" : "var(--text-2)",
-                                }}
-                              >
-                                {avail.count
-                                  ? `${avail.count} chauffeur${avail.count > 1 ? "s" : ""} disponible${avail.count > 1 ? "s" : ""}${avail.etaMinutes ? ` · ${avail.etaMinutes} min` : ""}`
-                                  : "Aucun chauffeur disponible"}
-                              </span>
-                            )}
+                          <Meta.icon size={24} aria-hidden="true" />
+                          <span>
+                            <strong>{Meta.name}</strong>
+                            <small>
+                              {!avail ? Meta.blurb : !free ? "Aucun chauffeur disponible" : avail.etaMinutes ? `${avail.etaMinutes} min` : "Disponible"}
+                            </small>
                           </span>
-                          <span className="flex-col" style={{ alignItems: "flex-end", flexShrink: 0 }}>
-                            <span className="small mono-nums" style={{ fontWeight: 700 }}>
-                              {money(fare.total)}
-                            </span>
-                            {fare.discount > 0 && !fare.priceEndingDiscount && (
-                              <span className="tiny muted mono-nums" style={{ textDecoration: "line-through" }}>
-                                {money(fare.originalTotal)}
-                              </span>
-                            )}
+                          <span className="rider-vehicle-price mono-nums">
+                            <strong>{money(fare.total)}</strong>
+                            {fare.discount > 0 && !fare.priceEndingDiscount && <s>{money(fare.originalTotal)}</s>}
                           </span>
-                        </div>
-                        <button
-                          type="button"
-                          className="rider-vehicle-arrow"
-                          aria-label="Catégorie suivante"
-                          disabled={index === types.length - 1}
-                          onClick={() => changeType(index + 1)}
-                        >
-                          <ChevronRight size={22} />
                         </button>
-                        <span className="rider-vehicle-carousel-count">
-                          {index + 1} / {types.length}
+                      );
+                    })}
+                  </div>
+
+                  {/* Trajet, attente et remise : tout ce qu'il faut savoir avant de payer, en petit. */}
+                  <div className="rider-choice-details">
+                    <p>
+                      {formatDistance(estimate.route.distanceMeters)} · {estimate.route.approximate ? "~" : ""}
+                      {formatDuration(estimate.route.durationSeconds)} de trajet · arrivée vers{" "}
+                      {arrivalClock(estimate.route.durationSeconds)}
+                      {estimate.route.approximate ? ` (${routeQualityLabel(estimate.route)})` : ""}
+                    </p>
+                    {surge && <p>Forte demande : tarif × {selectedFare.surgeMultiplier}</p>}
+                    {selectedFare && (
+                      <p>
+                        2 minutes d’attente gratuites, puis{" "}
+                        {(favoriteChosen ? estimate.favorite.vehicleType : vehicleType) === "pet"
+                          ? "0,72 € à 0,98 € par minute selon le véhicule"
+                          : `${money(waitingRate(favoriteChosen ? estimate.favorite.vehicleType : vehicleType) / 100)} par minute`}
+                        .
+                      </p>
+                    )}
+                    {selectedFare?.discount > 0 && (
+                      <p className="is-strong">
+                        {selectedFare.priceEndingDiscount > 0
+                          ? "Ajustement du prix"
+                          : `Remise de ${Math.round(selectedFare.discountRate * 100)} %`}{" "}
+                        : −{money(selectedFare.discount)}
+                      </p>
+                    )}
+                    {selectedFare?.driverFloorSupplement > 0 && (
+                      <p>Inclut le complément de rémunération minimale du chauffeur : +{money(selectedFare.driverFloorSupplement)}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Paiement sur une ligne ; un appui montre carte et espèces. */}
+                <button type="button" className="rider-pay-line" aria-expanded={payOpen} onClick={() => setPayOpen((open) => !open)}>
+                  {paymentMethod === "cash" ? <Banknote size={20} color="#3fbf87" /> : <CreditCard size={20} color="#20c6ff" />}
+                  <span>{paymentMethod === "cash" ? "Espèces, au chauffeur" : "Carte bancaire"}</span>
+                  <ChevronRight size={18} className={payOpen ? "is-open" : ""} aria-hidden="true" />
+                </button>
+                {payOpen && (
+                  <div className="rider-payment-options" role="radiogroup" aria-label="Mode de paiement">
+                    {[
+                      { id: "card", icon: CreditCard, label: "Carte bancaire", detail: "Apple Pay · Google Pay" },
+                      { id: "cash", icon: Banknote, label: "Espèces", detail: "Règlement au chauffeur" },
+                    ].map(({ id, icon: Icon, label, detail }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={paymentMethod === id}
+                        onClick={() => {
+                          setPaymentMethod(id);
+                          setPayOpen(false);
+                        }}
+                        className={`rider-payment-option rider-payment-option--${id}`}
+                      >
+                        <span className="rider-payment-option-title">
+                          <Icon size={18} /> {label}
                         </span>
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                {selectedFare && (
-                  <p className="tiny muted">
-                    Deux minutes d’attente gratuites après l’arrivée du chauffeur. Ensuite,{" "}
-                    {(favoriteChosen ? estimate.favorite.vehicleType : vehicleType) === "pet"
-                      ? "0,72 € à 0,98 € par minute selon la catégorie du véhicule"
-                      : `${money(waitingRate(favoriteChosen ? estimate.favorite.vehicleType : vehicleType) / 100)} par minute`}
-                    .
-                  </p>
-                )}
-
-                {selectedFare?.discount > 0 && (
-                  <div className="flex items-center justify-between mt-4 tiny">
-                    <span style={{ fontWeight: 600 }}>
-                      {selectedFare.priceEndingDiscount > 0
-                        ? "Ajustement du prix"
-                        : `Remise de ${Math.round(selectedFare.discountRate * 100)} % appliquée`}
-                    </span>
-                    <span className="mono-nums">−{money(selectedFare.discount)}</span>
+                        <span className="rider-payment-detail">{detail}</span>
+                      </button>
+                    ))}
                   </div>
-                )}
-
-                {selectedFare?.driverFloorSupplement > 0 && (
-                  <div className="flex items-center justify-between mt-4 tiny muted">
-                    <span>Inclut le complément de rémunération minimale du chauffeur</span>
-                    <span className="mono-nums">+{money(selectedFare.driverFloorSupplement)}</span>
-                  </div>
-                )}
-
-                {/* Mode de paiement — Symétrie parfaite Carte & Espèces */}
-                <div className="rider-payment-options mt-4" role="radiogroup" aria-label="Mode de paiement">
-                  {[
-                    {
-                      id: "card",
-                      icon: CreditCard,
-                      label: "Carte bancaire",
-                      detail: "Apple Pay · Google Pay",
-                    },
-                    {
-                      id: "cash",
-                      icon: Banknote,
-                      label: "Espèces",
-                      detail: "Règlement au chauffeur",
-                    },
-                  ].map(({ id, icon: Icon, label, detail }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      role="radio"
-                      aria-checked={paymentMethod === id}
-                      onClick={() => setPaymentMethod(id)}
-                      className={`rider-payment-option rider-payment-option--${id}`}
-                    >
-                      <span className="rider-payment-option-title">
-                        <Icon size={18} /> {label}
-                      </span>
-                      <span className="rider-payment-detail">{detail}</span>
-                    </button>
-                  ))}
-                </div>
-                {paymentMethod === "cash" && (
-                  <p className="tiny muted text-center mt-1">Règlement direct en espèces au chauffeur</p>
                 )}
 
                 <button
-                  className="btn btn-primary btn-lg btn-full mt-4 rider-book-button"
+                  className="btn btn-primary btn-lg btn-full rider-book-button"
                   onClick={handleBook}
                   disabled={booking || noDriverForSelected}
                 >
@@ -825,7 +747,7 @@ function RiderDashboard() {
                     </>
                   )}
                 </button>
-                <p className="tiny muted text-center mt-2">
+                <p className="tiny muted text-center rider-legal-line">
                   Prix TTC garanti avant commande ·{" "}
                   <Link href="/terms" style={{ textDecoration: "underline" }}>
                     Conditions d’annulation applicables
@@ -838,38 +760,44 @@ function RiderDashboard() {
 
         {/* ── SEARCHING ── */}
         {phase === "searching" && (
-          <div className="card card-pad animate-in text-center">
-            <div
-              className="pulse-ring"
-              style={{
-                width: 64,
-                height: 64,
-                margin: "12px auto 20px",
-                borderRadius: "50%",
-                background: "var(--ink-950)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Car size={26} color="#fff" />
+          <div className="card animate-in rider-search-card">
+            {/* Place du chauffeur : sa photo, son nom et sa voiture arrivent ici dès qu'il accepte. */}
+            <div className="rider-driver-slot" aria-hidden="true">
+              <i className="is-round" />
+              <span><i style={{ width: 120 }} /><i style={{ width: 76 }} /></span>
+              <i className="is-plate" />
             </div>
-            <h3 style={{ fontSize: "1.15rem" }}>Recherche de votre chauffeur…</h3>
-            <p className="small muted mt-1">
-              {offersSent > 0
-                ? `Nous contactons les chauffeurs à proximité (${offersSent} contactés)`
-                : "Nous contactons les chauffeurs proches de votre point de prise en charge"}
-            </p>
-            <button className="btn btn-secondary btn-full mt-6" onClick={() => setCancelOpen(true)}>
-              {" "}
-              Annuler la demande{" "}
-            </button>
+            <h3 role="status">Recherche en cours</h3>
+            <button type="button" className="rider-search-cancel" onClick={() => setCancelOpen(true)}>Annuler</button>
           </div>
         )}
 
         {/* ── ACTIVE ── */}
         {phase === "active" && ride && (
           <div className="card card-pad animate-in rider-active-card">
+            {ride.driver && (
+              <div className="rider-active-driver flex items-center gap-3 mb-4">
+                <Avatar name={ride.driver.name} src={ride.driver.avatar} size="lg" />
+                <div className="flex-1" style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700 }} className="truncate">
+                    {ride.driver.name}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Stars value={ride.driver.rating} />{ride.driver.ratingCount === 0 && <span className="tiny">Nouveau</span>}
+                    <span className="tiny muted">{ride.driver.totalTrips} courses</span>
+                  </div>
+                </div>
+                <div className="rider-active-vehicle text-right">
+                  <div className="small" style={{ fontWeight: 700 }}>
+                    {ride.driver.vehicle?.color} {ride.driver.vehicle?.make} {ride.driver.vehicle?.model}
+                  </div>
+                  <div className="badge badge-neutral mono-nums" style={{ marginTop: 4 }}>
+                    {ride.driver.vehicle?.plate}
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="rider-safety-actions">
               <RideSafety ride={ride} />
               <ReportDriverButton key={ride.id} ride={ride} />
@@ -982,29 +910,6 @@ function RiderDashboard() {
                     transition: "width 900ms var(--ease)",
                   }}
                 />
-              </div>
-            )}
-
-            {ride.driver && (
-              <div className="rider-active-driver flex items-center gap-3 mb-4">
-                <Avatar name={ride.driver.name} src={ride.driver.avatar} size="lg" />
-                <div className="flex-1" style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700 }} className="truncate">
-                    {ride.driver.name}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Stars value={ride.driver.rating} />{ride.driver.ratingCount === 0 && <span className="tiny">Nouveau</span>}
-                    <span className="tiny muted">{ride.driver.totalTrips} courses</span>
-                  </div>
-                </div>
-                <div className="rider-active-vehicle text-right">
-                  <div className="small" style={{ fontWeight: 700 }}>
-                    {ride.driver.vehicle?.color} {ride.driver.vehicle?.make} {ride.driver.vehicle?.model}
-                  </div>
-                  <div className="badge badge-neutral mono-nums" style={{ marginTop: 4 }}>
-                    {ride.driver.vehicle?.plate}
-                  </div>
-                </div>
               </div>
             )}
 

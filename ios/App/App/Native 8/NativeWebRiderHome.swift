@@ -69,7 +69,7 @@ struct WebRideMap: UIViewRepresentable {
         let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lngs.min()! + lngs.max()!) / 2)
         let span = max(lngs.max()! - lngs.min()!, (lats.max()! - lats.min()!) * 1.6, 0.004)
         let zoom = max(3.0, min(16.0, log2(360.0 / (span * 2.0))))
-        let target = CameraOptions(center: center, padding: UIEdgeInsets(top: 40, left: 36, bottom: bottomPad, right: 36), zoom: CGFloat(zoom), bearing: 0, pitch: 0)
+        let target = CameraOptions(center: center, padding: UIEdgeInsets(top: route.isEmpty ? 40 : 110, left: 36, bottom: bottomPad, right: 36), zoom: CGFloat(zoom), bearing: 0, pitch: 0)
         _ = map.camera.ease(to: target, duration: 0.6, curve: .easeInOut, completion: nil)
     }
 
@@ -111,13 +111,13 @@ struct WebRideMap: UIViewRepresentable {
 // MARK: - Données de catégories et d'annulation (textes du site)
 
 private let vehicles: [(String, String, String)] = [
-    ("economy", "StrasDrive Go", "Des courses au quotidien à prix avantageux"),
-    ("comfort", "StrasDrive Comfort", "Voitures récentes, plus d’espace pour les jambes"),
-    ("pet", "StrasDrive Pet", "Voyagez sereinement avec votre animal de compagnie"),
-    ("xl", "StrasDrive XL", "Jusqu’à 8 passagers"),
+    ("economy", "Go", "Des courses au quotidien à prix avantageux"),
+    ("comfort", "Comfort", "Voitures récentes, plus d’espace pour les jambes"),
+    ("pet", "Pet", "Voyagez sereinement avec votre animal de compagnie"),
+    ("xl", "XL", "Jusqu’à 8 passagers"),
 ]
 private let cancelReasons = ["Le chauffeur met trop de temps", "Réservation faite par erreur", "Mes plans ont changé", "J’ai trouvé un autre moyen de transport"]
-private let panelBg = Color(sd: 0x141416)
+private let panelBg = Color(sd: 0x000000)
 private let inputBg = Color(sd: 0x1A1A1D)
 private let accentIcon = Color(sd: 0xFFFFFF)
 private let slate = Color(sd: 0xA4A9B4)
@@ -148,23 +148,70 @@ private struct PanelHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-private struct RiderPanel<Content: View>: View {
+private struct RiderPanel<Content: View, Footer: View>: View {
+    let inset: CGFloat
+    let maxHeight: CGFloat
     let content: Content
+    let footer: Footer
     @State private var height: CGFloat = 120
-    init(@ViewBuilder _ content: () -> Content) { self.content = content() }
-    var body: some View {
-        // Hauteur du contenu, plafonnée à 560 pt (au-delà, le volet défile).
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) { content }
-                .padding(20)
-                .background(GeometryReader { g in Color.clear.preference(key: PanelHeightKey.self, value: g.size.height) })
-        }
-        .frame(height: min(height, 560))
-        .onPreferenceChange(PanelHeightKey.self) { height = $0 }
-        .background(panelBg)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
+    /// Le bas (paiement, réserver, annuler) reste visible ; au-delà de la hauteur permise, seul le haut défile.
+    init(inset: CGFloat = 20, maxHeight: CGFloat = 560, @ViewBuilder _ content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.inset = inset; self.maxHeight = maxHeight; self.content = content(); self.footer = footer()
     }
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(inset)
+                    .background(GeometryReader { g in Color.clear.preference(key: PanelHeightKey.self, value: g.size.height) })
+            }
+            .frame(height: min(height, maxHeight))
+            .onPreferenceChange(PanelHeightKey.self) { height = $0 }
+            footer
+        }
+        .background(panelBg)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+}
+
+private extension RiderPanel where Footer == EmptyView {
+    init(@ViewBuilder _ content: () -> Content) { self.init(content, footer: { EmptyView() }) }
+}
+
+/// Départ et arrivée, en haut de la carte pendant le choix du véhicule et la recherche.
+private struct TripCard: View {
+    let pickup: String
+    let dropoff: String
+    var onPickup: (() -> Void)? = nil
+    var onDropoff: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(spacing: 2) {
+                line(Circle().fill(MapMarkColor.green), pickup, onPickup)
+                line(RoundedRectangle(cornerRadius: 2).fill(MapMarkColor.red), dropoff, onDropoff)
+            }
+            if let close = onClose { CloseX(close) }
+        }
+        .padding(.leading, 14).padding(.trailing, onClose == nil ? 14 : 8).padding(.vertical, 6)
+        .background(panelBg).clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+    private func line<Dot: View>(_ dot: Dot, _ text: String, _ action: (() -> Void)?) -> some View {
+        Button { action?() } label: {
+            HStack(spacing: 12) {
+                dot.frame(width: 9, height: 9)
+                Text(text).font(.system(size: 14.5)).foregroundColor(.white).lineLimit(1)
+                Spacer(minLength: 0)
+            }.frame(minHeight: 32).contentShape(Rectangle())
+        }.buttonStyle(TapStyle()).disabled(action == nil)
+    }
+}
+
+private enum MapMarkColor {
+    static let green = Color(sd: 0x3FBF87)
+    static let red = Color(sd: 0xFF5C5C)
 }
 
 // MARK: - Accueil passager
@@ -177,6 +224,8 @@ final class BookingDraft: ObservableObject {
     @Published var vehicle = "economy"
     @Published var payment = "card"
     @Published var favoriteSelected = false
+    /// Adresse en cours de modification : « pickup » ou « dropoff ».
+    @Published var picking: String?
 }
 
 struct WebRiderHomeView: View {
@@ -189,7 +238,7 @@ struct WebRiderHomeView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            WebRideMap(pins: pins, route: route).ignoresSafeArea()
+            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(470, UIScreen.main.bounds.height * 0.55) : 280).ignoresSafeArea()
             Group {
                 if model.ride == nil && !model.loaded {
                     RiderPanel { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -201,6 +250,17 @@ struct WebRiderHomeView: View {
                 }
             }
             .padding(.horizontal, 12).padding(.bottom, 22)
+            VStack {
+                if let ride = model.ride {
+                    if ride.s("status") == "searching" { TripCard(pickup: ride.o("pickup").s("address"), dropoff: ride.o("dropoff").s("address")) }
+                } else if model.loaded && draft.estimate != nil && !draft.estimating {
+                    TripCard(pickup: draft.pickup?.address ?? "Départ", dropoff: draft.dropoff?.address ?? "Destination",
+                             onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" }) {
+                        draft.dropoff = nil; draft.estimate = nil; draft.favoriteSelected = false
+                    }
+                }
+                Spacer()
+            }.padding(.horizontal, 12).padding(.top, 8)
             if let ride = model.ride, let msg = model.lastMessage, !chatOpen {
                 VStack { MessageAlert(ride: ride, message: msg, onOpen: openChat) { model.lastMessage = nil }; Spacer() }.padding(12)
             }
@@ -249,7 +309,7 @@ struct WebRiderHomeView: View {
         if let ride = model.ride {
             let live = geometry(ride.o("liveRoute")["geometry"])
             if !live.isEmpty { return live }
-            return ride.s("status") == "in_progress" ? geometry(ride.o("route")["geometry"]) : []
+            return ["searching", "in_progress"].contains(ride.s("status")) ? geometry(ride.o("route")["geometry"]) : []
         }
         return geometry(draft.estimate?.o("route")["geometry"])
     }
@@ -261,7 +321,7 @@ private struct BookingPanel: View {
     @EnvironmentObject var model: RiderModel
     @ObservedObject var draft: BookingDraft
     let availability: JSON
-    @State private var picking: String?
+    @State private var payOpen = false
     @State private var locating = false
     @State private var booking = false
     @State private var card: String?
@@ -274,79 +334,56 @@ private struct BookingPanel: View {
         let favoriteChosen = draft.favoriteSelected && favorite.s("status") == "available" && favorite.has("fare")
         let fare: JSON? = favoriteChosen ? favorite.o("fare") : est?.o("estimates").o(draft.vehicle)
         let noDriver = !favoriteChosen && availability.has(draft.vehicle) && availability.o(draft.vehicle).i("count") == 0
-        return RiderPanel {
-            HStack {
-                Text("Où allez-vous ?").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
-                Spacer()
-                if est != nil {
-                    Button { draft.dropoff = nil; draft.estimate = nil } label: {
-                        Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                            .frame(width: 44, height: 44).background(Circle().fill(Color.white.opacity(0.08)))
-                    }.buttonStyle(PlainButtonStyle())
-                }
-            }
-            .padding(.bottom, 14)
+        return Group {
             if let est = est, !draft.estimating {
-                summary
-                routeInfo(est.o("route")).padding(.top, 16)
-                if favorite.s("status") == "available" && favorite.has("fare") {
-                    favoriteRow(favorite, chosen: favoriteChosen).padding(.top, 8)
-                }
-                carousel(est, favoriteChosen: favoriteChosen).padding(.top, 8)
-                if let fare = fare {
-                    let type = favoriteChosen ? favorite.s("vehicleType") : draft.vehicle
-                    Text("Deux minutes d’attente gratuites après l’arrivée du chauffeur. Ensuite, \(type == "pet" ? "0,72 € à 0,98 € par minute selon la catégorie du véhicule" : "\(euro(waitingRate(type))) par minute").")
-                        .font(.system(size: 12)).foregroundColor(slate).padding(.top, 8)
-                    if fare.d("discount") > 0 {
-                        HStack {
-                            Text(fare.d("priceEndingDiscount") > 0 ? "Ajustement du prix" : "Remise de \(Int((fare.d("discountRate") * 100).rounded())) % appliquée").font(.system(size: 12, weight: .semibold))
-                            Spacer()
-                            Text("−\(euro(fare.d("discount")))").font(.system(size: 12))
-                        }.foregroundColor(.white).padding(.top, 12)
+                RiderPanel(inset: 12, maxHeight: max(190, min(410, UIScreen.main.bounds.height - 460))) {
+                    if favorite.s("status") == "available" && favorite.has("fare") {
+                        favoriteRow(favorite, chosen: favoriteChosen).padding(.bottom, 4)
                     }
+                    ForEach(vehicles.filter { est.o("estimates").has($0.0) }, id: \.0) { item in vehicleRow(item, est, favoriteChosen: favoriteChosen) }
+                    if let fare = fare { details(est.o("route"), fare, type: favoriteChosen ? favorite.s("vehicleType") : draft.vehicle).padding(.horizontal, 8).padding(.top, 8) }
+                } footer: {
+                    VStack(spacing: 10) {
+                        payment
+                        ErrorText(message: error)
+                        bookButton(label: noDriver ? "Aucun chauffeur disponible" : (draft.payment == "card" ? "Payer et réserver" : "Commander et payer"),
+                                   amount: noDriver ? nil : euro(fare?.d("total") ?? 0), enabled: !booking && !noDriver) { book(favoriteChosen: favoriteChosen, favorite: favorite) }
+                        Button { if let u = URL(string: "https://strasdrive.fr/terms") { UIApplication.shared.open(u) } } label: {
+                            Text("Prix TTC garanti · Conditions d’annulation applicables").font(.system(size: 11.5)).foregroundColor(slate).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+                        }.buttonStyle(TapStyle())
+                    }.padding(.horizontal, 12).padding(.bottom, 12)
                 }
-                HStack(spacing: 10) {
-                    paymentOption("creditcard", "Carte bancaire", card ?? "Ajouter une carte", key: "card", detail: Theme.cardBlue)
-                    paymentOption("banknote", "Espèces", "Règlement au chauffeur", key: "cash", detail: Color(sd: 0x3FBF87))
-                }.padding(.top, 16)
-                if draft.payment == "cash" {
-                    Text("Règlement direct en espèces au chauffeur").font(.system(size: 12)).foregroundColor(slate).frame(maxWidth: .infinity).padding(.top, 4)
-                }
-                ErrorText(message: error)
-                bookButton(label: noDriver ? "Aucun chauffeur disponible" : (draft.payment == "card" ? "Payer et réserver" : "Commander et payer"),
-                           amount: noDriver ? nil : euro(fare?.d("total") ?? 0), enabled: !booking && !noDriver) { book(favoriteChosen: favoriteChosen, favorite: favorite) }
-                    .padding(.top, 16)
-                Button { if let u = URL(string: "https://strasdrive.fr/terms") { UIApplication.shared.open(u) } } label: {
-                    Text("Prix TTC garanti avant commande · Conditions d’annulation applicables").font(.system(size: 12)).foregroundColor(slate).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                }.buttonStyle(PlainButtonStyle()).padding(.top, 8)
             } else {
-                HStack(spacing: 8) {
-                    addressInput("circle", draft.pickup?.address ?? "", "Lieu de prise en charge") { picking = "pickup" }
-                    Button { locate() } label: {
-                        Group {
-                            if locating { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: WebTheme.accent)) }
-                            else { Image(systemName: "scope").font(.system(size: 17)).foregroundColor(WebTheme.accent) }
-                        }
-                        .frame(width: 48, height: 48)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Color(sd: 0xFFFFFF, alpha: 0.10)))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(sd: 0xFFFFFF, alpha: 0.35), lineWidth: 1))
-                    }.buttonStyle(PlainButtonStyle()).disabled(locating)
+                RiderPanel {
+                    Text("Où allez-vous ?").font(.system(size: 20, weight: .bold)).foregroundColor(.white).padding(.bottom, 14)
+                    HStack(spacing: 8) {
+                        addressInput("circle", draft.pickup?.address ?? "", "Lieu de prise en charge") { draft.picking = "pickup" }
+                        Button { locate() } label: {
+                            Group {
+                                if locating { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: WebTheme.accent)) }
+                                else { Image(systemName: "scope").font(.system(size: 17)).foregroundColor(WebTheme.accent) }
+                            }
+                            .frame(width: 48, height: 48)
+                            .background(RoundedRectangle(cornerRadius: 14).fill(Color(sd: 0xFFFFFF, alpha: 0.10)))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(sd: 0xFFFFFF, alpha: 0.35), lineWidth: 1))
+                        }.buttonStyle(TapStyle()).disabled(locating)
+                    }
+                    addressInput("mappin.and.ellipse", draft.dropoff?.address ?? "", "Quelle est votre destination ?") { draft.picking = "dropoff" }.padding(.top, 12)
+                    if draft.estimating {
+                        HStack(spacing: 8) { ProgressView(); Text("Calcul des tarifs…").font(.system(size: 13.6)).foregroundColor(slate) }.padding(.top, 16)
+                    }
+                    ErrorText(message: error)
                 }
-                addressInput("mappin.and.ellipse", draft.dropoff?.address ?? "", "Quelle est votre destination ?") { picking = "dropoff" }.padding(.top, 12)
-                if draft.estimating {
-                    HStack(spacing: 8) { ProgressView(); Text("Calcul des tarifs…").font(.system(size: 13.6)).foregroundColor(slate) }.padding(.top, 16)
-                }
-                ErrorText(message: error)
             }
         }
         .onAppear { if draft.pickup == nil { locate() } }
         .task { await loadCard() }
         .sheet(item: $cardForm) { f in PaySheet(form: f) { id in saveCard(id) } }
-        .sheet(item: Binding(get: { picking.map { PickTarget(id: $0) } }, set: { picking = $0?.id })) { target in
+        .sheet(item: Binding(get: { draft.picking.map { PickTarget(id: $0) } }, set: { draft.picking = $0?.id })) { target in
             PlaceSearchView(title: target.id == "pickup" ? "Lieu de prise en charge" : "Quelle est votre destination ?") { place in
                 if target.id == "pickup" { draft.pickup = place } else { draft.dropoff = place }
                 draft.favoriteSelected = false
-                picking = nil
+                draft.picking = nil
                 estimate()
             }
         }
@@ -354,30 +391,64 @@ private struct BookingPanel: View {
 
     private struct PickTarget: Identifiable { let id: String }
 
-    private var summary: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(draft.pickup?.address ?? "Départ").font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                Text("➜ \(draft.dropoff?.address ?? "Destination")").font(.system(size: 13.5)).foregroundColor(Color(sd: 0xA4A9B4)).lineLimit(1)
+    /// Un véhicule par ligne : icône, nom, temps d'arrivée, prix.
+    private func vehicleRow(_ item: (String, String, String), _ est: JSON, favoriteChosen: Bool) -> some View {
+        let type = item.0, fare = est.o("estimates").o(type), avail = availability.o(type)
+        let on = !favoriteChosen && draft.vehicle == type
+        let known = availability.has(type), free = avail.i("count") > 0
+        let sub = !known ? item.2 : (free ? (avail.i("etaMinutes") > 0 ? "\(avail.i("etaMinutes")) min" : "Disponible") : "Aucun chauffeur disponible")
+        return Button { draft.favoriteSelected = false; draft.vehicle = type } label: {
+            HStack(spacing: 14) {
+                Image(systemName: ["pet": "pawprint", "xl": "person.3", "comfort": "star"][type] ?? "car").font(.system(size: 19)).foregroundColor(.white).frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.1).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                    Text(sub).font(.system(size: 13)).foregroundColor(slate).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(euro(fare.d("total"))).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                    if fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0 { Text(euro(fare.d("originalTotal"))).font(.system(size: 12)).strikethrough().foregroundColor(slate) }
+                }
             }
-            Spacer()
-            Button { draft.estimate = nil; draft.favoriteSelected = false; picking = "dropoff" } label: {
-                Text("Modifier").font(.system(size: 12.5, weight: .semibold)).foregroundColor(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Color(sd: 0x2F2F33)))
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(sd: 0x6F737C), lineWidth: 1))
-            }.buttonStyle(PlainButtonStyle())
-        }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 12).fill(chipBg))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            .padding(.horizontal, 12).frame(minHeight: 58)
+            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(sd: 0x1A1A1D) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color.white : Color.clear, lineWidth: 1.5).padding(1))
+            .opacity(known && !free ? 0.55 : 1)
+            .contentShape(Rectangle())
+        }.buttonStyle(TapStyle()).accessibilityLabel("\(item.1), \(sub), \(euro(fare.d("total")))\(on ? ", choisi" : "")")
     }
 
-    private func routeInfo(_ r: JSON) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(kmLabel(r.d("distanceMeters"))) · \(r.b("approximate") ? "~" : "")\(durationShort(r.d("durationSeconds"))) de trajet · arrivée vers \(clockIn(r.d("durationSeconds")))")
-                .font(.system(size: 12)).foregroundColor(slate)
-            Text(routeQuality(r)).font(.system(size: 12)).foregroundColor(r.b("approximate") ? Color(sd: 0xE9A23B) : Color(sd: 0xA4A9B4))
+    /// Trajet, attente et remise : tout ce qu'il faut savoir avant de payer, en petit.
+    private func details(_ route: JSON, _ fare: JSON, type: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("\(kmLabel(route.d("distanceMeters"))) · \(route.b("approximate") ? "~" : "")\(durationShort(route.d("durationSeconds"))) de trajet · arrivée vers \(clockIn(route.d("durationSeconds")))\(route.b("approximate") ? " (approximatif)" : "")")
+            Text("2 minutes d’attente gratuites, puis \(type == "pet" ? "0,72 € à 0,98 € par minute selon le véhicule" : "\(euro(waitingRate(type))) par minute").")
+            if fare.d("discount") > 0 {
+                Text("\(fare.d("priceEndingDiscount") > 0 ? "Ajustement du prix" : "Remise de \(Int((fare.d("discountRate") * 100).rounded())) %") : −\(euro(fare.d("discount")))").foregroundColor(.white)
+            }
+        }.font(.system(size: 12)).foregroundColor(slate).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Paiement sur une ligne ; un appui montre carte et espèces.
+    private var payment: some View {
+        let cash = draft.payment == "cash"
+        return VStack(spacing: 8) {
+            Button { withAnimation(.easeInOut(duration: 0.2)) { payOpen.toggle() } } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: cash ? "banknote" : "creditcard").font(.system(size: 17)).foregroundColor(cash ? Theme.ok : Theme.cardBlue)
+                    Text(cash ? "Espèces, au chauffeur" : (card ?? "Ajouter une carte")).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(slate).rotationEffect(.degrees(payOpen ? 90 : 0))
+                }
+                .padding(.horizontal, 14).frame(minHeight: 46)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Color(sd: 0x141416))).contentShape(Rectangle())
+            }.buttonStyle(TapStyle())
+            if payOpen {
+                HStack(spacing: 10) {
+                    paymentOption("creditcard", "Carte bancaire", card ?? "Ajouter une carte", key: "card", detail: Theme.cardBlue)
+                    paymentOption("banknote", "Espèces", "Règlement au chauffeur", key: "cash", detail: Theme.ok)
+                }
+            }
         }
     }
 
@@ -391,7 +462,7 @@ private struct BookingPanel: View {
             .padding(.horizontal, 14).frame(height: 48)
             .background(RoundedRectangle(cornerRadius: 12).fill(inputBg))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 
     private func favoriteRow(_ favorite: JSON, chosen: Bool) -> some View {
@@ -408,62 +479,12 @@ private struct BookingPanel: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 14).fill(chosen ? Color(sd: 0xFFFFFF, alpha: 0.10) : Color.white.opacity(0.03)))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? accentIcon : Color.white.opacity(0.06), lineWidth: 1.5))
-        }.buttonStyle(PlainButtonStyle())
-    }
-
-    /// Carrousel des catégories (.rider-vehicle-carousel) : flèches 34 × 48, carte sélectionnée, compteur « 1 / 4 ».
-    private func carousel(_ est: JSON, favoriteChosen: Bool) -> some View {
-        let types = vehicles.filter { est.o("estimates").has($0.0) }
-        let index = max(0, types.firstIndex(where: { $0.0 == draft.vehicle }) ?? 0)
-        return VStack(spacing: 6) {
-            if !types.isEmpty {
-                let item = types[index]
-                let type = item.0
-                let fare = est.o("estimates").o(type)
-                HStack(spacing: 6) {
-                    arrow("chevron.left", enabled: index > 0) { draft.favoriteSelected = false; draft.vehicle = types[index - 1].0 }
-                    HStack(spacing: 9) {
-                        Image(systemName: type == "pet" ? "pawprint" : (type == "xl" ? "person.3" : "car")).font(.system(size: 22)).foregroundColor(WebTheme.accent)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.1).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                            Text(item.2).font(.system(size: 12)).foregroundColor(slate).lineLimit(2)
-                            if availability.has(type) {
-                                let count = availability.o(type).i("count")
-                                let eta = availability.o(type).i("etaMinutes")
-                                Text(count > 0 ? "\(count) chauffeur\(count > 1 ? "s" : "") disponible\(count > 1 ? "s" : "")\(eta > 0 ? " · \(eta) min" : "")" : "Aucun chauffeur disponible")
-                                    .font(.system(size: 12, weight: .semibold)).foregroundColor(count > 0 ? Color(sd: 0x3FBF87) : Color(sd: 0xA4A9B4))
-                            }
-                        }
-                        Spacer(minLength: 0)
-                        VStack(alignment: .trailing) {
-                            Text(euro(fare.d("total"))).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white)
-                            if fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0 {
-                                Text(euro(fare.d("originalTotal"))).font(.system(size: 12)).strikethrough().foregroundColor(slate)
-                            }
-                        }
-                    }
-                    .padding(10).frame(minHeight: 64)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(favoriteChosen ? Color.white.opacity(0.03) : Color(sd: 0xFFFFFF, alpha: 0.08)))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(favoriteChosen ? Color.white.opacity(0.06) : accentIcon, lineWidth: 1.5))
-                    arrow("chevron.right", enabled: index < types.count - 1) { draft.favoriteSelected = false; draft.vehicle = types[index + 1].0 }
-                }
-                Text("\(index + 1) / \(types.count)").font(.system(size: 12)).foregroundColor(slate)
-            }
-        }
-    }
-
-    private func arrow(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundColor(Color(sd: 0xFFFFFF))
-                .frame(width: 34, height: 48)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0x242428)))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle()).disabled(!enabled).opacity(enabled ? 1 : 0.35)
+        }.buttonStyle(TapStyle())
     }
 
     private func paymentOption(_ icon: String, _ title: String, _ detail: String, key: String, detail detailColor: Color) -> some View {
         let on = draft.payment == key
-        return Button { draft.payment = key } label: {
+        return Button { draft.payment = key; withAnimation(.easeInOut(duration: 0.2)) { payOpen = false } } label: {
             VStack(spacing: 4) {
                 HStack(spacing: 5) {
                     Image(systemName: icon).font(.system(size: 16)).foregroundColor(on ? accentIcon : .white)
@@ -474,11 +495,11 @@ private struct BookingPanel: View {
             .frame(maxWidth: .infinity, minHeight: 58)
             .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0xFFFFFF, alpha: 0.10) : chipBg))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? accentIcon : Color(sd: 0x2F2F33), lineWidth: on ? 1.5 : 1))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 
     private func bookButton(label: String, amount: String?, enabled: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { NativeSound.play("ui-click"); action() } label: {
+        Button(action: action) {
             HStack(spacing: 8) {
                 if booking { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .black)) }
                 else {
@@ -492,7 +513,7 @@ private struct BookingPanel: View {
             .foregroundColor(.black).frame(maxWidth: .infinity, minHeight: 52)
             .background(Capsule().fill(Color.white))
             .opacity(enabled || booking ? 1 : 0.5)
-        }.buttonStyle(PlainButtonStyle()).disabled(!enabled)
+        }.buttonStyle(TapStyle()).disabled(!enabled)
     }
 
     private func estimate() {
@@ -576,24 +597,34 @@ private struct BookingPanel: View {
 private struct SearchingPanel: View {
     let ride: JSON
     let onCancel: () -> Void
-    @State private var pulse = false
     var body: some View {
-        RiderPanel {
-            VStack(spacing: 0) {
-                ZStack {
-                    // .pulse-ring : onde dorée qui s'élargit autour du rond noir.
-                    Circle().fill(accentIcon).frame(width: 64, height: 64).scaleEffect(CGFloat(pulse ? 1.6 : 1)).opacity(pulse ? 0 : 0.5)
-                    Circle().fill(Color(sd: 0x000000)).frame(width: 64, height: 64)
-                    Image(systemName: "car").font(.system(size: 24)).foregroundColor(.white)
+        RiderPanel(inset: 12) {
+            // Place du chauffeur : sa photo, son nom et sa voiture arrivent ici dès qu'il accepte.
+            HStack(spacing: 13) {
+                ShimmerFill().frame(width: 56, height: 56).clipShape(Circle())
+                VStack(alignment: .leading, spacing: 10) {
+                    ShimmerFill().frame(width: 120, height: 12).clipShape(Capsule())
+                    ShimmerFill().frame(width: 76, height: 12).clipShape(Capsule())
                 }
-                .padding(.top, 12).padding(.bottom, 20)
-                .onAppear { withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true } }
-                Text("Recherche de votre chauffeur…").font(.system(size: 18.4, weight: .bold)).foregroundColor(.white)
-                let sent = ride.i("offersSent")
-                Text(sent > 0 ? "Nous contactons les chauffeurs à proximité (\(sent) contactés)" : "Nous contactons les chauffeurs proches de votre point de prise en charge")
-                    .font(.system(size: 13.6)).foregroundColor(slate).multilineTextAlignment(.center).padding(.top, 4)
-                WebButton(title: "Annuler la demande", action: onCancel).padding(.top, 24)
-            }.frame(maxWidth: .infinity)
+                Spacer()
+                ShimmerFill().frame(width: 62, height: 28).clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x141416))).accessibilityHidden(true)
+            Text("Recherche en cours").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(maxWidth: .infinity).padding(.top, 16)
+            Button(action: onCancel) {
+                Text("Annuler").font(.system(size: 15.5, weight: .semibold)).foregroundColor(slate).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
+            }.buttonStyle(TapStyle()).padding(.top, 4)
+        } footer: { EmptyView() }
+    }
+}
+
+/// Reflet clair qui traverse un bloc vide.
+private struct ShimmerFill: View {
+    var body: some View {
+        TimelineView(.animation) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
+            LinearGradient(gradient: Gradient(colors: [Color(sd: 0x242428), Color(sd: 0x4A4A50), Color(sd: 0x242428)]),
+                           startPoint: UnitPoint(x: t * 3 - 1.5, y: 0.4), endPoint: UnitPoint(x: t * 3 - 0.5, y: 0.6))
         }
     }
 }
@@ -616,6 +647,28 @@ private struct ActivePanel: View {
         let minutes = max(1, Int((live.d("durationSeconds") / 60).rounded()))
         let approx = live.b("approximate") ? "~" : ""
         return RiderPanel {
+            if ride.has("driver") {
+                HStack(spacing: 12) {
+                    WebAvatar(name: driver.s("name"), url: driver.s("avatar"))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(driver.s("name", "Chauffeur")).font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text("★ \(String(format: "%.2f", driver.d("rating", 5)).replacingOccurrences(of: ".", with: ","))\(driver.i("ratingCount") == 0 ? " · Nouveau" : "")").font(.system(size: 12, weight: .semibold)).foregroundColor(WebTheme.accent)
+                            Text("\(driver.i("totalTrips")) courses").font(.system(size: 12)).foregroundColor(slate)
+                        }
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 4) {
+                        let v = driver.o("vehicle")
+                        Text([v.s("color"), v.s("make"), v.s("model")].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        if !v.s("plate").isEmpty {
+                            Text(v.s("plate")).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(.white)
+                                .padding(.horizontal, 10).padding(.vertical, 3).background(Capsule().fill(Color.white.opacity(0.08)))
+                        }
+                    }
+                }
+                .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x141416))).padding(.bottom, 12)
+            }
             HStack(spacing: 8) {
                 small("checkmark.shield", "Sécurité") { open("https://strasdrive.fr/contact?topic=safety&ride=\(ride.s("id"))") }
                 small("flag", "Signaler") { open("https://strasdrive.fr/contact?topic=ride_issue&ride=\(ride.s("id"))") }
@@ -629,7 +682,7 @@ private struct ActivePanel: View {
                             .foregroundColor(Color(sd: 0xFF5C5C)).padding(.horizontal, 12).frame(minHeight: 44)
                             .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0x242428)))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(sd: 0xFF5C5C, alpha: 0.4), lineWidth: 1))
-                    }.buttonStyle(PlainButtonStyle())
+                    }.buttonStyle(TapStyle())
                 }.padding(.top, 8).padding(.bottom, 14)
             }
             if status == "queued" {
@@ -651,7 +704,7 @@ private struct ActivePanel: View {
                     .foregroundColor(unread > 0 ? Color(sd: 0x000000) : .white).frame(maxWidth: .infinity, minHeight: 44)
                     .background(RoundedRectangle(cornerRadius: 12).fill(unread > 0 ? WebTheme.accent : Color.white.opacity(0.06)))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(unread > 0 ? Color.clear : Color.white.opacity(0.12), lineWidth: 1))
-                }.buttonStyle(PlainButtonStyle()).padding(.bottom, 12)
+                }.buttonStyle(TapStyle()).padding(.bottom, 12)
             }
             HStack {
                 WebDotBadge(text: badge(status, hasLive: hasLive, minutes: minutes, approx: approx), color: status == "in_progress" ? WebTheme.accent : accentIcon)
@@ -675,27 +728,6 @@ private struct ActivePanel: View {
                     }
                 }.frame(height: 4).padding(.bottom, 14)
             } else { Spacer().frame(height: 12) }
-            if ride.has("driver") {
-                HStack(spacing: 12) {
-                    WebAvatar(name: driver.s("name"), url: driver.s("avatar"))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(driver.s("name", "Chauffeur")).font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                        HStack(spacing: 8) {
-                            Text("★ \(String(format: "%.2f", driver.d("rating", 5)).replacingOccurrences(of: ".", with: ","))\(driver.i("ratingCount") == 0 ? " · Nouveau" : "")").font(.system(size: 12, weight: .semibold)).foregroundColor(WebTheme.accent)
-                            Text("\(driver.i("totalTrips")) courses").font(.system(size: 12)).foregroundColor(slate)
-                        }
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
-                        let v = driver.o("vehicle")
-                        Text([v.s("color"), v.s("make"), v.s("model")].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                        if !v.s("plate").isEmpty {
-                            Text(v.s("plate")).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(.white)
-                                .padding(.horizontal, 10).padding(.vertical, 3).background(Capsule().fill(Color.white.opacity(0.08)))
-                        }
-                    }
-                }.padding(.bottom, 16)
-            }
             if (status == "accepted" || status == "arrived") && !ride.s("pin").isEmpty {
                 Button {
                     UIPasteboard.general.string = ride.s("pin"); copied = true
@@ -710,7 +742,7 @@ private struct ActivePanel: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.10)))
-                }.buttonStyle(PlainButtonStyle()).padding(.bottom, 16)
+                }.buttonStyle(TapStyle()).padding(.bottom, 16)
             }
             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
             VStack(alignment: .leading, spacing: 8) {
@@ -752,7 +784,7 @@ private struct ActivePanel: View {
                 .foregroundColor(.white).padding(.horizontal, 12).frame(height: 36)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
-        }.buttonStyle(PlainButtonStyle())
+        }.buttonStyle(TapStyle())
     }
 
     private func address(_ icon: String, _ text: String) -> some View {
@@ -782,13 +814,13 @@ private struct MessageAlert: View {
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
                         .frame(width: 32, height: 32).background(Circle().fill(Color.white.opacity(0.08)))
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(TapStyle())
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16).fill(panelBg))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(WebTheme.cardLine, lineWidth: 1))
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(TapStyle())
         .transition(.move(edge: .top).combined(with: .opacity))
     }
     private var preview: String {
@@ -831,13 +863,13 @@ private struct CancelSheet: View {
                             Text(reason).font(.system(size: 13.6)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.03)))
                                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.06), lineWidth: 1))
-                        }.buttonStyle(PlainButtonStyle()).disabled(cancelling || policy == nil)
+                        }.buttonStyle(TapStyle()).disabled(cancelling || policy == nil)
                     }
                     ErrorText(message: error)
                     WebButton(title: "Annuler sans motif", danger: true, busy: cancelling) { cancel("") }.padding(.top, 4)
                     Button { presentation.wrappedValue.dismiss() } label: {
                         Text("Conserver ma course").font(.system(size: 15.2, weight: .semibold)).foregroundColor(.white).frame(maxWidth: .infinity).padding(12)
-                    }.buttonStyle(PlainButtonStyle())
+                    }.buttonStyle(TapStyle())
                 }.font(.system(size: 13.6)).padding(20)
             }
         }
@@ -908,7 +940,7 @@ private struct CompletedSheet: View {
                                     Image(systemName: n <= rating ? "star.fill" : "star").font(.system(size: 30))
                                         .foregroundColor(n <= rating ? WebTheme.accent : Color.white.opacity(0.25))
                                         .scaleEffect(CGFloat(n <= rating ? 1.05 : 1)).animation(.spring(response: 0.25), value: rating)
-                                }.buttonStyle(PlainButtonStyle())
+                                }.buttonStyle(TapStyle())
                             }
                         }
                         if rating > 0 {

@@ -134,7 +134,7 @@ private struct FleetKpi: View {
             .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading).padding(13)
             .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
-        }.buttonStyle(.plain).disabled(tap == nil)
+        }.buttonStyle(TapStyle()).disabled(tap == nil)
     }
 }
 
@@ -305,7 +305,7 @@ struct FleetSpaceView: View {
                 Text(title).font(.system(size: 11, weight: .semibold))
             }
             .foregroundColor(on ? Theme.accent : Theme.muted).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(TapStyle())
     }
 
     private var menuSheet: some View {
@@ -325,7 +325,7 @@ struct FleetSpaceView: View {
                                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 14)
                                 .background(p == page ? p.accent.opacity(0.14) : Color.clear).clipShape(RoundedRectangle(cornerRadius: 12))
                                 .contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(TapStyle())
                     }
                 }
             }.padding(20)
@@ -389,7 +389,7 @@ private struct FleetHomePage: View {
         }
     }
     private func follow(_ title: String, _ value: String, _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) { Row(title: title, value: value).padding(.vertical, 9).contentShape(Rectangle()) }.buttonStyle(.plain)
+        Button(action: tap) { Row(title: title, value: value).padding(.vertical, 9).contentShape(Rectangle()) }.buttonStyle(TapStyle())
     }
 }
 

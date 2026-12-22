@@ -17,7 +17,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -444,7 +443,7 @@ private fun RoundButton(icon: ImageVector, label: String, tint: Color, ring: Col
 private fun GoButton(model: DriverModel) {
     val t = rememberInfiniteTransition(label = "go")
     val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(8000, easing = LinearEasing)), label = "ring")
-    Box(Modifier.size(130.dp, 90.dp).offset(y = (-8).dp).clickable(enabled = !model.busy) { model.goOnline(true) }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(130.dp, 90.dp).offset(y = (-8).dp).silentClickable(enabled = !model.busy) { model.goOnline(true) }, contentAlignment = Alignment.Center) {
         if (!model.busy) {
             for (o in listOf(0f, 0.5f)) {
                 val p = (phase + o) % 1f
@@ -497,7 +496,7 @@ private fun OnlineStrip(model: DriverModel, open: Boolean, toggle: () -> Unit) {
                     style = txt(12f, color = rgb(0xA4A9B4)), textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp),
                 )
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.clip(CircleShape).clickable(enabled = !model.busy) { model.goOnline(false) }) { PowerOrbit() }
+                Box(Modifier.clip(CircleShape).silentClickable(enabled = !model.busy) { model.goOnline(false) }) { PowerOrbit() }
                 Spacer(Modifier.height(8.dp))
             }
         }
