@@ -3,7 +3,9 @@ import { assertVtcVehicle } from "./vtc-vehicle-rules";
 import { MAX_VEHICLE_PHOTOS, VEHICLE_PHOTOS_BUCKET as BUCKET } from "./vehicle-review";
 
 const COLUMNS = "id,model,plate,specs,status,reason,photos,submitted_at,reviewed_at,driver_id,sd_fleets(name,owner_id)";
-const fileOf = (url) => String(url).split("/").pop();
+const fileOf = (url) => String(url).split("?")[0].split("/").pop();
+// Espace privé : chaque photo a son lien signé, stable (les écrans se rafraîchissent souvent) et annulé si la photo est supprimée.
+const LINK_SECONDS = 5 * 365 * 24 * 3600;
 
 const REQUESTS = "driver_vehicle_requests";
 const REQUEST_COLUMNS = "user_id,model,plate,specs,status,reason,photos,submitted_at,reviewed_at";
@@ -67,7 +69,9 @@ export async function reviewVehicle(admin, body) {
     if (names.length > MAX_VEHICLE_PHOTOS) throw new Error(`${MAX_VEHICLE_PHOTOS} photos au maximum`);
     const { data: files, error } = await store.list(vehicle.id, { limit: 100 });
     if (error || names.some((n) => !files.some((f) => f.name === n))) throw new Error("Photo introuvable, renvoyez-la");
-    change = { status: "approved", reason: "", model, specs, photos: names.map((n) => store.getPublicUrl(`${vehicle.id}/${n}`).data.publicUrl) };
+    const links = await store.createSignedUrls(names.map((n) => `${vehicle.id}/${n}`), LINK_SECONDS);
+    if (links.error || links.data.some((l) => l.error || !l.signedUrl)) throw new Error("Photos indisponibles, réessayez");
+    change = { status: "approved", reason: "", model, specs, photos: links.data.map((l) => l.signedUrl) };
   } else if (body.action === "refuse") {
     const reason = String(body.reason || "").trim().slice(0, 500);
     if (vehicle.status !== "pending") throw new Error("Ce véhicule n’est plus en attente");
