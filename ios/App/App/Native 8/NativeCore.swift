@@ -1,5 +1,6 @@
 
 import SwiftUI
+import WebKit
 import Foundation
 import Security
 import CoreLocation
@@ -625,10 +626,82 @@ struct Screen<Content: View>: View {
     }
 }
 
-struct SafariView: UIViewControllerRepresentable {
+/// Conditions, confidentialité, mentions, documents : dans une fenêtre de l'app (titre et X), jamais dans le navigateur.
+struct SafariView: View {
     let url: URL
-    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
-    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
+    @Environment(\.presentationMode) private var presentation
+    @State private var ready = false
+
+    private var title: String {
+        guard url.host == "strasdrive.fr" else { return "Document" }
+        return ["/terms": "Conditions d’utilisation", "/privacy": "Confidentialité", "/mentions-legales": "Mentions légales", "/contact": "Nous contacter"][url.path] ?? "StrasDrive"
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageHeader(title: title) { presentation.wrappedValue.dismiss() }.padding(.top, 8)
+            ZStack {
+                AppPageWeb(url: url) { ready = true }
+                if !ready { Color.black; ProgressView().tint(.white) }
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+}
+
+enum AppPage {
+    /// Ouvre une page par-dessus l'écran en cours, depuis n'importe où dans l'app.
+    static func open(_ link: String) {
+        guard let url = URL(string: link) else { return }
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { UIApplication.shared.open(url); return }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        guard var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
+        top.present(UIHostingController(rootView: SafariView(url: url)), animated: true)
+    }
+}
+
+private struct AppPageWeb: UIViewRepresentable {
+    let url: URL
+    let onReady: () -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(onReady) }
+    func makeUIView(context: Context) -> WKWebView {
+        let web = WKWebView(frame: .zero)
+        web.isOpaque = false; web.backgroundColor = .black; web.scrollView.backgroundColor = .black
+        web.navigationDelegate = context.coordinator
+        web.load(URLRequest(url: Coordinator.appURL(url) ?? url))
+        return web
+    }
+    func updateUIView(_ web: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        private let onReady: () -> Void
+        init(_ onReady: @escaping () -> Void) { self.onReady = onReady }
+
+        /// Nos pages s'affichent sans le menu du site grâce à « ?app=1 » ; nil si rien à changer.
+        static func appURL(_ url: URL) -> URL? {
+            guard url.host == "strasdrive.fr", var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+            var items = parts.queryItems ?? []
+            if items.contains(where: { $0.name == "app" }) { return nil }
+            items.append(URLQueryItem(name: "app", value: "1")); parts.queryItems = items
+            return parts.url
+        }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = action.request.url, action.targetFrame?.isMainFrame ?? true else { decisionHandler(.allow); return }
+            if !["http", "https", "about", "data", "blob"].contains(url.scheme?.lowercased() ?? "") { UIApplication.shared.open(url); decisionHandler(.cancel); return }
+            if action.targetFrame == nil { webView.load(URLRequest(url: Self.appURL(url) ?? url)); decisionHandler(.cancel); return }
+            if action.navigationType == .linkActivated, let next = Self.appURL(url) { webView.load(URLRequest(url: next)); decisionHandler(.cancel); return }
+            decisionHandler(.allow)
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onReady() }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onReady() }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            onReady()
+            if (error as NSError).code == NSURLErrorCancelled { return }
+            webView.loadHTMLString("<meta name=viewport content='width=device-width'><body style='background:#000;color:#a4a9b4;font:16px -apple-system;text-align:center;padding:40px 24px'>Connexion impossible. Vérifiez votre réseau, fermez cette fenêtre puis réessayez.", baseURL: nil)
+        }
+    }
 }
 
 struct WebPage: Identifiable { let id = UUID(); let url: URL }

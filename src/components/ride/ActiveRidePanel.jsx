@@ -71,7 +71,7 @@ export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, ca
           </>
         )}
         <button type="button" className="rider-live-round" aria-expanded={open} aria-label={open ? "Fermer les détails" : "Voir les détails"} onClick={() => setOpen((value) => !value)}>
-          {open ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+          {open ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
         </button>
       </div>
       {open && (

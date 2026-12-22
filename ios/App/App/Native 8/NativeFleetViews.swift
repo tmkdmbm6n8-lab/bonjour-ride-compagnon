@@ -278,7 +278,7 @@ struct FleetSpaceView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     FleetHeading(text: f.s("name"))
                     FleetNote(text: "\(f.a("drivers").filter { $0.b("accepted") }.count) chauffeur(s) · \(f.a("vehicles").count) véhicule(s)")
-                    Button("Contacter l’assistance") { WebFallback.open("/contact") }.buttonStyle(GoldButtonStyle(filled: false))
+                    Button("Contacter l’assistance") { AppPage.open("https://strasdrive.fr/contact") }.buttonStyle(GoldButtonStyle(filled: false))
                     Button("Se déconnecter") { session.signOut() }.buttonStyle(GoldButtonStyle(filled: false, danger: true))
                 }
             }
@@ -760,7 +760,7 @@ private struct FleetDocumentsPage: View {
                 FleetKpi(label: "Expirent bientôt", value: "\(states.filter { $0 == "Expire bientôt" }.count)", hint: "Dans les 30 jours")
             }
             FleetNote(text: "Une alerte apparaît 30 jours avant l’échéance. Pensez à indiquer la date de fin de validité.")
-            Button("Consulter les conditions générales") { WebFallback.open("/terms") }.buttonStyle(GoldButtonStyle(filled: false))
+            Button("Consulter les conditions générales") { AppPage.open("https://strasdrive.fr/terms") }.buttonStyle(GoldButtonStyle(filled: false))
             ForEach(fleetDocs, id: \.self) { kind in FleetDocumentCard(kind: kind, file: files.first { $0.s("kind") == kind }, desk: $desk) }
         } else { FleetLoading() }
     }
@@ -992,7 +992,7 @@ struct FleetMemberView: View {
         }
     }
 
-    private func open(_ link: String) { if let u = URL(string: link) { UIApplication.shared.open(u) } }
+    private func open(_ link: String) { AppPage.open(link) }
 
     private func upload(_ type: String, _ url: URL) {
         sending = type; error = ""
@@ -1048,7 +1048,7 @@ private struct FleetDriverDocs: View {
                                 FleetPill(text: status == "missing" ? "Non reçu" : state.0, color: state.1)
                             }
                             if !d.s("reason").isEmpty { Text(d.s("reason")).font(.system(size: 14)).foregroundColor(Theme.danger) }
-                            if !d.s("url").isEmpty { Button("Ouvrir le document") { if let u = URL(string: d.s("url")) { UIApplication.shared.open(u) } }.buttonStyle(GoldButtonStyle(filled: false)) }
+                            if !d.s("url").isEmpty { Button("Ouvrir le document") { AppPage.open(d.s("url")) }.buttonStyle(GoldButtonStyle(filled: false)) }
                             if refusing == type {
                                 Field(title: "Motif du refus", text: $reason)
                                 Button("Confirmer le refus") { review(type, false) }.buttonStyle(GoldButtonStyle(filled: false, danger: true)).disabled(busy || reason.trimmingCharacters(in: .whitespaces).count < 3)

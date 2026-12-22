@@ -536,7 +536,10 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
     val live = ride.o("liveRoute")
     val hasLive = (status == "accepted" || status == "in_progress") && live.present("durationSeconds")
     var opened by remember { mutableStateOf(false) }
-    fun contact(topic: String) = Browser.open("https://strasdrive.fr/contact?topic=$topic&ride=${ride.s("id")}")
+    var safety by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf(false) }
+    if (safety) RiderSafetySheet(ride) { safety = false }
+    if (report) RiderReportSheet(ride) { report = false }
     RiderPanel(16.dp) {
         // Quatre traits : accepté, en route, arrivé, en course.
         val step = when (status) { "accepted" -> 1; "arrived" -> 2; "in_progress" -> 3; else -> 0 }
@@ -569,7 +572,7 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
             Row(
                 Modifier.weight(1f).height(48.dp).clip(CircleShape).background(rgb(0x141416)).clickable {
                     if (hasPin) Host.app.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("PIN", pin))
-                    else contact("safety")
+                    else safety = true
                 },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             ) {
@@ -590,15 +593,15 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
                 }
                 RoundAction(Lucide.Phone, "Appeler le chauffeur", enabled = !CallCenter.active) { CallCenter.start(ride.s("id"), "rider") }
             }
-            RoundAction(if (opened) Lucide.ChevronUp else Lucide.ChevronDown, if (opened) "Fermer les détails" else "Voir les détails") { opened = !opened }
+            RoundAction(if (opened) Lucide.ChevronDown else Lucide.ChevronUp, if (opened) "Fermer les détails" else "Voir les détails") { opened = !opened }
         }
         // Le reste, derrière la flèche.
         if (opened) Column(Modifier.padding(top = 14.dp)) {
             val route = ride.o("route")
             DetailLine(Lucide.Route, "Trajet", "${kmLabel(route.d("distanceMeters"))} · ${if (route.b("approximate")) "~" else ""}${durationShort(route.d("durationSeconds"))}")
             if (hasLive) DetailLine(Lucide.Clock, if (status == "in_progress") "Arrivée à destination" else "Chauffeur là", "vers ${clock(live.d("durationSeconds"))}${if (live.b("approximate")) " environ" else ""}")
-            if (status == "accepted" || status == "arrived") DetailLine(Lucide.ShieldCheck, "Sécurité") { contact("safety") }
-            DetailLine(Lucide.Flag, "Signaler un problème") { contact("ride_issue") }
+            if (status == "accepted" || status == "arrived") DetailLine(Lucide.ShieldCheck, "Sécurité") { safety = true }
+            DetailLine(Lucide.Flag, "Signaler un problème") { report = true }
             if (status != "in_progress") DetailLine(Lucide.X, "Annuler la course", if (status == "arrived") "3,00 € de frais" else "", rgb(0xFF5C5C), onCancel)
         }
     }

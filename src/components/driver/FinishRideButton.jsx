@@ -30,7 +30,7 @@ export default function FinishRideButton({ onConfirm, disabled = false, onOpenCh
     <>
       <button
         type="button"
-        className="btn btn-success btn-lg btn-full"
+        className="btn btn-primary btn-lg btn-full finish-ride-main"
         onClick={() => {
           document.activeElement?.blur?.();
           setOpen(true);
@@ -64,7 +64,7 @@ export default function FinishRideButton({ onConfirm, disabled = false, onOpenCh
           <button type="button" className="btn btn-secondary btn-full" disabled={busy} onClick={() => setOpen(false)}>
             Non, continuer la course
           </button>
-          <button type="button" className="btn btn-success btn-full" disabled={busy || disabled} onClick={confirm}>
+          <button type="button" className="btn btn-primary btn-full" disabled={busy || disabled} onClick={confirm}>
             {busy ? "Validation…" : "Oui, terminer la course"}
           </button>
         </div>

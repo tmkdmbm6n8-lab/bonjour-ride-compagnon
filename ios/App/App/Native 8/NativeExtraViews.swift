@@ -548,7 +548,7 @@ struct SafetyView: View {
                 Divider().background(Theme.line)
                 Fold(title: "Règles VTC", text: "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Votre feuille de route est dans le menu.", icon: "doc.text")
             }
-            Button("Lire les conditions d’utilisation") { if let u = URL(string: "https://strasdrive.fr/terms") { UIApplication.shared.open(u) } }
+            Button("Lire les conditions d’utilisation") { AppPage.open("https://strasdrive.fr/terms") }
                 .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.muted).frame(maxWidth: .infinity).padding(.top, 6)
         }
         .sheet(isPresented: $sos) { SOSView() }
@@ -703,7 +703,7 @@ struct GoldView: View {
             VStack(spacing: 0) {
                 ForEach(Array(list.prefix(allInvoices ? 100 : 4).enumerated()), id: \.offset) { index, f in
                     if index > 0 { Divider().background(Theme.line) }
-                    Button { if let u = URL(string: f.s("pdf")) { UIApplication.shared.open(u) } } label: {
+                    Button { AppPage.open(f.s("pdf")) } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(day(f.s("createdAt"))).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)

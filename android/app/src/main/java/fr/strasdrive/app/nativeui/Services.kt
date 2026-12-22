@@ -110,7 +110,11 @@ object Host {
 // MARK: Pages du site dans un onglet de navigateur intégré (équivalent de SFSafariViewController)
 
 object Browser {
+    /** Page du site affichée dans une fenêtre de l'app (voir AppPageHost). */
+    var page by mutableStateOf<String?>(null)
+
     fun open(url: String, onReturn: (() -> Unit)? = null) {
+        if (onReturn == null && url.startsWith("https://strasdrive.fr/")) { page = url; return }
         val ctx = Host.activity ?: return
         val colors = CustomTabColorSchemeParams.Builder().setToolbarColor(0xFF0E121B.toInt()).build()
         val intent = CustomTabsIntent.Builder()

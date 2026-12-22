@@ -870,7 +870,6 @@ struct ProfileView: View {
             }
             }
             Group {
-                linkRow("Aide et contact", "https://strasdrive.fr/contact")
                 linkRow("Conditions d’utilisation", "https://strasdrive.fr/terms")
                 linkRow("Politique de confidentialité", "https://strasdrive.fr/privacy")
                 linkRow("Mentions légales", "https://strasdrive.fr/mentions-legales")

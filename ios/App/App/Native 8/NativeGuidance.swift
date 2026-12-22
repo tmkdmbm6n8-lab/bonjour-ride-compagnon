@@ -173,7 +173,7 @@ struct GuidanceOverlayView: View {
     @State private var confirmNoShow = false
     @State private var confirmFinish = false
     @State private var shareText: String?
-    @State private var webPage: URL?
+    @State private var reporting = false
     @State private var now = Date()
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -525,9 +525,9 @@ struct GuidanceOverlayView: View {
                         plainButton("Partager le résumé du trajet", icon: "square.and.arrow.up") { shareText = rideSummary }
                         Text("Vous choisissez le destinataire. Le résumé contient les adresses et le véhicule, sans code PIN ni lien de suivi public.")
                             .font(.system(size: 13)).foregroundColor(soft)
-                        Button("Signaler un problème de sécurité") { webPage = contactURL("safety") }
+                        Button("Signaler un problème de sécurité") { reporting = true }
                             .font(.system(size: 16, weight: .semibold)).foregroundColor(soft).frame(maxWidth: .infinity).padding(.top, 6)
-                        Button("Contacter l’assistance pour cette course") { webPage = contactURL("ride_issue") }
+                        Button("Contacter l’assistance pour cette course") { reporting = true }
                             .font(.system(size: 16, weight: .semibold)).foregroundColor(soft).frame(maxWidth: .infinity).padding(.bottom, 20)
                     }
                     .padding(20)
@@ -537,9 +537,7 @@ struct GuidanceOverlayView: View {
         .sheet(isPresented: Binding(get: { shareText != nil }, set: { if !$0 { shareText = nil } })) {
             ShareSheet(items: [shareText ?? ""])
         }
-        .sheet(isPresented: Binding(get: { webPage != nil }, set: { if !$0 { webPage = nil } })) {
-            if let url = webPage { SafariPage(url: url).ignoresSafeArea() }
-        }
+        .sheet(isPresented: $reporting) { WebConversationView(thread: nil) { _ in reporting = false } }
     }
 
     private var rideSummary: String {
@@ -550,18 +548,14 @@ struct GuidanceOverlayView: View {
                 "Résumé partagé à cet instant, sans suivi en direct."].joined(separator: "\n")
     }
 
-    private func contactURL(_ topic: String) -> URL? {
-        URL(string: "https://strasdrive.fr/contact?topic=\(topic)&ride=\(model.id)")
-    }
-
     private func open(_ s: String) { if let url = URL(string: s) { UIApplication.shared.open(url) } }
 
     private func dangerButton(_ title: String, url: String) -> some View {
         Button { open(url) } label: {
-            Text(title).font(.system(size: 16, weight: .bold)).foregroundColor(GuidanceOverlayView.rgb(0xDC2626))
+            Text(title).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity).frame(height: 54)
-                .background(GuidanceOverlayView.rgb(0xFDF0F0)).clipShape(Capsule())
+                .background(GuidanceOverlayView.rgb(0xC93A3A)).clipShape(Capsule())
         }
     }
 
@@ -1109,14 +1103,3 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
-/// Page du site ouverte dans l'app (formulaire de contact).
-struct SafariPage: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let vc = SFSafariViewController(url: url)
-        vc.preferredControlTintColor = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
-        vc.preferredBarTintColor = UIColor(red: 14 / 255, green: 18 / 255, blue: 27 / 255, alpha: 1)
-        return vc
-    }
-    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
-}

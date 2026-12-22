@@ -13021,3 +13021,18 @@ body:has(.mobile-ride-chat input:focus) {
 }
 .shell-dark.shell-rider .ride-panel > .card.rider-live-card:not(.selected), .shell-dark.shell-rider .ride-panel > .card.rider-search-card:not(.selected), .shell-dark.shell-rider .ride-panel.is-choosing > .card:not(.selected),
 .shell-rider .ride-panel > .card.rider-live-card:not(.selected):not(.x), .shell-rider .ride-panel > .card.rider-search-card:not(.selected):not(.x), .shell-rider .ride-panel.is-choosing > .card:not(.selected):not(.x) { background: #000 !important; }
+
+/* Pages légales ouvertes dans une fenêtre de l'app. */
+.sd-in-app { --bg: #000; --surface: #141416; --surface-2: #1a1a1d; --text: #fff; --text-2: #c9ccd3; --text-3: #a4a9b4; --border: #2f2f33; min-height: 100vh; background: #000; color: #fff; }
+.sd-in-app .prose-page { padding: 4px 18px 48px; }
+.sd-in-app .prose-page h1 { display: none; }
+.sd-in-app .prose-page h2, .sd-in-app .prose-page h3, .sd-in-app a { color: #fff; }
+.sd-in-app .prose-page p, .sd-in-app .prose-page li { color: #c9ccd3; }
+.sd-in-app .card { border-color: #2f2f33; background: #141416; color: #fff; }
+.sd-in-app .input, .sd-in-app textarea, .sd-in-app select { border-color: #2f2f33; background: #1a1a1d; color: #fff; }
+.sd-in-app .btn-primary { background: #fff; color: #000; }
+body:has(.sd-in-app) { background: #000; }
+/* Terminer la course : mêmes boutons que le reste de l'app. */
+.finish-ride-confirm-actions > .btn { min-height: 52px; border-radius: 99px; font-size: 1rem; font-weight: 700; }
+.finish-ride-confirm-actions > .btn-secondary { border-color: #2f2f33; background: #1a1a1d; color: #fff; }
+.finish-ride-confirm-actions > .btn-primary, .btn.finish-ride-main { border: 0; background: #fff !important; color: #000 !important; }

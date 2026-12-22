@@ -352,7 +352,7 @@ private struct BookingPanel: View {
                         ErrorText(message: error)
                         bookButton(label: noDriver ? "Aucun chauffeur disponible" : (draft.payment == "card" ? "Payer et réserver" : "Commander et payer"),
                                    amount: noDriver ? nil : euro(fare?.d("total") ?? 0), enabled: !booking && !noDriver) { book(favoriteChosen: favoriteChosen, favorite: favorite) }
-                        Button { if let u = URL(string: "https://strasdrive.fr/terms") { UIApplication.shared.open(u) } } label: {
+                        Button { AppPage.open("https://strasdrive.fr/terms") } label: {
                             Text("Prix TTC garanti · Conditions d’annulation applicables").font(.system(size: 11.5)).foregroundColor(slate).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
                         }.buttonStyle(TapStyle())
                     }.padding(.horizontal, 12).padding(.bottom, 12)
@@ -642,6 +642,8 @@ private struct ActivePanel: View {
     let onChat: () -> Void
     @State private var copied = false
     @State private var opened = false
+    @State private var safety = false
+    @State private var report = false
 
     var body: some View {
         let status = ride.s("status")
@@ -667,6 +669,8 @@ private struct ActivePanel: View {
                 if opened { drawer(status, live, hasLive: hasLive) }
             }
         } footer: { EmptyView() }
+        .background(Color.clear.sheet(isPresented: $safety) { RiderSafetyView(ride: ride) })
+        .background(Color.clear.sheet(isPresented: $report) { RiderReportView(ride: ride) })
     }
 
     private func title(_ status: String) -> String {
@@ -729,7 +733,7 @@ private struct ActivePanel: View {
                     }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Color(sd: 0x141416))).contentShape(Capsule())
                 }.buttonStyle(TapStyle()).accessibilityLabel("Code \(ride.s("pin")), appuyer pour copier")
             } else {
-                Button { open("safety") } label: {
+                Button { safety = true } label: {
                     HStack(spacing: 8) { Image(systemName: "checkmark.shield").font(.system(size: 16)); Text("Sécurité").font(.system(size: 15, weight: .semibold)) }
                         .foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Color(sd: 0x141416))).contentShape(Capsule())
                 }.buttonStyle(TapStyle())
@@ -744,7 +748,7 @@ private struct ActivePanel: View {
                 Button { CallCenter.shared.start(ride: ride.s("id"), me: "rider") } label: { round("phone").opacity(calls.active ? 0.45 : 1) }
                     .buttonStyle(TapStyle()).disabled(calls.active).accessibilityLabel("Appeler le chauffeur")
             }
-            Button { withAnimation(.easeInOut(duration: 0.25)) { opened.toggle() } } label: { round(opened ? "chevron.up" : "chevron.down") }
+            Button { withAnimation(.easeInOut(duration: 0.25)) { opened.toggle() } } label: { round(opened ? "chevron.down" : "chevron.up") }
                 .buttonStyle(TapStyle()).accessibilityLabel(opened ? "Fermer les détails" : "Voir les détails")
         }
     }
@@ -760,8 +764,8 @@ private struct ActivePanel: View {
         return VStack(spacing: 0) {
             line("point.topleft.down.curvedto.point.bottomright.up", "Trajet", "\(kmLabel(route.d("distanceMeters"))) · \(route.b("approximate") ? "~" : "")\(durationShort(route.d("durationSeconds")))")
             if hasLive { line("clock", status == "in_progress" ? "Arrivée à destination" : "Chauffeur là", "vers \(clockIn(live.d("durationSeconds")))\(live.b("approximate") ? " environ" : "")") }
-            if status == "accepted" || status == "arrived" { Button { open("safety") } label: { line("checkmark.shield", "Sécurité") }.buttonStyle(TapStyle()) }
-            Button { open("ride_issue") } label: { line("flag", "Signaler un problème") }.buttonStyle(TapStyle())
+            if status == "accepted" || status == "arrived" { Button { safety = true } label: { line("checkmark.shield", "Sécurité") }.buttonStyle(TapStyle()) }
+            Button { report = true } label: { line("flag", "Signaler un problème") }.buttonStyle(TapStyle())
             if status != "in_progress" {
                 Button(action: onCancel) { line("xmark", "Annuler la course", status == "arrived" ? "3,00 € de frais" : "", color: Color(sd: 0xFF5C5C)) }.buttonStyle(TapStyle())
             }
@@ -779,7 +783,6 @@ private struct ActivePanel: View {
         .overlay(Rectangle().fill(Color(sd: 0x242428)).frame(height: 1), alignment: .top)
     }
 
-    private func open(_ topic: String) { if let u = URL(string: "https://strasdrive.fr/contact?topic=\(topic)&ride=\(ride.s("id"))") { UIApplication.shared.open(u) } }
 }
 
 /// Plaque : fond blanc, bandes noires.
@@ -970,6 +973,110 @@ private struct CompletedSheet: View {
         sending = true; error = ""
         Task {
             do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/rate", body: ["rating": rating, "comment": String(comment.prefix(500)), "outside": outside && rating < 5]); onDone() }
+            catch { self.error = error.localizedDescription }
+            sending = false
+        }
+    }
+}
+
+// MARK: - Sécurité et signalement (passager)
+
+struct RiderSafetyView: View {
+    let ride: JSON
+    @State private var report = false
+    @State private var share = false
+
+    var body: some View {
+        Screen("Sécurité") {
+            Text("En cas de danger immédiat, appelez les secours. StrasDrive ne contacte pas les secours à votre place et ne prévient pas le chauffeur.")
+                .font(.system(size: 15)).foregroundColor(Theme.muted)
+            call("Appeler les secours", "112 · gratuit, 24 h/24", "tel://112")
+            call("Police ou gendarmerie", "17", "tel://17")
+            Button { open("sms:114") } label: { Text("Écrire au 114 par SMS") }.buttonStyle(GoldButtonStyle(filled: false))
+            Text("Le 114 répond par SMS si vous ne pouvez pas parler.").font(.system(size: 13)).foregroundColor(Theme.muted)
+            Button { share = true } label: { Text("Partager mon trajet") }.buttonStyle(GoldButtonStyle(filled: false))
+            Text("Vous choisissez à qui l’envoyer : adresses, chauffeur et plaque, sans votre code.").font(.system(size: 13)).foregroundColor(Theme.muted)
+            Button { report = true } label: { Text("Signaler un problème") }.buttonStyle(GoldButtonStyle(filled: false, danger: true))
+        }
+        .sheet(isPresented: $share) { ShareSheet(items: [summary]) }
+        .background(Color.clear.sheet(isPresented: $report) { RiderReportView(ride: ride) })
+    }
+
+    private var summary: String {
+        let d = ride.o("driver"), plate = d.o("vehicle").s("plate")
+        return ["Mon trajet StrasDrive", "Référence : \(ride.s("id"))",
+                "Départ : \(ride.o("pickup").s("address", "Non renseigné"))", "Destination : \(ride.o("dropoff").s("address", "Non renseignée"))",
+                d.s("name").isEmpty ? "" : "Chauffeur : \(d.s("name"))", plate.isEmpty ? "" : "Immatriculation : \(plate)",
+                "Résumé partagé à cet instant, sans suivi en direct."].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    private func open(_ link: String) { if let u = URL(string: link) { UIApplication.shared.open(u) } }
+
+    private func call(_ title: String, _ sub: String, _ link: String) -> some View {
+        Button { open(link) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "phone.fill").font(.system(size: 20))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 17, weight: .bold))
+                    Text(sub).font(.system(size: 13.5)).opacity(0.85)
+                }
+                Spacer()
+            }.foregroundColor(.white).padding(18).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0xC93A3A)))
+        }.buttonStyle(TapStyle())
+    }
+}
+
+/// Signalement envoyé à l'assistance, sans quitter l'app (mêmes motifs que le site).
+struct RiderReportView: View {
+    let ride: JSON
+    @Environment(\.presentationMode) private var presentation
+    @State private var reason = ""
+    @State private var details = ""
+    @State private var sending = false
+    @State private var sent = false
+    @State private var error = ""
+    private let reasons = [
+        ("dangerous_driving", "Conduite dangereuse, vitesse ou téléphone au volant"), ("intoxication", "Suspicion d’alcool ou de stupéfiants"),
+        ("aggression", "Agressivité, insultes, menaces ou violence"), ("harassment", "Harcèlement, propos ou gestes sexuels inappropriés"),
+        ("discrimination", "Discrimination ou propos haineux"), ("wrong_driver", "Chauffeur ou véhicule différent de celui annoncé"),
+        ("unsafe_vehicle", "Véhicule dangereux, sale ou équipement de sécurité défectueux"), ("route_issue", "Détour injustifié ou refus de la destination"),
+        ("payment_pressure", "Demande d’argent supplémentaire ou paiement imposé"), ("refusal", "Refus de prise en charge ou abandon du passager"),
+        ("smoking", "Tabac, vapotage ou comportement gênant dans le véhicule"), ("privacy", "Atteinte à la vie privée, photo ou enregistrement non souhaité"),
+        ("unwanted_contact", "Contact ou messages déplacés après la course"), ("other", "Autre"),
+    ]
+    private var note: String { details.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        Screen("Signaler un problème") {
+            if sent {
+                Text("Votre signalement a été envoyé à l’assistance StrasDrive.").font(.system(size: 16)).foregroundColor(.white)
+                Button("Fermer") { presentation.wrappedValue.dismiss() }.buttonStyle(GoldButtonStyle())
+            } else {
+                Text("Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.").font(.system(size: 14.5)).foregroundColor(Theme.muted)
+                VStack(spacing: 0) {
+                    ForEach(Array(reasons.enumerated()), id: \.offset) { i, item in
+                        if i > 0 { Rectangle().fill(Theme.line).frame(height: 1) }
+                        Button { reason = item.0; error = "" } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: reason == item.0 ? "largecircle.fill.circle" : "circle").font(.system(size: 19)).foregroundColor(reason == item.0 ? .white : Theme.muted)
+                                Text(item.1).font(.system(size: 15, weight: reason == item.0 ? .semibold : .regular)).foregroundColor(.white).multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                            }.padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48).contentShape(Rectangle())
+                        }.buttonStyle(TapStyle())
+                    }
+                }.background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
+                Field(title: reason == "other" ? "Précisez (10 caractères minimum)" : "Précisions (facultatif)", text: $details)
+                ErrorText(message: error)
+                Button { send() } label: { if sending { ProgressView() } else { Text("Envoyer le signalement") } }
+                    .buttonStyle(GoldButtonStyle()).disabled(sending || reason.isEmpty || (reason == "other" && note.count < 10))
+            }
+        }
+    }
+
+    private func send() {
+        sending = true; error = ""
+        Task {
+            do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/report", body: ["reason": reason, "details": String(note.prefix(2000))]); sent = true }
             catch { self.error = error.localizedDescription }
             sending = false
         }

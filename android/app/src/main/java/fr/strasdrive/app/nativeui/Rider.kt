@@ -340,7 +340,6 @@ fun ProfileView(showBack: Boolean = true) {
         ChevronRow("Mon chauffeur favori") { nav.push { FavoriteView() } }
         ChevronRow("Solde à régulariser") { nav.push { DebtsView() } }
         ChevronRow("Assistance") { nav.push { SupportView() } }
-        ChevronRow("Aide et contact") { Browser.open("https://strasdrive.fr/contact") }
         ChevronRow("Conditions d’utilisation") { Browser.open("https://strasdrive.fr/terms") }
         ChevronRow("Politique de confidentialité") { Browser.open("https://strasdrive.fr/privacy") }
         ChevronRow("Mentions légales") { Browser.open("https://strasdrive.fr/mentions-legales") }

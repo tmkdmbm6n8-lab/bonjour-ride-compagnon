@@ -267,7 +267,7 @@ fun FleetSpace() {
                         Heading(f.s("name"))
                         Note("${f.a("drivers").count { it.b("accepted") }} chauffeur(s) · ${f.a("vehicles").size} véhicule(s)")
                         Gap(12)
-                        GoldButton("Contacter l’assistance", filled = false) { WebFallback.open("/contact") }
+                        GoldButton("Contacter l’assistance", filled = false) { Browser.open("https://strasdrive.fr/contact") }
                         Gap(8)
                         GoldButton("Se déconnecter", filled = false, danger = true) { Session.signOut() }
                     }
@@ -600,7 +600,7 @@ private fun DocumentsPage(desk: Json?, setDesk: (Json) -> Unit) {
         Kpi("Expirent bientôt", "${states.count { it == "Expire bientôt" }}", "Dans les 30 jours"),
     )
     Note("Une alerte apparaît 30 jours avant l’échéance. Pensez à indiquer la date de fin de validité.")
-    GoldButton("Consulter les conditions générales", filled = false) { WebFallback.open("/terms") }
+    GoldButton("Consulter les conditions générales", filled = false) { Browser.open("https://strasdrive.fr/terms") }
     for (kind in FLEET_DOCS) key(kind) { DocumentCard(kind, files.firstOrNull { it.s("kind") == kind }, setDesk) }
 }
 

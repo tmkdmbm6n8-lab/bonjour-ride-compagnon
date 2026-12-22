@@ -1,5 +1,9 @@
 package fr.strasdrive.app.nativeui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
@@ -263,4 +267,123 @@ fun SafetyView() {
     }
     if (sos) FullSheet({ sos = false }) { SOSView { sos = false } }
     if (report) ConversationSheet(null, true, onClose = { report = false }) { report = false }
+}
+
+/** Conditions, confidentialité, mentions : dans une fenêtre de l'app (titre et X), jamais dans le navigateur. */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun AppPageHost() {
+    val url = Browser.page ?: return
+    val close = { Browser.page = null }
+    var ready by remember(url) { mutableStateOf(false) }
+    fun inApp(link: Uri) = if (link.host == "strasdrive.fr" && link.getQueryParameter("app") == null) link.buildUpon().appendQueryParameter("app", "1").build() else link
+    val title = when (Uri.parse(url).path) { "/terms" -> "Conditions d’utilisation"; "/privacy" -> "Confidentialité"; "/mentions-legales" -> "Mentions légales"; "/contact" -> "Nous contacter"; else -> "StrasDrive" }
+    FullSheet(close, title) {
+        Box(Modifier.fillMaxSize()) {
+            AndroidView(modifier = Modifier.fillMaxSize(), onRelease = { it.destroy() }, factory = { ctx ->
+                WebView(ctx).apply {
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            val link = request.url
+                            if (link.scheme != "https" && link.scheme != "http") {
+                                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+                                return true
+                            }
+                            val next = inApp(link)
+                            if (next == link) return false
+                            view.loadUrl(next.toString()); return true
+                        }
+                        override fun onPageFinished(view: WebView, url: String) { ready = true }
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                            if (!request.isForMainFrame) return
+                            ready = true
+                            view.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='background:#000;color:#a4a9b4;font:16px sans-serif;text-align:center;padding:40px 24px'>Connexion impossible. Vérifiez votre réseau, fermez cette fenêtre puis réessayez.", "text/html", "utf-8", null)
+                        }
+                    }
+                    loadUrl(inApp(Uri.parse(url)).toString())
+                }
+            })
+            if (!ready) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.TopCenter) { Box(Modifier.padding(top = 80.dp)) { Spinner() } }
+        }
+    }
+}
+
+/** Sécurité (passager) : secours, partage du trajet, signalement. */
+@Composable
+fun RiderSafetySheet(ride: Json, onDismiss: () -> Unit) {
+    var report by remember { mutableStateOf(false) }
+    FullSheet(onDismiss, "Sécurité") {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("En cas de danger immédiat, appelez les secours. StrasDrive ne contacte pas les secours à votre place et ne prévient pas le chauffeur.", style = txt(15f, color = Theme.muted))
+            for ((title, sub, number) in listOf(Triple("Appeler les secours", "112 · gratuit, 24 h/24", "112"), Triple("Police ou gendarmerie", "17", "17"))) Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0xC93A3A)).clickable { Browser.dial(number) }.padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Icon(Lucide.Phone, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Column { Text(title, style = txt(17f, FontWeight.Bold)); Text(sub, style = txt(13.5f, color = Color.White.copy(alpha = 0.85f))) }
+            }
+            GoldButton("Écrire au 114 par SMS", filled = false) { Browser.sms("114") }
+            Text("Le 114 répond par SMS si vous ne pouvez pas parler.", style = txt(13f, color = Theme.muted))
+            GoldButton("Partager mon trajet", filled = false) {
+                val d = ride.o("driver"); val plate = d.o("vehicle").s("plate")
+                Browser.shareText(listOf("Mon trajet StrasDrive", "Référence : ${ride.s("id")}", "Départ : ${ride.o("pickup").s("address", "Non renseigné")}", "Destination : ${ride.o("dropoff").s("address", "Non renseignée")}",
+                    if (d.s("name").isEmpty()) "" else "Chauffeur : ${d.s("name")}", if (plate.isEmpty()) "" else "Immatriculation : $plate", "Résumé partagé à cet instant, sans suivi en direct.").filter { it.isNotEmpty() }.joinToString("\n"))
+            }
+            Text("Vous choisissez à qui l’envoyer : adresses, chauffeur et plaque, sans votre code.", style = txt(13f, color = Theme.muted))
+            GoldButton("Signaler un problème", filled = false, danger = true) { report = true }
+        }
+    }
+    if (report) RiderReportSheet(ride) { report = false }
+}
+
+private val REPORT_REASONS = listOf(
+    "dangerous_driving" to "Conduite dangereuse, vitesse ou téléphone au volant", "intoxication" to "Suspicion d’alcool ou de stupéfiants",
+    "aggression" to "Agressivité, insultes, menaces ou violence", "harassment" to "Harcèlement, propos ou gestes sexuels inappropriés",
+    "discrimination" to "Discrimination ou propos haineux", "wrong_driver" to "Chauffeur ou véhicule différent de celui annoncé",
+    "unsafe_vehicle" to "Véhicule dangereux, sale ou équipement de sécurité défectueux", "route_issue" to "Détour injustifié ou refus de la destination",
+    "payment_pressure" to "Demande d’argent supplémentaire ou paiement imposé", "refusal" to "Refus de prise en charge ou abandon du passager",
+    "smoking" to "Tabac, vapotage ou comportement gênant dans le véhicule", "privacy" to "Atteinte à la vie privée, photo ou enregistrement non souhaité",
+    "unwanted_contact" to "Contact ou messages déplacés après la course", "other" to "Autre",
+)
+
+/** Signalement envoyé à l'assistance, sans quitter l'app (mêmes motifs que le site). */
+@Composable
+fun RiderReportSheet(ride: Json, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var reason by remember { mutableStateOf("") }
+    var details by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    FullSheet(onDismiss, "Signaler un problème") {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (sent) {
+                Text("Votre signalement a été envoyé à l’assistance StrasDrive.", style = txt(16f))
+                GoldButton("Fermer") { onDismiss() }
+            } else {
+                Text("Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.", style = txt(14.5f, color = Theme.muted))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp))) {
+                    REPORT_REASONS.forEachIndexed { i, (key, label) ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(rgb(0x2F2F33)))
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { reason = key; error = "" }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(if (reason == key) Lucide.CircleCheck else Lucide.Circle, null, tint = if (reason == key) Color.White else Theme.muted, modifier = Modifier.size(20.dp))
+                            Text(label, style = txt(15f, if (reason == key) FontWeight.SemiBold else FontWeight.Normal), modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                Field(if (reason == "other") "Précisez (10 caractères minimum)" else "Précisions (facultatif)", details, { details = it.take(2000) })
+                ErrorText(error)
+                GoldButton("Envoyer le signalement", enabled = !sending && reason.isNotEmpty() && (reason != "other" || details.trim().length >= 10), loading = sending) {
+                    sending = true; error = ""
+                    scope.launch {
+                        try { NativeAPI.call("POST", "/rides/${ride.s("id")}/report", Json().put("reason", reason).put("details", details.trim())); sent = true } catch (e: Exception) { error = e.userMessage() }
+                        sending = false
+                    }
+                }
+            }
+        }
+    }
 }

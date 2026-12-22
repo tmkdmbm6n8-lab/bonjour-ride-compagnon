@@ -1018,6 +1018,8 @@ private fun InfoBlock(title: String, value: String) {
 /** Sécurité et assistance (comme sur le site), affichée en entier et défilable. */
 @Composable
 private fun SafetySheet(model: GuidanceModel, onDismiss: () -> Unit) {
+    var reporting by remember { mutableStateOf(false) }
+    if (reporting) ConversationSheet(null, true, onClose = { reporting = false }) { reporting = false }
     val r = model.ride
     val summary = listOf(
         "Mon trajet StrasDrive", "Référence : ${r.s("id")}",
@@ -1044,17 +1046,17 @@ private fun SafetySheet(model: GuidanceModel, onDismiss: () -> Unit) {
             PlainButton("Partager le résumé du trajet", Icons.Filled.Share) { Browser.shareText(summary) }
             Text("Vous choisissez le destinataire. Le résumé contient les adresses et le véhicule, sans code PIN ni lien de suivi public.", style = txt(13f, color = soft))
             Text("Signaler un problème de sécurité", style = txt(16f, FontWeight.SemiBold, soft), textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clickable { Browser.open("https://strasdrive.fr/contact?topic=safety&ride=${model.id}") }.padding(top = 6.dp))
+                modifier = Modifier.fillMaxWidth().clickable { reporting = true }.padding(top = 6.dp))
             Text("Contacter l’assistance pour cette course", style = txt(16f, FontWeight.SemiBold, soft), textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clickable { Browser.open("https://strasdrive.fr/contact?topic=ride_issue&ride=${model.id}") }.padding(bottom = 20.dp))
+                modifier = Modifier.fillMaxWidth().clickable { reporting = true }.padding(bottom = 20.dp))
         }
     }
 }
 
 @Composable
 private fun DangerButton(title: String, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(rgb(0xFDF0F0)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(title, style = txt(16f, FontWeight.Bold, rgb(0xDC2626)), maxLines = 1)
+    Box(Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(rgb(0xC93A3A)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(title, style = txt(16f, FontWeight.Bold, Color.White), maxLines = 1)
     }
 }
 

@@ -2036,7 +2036,7 @@ struct WebRiderMenuView: View {
         }
     }
 
-    private func web(_ page: String) { if let u = URL(string: "https://strasdrive.fr/\(page)") { UIApplication.shared.open(u) } }
+    private func web(_ page: String) { AppPage.open("https://strasdrive.fr/\(page)") }
 }
 
 /// Profil du client : photo, nom, téléphone et e-mail.
