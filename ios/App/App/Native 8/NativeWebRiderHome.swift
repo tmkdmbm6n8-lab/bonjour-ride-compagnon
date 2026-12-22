@@ -999,22 +999,21 @@ struct RiderSafetyView: View {
             Text("Vous choisissez à qui l’envoyer : adresses, chauffeur et plaque, sans votre code.").font(.system(size: 13)).foregroundColor(Theme.muted)
             Button { report = true } label: { Text("Signaler un problème") }.buttonStyle(GoldButtonStyle(filled: false, danger: true))
         }
-        .sheet(isPresented: $share) { ShareSheet(items: [summary]) }
+        .sheet(isPresented: $share) { ShareSheet(items: [tripSummary(ride)]) }
         .background(Color.clear.sheet(isPresented: $report) { RiderReportView(ride: ride) })
-    }
-
-    private var summary: String {
-        let d = ride.o("driver"), plate = d.o("vehicle").s("plate")
-        return ["Mon trajet StrasDrive", "Référence : \(ride.s("id"))",
-                "Départ : \(ride.o("pickup").s("address", "Non renseigné"))", "Destination : \(ride.o("dropoff").s("address", "Non renseignée"))",
-                d.s("name").isEmpty ? "" : "Chauffeur : \(d.s("name"))", plate.isEmpty ? "" : "Immatriculation : \(plate)",
-                "Résumé partagé à cet instant, sans suivi en direct."].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     private func open(_ link: String) { if let u = URL(string: link) { UIApplication.shared.open(u) } }
 
-    private func call(_ title: String, _ sub: String, _ link: String) -> some View {
-        Button { open(link) } label: {
+    private func call(_ title: String, _ sub: String, _ link: String) -> some View { EmergencyButton(title: title, sub: sub, link: link) }
+}
+
+struct EmergencyButton: View {
+    let title: String
+    let sub: String
+    let link: String
+    var body: some View {
+        Button { if let u = URL(string: link) { UIApplication.shared.open(u) } } label: {
             HStack(spacing: 14) {
                 Image(systemName: "phone.fill").font(.system(size: 20))
                 VStack(alignment: .leading, spacing: 2) {
@@ -1184,14 +1183,91 @@ struct EndCheckView: View {
             }
         }
     }
+}
 
-    static func open(_ rideId: String, tries: Int = 20) {
-        guard !rideId.isEmpty, tries > 0 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (tries == 20 ? 1 : 0.5)) {
+@MainActor
+enum EndCheck {
+    /// Attend que l'app soit affichée et la session prête (notification touchée app fermée), 10 secondes au plus.
+    static func open(_ rideId: String) async {
+        guard !rideId.isEmpty else { return }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        for _ in 0..<20 {
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-            guard NativeAPI.shared.hasSession, var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController else { open(rideId, tries: tries - 1); return }
-            while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-            top.present(UIHostingController(rootView: EndCheckView(rideId: rideId).preferredColorScheme(.dark)), animated: true)
+            if NativeAPI.shared.hasSession, var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController {
+                while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+                top.present(UIHostingController(rootView: EndCheckView(rideId: rideId).preferredColorScheme(.dark)), animated: true)
+                return
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
         }
+    }
+}
+
+/// Résumé à envoyer à un proche : adresses, chauffeur et plaque, jamais le code.
+func tripSummary(_ ride: JSON) -> String {
+    let d = ride.o("driver"), plate = d.o("vehicle").s("plate")
+    return ["Mon trajet StrasDrive", "Référence : \(ride.s("id"))",
+            "Départ : \(ride.o("pickup").s("address", "Non renseigné"))", "Destination : \(ride.o("dropoff").s("address", "Non renseignée"))",
+            d.s("name").isEmpty ? "" : "Chauffeur : \(d.s("name"))", plate.isEmpty ? "" : "Immatriculation : \(plate)",
+            "Résumé partagé à cet instant, sans suivi en direct."].filter { !$0.isEmpty }.joined(separator: "\n")
+}
+
+// MARK: - Voiture arrêtée pendant la course : « Tout va bien ? » (client et chauffeur)
+
+@MainActor
+enum StopCheck {
+    private static var seen = Set<String>()
+    private static weak var shown: UIViewController?
+
+    /// À chaque mise à jour de la course : pose la question une fois, la retire si la voiture est repartie.
+    static func inspect(_ ride: JSON, me: String) {
+        let check = ride.o("fare").o("stopCheck")
+        let id = check.s("id")
+        if id.isEmpty || check.b("answered") {
+            if let old = shown, !old.isBeingDismissed, old.presentedViewController == nil { old.dismiss(animated: true) }
+            return
+        }
+        guard shown == nil, !seen.contains(id) else { return }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        guard var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        seen.insert(id)
+        let host = UIHostingController(rootView: StopCheckView(ride: ride, me: me).preferredColorScheme(.dark))
+        shown = host
+        NativeSound.play("message")
+        top.present(host, animated: true)
+    }
+
+    /// Notification touchée : la question revient, même si elle avait été fermée.
+    static func reopen() { seen.removeAll() }
+}
+
+struct StopCheckView: View {
+    let ride: JSON
+    let me: String
+    @Environment(\.presentationMode) private var presentation
+    @State private var report = false
+    @State private var share = false
+
+    var body: some View {
+        Screen("Tout va bien ?") {
+            Text("La voiture est arrêtée depuis quelques minutes. \(me == "driver" ? "Le client" : "Le chauffeur") ne verra pas votre réponse.")
+                .font(.system(size: 15)).foregroundColor(Theme.muted)
+            Button { answer("ok"); presentation.wrappedValue.dismiss() } label: { Text("Tout va bien") }.buttonStyle(GoldButtonStyle())
+            EmergencyButton(title: "Appeler les secours", sub: "112 · gratuit, 24 h/24", link: "tel://112")
+            EmergencyButton(title: "Police ou gendarmerie", sub: "17", link: "tel://17")
+            Button { if let u = URL(string: "sms:114") { UIApplication.shared.open(u) } } label: { Text("Écrire au 114 par SMS") }.buttonStyle(GoldButtonStyle(filled: false))
+            Button { share = true } label: { Text("Partager mon trajet") }.buttonStyle(GoldButtonStyle(filled: false))
+            Button { answer("help"); report = true } label: { Text("Signaler un problème") }.buttonStyle(GoldButtonStyle(filled: false, danger: true))
+        }
+        .sheet(isPresented: $share) { ShareSheet(items: [tripSummary(ride)]) }
+        .background(Color.clear.sheet(isPresented: $report) {
+            if me == "driver" { WebConversationView(thread: nil) { _ in report = false } } else { RiderReportView(ride: ride) }
+        })
+    }
+
+    private func answer(_ value: String) {
+        let path = "/rides/\(ride.s("id"))/stop-check", id = ride.o("fare").o("stopCheck").s("id")
+        Task { _ = try? await NativeAPI.shared.call("POST", path, body: ["id": id, "answer": value]) }
     }
 }

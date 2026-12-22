@@ -13042,3 +13042,9 @@ body:has(.sd-in-app) { background: #000; }
 .ride-end-check p, .ride-dispute-state { margin: 0; color: #a4a9b4; font-size: 14px; }
 .ride-end-check > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ride-end-check .btn { flex: 1 1 150px; }
+
+/* Voiture arrêtée : « Tout va bien ? » */
+.ride-stop-check { display: grid; gap: 10px; }
+.ride-stop-check p { margin: 0 0 4px; }
+.ride-stop-check .btn { min-height: 50px; border-radius: 99px !important; }
+.ride-stop-check .btn.is-danger { border: 0; background: #c93a3a; color: #fff; }

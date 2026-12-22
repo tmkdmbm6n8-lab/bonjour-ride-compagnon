@@ -1,4 +1,5 @@
 import TripCard from "@/components/ride/TripCard";
+import StopCheck from "@/components/ride/StopCheck";
 import RideDispute from "@/components/ride/RideDispute";
 import CancellationPolicyNotice from "@/components/ride/CancellationPolicyNotice";
 import ActiveRidePanel from "@/components/ride/ActiveRidePanel";
@@ -812,6 +813,7 @@ function RiderDashboard() {
         />
       )}
 
+      {phase === "active" && <StopCheck ride={ride} role="rider" />}
       {/* Cancel confirm */}
       <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title="Annuler cette course ?">
         <CancellationPolicyNotice rideId={ride?.id} open={cancelOpen} onPolicy={setCancelPolicy} />

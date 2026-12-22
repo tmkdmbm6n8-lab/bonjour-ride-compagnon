@@ -65,6 +65,7 @@ object CallCenter {
 
     /** À chaque mise à jour de la course : un appel entrant arrive comme dernier message. */
     fun inspect(ride: Json, me: String) {
+        StopCheck.inspect(ride, me)
         if (active) return
         val last = ride.a("messages").lastOrNull() ?: return
         if (last.s("type") != "call" || last.s("from") == me) return

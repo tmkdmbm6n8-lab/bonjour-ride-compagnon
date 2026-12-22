@@ -76,6 +76,7 @@ final class CallCenter: NSObject, ObservableObject {
 
     /// Secours quand l'app est ouverte : l'appel arrive aussi comme dernier message de la course.
     func inspect(_ ride: JSON, me: String) {
+        StopCheck.inspect(ride, me: me)
         guard let last = ride.a("messages").last, last.s("type") == "call", last.s("from") != me else { return }
         let id = last.s("id"), rideId = ride.s("id")
         guard !id.isEmpty, seen.insert(id).inserted else { return }

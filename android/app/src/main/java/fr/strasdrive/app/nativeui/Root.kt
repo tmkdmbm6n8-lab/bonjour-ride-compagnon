@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 fun NativeRootView() {
     AppPageHost()
     EndCheckHost()
+    StopCheckHost()
     LaunchedEffect(Unit) {
         Session.start()
         StartupCover.advance(0.35f)

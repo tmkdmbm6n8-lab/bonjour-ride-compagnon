@@ -1,3 +1,4 @@
+import { nextStill, stopDue, visibleStopCheck } from "./ride-stop-check";
 import { paymentEnvironment, paymentConfiguration, changePaymentEnvironment, withPaymentLease } from "./payment-mode.server";
 import {
   cancellationPolicy,
@@ -249,7 +250,7 @@ async function serialize(db, r, actor, raw = false) {
       totalTrips: d.stats?.totalTrips,
       vehicle: { ...d.vehicle, type: driverClass(d) },
       // A queued rider gets an ETA, never the previous passenger's detailed live trip.
-      location: r.status === "queued" ? null : d.location,
+      location: r.status === "queued" ? null : d.location && { ...d.location, still: undefined },
       // Priority is secret: only the driver viewing his own ride sees it, never the rider.
       isPriority: actor === r.driver_id ? isPriorityDriver : undefined,
     };
@@ -291,7 +292,7 @@ async function serialize(db, r, actor, raw = false) {
 
   const out = {
     ...r,
-    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined, endCheck: r.fare.endCheck && r.rider_id === actor ? { meters: r.fare.endCheck.meters } : undefined } : r.fare,
+    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined, stopCheck: visibleStopCheck(r, actor), endCheck: r.fare.endCheck && r.rider_id === actor ? { meters: r.fare.endCheck.meters } : undefined } : r.fare,
     pickup: pickupClean,
     dropoff: dropoffClean,
     rating: cleanRating,
@@ -1882,6 +1883,22 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       heading: Number.isFinite(body.heading) ? ((body.heading % 360) + 360) % 360 : null,
       observedAt: new Date().toISOString(),
     };
+    // Course en cours : arrêt prolongé, le point d'arrêt voyage avec la position (aucune écriture de plus).
+    const moving = ongoing.find((ride) => ride.status === "in_progress");
+    if (moving) {
+      const before = driver.location?.still;
+      const still = { ...nextStill(before, location, moving.id) };
+      if (stopDue(still)) {
+        still.tried = Date.now();
+        const { askAboutStop } = await import("./ride-stop-check.server");
+        if (await askAboutStop(admin, moving.id, still).catch((error) => console.error("Arrêt prolongé", error?.message || error))) still.asked = true;
+      }
+      if (before?.asked && before.ride === moving.id && still.since !== before.since) {
+        const { endStop } = await import("./ride-stop-check.server");
+        await endStop(admin, moving.id).catch((error) => console.error("Fin d’arrêt", error?.message || error));
+      }
+      location.still = still;
+    }
     // Position and online time in one write (they were two reads and two writes per fix).
     const lastSeen = Date.parse(driver.stats?.onlineTime?.lastSeen || "");
     const countTime = driver.is_online && !(Date.now() - lastSeen < 10000);
@@ -2557,6 +2574,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     }
     if (!participant && role !== "admin") throw new Error("Course inaccessible");
     if (!action) return { ride: await serialize(admin, r, uid) };
+    if (action === "stop-check") {
+      if (!participant || method !== "POST") throw new Error("Action non autorisée");
+      const { answerStop } = await import("./ride-stop-check.server");
+      return answerStop(admin, { rideId: id, uid, name: profile.name, body });
+    }
     if (action === "dispute") {
       const { openDispute, rideDispute } = await import("./ride-disputes.server");
       if (method === "GET") return { dispute: r.rider_id === uid ? await rideDispute(admin, id, uid) : null };

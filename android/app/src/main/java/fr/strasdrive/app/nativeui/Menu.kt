@@ -318,20 +318,10 @@ fun RiderSafetySheet(ride: Json, onDismiss: () -> Unit) {
     FullSheet(onDismiss, "Sécurité") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("En cas de danger immédiat, appelez les secours. StrasDrive ne contacte pas les secours à votre place et ne prévient pas le chauffeur.", style = txt(15f, color = Theme.muted))
-            for ((title, sub, number) in listOf(Triple("Appeler les secours", "112 · gratuit, 24 h/24", "112"), Triple("Police ou gendarmerie", "17", "17"))) Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0xC93A3A)).clickable { Browser.dial(number) }.padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Icon(Lucide.Phone, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                Column { Text(title, style = txt(17f, FontWeight.Bold)); Text(sub, style = txt(13.5f, color = Color.White.copy(alpha = 0.85f))) }
-            }
+            EmergencyButtons()
             GoldButton("Écrire au 114 par SMS", filled = false) { Browser.sms("114") }
             Text("Le 114 répond par SMS si vous ne pouvez pas parler.", style = txt(13f, color = Theme.muted))
-            GoldButton("Partager mon trajet", filled = false) {
-                val d = ride.o("driver"); val plate = d.o("vehicle").s("plate")
-                Browser.shareText(listOf("Mon trajet StrasDrive", "Référence : ${ride.s("id")}", "Départ : ${ride.o("pickup").s("address", "Non renseigné")}", "Destination : ${ride.o("dropoff").s("address", "Non renseignée")}",
-                    if (d.s("name").isEmpty()) "" else "Chauffeur : ${d.s("name")}", if (plate.isEmpty()) "" else "Immatriculation : $plate", "Résumé partagé à cet instant, sans suivi en direct.").filter { it.isNotEmpty() }.joinToString("\n"))
-            }
+            GoldButton("Partager mon trajet", filled = false) { shareTrip(ride) }
             Text("Vous choisissez à qui l’envoyer : adresses, chauffeur et plaque, sans votre code.", style = txt(13f, color = Theme.muted))
             GoldButton("Signaler un problème", filled = false, danger = true) { report = true }
         }
@@ -393,6 +383,7 @@ fun RideDisputeSection(ride: Json) {
 object EndCheck {
     var rideId by mutableStateOf<String?>(null)
     fun fromIntent(intent: Intent?) {
+        if (intent?.getStringExtra("type") == "ride_stop_check") { StopCheck.reopen(); intent.removeExtra("type"); return }
         if (intent?.getStringExtra("type") != "ride_end_check") return
         rideId = intent.getStringExtra("rideId"); intent.removeExtra("type")
     }
@@ -458,4 +449,61 @@ fun RiderReportSheet(ride: Json, dispute: Boolean = false, first: String = "", o
             }
         }
     }
+}
+
+@Composable
+private fun EmergencyButtons() {
+    for ((title, sub, number) in listOf(Triple("Appeler les secours", "112 · gratuit, 24 h/24", "112"), Triple("Police ou gendarmerie", "17", "17"))) Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0xC93A3A)).clickable { Browser.dial(number) }.padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(Lucide.Phone, null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Column { Text(title, style = txt(17f, FontWeight.Bold)); Text(sub, style = txt(13.5f, color = Color.White.copy(alpha = 0.85f))) }
+    }
+}
+
+/** Résumé à envoyer à un proche : adresses, chauffeur et plaque, jamais le code. */
+private fun shareTrip(ride: Json) {
+    val d = ride.o("driver"); val plate = d.o("vehicle").s("plate")
+    Browser.shareText(listOf("Mon trajet StrasDrive", "Référence : ${ride.s("id")}", "Départ : ${ride.o("pickup").s("address", "Non renseigné")}", "Destination : ${ride.o("dropoff").s("address", "Non renseignée")}",
+        if (d.s("name").isEmpty()) "" else "Chauffeur : ${d.s("name")}", if (plate.isEmpty()) "" else "Immatriculation : $plate", "Résumé partagé à cet instant, sans suivi en direct.").filter { it.isNotEmpty() }.joinToString("\n"))
+}
+
+/** Voiture arrêtée pendant la course : « Tout va bien ? » (client et chauffeur). */
+object StopCheck {
+    var ride by mutableStateOf<Json?>(null)
+    var me = "rider"
+    /** Signalement en cours de saisie : la fenêtre ne se ferme pas toute seule. */
+    var reporting by mutableStateOf(false)
+    private val seen = mutableSetOf<String>()
+
+    /** À chaque mise à jour de la course : pose la question une fois, la retire si la voiture est repartie. */
+    fun inspect(next: Json, role: String) {
+        val check = next.o("fare").o("stopCheck"); val id = check.s("id")
+        if (id.isEmpty() || check.b("answered")) { if (!reporting && ride?.s("id") == next.s("id")) ride = null; return }
+        if (ride != null || !seen.add(id)) return
+        me = role; ride = next; NativeSound.play("message")
+    }
+
+    /** Notification touchée : la question revient, même si elle avait été fermée. */
+    fun reopen() { seen.clear() }
+}
+
+@Composable
+fun StopCheckHost() {
+    val ride = StopCheck.ride ?: return
+    val me = StopCheck.me
+    val close = { StopCheck.reporting = false; StopCheck.ride = null }
+    fun answer(value: String) { AppScope.launch { try { NativeAPI.call("POST", "/rides/${ride.s("id")}/stop-check", Json().put("id", ride.o("fare").o("stopCheck").s("id")).put("answer", value)) } catch (_: Exception) { } } }
+    FullSheet(close, "Tout va bien ?") {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("La voiture est arrêtée depuis quelques minutes. ${if (me == "driver") "Le client" else "Le chauffeur"} ne verra pas votre réponse.", style = txt(15f, color = Theme.muted))
+            GoldButton("Tout va bien") { answer("ok"); close() }
+            EmergencyButtons()
+            GoldButton("Écrire au 114 par SMS", filled = false) { Browser.sms("114") }
+            GoldButton("Partager mon trajet", filled = false) { shareTrip(ride) }
+            GoldButton("Signaler un problème", filled = false, danger = true) { StopCheck.reporting = true; answer("help") }
+        }
+    }
+    if (StopCheck.reporting) { if (me == "driver") ConversationSheet(null, true, onClose = { StopCheck.reporting = false }) { StopCheck.reporting = false } else RiderReportSheet(ride) { StopCheck.reporting = false } }
 }

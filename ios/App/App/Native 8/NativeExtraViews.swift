@@ -1023,8 +1023,11 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         guard response.actionIdentifier == Self.acceptAction else {
             let info = response.notification.request.content.userInfo
+            if info["type"] as? String == "ride_stop_check" { Task { @MainActor in StopCheck.reopen() }; completionHandler(); return }
             if info["type"] as? String == "ride_end_check", response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-                EndCheckView.open(info["rideId"] as? String ?? ""); completionHandler(); return
+                let rideId = info["rideId"] as? String ?? ""
+                Task { @MainActor in await EndCheck.open(rideId) }
+                completionHandler(); return
             }
             if let next, next.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))) {
                 next.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler)

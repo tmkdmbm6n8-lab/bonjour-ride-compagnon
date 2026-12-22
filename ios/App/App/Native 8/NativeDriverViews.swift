@@ -152,6 +152,8 @@ final class DriverModel: ObservableObject {
             nextRide = res["nextRide"] as? JSON
             if let ride { await MainActor.run { CallCenter.shared.inspect(ride, me: "driver") } }
             updateTracking()
+            // À l'arrêt, iOS n'envoie plus de position : on renvoie la dernière connue, comme le site.
+            if ride != nil, Date().timeIntervalSince(lastSent) >= 25, let loc = NativeLocation.shared.last { sendLocation(loc) }
         }
     }
 

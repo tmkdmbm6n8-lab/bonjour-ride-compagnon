@@ -1,3 +1,4 @@
+import StopCheck from "@/components/ride/StopCheck";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
 import { ADVANCE_REFUSAL, advanceCashAllowed } from "@/lib/cancellation-rules";
@@ -776,6 +777,7 @@ function DriverDashboard() {
 
       {receiptModal}
       <Waybill open={waybillOpen} onClose={() => setWaybillOpen(false)} />
+      <StopCheck ride={ride} role="driver" />
       <ChatSheet
         rideId={ride.id}
         role="driver"
