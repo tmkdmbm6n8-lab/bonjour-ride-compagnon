@@ -11,7 +11,8 @@ export function sanitizeOperator(value = {}) {
   return out;
 }
 
-export function buildWaybill(ride, client, operator, documents = []) {
+/** `booking` : réservation à l’avance à l’origine de la course ({ bookedAt, pickupAt }), sinon départ immédiat. */
+export function buildWaybill(ride, client, operator, documents = [], booking = null) {
   const number = (type) => documents.find((d) => d.doc_type === type && d.status === "approved")?.document_number || "";
   const siret = String(number("company")).replace(/\s/g, "");
   const siren = /^\d{14}$/.test(siret) ? siret.slice(0, 9) : "";
@@ -20,10 +21,10 @@ export function buildWaybill(ride, client, operator, documents = []) {
     isTest: Boolean(ride.is_test),
     operator: { ...sanitizeOperator(operator), siren, revtc: number("vtc_register") },
     client: { name: client?.name || "", phone: client?.phone || "" },
-    bookedAt: ride.created_at,
-    // Booking currently supports immediate pickup only. Never substitute arrival or acceptance time.
-    pickupAt: ride.created_at,
-    pickupMode: "immediate",
+    // Jamais l’heure d’arrivée ni d’acceptation.
+    bookedAt: booking?.bookedAt || ride.created_at,
+    pickupAt: booking?.pickupAt || ride.created_at,
+    pickupMode: booking ? "scheduled" : "immediate",
     pickup: ride.pickup?.address || "",
     dropoff: ride.dropoff?.address || "",
   };
@@ -59,7 +60,7 @@ export function waybillRows(doc) {
     ["Téléphone du client", doc.client.phone],
     ["Réservation effectuée le", date(doc.bookedAt)],
     ["Prise en charge souhaitée le", date(doc.pickupAt)],
-    ["Type de réservation", "Départ immédiat demandé à la réservation"],
+    ["Type de réservation", doc.pickupMode === "scheduled" ? "Réservation à l’avance" : "Départ immédiat demandé à la réservation"],
     ["Lieu de prise en charge", doc.pickup],
     ["Destination", doc.dropoff],
   ];

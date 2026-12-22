@@ -303,7 +303,6 @@ struct WebDriverMenuView: View {
             NavigationLink(destination: FleetMemberView(), tag: "fleet", selection: $push) { EmptyView() }
             NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: DriverPrefsView(), tag: "prefs", selection: $push) { EmptyView() }
-            NavigationLink(destination: WaybillView(), tag: "waybill", selection: $push) { EmptyView() }
             NavigationLink(destination: DriverSupportView(), tag: "support", selection: $push) { EmptyView() }
             NavigationLink(destination: SafetyView(), tag: "safety", selection: $push) { EmptyView() }
         })) {
@@ -347,7 +346,6 @@ struct WebDriverMenuView: View {
                 MenuCard("slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS") { push = "prefs" }
                 MenuCard("car", "Véhicule & Documents", "Agrément et assurance") { push = "docs" }
                 if fleetRole == "driver" { MenuCard("person.2", "Gérer la flotte", "Véhicules, documents et gérant") { push = "fleet" } }
-                MenuCard("doc.text", "Feuille de route VTC", "Registre officiel de la journée") { push = "waybill" }
                 MenuCard("questionmark.circle", "Assistance StrasDrive", "Questions fréquentes et messages") { push = "support" }
                 MenuCard("checkmark.shield", "Sécurité & Charte", "Urgences, conseils et règles VTC") { push = "safety" }
             }

@@ -499,11 +499,9 @@ function DriverDashboard() {
           acceptsCash={acceptsCash}
           togglingCash={toggling === "cash"}
           onToggleCash={handleToggleCash}
-          onWaybill={() => setWaybillOpen(true)}
           destination={profile?.destination}
           reloadDestination={reloadDestination}
         />
-        <Waybill open={waybillOpen} onClose={() => setWaybillOpen(false)} />
         {receiptModal}
       </>
     );
@@ -602,6 +600,15 @@ function DriverDashboard() {
           return (
             <>
               <button
+                data-hole
+                type="button"
+                aria-label="Feuille de route"
+                onClick={() => setWaybillOpen(true)}
+                style={{ ...base, color: "#000", background: "#fff", border: 0, top: y - (slot ? 2 : 1) * (w + 11) }}
+              >
+                <FileText size={21} />
+              </button>
+              <button
                 ref={recenterRef}
                 data-hole
                 type="button"
@@ -619,6 +626,11 @@ function DriverDashboard() {
         })()}
 
       <div className="drv-ride-dock" ref={dockRef}>
+        {!nativeNav && (
+          <button type="button" className="drv-waybill-button" aria-label="Feuille de route" onClick={() => setWaybillOpen(true)}>
+            <FileText size={21} />
+          </button>
+        )}
         <div className="drv-bottom-sheet is-minimal drv-b">
           <div className="drv-b-header">
             <div className="drv-b-eta">

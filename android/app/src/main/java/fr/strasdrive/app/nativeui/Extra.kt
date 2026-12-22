@@ -246,32 +246,6 @@ fun DestinationModeView() {
 }
 
 @Composable
-fun WaybillView() {
-    var doc by remember { mutableStateOf(Json()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        try { doc = NativeAPI.call("GET", "/drivers/me/waybill").o("document") } catch (e: Exception) { error = e.userMessage() }
-        loading = false
-    }
-    Screen("Feuille de route") {
-        if (loading) LoadingBox()
-        ErrorText(error)
-        if (doc.isEmptyJson() && !loading) Text("Aucune course en cours : pas de feuille de route.", style = txt(15f, color = Theme.muted))
-        if (!doc.isEmptyJson()) {
-            SdCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (key in doc.keys().asSequence().sorted()) {
-                        val value = doc.opt(key) as? String
-                        if (!value.isNullOrEmpty()) InfoRow(key, value)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun RatingsView() {
     var data by remember { mutableStateOf(Json()) }
     var loading by remember { mutableStateOf(true) }

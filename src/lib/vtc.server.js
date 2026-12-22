@@ -58,7 +58,7 @@ import {
   personalSupportRequests,
   hideDriverSupportThread,
 } from "./vtc-support.server";
-import { buildWaybill, sanitizeOperator } from "./vtc-waybill";
+import { buildWaybill, sanitizeOperator, waybillRows } from "./vtc-waybill";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { geoSearch } from "./vtc-geocoding.server";
 import { isLoadTestEmail, sameWorld, loadTestBlocked, LOAD_TEST_CARD, LOAD_TEST_CARD_PAYMENT } from "./load-test";
@@ -1503,7 +1503,9 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         .eq("user_id", uid)
         .in("doc_type", ["company", "vtc_register"]),
     );
-    return { document: buildWaybill(ride, client, operator, documents), operator };
+    const { rideBooking } = await import("./scheduled-rides.server");
+    const document = buildWaybill(ride, client, operator, documents, await rideBooking(admin, ride));
+    return { document: { ...document, rows: waybillRows(document) }, operator };
   }
   if (p === "/api/drivers/me/feedback") {
     if (method !== "POST") throw new Error("Méthode non autorisée");

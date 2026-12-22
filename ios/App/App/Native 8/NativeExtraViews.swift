@@ -389,7 +389,7 @@ struct SafetyView: View {
                 Divider().background(Theme.line)
                 Fold(title: "Tolérance zéro", text: "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : votre compte peut être suspendu.", icon: "xmark.shield")
                 Divider().background(Theme.line)
-                Fold(title: "Règles VTC", text: "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Votre feuille de route est dans le menu.", icon: "doc.text")
+                Fold(title: "Règles VTC", text: "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Pendant la course, votre feuille de route s'ouvre avec le bouton blanc sur la carte.", icon: "doc.text")
             }
             Button("Lire les conditions d’utilisation") { AppPage.open("https://strasdrive.fr/terms") }
                 .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.muted).frame(maxWidth: .infinity).padding(.top, 6)
@@ -642,36 +642,161 @@ struct DestinationModeView: View {
     }
 }
 
+/// Feuille de route : disponible de l'acceptation à la fin de la course, depuis le bouton blanc sur la carte.
 struct WaybillView: View {
+    @Environment(\.presentationMode) private var presentation
     @State private var doc: JSON = [:]
-    @State private var operatorInfo: JSON = [:]
+    @State private var company: [String: String] = [:]
     @State private var loading = true
+    @State private var saving = false
+    @State private var full = false
     @State private var error = ""
 
+    private var missing: [String] { doc["missing"] as? [String] ?? [] }
+    private var ready: Bool { !doc.isEmpty && missing.isEmpty && !doc.b("isTest") }
+    private var needsCompany: Bool { ["legalName", "address", "phone"].contains { doc.o("operator").s($0).isEmpty } }
+
     var body: some View {
-        Screen("Feuille de route") {
-            if loading { ProgressView() }
-            ErrorText(message: error)
-            if doc.isEmpty && !loading { Text("Aucune course en cours : pas de feuille de route.").foregroundColor(Theme.muted) }
-            if !doc.isEmpty {
-                Card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(doc.keys.sorted(), id: \.self) { key in
-                            if let value = doc[key] as? String, !value.isEmpty { Row(title: key, value: value) }
+        ZStack {
+            Theme.card.ignoresSafeArea()
+            VStack(spacing: 14) {
+                HStack {
+                    Text("Feuille de route").font(.system(size: 21, weight: .bold)).foregroundColor(.white)
+                    Spacer()
+                    CloseX { presentation.wrappedValue.dismiss() }
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if loading { ProgressView().frame(maxWidth: .infinity) }
+                        ErrorText(message: error)
+                        if doc.isEmpty && !loading && error.isEmpty { Text("Elle s’affiche dès que vous acceptez une course.").foregroundColor(Theme.muted) }
+                        if doc.b("isTest") { Text("Course fictive : ce document ne vaut pas réservation.").foregroundColor(Theme.warning).font(.system(size: 14)) }
+                        if !doc.isEmpty { WaybillPaper(doc: doc, large: false) }
+                        if !missing.isEmpty {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("À compléter avant un contrôle").font(.system(size: 15, weight: .bold))
+                                ForEach(missing, id: \.self) { Text("• \($0)").font(.system(size: 14)) }
+                            }.foregroundColor(Theme.warning)
                         }
+                        if !doc.isEmpty && needsCompany { companyForm }
                     }
                 }
-            }
+                if !doc.isEmpty {
+                    HStack(spacing: 10) {
+                        action("Montrer", "arrow.up.left.and.arrow.down.right", white: true) { full = true }
+                        action("Partager", "square.and.arrow.up", white: false, share)
+                    }.opacity(ready ? 1 : 0.4).disabled(!ready)
+                }
+            }.padding(18)
         }
-        .onAppear {
-            Task {
-                do {
-                    let res = try await NativeAPI.shared.call("GET", "/drivers/me/waybill")
-                    doc = res.o("document"); operatorInfo = res.o("operator")
-                } catch { self.error = error.localizedDescription }
-                loading = false
-            }
+        .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: $full) {
+            ZStack(alignment: .topTrailing) {
+                Color.white.ignoresSafeArea()
+                ScrollView { WaybillPaper(doc: doc, large: true) }
+                Button { full = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.black).frame(width: 44, height: 44).background(Color(white: 0.93)).clipShape(Circle())
+                }.padding(16).accessibilityLabel("Fermer")
+            }.preferredColorScheme(.light)
         }
+        .onAppear(perform: load)
+    }
+
+    private func action(_ title: String, _ icon: String, white: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Label(title, systemImage: icon).font(.system(size: 15.5, weight: .bold)).foregroundColor(white ? .black : .white)
+                .frame(maxWidth: .infinity, minHeight: 50).background(Capsule().fill(white ? Color.white : Theme.raised))
+        }.buttonStyle(TapStyle())
+    }
+
+    private var companyForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Votre entreprise").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+            ForEach([("legalName", "Nom ou raison sociale"), ("address", "Adresse"), ("phone", "Téléphone")], id: \.0) { key, label in
+                TextField(label, text: Binding(get: { company[key] ?? "" }, set: { company[key] = $0 }))
+                    .keyboardType(key == "phone" ? .phonePad : .default).foregroundColor(.white)
+                    .padding(.horizontal, 14).frame(minHeight: 50).background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
+            }
+            action(saving ? "Enregistrement…" : "Enregistrer", "checkmark", white: false, save).disabled(saving)
+        }
+    }
+
+    private func load() {
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("GET", "/drivers/me/waybill")
+                doc = res.o("document")
+                for key in ["legalName", "address", "phone"] { company[key] = res.o("operator").s(key) }
+                error = ""
+            } catch { self.error = error.localizedDescription }
+            loading = false
+        }
+    }
+
+    private func save() {
+        saving = true; error = ""
+        let body: JSON = ["operator": company as JSON]
+        Task {
+            do { _ = try await NativeAPI.shared.call("PATCH", "/drivers/me/operator", body: body); load() }
+            catch { self.error = error.localizedDescription }
+            saving = false
+        }
+    }
+
+    /// Document noir sur blanc, au format A4.
+    private func share() {
+        let rows = (doc["rows"] as? [[String]]) ?? []
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { ctx in
+            ctx.beginPage()
+            var y: CGFloat = 56
+            func write(_ text: String, _ size: CGFloat, _ weight: UIFont.Weight = .regular, _ color: UIColor = .black, gap: CGFloat = 8) {
+                let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color]
+                let box = CGRect(x: 56, y: y, width: 483, height: 400)
+                let height = (text as NSString).boundingRect(with: box.size, options: .usesLineFragmentOrigin, attributes: attributes, context: nil).height
+                (text as NSString).draw(with: box, options: .usesLineFragmentOrigin, attributes: attributes, context: nil)
+                y += height + gap
+            }
+            write("Justificatif de réservation préalable", 21, .bold)
+            write("StrasDrive · VTC · Heures de Paris", 11, .regular, .darkGray, gap: 18)
+            for row in rows where row.count == 2 {
+                write(row[0], 10, .regular, .darkGray, gap: 1)
+                write(row[1].isEmpty ? "Non renseigné" : row[1], 13, .semibold, gap: 10)
+            }
+            write("Arrêté du 6 août 2025 relatif au justificatif de la réservation préalable applicable aux VTC.", 9, .regular, .darkGray)
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("reservation-\(doc.s("reference").prefix(8)).pdf")
+        do { try data.write(to: url); presentShare([url]) } catch { self.error = "Le PDF n’a pas pu être préparé. Réessayez." }
+    }
+}
+
+private struct WaybillPaper: View {
+    let doc: JSON
+    let large: Bool
+    var body: some View {
+        let op = doc.o("operator"), client = doc.o("client")
+        return VStack(alignment: .leading, spacing: large ? 15 : 12) {
+            Text("Réservation VTC").font(.system(size: large ? 25 : 18, weight: .bold)).frame(minHeight: large ? 44 : 0)
+            block("Client", client.s("name"), client.s("phone"))
+            block("Réservée le", date("bookedAt"))
+            block(doc.s("pickupMode") == "scheduled" ? "Prise en charge" : "Départ immédiat", date("pickupAt"))
+            block("Départ", doc.s("pickup"))
+            block("Arrivée", doc.s("dropoff"))
+            block("Exploitant", op.s("legalName"), [op.s("address"), op.s("phone"), op.s("siren").isEmpty ? "" : "SIREN \(op.s("siren"))", op.s("revtc").isEmpty ? "" : "Registre VTC \(op.s("revtc"))"].filter { !$0.isEmpty }.joined(separator: "\n"))
+            Text("Référence \(doc.s("reference"))").font(.system(size: 11)).foregroundColor(Color(white: 0.4))
+        }
+        .foregroundColor(.black).padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white).clipShape(RoundedRectangle(cornerRadius: large ? 0 : 24))
+    }
+
+    private func date(_ key: String) -> String { webFormatIso(doc.s(key), "d MMMM yyyy 'à' HH:mm") }
+
+    private func block(_ label: String, _ value: String, _ more: String = "") -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Rectangle().fill(Color(white: 0.89)).frame(height: 1).padding(.bottom, large ? 11 : 8)
+            Text(label).font(.system(size: large ? 14 : 12.5)).foregroundColor(Color(white: 0.4))
+            Text(value.isEmpty ? "Non renseigné" : value).font(.system(size: large ? 21 : 16.5, weight: .bold))
+            if !more.isEmpty { Text(more).font(.system(size: large ? 16.5 : 14)).lineSpacing(3) }
+        }.fixedSize(horizontal: false, vertical: true)
     }
 }
 

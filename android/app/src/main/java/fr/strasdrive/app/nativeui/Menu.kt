@@ -161,7 +161,7 @@ fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Bo
 val driverFaq = listOf(
     "Comment fonctionne l'attribution des courses ?" to "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Vous pouvez accepter depuis la notification, ou refuser sans aucune pénalité. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Votre position doit être à jour pour recevoir des courses. Si une attribution vous semble injuste, demandez à l'assistance : une personne la réexamine.",
     "Puis-je refuser les paiements en espèces ?" to "Oui, utilisez le bouton Billet en haut à droite pour désactiver ou réactiver les courses en espèces à tout moment.",
-    "Où trouver ma feuille de route ?" to "Dès qu'une course est acceptée, le bouton « Feuille de route » s'affiche directement sur votre écran de navigation. Vous la retrouvez aussi dans le menu.",
+    "Où trouver ma feuille de route ?" to "Dès qu'une course est acceptée et jusqu'à sa fin, touchez le bouton blanc avec un document, à gauche de la carte.",
     "Quand sont versés mes gains ?" to "Les virements automatiques sont émis chaque lundi à minuit directement sur votre compte bancaire.",
 )
 
@@ -261,7 +261,7 @@ fun SafetyView() {
         FoldGroup("Charte du chauffeur", listOf(
             Fold("Respect et accueil", "Aucune discrimination : origine, religion, handicap, genre ou destination. Un chien guide ou d’assistance est toujours accepté. Le numéro et l’adresse d’un client ne servent qu’à la course.", Lucide.Users),
             Fold("Tolérance zéro", "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : votre compte peut être suspendu.", Lucide.Ban),
-            Fold("Règles VTC", "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Votre feuille de route est dans le menu.", Lucide.FileText),
+            Fold("Règles VTC", "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Pendant la course, votre feuille de route s'ouvre avec le bouton blanc sur la carte.", Lucide.FileText),
         ))
         Text("Lire les conditions d’utilisation", style = txt(14.5f, FontWeight.SemiBold, Theme.muted), modifier = Modifier.align(Alignment.CenterHorizontally).clickable { Browser.open("https://strasdrive.fr/terms") }.padding(8.dp))
     }

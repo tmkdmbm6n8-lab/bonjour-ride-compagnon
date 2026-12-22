@@ -170,6 +170,7 @@ struct GuidanceOverlayView: View {
     @State private var profileOpen = false
     @State private var soundIcon: UIImage?
     @State private var safetyOpen = false
+    @State private var waybillOpen = false
     @State private var confirmNoShow = false
     @State private var confirmFinish = false
     @State private var shareText: String?
@@ -198,6 +199,16 @@ struct GuidanceOverlayView: View {
             Spacer(minLength: 0)
             // Boutons son + recentrer dessinés ici, juste au-dessus du volet : ils montent et descendent avec lui,
             // exactement en même temps (le bouton du son du module de navigation est masqué et piloté par celui-ci).
+            HStack {
+                Button { waybillOpen = true } label: {
+                    Image(systemName: "doc.text").font(.system(size: roundSize * 0.4, weight: .semibold)).foregroundColor(.black)
+                        .frame(width: roundSize, height: roundSize).background(Color.white).clipShape(Circle())
+                }
+                .accessibilityLabel("Feuille de route")
+                .reportsOverlayRect()
+                Spacer()
+            }
+            .padding(.leading, 12).padding(.bottom, 10)
             HStack {
                 Button(action: toggleSound) {
                     Group {
@@ -245,6 +256,7 @@ struct GuidanceOverlayView: View {
         .sheet(isPresented: $pinOpen) { pinSheet }
         .sheet(isPresented: $profileOpen) { profileSheet }
         .sheet(isPresented: $safetyOpen) { safetySheet }
+        .background(Color.clear.sheet(isPresented: $waybillOpen) { WaybillView() })
         .sheet(isPresented: $confirmFinish) { finishSheet }
         .alert(isPresented: $confirmCancel) {
             Alert(title: Text("Annuler cette course ?"), message: Text("Le passager sera prévenu et la course relancée."),

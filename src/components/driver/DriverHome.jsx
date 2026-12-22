@@ -43,7 +43,6 @@ export default function DriverHome({
   acceptsCash,
   togglingCash,
   onToggleCash,
-  onWaybill,
   destination,
   reloadDestination,
 }) {

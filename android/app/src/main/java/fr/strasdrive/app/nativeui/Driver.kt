@@ -1166,7 +1166,6 @@ fun DriverMenuView() {
             MenuCard(Lucide.SlidersHorizontal, "Préférences de course", "Espèces, note min, GPS") { nav.push { DriverPrefsView() } }
             MenuCard(Lucide.Car, "Véhicule & Documents", "Agrément et assurance") { nav.push { DocumentsView() } }
             if (fleetRole == "driver") MenuCard(Lucide.Users, "Gérer la flotte", "Véhicules, documents et gérant") { nav.push { FleetMemberView() } }
-            MenuCard(Lucide.FileText, "Feuille de route VTC", "Registre officiel de la journée") { nav.push { WaybillView() } }
             MenuCard(Lucide.CircleHelp, "Assistance StrasDrive", "Questions fréquentes et messages") { nav.push { DriverSupportView() } }
             MenuCard(Lucide.ShieldCheck, "Sécurité & Charte", "Urgences, conseils et règles VTC") { nav.push { SafetyView() } }
         }

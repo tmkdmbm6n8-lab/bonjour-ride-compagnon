@@ -618,6 +618,7 @@ fun GuidanceScreen(model: GuidanceModel) {
     var pinOpen by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
     var safetyOpen by remember { mutableStateOf(false) }
+    var waybillOpen by remember { mutableStateOf(false) }
     var confirmNoShow by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -682,6 +683,9 @@ fun GuidanceScreen(model: GuidanceModel) {
             Spacer(Modifier.weight(1f))
             // Boutons son + recentrer juste au-dessus du volet : ils montent et descendent avec lui.
             Column(Modifier.padding(start = 12.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(49.dp).clip(CircleShape).background(Color.White).clickable { waybillOpen = true }, contentAlignment = Alignment.Center) {
+                    Icon(Lucide.FileText, "Feuille de route", tint = Color.Black, modifier = Modifier.size(22.dp))
+                }
                 RoundNavButton(if (model.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "Son du guidage") {
                     model.muted = !model.muted
                     Prefs.setBool("sd-native-guidance-muted", model.muted)
@@ -710,6 +714,7 @@ fun GuidanceScreen(model: GuidanceModel) {
     if (pinOpen) PinSheet(model) { pinOpen = false }
     if (profileOpen) RiderProfileSheet(model) { profileOpen = false }
     if (safetyOpen) SafetySheet(model) { safetyOpen = false }
+    if (waybillOpen) WaybillSheet { waybillOpen = false }
     if (confirmFinish) FinishSheet(model) { confirmFinish = false }
     if (confirmCancel) ConfirmDialog(
         "Annuler cette course ?", "Le passager sera prévenu et la course relancée.", "Annuler la course", cancel = "Retour",

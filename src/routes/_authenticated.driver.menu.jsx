@@ -6,14 +6,13 @@ import DriverProfileOverview from "@/components/driver/DriverProfileOverview";
 import AccountModeSwitch from '@/components/shell/AccountModeSwitch';
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Car, CreditCard, Crown, FileText, HelpCircle, LogOut, Mail, ShieldCheck, SlidersHorizontal, Star, Users } from "lucide-react";
+import { Car, CreditCard, Crown, HelpCircle, LogOut, Mail, ShieldCheck, SlidersHorizontal, Star, Users } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import Link, { useSearchParams } from "@/lib/archive-navigation";
 import { signOut, useSession } from "@/lib/archive-auth";
 import useDriverData from "@/hooks/useDriverData";
 import { Avatar } from "@/components/ui/bits";
 import Modal from "@/components/ui/Modal";
-import Waybill from "@/components/driver/Waybill";
 
 function DriverMenuPage() {
   const { data: session } = useSession();
@@ -36,7 +35,6 @@ function DriverMenuPage() {
     const timer = setInterval(load, 20000);
     return () => { live = false; clearInterval(timer); };
   }, []);
-  const [waybill, setWaybill] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
 
   const user = data?.user || session?.user || {};
@@ -71,7 +69,6 @@ function DriverMenuPage() {
         <MenuCard icon={SlidersHorizontal} title="Préférences de course" text="Espèces, note min, GPS" href="/driver/preferences" />
         <MenuCard icon={Car} title="Véhicule & Documents" text="Agrément et assurance" href="/driver/profile" />
         {fleetRole === "driver" && <MenuCard icon={Users} title="Gérer la flotte" text="Véhicules, documents et gérant" href="/contact?topic=fleet" />}
-        <MenuCard icon={FileText} title="Feuille de route VTC" text="Registre officiel de la journée" onClick={() => setWaybill(true)} />
         <MenuCard icon={HelpCircle} title="Assistance StrasDrive" text="Questions fréquentes et messages" onClick={() => setPanel("support")} />
         <MenuCard icon={ShieldCheck} title="Sécurité & Charte" text="Urgences, conseils et règles VTC" onClick={() => setPanel("safety")} />
       </nav>
@@ -89,7 +86,6 @@ function DriverMenuPage() {
         {panel === "support" && <DriverSupport />}
         {panel === "safety" && <DriverSafety onReport={() => setPanel("support")} />}
       </Modal>
-      <Waybill open={waybill} onClose={() => setWaybill(false)} />
     </div>
   );
 }

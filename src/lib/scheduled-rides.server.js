@@ -212,6 +212,23 @@ async function located(address, coordinates) {
   return { lat: Number(found.lat), lng: Number(found.lng), address };
 }
 
+/** Réservation à l’origine d’une course lancée par runScheduledRides ; null pour un départ immédiat. */
+export async function rideBooking(admin, ride) {
+  const at = Date.parse(ride.created_at);
+  if (!ride.rider_id || !Number.isFinite(at)) return null;
+  const rows = required(await admin.from(TABLE).select("id,created_at,scheduled_at,transport_number").eq("rider_id", ride.rider_id)
+    .gte("scheduled_at", new Date(at - SEARCH_AFTER_MS - 60_000).toISOString()).lte("scheduled_at", new Date(at + LAUNCH_BEFORE_MS + 120_000).toISOString()).limit(20));
+  const row = rows.find((r) => stableId("ride", r.id) === ride.id);
+  if (!row) return null;
+  let bookedAt = row.created_at;
+  if (row.transport_number === RECURRING_NUMBER) {
+    // Trajet récurrent : la commande date du jour où le client l’a programmé.
+    const parent = (await readPlans(admin, [row.id])).get(row.id)?.recurringId;
+    if (parent) bookedAt = required(await admin.from(TABLE).select("created_at").eq("id", parent).maybeSingle())?.created_at || bookedAt;
+  }
+  return { bookedAt, pickupAt: row.scheduled_at };
+}
+
 let lastRun = 0;
 /**
  * Chaque minute : prépare la semaine des trajets récurrents, rappelle le chauffeur confirmé,

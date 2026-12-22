@@ -1331,7 +1331,6 @@ struct DriverMenuView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         tile(WalletView(), "creditcard", "Portefeuille & Virements", "Solde et retraits automatiques")
                         tile(DriverPrefsView(), "slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS")
-                        tile(WaybillView(), "doc.badge.checkmark", "Feuille de route VTC", "Registre officiel de la journée")
                         tile(GoldView(), "crown", "StrasDrive Gold", "Gérer mon abonnement")
                         tile(DocumentsView(), "doc.text", "Véhicule & Documents", "Gérer l’agrément et l’assurance")
                         tile(ProfileView(), "person", "Mon profil", "Informations du compte")
