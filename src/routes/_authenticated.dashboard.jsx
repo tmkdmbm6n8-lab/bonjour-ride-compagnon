@@ -1,4 +1,5 @@
 import TripCard from "@/components/ride/TripCard";
+import RideDispute from "@/components/ride/RideDispute";
 import CancellationPolicyNotice from "@/components/ride/CancellationPolicyNotice";
 import ActiveRidePanel from "@/components/ride/ActiveRidePanel";
 import { createFileRoute } from "@tanstack/react-router";
@@ -854,6 +855,7 @@ function RiderDashboard() {
       >
         {completedRide && (
           <div className="flex-col gap-4">
+            <RideDispute key={completedRide.id} ride={completedRide} ask />
             <div className="card card-pad" style={{ background: "var(--ink-50)", border: "none" }}>
               <div className="flex items-center justify-between small">
                 <span className="muted">Prise en charge + distance + durée</span>

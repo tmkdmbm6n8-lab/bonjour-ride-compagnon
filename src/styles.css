@@ -13036,3 +13036,9 @@ body:has(.sd-in-app) { background: #000; }
 .finish-ride-confirm-actions > .btn { min-height: 52px; border-radius: 99px !important; font-size: 1rem; font-weight: 700; }
 .finish-ride-confirm-actions > .btn-secondary { border-color: #2f2f33; background: #1a1a1d; color: #fff; }
 .finish-ride-confirm-actions > .btn-primary, .btn.finish-ride-main { border: 0; background: #fff !important; color: #000 !important; }
+
+/* Litige après la course. */
+.ride-end-check { display: grid; gap: 6px; padding: 16px; border: 1px solid #e9a23b; border-radius: 18px; background: rgba(233, 162, 59, 0.1); }
+.ride-end-check p, .ride-dispute-state { margin: 0; color: #a4a9b4; font-size: 14px; }
+.ride-end-check > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ride-end-check .btn { flex: 1 1 150px; }

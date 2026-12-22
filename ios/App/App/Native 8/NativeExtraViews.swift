@@ -1022,6 +1022,10 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         guard response.actionIdentifier == Self.acceptAction else {
+            let info = response.notification.request.content.userInfo
+            if info["type"] as? String == "ride_end_check", response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                EndCheckView.open(info["rideId"] as? String ?? ""); completionHandler(); return
+            }
             if let next, next.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))) {
                 next.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler)
             } else { completionHandler() }

@@ -207,6 +207,7 @@ fun RideDetailView(ride: Json, view: String) {
                 if (view == "driver") InfoRow("Gains", euro(ride.o("fare").d("driverEarnings")))
             }
         }
+        if (ride.s("status") == "completed" && view == "rider") RideDisputeSection(ride)
         if (ride.s("status") == "completed") GoldButton("Voir la facture", filled = false) { WebFallback.open("/rides/${ride.s("id")}") }
     }
 }

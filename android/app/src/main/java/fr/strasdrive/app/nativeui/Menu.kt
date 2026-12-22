@@ -349,24 +349,96 @@ private val REPORT_REASONS = listOf(
     "unwanted_contact" to "Contact ou messages déplacés après la course", "other" to "Autre",
 )
 
-/** Signalement envoyé à l'assistance, sans quitter l'app (mêmes motifs que le site). */
+private val DISPUTE_REASONS = listOf(
+    "wrong_end" to "Course terminée au mauvais endroit ou trop tôt", "driver_behavior" to "Comportement du chauffeur",
+    "wrong_driver" to "Chauffeur ou véhicule différent de celui annoncé", "vehicle" to "État du véhicule",
+    "route" to "Détour ou trajet anormal", "price" to "Prix ou paiement incorrect",
+    "not_done" to "La course n’a pas eu lieu", "other" to "Autre",
+)
+
+/** « Course terminée au bon endroit ? » : seulement si la course a été terminée loin de l'arrivée prévue. */
 @Composable
-fun RiderReportSheet(ride: Json, onDismiss: () -> Unit) {
+fun EndCheckCard(ride: Json, onNormal: () -> Unit = {}) {
+    val meters = ride.o("fare").o("endCheck").d("meters")
+    var normal by remember { mutableStateOf(false) }
+    var dispute by remember { mutableStateOf(false) }
+    if (meters <= 0 || normal) return
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.warning.copy(alpha = 0.1f)).border(1.dp, Theme.warning, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Course terminée au bon endroit ?", style = txt(17f, FontWeight.Bold))
+        Text("Elle a été terminée à ${kmLabel(meters)} de l’arrivée prévue.", style = txt(14.5f, color = Theme.muted))
+        GoldButton("Oui, c’est normal", filled = false) { normal = true; onNormal() }
+        GoldButton("Non, ouvrir un litige") { dispute = true }
+    }
+    if (dispute) RiderReportSheet(ride, dispute = true, first = "wrong_end") { dispute = false }
+}
+
+/** Historique : ouvrir un litige, ou voir où il en est. */
+@Composable
+fun RideDisputeSection(ride: Json) {
+    var state by remember { mutableStateOf<Json?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (open) return@LaunchedEffect
+        try { NativeAPI.call("GET", "/rides/${ride.s("id")}/dispute").let { state = if (it.present("dispute")) it.o("dispute") else null } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+        loaded = true
+    }
+    val dispute = state
+    if (dispute != null) Text(if (dispute.s("status") == "resolved") "Litige clos. Les réponses sont dans Menu → Assistance." else "Litige en cours. Les réponses sont dans Menu → Assistance.", style = txt(14.5f, color = Theme.muted))
+    else if (loaded) { EndCheckCard(ride); GoldButton("Ouvrir un litige", filled = false) { open = true } }
+    if (open) RiderReportSheet(ride, dispute = true) { open = false }
+}
+
+/** Notification « Course terminée au bon endroit ? » touchée : la question s'ouvre par-dessus l'app. */
+object EndCheck {
+    var rideId by mutableStateOf<String?>(null)
+    fun fromIntent(intent: Intent?) {
+        if (intent?.getStringExtra("type") != "ride_end_check") return
+        rideId = intent.getStringExtra("rideId"); intent.removeExtra("type")
+    }
+}
+
+@Composable
+fun EndCheckHost() {
+    val id = EndCheck.rideId ?: return
+    if (Session.phase != Session.Phase.SIGNED_IN) return
+    val close = { EndCheck.rideId = null }
+    var ride by remember(id) { mutableStateOf<Json?>(null) }
+    var error by remember(id) { mutableStateOf("") }
+    LaunchedEffect(id) { try { val res = NativeAPI.call("GET", "/rides/$id"); ride = if (res.present("ride")) res.o("ride") else res } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() } }
+    FullSheet(close, "Votre course") {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val r = ride
+            if (r == null && error.isEmpty()) LoadingBox()
+            ErrorText(error)
+            if (r != null) {
+                SdCard { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    InfoRow("Départ", r.o("pickup").s("address")); InfoRow("Arrivée prévue", r.o("dropoff").s("address")); InfoRow("Total", euro(r.o("fare").d("total")))
+                } }
+                EndCheckCard(r, close)
+            }
+        }
+    }
+}
+
+/** Signalement pendant la course, ou litige après : envoyé à l'assistance sans quitter l'app (mêmes motifs que le site). */
+@Composable
+fun RiderReportSheet(ride: Json, dispute: Boolean = false, first: String = "", onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var reason by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf(first) }
     var details by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    FullSheet(onDismiss, "Signaler un problème") {
+    FullSheet(onDismiss, if (dispute) "Ouvrir un litige" else "Signaler un problème") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (sent) {
-                Text("Votre signalement a été envoyé à l’assistance StrasDrive.", style = txt(16f))
+                Text(if (dispute) "Votre litige est ouvert. Nous examinons la course et nous vous répondons dans Menu → Assistance." else "Votre signalement a été envoyé à l’assistance StrasDrive.", style = txt(16f))
                 GoldButton("Fermer") { onDismiss() }
             } else {
-                Text("Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.", style = txt(14.5f, color = Theme.muted))
+                Text(if (dispute) "Que s’est-il passé ?" else "Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.", style = txt(14.5f, color = Theme.muted))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp))) {
-                    REPORT_REASONS.forEachIndexed { i, (key, label) ->
+                    (if (dispute) DISPUTE_REASONS else REPORT_REASONS).forEachIndexed { i, (key, label) ->
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(rgb(0x2F2F33)))
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { reason = key; error = "" }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(if (reason == key) Lucide.CircleCheck else Lucide.Circle, null, tint = if (reason == key) Color.White else Theme.muted, modifier = Modifier.size(20.dp))
@@ -376,10 +448,10 @@ fun RiderReportSheet(ride: Json, onDismiss: () -> Unit) {
                 }
                 Field(if (reason == "other") "Précisez (10 caractères minimum)" else "Précisions (facultatif)", details, { details = it.take(2000) })
                 ErrorText(error)
-                GoldButton("Envoyer le signalement", enabled = !sending && reason.isNotEmpty() && (reason != "other" || details.trim().length >= 10), loading = sending) {
+                GoldButton(if (dispute) "Envoyer le litige" else "Envoyer le signalement", enabled = !sending && reason.isNotEmpty() && (reason != "other" || details.trim().length >= 10), loading = sending) {
                     sending = true; error = ""
                     scope.launch {
-                        try { NativeAPI.call("POST", "/rides/${ride.s("id")}/report", Json().put("reason", reason).put("details", details.trim())); sent = true } catch (e: Exception) { error = e.userMessage() }
+                        try { NativeAPI.call("POST", "/rides/${ride.s("id")}/${if (dispute) "dispute" else "report"}", Json().put("reason", reason).put("details", details.trim())); sent = true } catch (e: Exception) { error = e.userMessage() }
                         sending = false
                     }
                 }

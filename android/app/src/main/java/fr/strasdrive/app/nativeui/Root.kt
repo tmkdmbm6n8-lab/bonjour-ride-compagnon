@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun NativeRootView() {
     AppPageHost()
+    EndCheckHost()
     LaunchedEffect(Unit) {
         Session.start()
         StartupCover.advance(0.35f)

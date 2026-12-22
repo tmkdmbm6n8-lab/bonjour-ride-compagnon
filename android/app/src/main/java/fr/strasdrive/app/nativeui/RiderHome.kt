@@ -773,6 +773,7 @@ private fun CompletedSheet(ride: Json, onDone: () -> Unit) {
     val fare = ride.o("fare")
     FullSheet(onDone, title = "Course terminée") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            EndCheckCard(ride)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.04f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FareLine("Prise en charge + distance + durée", fare.d("baseFare") + fare.d("distanceFare") + fare.d("timeFare"))
                 if (fare.d("minimumFareSupplement") > 0) FareLine("Application du prix minimum", fare.d("minimumFareSupplement"))

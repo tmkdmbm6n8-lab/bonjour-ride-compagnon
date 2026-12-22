@@ -918,6 +918,7 @@ private struct CompletedSheet: View {
                         Spacer(minLength: 8)
                         CloseX(onDone)
                     }
+                    EndCheckCard(ride: ride)
                     VStack(spacing: 4) {
                         line("Prise en charge + distance + durée", fare.d("baseFare") + fare.d("distanceFare") + fare.d("timeFare"))
                         if fare.d("minimumFareSupplement") > 0 { line("Application du prix minimum", fare.d("minimumFareSupplement")) }
@@ -1026,16 +1027,25 @@ struct RiderSafetyView: View {
     }
 }
 
-/// Signalement envoyé à l'assistance, sans quitter l'app (mêmes motifs que le site).
+/// Signalement pendant la course, ou litige après : envoyé à l'assistance sans quitter l'app (mêmes motifs que le site).
 struct RiderReportView: View {
     let ride: JSON
+    var dispute = false
+    var first = ""
     @Environment(\.presentationMode) private var presentation
     @State private var reason = ""
     @State private var details = ""
     @State private var sending = false
     @State private var sent = false
     @State private var error = ""
-    private let reasons = [
+    private var reasons: [(String, String)] { dispute ? Self.disputes : Self.reports }
+    private static let disputes = [
+        ("wrong_end", "Course terminée au mauvais endroit ou trop tôt"), ("driver_behavior", "Comportement du chauffeur"),
+        ("wrong_driver", "Chauffeur ou véhicule différent de celui annoncé"), ("vehicle", "État du véhicule"),
+        ("route", "Détour ou trajet anormal"), ("price", "Prix ou paiement incorrect"),
+        ("not_done", "La course n’a pas eu lieu"), ("other", "Autre"),
+    ]
+    private static let reports = [
         ("dangerous_driving", "Conduite dangereuse, vitesse ou téléphone au volant"), ("intoxication", "Suspicion d’alcool ou de stupéfiants"),
         ("aggression", "Agressivité, insultes, menaces ou violence"), ("harassment", "Harcèlement, propos ou gestes sexuels inappropriés"),
         ("discrimination", "Discrimination ou propos haineux"), ("wrong_driver", "Chauffeur ou véhicule différent de celui annoncé"),
@@ -1047,12 +1057,12 @@ struct RiderReportView: View {
     private var note: String { details.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        Screen("Signaler un problème") {
+        Screen(dispute ? "Ouvrir un litige" : "Signaler un problème") {
             if sent {
-                Text("Votre signalement a été envoyé à l’assistance StrasDrive.").font(.system(size: 16)).foregroundColor(.white)
+                Text(dispute ? "Votre litige est ouvert. Nous examinons la course et nous vous répondons dans Menu → Assistance." : "Votre signalement a été envoyé à l’assistance StrasDrive.").font(.system(size: 16)).foregroundColor(.white)
                 Button("Fermer") { presentation.wrappedValue.dismiss() }.buttonStyle(GoldButtonStyle())
             } else {
-                Text("Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.").font(.system(size: 14.5)).foregroundColor(Theme.muted)
+                Text(dispute ? "Que s’est-il passé ?" : "Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.").font(.system(size: 14.5)).foregroundColor(Theme.muted)
                 VStack(spacing: 0) {
                     ForEach(Array(reasons.enumerated()), id: \.offset) { i, item in
                         if i > 0 { Rectangle().fill(Theme.line).frame(height: 1) }
@@ -1067,18 +1077,121 @@ struct RiderReportView: View {
                 }.background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
                 Field(title: reason == "other" ? "Précisez (10 caractères minimum)" : "Précisions (facultatif)", text: $details)
                 ErrorText(message: error)
-                Button { send() } label: { if sending { ProgressView() } else { Text("Envoyer le signalement") } }
+                Button { send() } label: { if sending { ProgressView() } else { Text(dispute ? "Envoyer le litige" : "Envoyer le signalement") } }
                     .buttonStyle(GoldButtonStyle()).disabled(sending || reason.isEmpty || (reason == "other" && note.count < 10))
             }
         }
+        .onAppear { if reason.isEmpty { reason = first } }
     }
 
     private func send() {
         sending = true; error = ""
         Task {
-            do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/report", body: ["reason": reason, "details": String(note.prefix(2000))]); sent = true }
+            do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/\(dispute ? "dispute" : "report")", body: ["reason": reason, "details": String(note.prefix(2000))]); sent = true }
             catch { self.error = error.localizedDescription }
             sending = false
+        }
+    }
+}
+
+/// Distance entre la fin de la course et l'arrivée prévue (0 : rien à demander).
+private func endAway(_ ride: JSON) -> Double { ride.o("fare").o("endCheck").d("meters") }
+
+/// « Course terminée au bon endroit ? » : affiché seulement si la course a été terminée loin de l'arrivée prévue.
+struct EndCheckCard: View {
+    let ride: JSON
+    @State private var normal = false
+    @State private var dispute = false
+    var onNormal: (() -> Void)? = nil
+
+    var body: some View {
+        if endAway(ride) > 0 && !normal {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Course terminée au bon endroit ?").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                Text("Elle a été terminée à \(kmLabel(endAway(ride))) de l’arrivée prévue.").font(.system(size: 14.5)).foregroundColor(Theme.muted)
+                Button { normal = true; onNormal?() } label: { Text("Oui, c’est normal") }.buttonStyle(GoldButtonStyle(filled: false))
+                Button { dispute = true } label: { Text("Non, ouvrir un litige") }.buttonStyle(GoldButtonStyle())
+            }
+            .padding(16).background(RoundedRectangle(cornerRadius: 18).fill(Theme.warning.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.warning, lineWidth: 1))
+            .sheet(isPresented: $dispute) { RiderReportView(ride: ride, dispute: true, first: "wrong_end") }
+        }
+    }
+}
+
+/// Historique : ouvrir un litige, ou voir où il en est.
+struct RideDisputeSection: View {
+    let ride: JSON
+    @State private var state: JSON?
+    @State private var loaded = false
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let state = state {
+                Text(state.s("status") == "resolved" ? "Litige clos. Les réponses sont dans Menu → Assistance." : "Litige en cours. Les réponses sont dans Menu → Assistance.")
+                    .font(.system(size: 14.5)).foregroundColor(Theme.muted)
+            } else if loaded {
+                EndCheckCard(ride: ride)
+                Button { open = true } label: { Text("Ouvrir un litige") }.buttonStyle(GoldButtonStyle(filled: false))
+            }
+        }
+        .onAppear { load() }
+        .sheet(isPresented: $open, onDismiss: load) { RiderReportView(ride: ride, dispute: true) }
+    }
+
+    private func load() {
+        Task {
+            if let res = try? await NativeAPI.shared.call("GET", "/rides/\(ride.s("id"))/dispute") { state = res.has("dispute") ? res.o("dispute") : nil }
+            loaded = true
+        }
+    }
+}
+
+/// Notification « Course terminée au bon endroit ? » touchée : la question s'ouvre par-dessus l'app.
+struct EndCheckView: View {
+    let rideId: String
+    @Environment(\.presentationMode) private var presentation
+    @State private var ride: JSON?
+    @State private var error = ""
+
+    var body: some View {
+        Screen("Votre course") {
+            if let ride = ride {
+                Card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Row(title: "Départ", value: ride.o("pickup").s("address"))
+                        Row(title: "Arrivée prévue", value: ride.o("dropoff").s("address"))
+                        Row(title: "Total", value: euro(ride.o("fare").d("total")))
+                    }
+                }
+                EndCheckCard(ride: ride) { presentation.wrappedValue.dismiss() }
+            } else if error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+            ErrorText(message: error)
+        }
+        .onAppear { load() }
+    }
+
+    private func load() {
+        Task {
+            // App tout juste lancée : la session peut mettre un instant à être prête.
+            for attempt in 0..<5 {
+                do {
+                    let res = try await NativeAPI.shared.call("GET", "/rides/\(rideId)")
+                    ride = res.has("ride") ? res.o("ride") : res; return
+                } catch { if attempt == 4 { self.error = error.localizedDescription } }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    static func open(_ rideId: String, tries: Int = 20) {
+        guard !rideId.isEmpty, tries > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (tries == 20 ? 1 : 0.5)) {
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+            guard NativeAPI.shared.hasSession, var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController else { open(rideId, tries: tries - 1); return }
+            while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+            top.present(UIHostingController(rootView: EndCheckView(rideId: rideId).preferredColorScheme(.dark)), animated: true)
         }
     }
 }

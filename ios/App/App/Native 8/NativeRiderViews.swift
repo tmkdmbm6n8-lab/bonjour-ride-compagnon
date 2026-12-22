@@ -715,6 +715,7 @@ struct RideDetailView: View {
                     if view == "driver" { Row(title: "Gains", value: euro(ride.o("fare").d("driverEarnings"))) }
                 }
             }
+            if ride.s("status") == "completed" && view == "rider" { RideDisputeSection(ride: ride) }
             if ride.s("status") == "completed" {
                 Button { WebFallback.open("/rides/\(ride.s("id"))") } label: { Text("Voir la facture") }
                     .buttonStyle(GoldButtonStyle(filled: false))

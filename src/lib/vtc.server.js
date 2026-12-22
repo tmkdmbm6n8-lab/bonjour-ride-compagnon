@@ -291,7 +291,7 @@ async function serialize(db, r, actor, raw = false) {
 
   const out = {
     ...r,
-    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined } : r.fare,
+    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined, endCheck: r.fare.endCheck && r.rider_id === actor ? { meters: r.fare.endCheck.meters } : undefined } : r.fare,
     pickup: pickupClean,
     dropoff: dropoffClean,
     rating: cleanRating,
@@ -2557,6 +2557,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     }
     if (!participant && role !== "admin") throw new Error("Course inaccessible");
     if (!action) return { ride: await serialize(admin, r, uid) };
+    if (action === "dispute") {
+      const { openDispute, rideDispute } = await import("./ride-disputes.server");
+      if (method === "GET") return { dispute: r.rider_id === uid ? await rideDispute(admin, id, uid) : null };
+      return openDispute(admin, { ride: r, uid, email: context.claims.email, name: profile.name, body });
+    }
     if (action === "report") {
       driverReportMessage(r, uid, body);
       if (!context.claims.email) throw new Error("Une adresse e-mail de compte est nécessaire");
@@ -2657,9 +2662,13 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       } else if (action === "complete") {
         const since = new Date(r.fare?.acceptedAt || r.accepted_at || r.arrived_at || r.created_at).getTime();
         const activitySeconds = Math.max(0, (Date.now() - since) / 1000);
+        const { endedAway } = await import("./ride-disputes");
+        const last = await admin.from("drivers").select("location").eq("user_id", uid).maybeSingle();
+        const away = endedAway(last.data?.location, r.dropoff);
         const fare = {
           ...settleDriverEarnings(r.fare, r.route.distanceMeters, activitySeconds),
           completedAt: new Date().toISOString(),
+          ...(away ? { endCheck: away } : {}),
         };
         required(await admin.from("rides").update({ fare }).eq("id", id).eq("status", "in_progress"));
         if (r.compensation_id) {
@@ -2684,6 +2693,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
             );
           } else required(await admin.rpc("settle_ride", { _id: id, _actor: uid }));
         }
+        if (away) await (await import("./ride-disputes.server")).askRiderAboutEnd(admin, r, away.meters);
         // The first ride is settled once; promotion never settles or captures the next ride.
         promotedNext = await promoteChainedRide(admin, uid);
         if (promotedNext) await notifyChainedPromotion(admin, promotedNext);

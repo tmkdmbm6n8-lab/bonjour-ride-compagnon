@@ -34,6 +34,9 @@ const TOPIC_TONE = {
   general: 'badge-neutral',
 };
 
+/** Litige ouvert par un client depuis son historique. */
+const isDispute = (m) => /"disputeRideId":"[0-9a-f-]{36}"/.test(m.message || '');
+
 function AdminSupportPage() {
   const toast = useToast();
   const [status, setStatus] = useState('open');
@@ -134,9 +137,11 @@ function AdminSupportPage() {
                   <Mail size={11} /> {m.email}
                 </a>
               </div>
-              <span className={`badge ${TOPIC_TONE[m.topic] || 'badge-neutral'}`}>
-                {TOPIC_LABEL[m.topic] || m.topic}
-              </span>
+              {isDispute(m) ? (
+                <span className="badge badge-danger">Litige</span>
+              ) : (
+                <span className={`badge ${TOPIC_TONE[m.topic] || 'badge-neutral'}`}>{TOPIC_LABEL[m.topic] || m.topic}</span>
+              )}
               <span className="tiny muted">{formatRelativeTime(m.createdAt)}</span>
               {!archiveView && <CloseControl label={`Archiver la conversation de ${m.name}`} title="Archiver" disabled={busyId === m._id} onClick={() => archiveMessage(m)} />}
             </div>

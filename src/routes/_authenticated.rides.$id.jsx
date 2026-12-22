@@ -1,3 +1,4 @@
+import RideDispute from '@/components/ride/RideDispute';
 import CloseControl from "@/components/ui/CloseControl";
 import InvoiceRequest from '@/components/ride/InvoiceRequest';
 import ReceiptDownload from '@/components/ride/ReceiptDownload';
@@ -131,6 +132,7 @@ function RideDetailPage() {
       )}
 
       <div className="card card-pad mt-4 flex-col gap-3">
+        <RideDispute key={`dispute-${ride.id}`} ride={ride} />
         <ReceiptDownload ride={ride}/>
         <InvoiceRequest key={ride.id} ride={ride}/>
         <RideSafety ride={ride}/>
