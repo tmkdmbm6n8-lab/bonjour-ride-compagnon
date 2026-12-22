@@ -151,7 +151,7 @@ import {
   releaseQueuedForDriver,
   reserveChainedRide,
 } from "./chained-rides.server";
-import { ANSWER_GRACE_SECONDS, answerDeadline, individualDeadline, individualOffer, individualSecondsLeft, nextDispatchDeadline, liveOfferIds } from "./dispatch-windows";
+import { isAbandonedSearch, ABANDONED_SEARCH_MS, ANSWER_GRACE_SECONDS, answerDeadline, individualDeadline, individualOffer, individualSecondsLeft, nextDispatchDeadline, liveOfferIds } from "./dispatch-windows";
 import { validLiveActivityDeviceId, validLiveActivityReference, validLiveActivityToken } from "./live-activity-offers";
 import {
   pushRideOffer,
@@ -3667,7 +3667,7 @@ export async function refreshDestinationOffers(db, uid = null) {
     query = query.eq("dispatch_phase", "destination").eq("offer_driver_id", uid);
   } else {
     query = query.or(
-      `dispatch_phase.eq.destination,and(destination_activation_id.not.is.null,offer_expires_at.lte.${new Date().toISOString()})`,
+      `dispatch_phase.eq.destination,and(destination_activation_id.not.is.null,offer_expires_at.lte.${new Date().toISOString()}),offer_expires_at.lte.${new Date(Date.now() - ABANDONED_SEARCH_MS).toISOString()}`,
     );
   }
   const rides = required(await query.order("offer_expires_at", { nullsFirst: true }).limit(100));
@@ -3753,8 +3753,10 @@ async function assignOffer(db, r, pool, skipDestination = false) {
       });
     return closed || r;
   }
+  // An abandoned search is closed (and its card hold released below), never offered again.
+  const abandoned = isAbandonedSearch(r);
   // Load-test rides go only to load-test drivers, and real rides never reach them.
-  let drivers = sameWorld(r.load_test, pool || (await briefly("dispatchPool", PLANNING_POOL_MS, () => dispatchPool(db))));
+  let drivers = abandoned ? [] : sameWorld(r.load_test, pool || (await briefly("dispatchPool", PLANNING_POOL_MS, () => dispatchPool(db))));
   if (r.load_test) drivers = drivers.filter((driver) => !driver.chainCandidate);
   const blockResult = await db
     .from("user_blocks")
@@ -3780,9 +3782,9 @@ async function assignOffer(db, r, pool, skipDestination = false) {
     }
   }
   // Enrich only the candidates near drop-off; a failed/approximate route removes them, never free drivers.
-  if (!r.load_test) drivers = await prepareChainedDrivers(db, r, drivers, mapboxRoute);
+  if (!r.load_test && !abandoned) drivers = await prepareChainedDrivers(db, r, drivers, mapboxRoute);
   let route = r.route;
-  if (!r.dispatch_phase && !route?.goldReturn) {
+  if (!abandoned && !r.dispatch_phase && !route?.goldReturn) {
     const candidates = availableFor(r, drivers);
     const approachKm = candidates.reduce((best, driver) => Math.min(best, distanceToPickupKm(r, driver)), Infinity);
     const approachSeconds = Number.isFinite(approachKm) ? approachSecondsFor(approachKm * 1350) : 0;
@@ -3796,10 +3798,12 @@ async function assignOffer(db, r, pool, skipDestination = false) {
     drivers = drivers.map((driver) => (driver === target ? checked : driver));
   }
   const matches =
-    !skipDestination && !r.is_test && !r.dispatch_phase && !r.destination_activation_id && !r.favorite_driver_id && !route?.goldReturn
+    !abandoned && !skipDestination && !r.is_test && !r.dispatch_phase && !r.destination_activation_id && !r.favorite_driver_id && !route?.goldReturn
       ? await destinationMatchesFor({ ...r, route }, drivers)
       : new Map();
-  const patch = planDispatch({ ...r, route }, drivers, Date.now(), matches);
+  const patch = abandoned
+    ? { status: "no_drivers", dispatch_phase: null, offer_driver_id: null, offer_expires_at: null }
+    : planDispatch({ ...r, route }, drivers, Date.now(), matches);
   if (!patch) return r;
   // Each windows change carries a small revision number used as the concurrency guard: comparing the
   // whole windows JSON in the request URL failed ("Bad Request") once a ride had been offered to

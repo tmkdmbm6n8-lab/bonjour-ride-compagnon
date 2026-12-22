@@ -546,13 +546,36 @@ struct Row: View {
 }
 
 /// Bouton X rond, le même sur toutes les pages : ferme ou revient en arrière.
+/// Dessin du X, le même partout dans l'app.
+struct CloseMark: View {
+    var body: some View {
+        Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+            .frame(width: 44, height: 44).background(Circle().fill(Theme.raised)).overlay(Circle().stroke(Theme.line, lineWidth: 1))
+    }
+}
+
+extension View {
+    /// Barre de titre des fenêtres : le X de l'app au lieu de celui d'iOS.
+    func sheetBar<Leading: View>(_ title: String, close: @escaping () -> Void, @ViewBuilder leading: () -> Leading) -> some View {
+        let lead = leading()
+        return navigationBarTitle("", displayMode: .inline).navigationBarHidden(true)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 12) {
+                    Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                    lead
+                    CloseX(close)
+                }.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10).background(Theme.bg.ignoresSafeArea(edges: .top))
+            }
+    }
+    func sheetBar(_ title: String, close: @escaping () -> Void) -> some View { sheetBar(title, close: close) { EmptyView() } }
+}
+
 struct CloseX: View {
     let action: () -> Void
     init(_ action: @escaping () -> Void) { self.action = action }
     var body: some View {
-        Button { NativeSound.play("offer-dismissed"); action() } label: {
-            Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-                .frame(width: 44, height: 44).background(Circle().fill(Theme.raised)).overlay(Circle().stroke(Theme.line, lineWidth: 1))
+        Button { NativeSound.play("offer-dismissed"); action() } label: { CloseMark()
         }.buttonStyle(PlainButtonStyle()).accessibilityLabel("Fermer")
     }
 }
@@ -751,8 +774,7 @@ struct PlaceSearchView: View {
                     }
                 }.padding(16)
             }
-            .navigationBarTitle(title, displayMode: .inline)
-            .navigationBarItems(trailing: Button { presentation.wrappedValue.dismiss() } label: { Image(systemName: "xmark") }.foregroundColor(.white).accessibilityLabel("Fermer"))
+            .sheetBar(title) { presentation.wrappedValue.dismiss() }
         }
         .accentColor(Theme.accent)
     }

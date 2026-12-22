@@ -168,10 +168,7 @@ struct WebModal<Content: View>: View {
                 HStack {
                     Text(title).font(.system(size: 24, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.65)
                     Spacer()
-                    Button(action: onClose) {
-                        Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).foregroundColor(Color(sd: 0xFFFFFF))
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(ringLine.opacity(0.45), lineWidth: 1.2))
-                    }
+                    CloseX(onClose)
                 }.padding(.horizontal, 20).padding(.vertical, 16)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
                 ScrollView {

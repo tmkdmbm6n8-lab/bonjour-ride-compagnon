@@ -827,8 +827,7 @@ struct WebConversationView: View {
                     }.padding(16)
                 }
             }
-            .navigationBarTitle(compose ? "Nouvel échange avec l'administration" : (thread?.s("subject") ?? ""), displayMode: .inline)
-            .navigationBarItems(trailing: Button { presentation.wrappedValue.dismiss() } label: { Image(systemName: "xmark") }.foregroundColor(.white).accessibilityLabel("Fermer"))
+            .sheetBar(compose ? "Nouvel échange avec l'administration" : (thread?.s("subject") ?? "")) { presentation.wrappedValue.dismiss() }
         }
     }
 

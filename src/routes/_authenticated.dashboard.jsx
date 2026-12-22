@@ -1,4 +1,3 @@
-import { waitingRate } from "@/lib/ride-waiting";
 import TripCard from "@/components/ride/TripCard";
 import CancellationPolicyNotice from "@/components/ride/CancellationPolicyNotice";
 import ReportDriverButton from "@/components/ride/ReportDriverButton";
@@ -435,7 +434,7 @@ function RiderDashboard() {
       };
     }
     // Once an address is set, frame the nearby available drivers around it
-    const close = pickup
+    const close = pickup && !choosing
       ? nearby
           .filter((d) => d.location && haversineDistance(pickup.lat, pickup.lng, d.location.lat, d.location.lng) <= 15)
           .map((d) => d.location)
@@ -444,8 +443,9 @@ function RiderDashboard() {
       pickup: pickup ? { lat: pickup.lat, lng: pickup.lng } : undefined,
       dropoff: dropoff ? { lat: dropoff.lat, lng: dropoff.lng } : undefined,
       routeGeometry: drawableRoute(estimate?.route?.geometry),
-      drivers: nearby,
-      userPosition: geo || undefined,
+      drivers: choosing ? [] : nearby,
+      // Choix du véhicule : seulement le départ et l’arrivée sur la carte.
+      userPosition: choosing ? undefined : geo || undefined,
       followPosition: !pickup && geo ? geo : undefined,
       fit: Boolean(pickup),
       fitTo: pickup
@@ -463,7 +463,7 @@ function RiderDashboard() {
         .sort()
         .join(",")}`,
     };
-  }, [phase, ride, driverPosition, pickup, dropoff, estimate, nearby, geo, liveRoute]);
+  }, [phase, ride, driverPosition, pickup, dropoff, estimate, nearby, geo, liveRoute, choosing]);
 
   const closeEstimate = () => {
     clearTimeout(blurTimerRef.current);
@@ -670,15 +670,6 @@ function RiderDashboard() {
                       {estimate.route.approximate ? ` (${routeQualityLabel(estimate.route)})` : ""}
                     </p>
                     {surge && <p>Forte demande : tarif × {selectedFare.surgeMultiplier}</p>}
-                    {selectedFare && (
-                      <p>
-                        2 minutes d’attente gratuites, puis{" "}
-                        {(favoriteChosen ? estimate.favorite.vehicleType : vehicleType) === "pet"
-                          ? "0,72 € à 0,98 € par minute selon le véhicule"
-                          : `${money(waitingRate(favoriteChosen ? estimate.favorite.vehicleType : vehicleType) / 100)} par minute`}
-                        .
-                      </p>
-                    )}
                     {selectedFare?.discount > 0 && (
                       <p className="is-strong">
                         {selectedFare.priceEndingDiscount > 0

@@ -194,7 +194,7 @@ fun RiderAccountView() {
                             saving = false
                         }
                     }
-                    CloseCircle({ editing = false }, 44.dp)
+                    CloseCircle({ editing = false })
                 }
             }
             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -1,7 +1,8 @@
+import CloseControl from '@/components/ui/CloseControl';
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, X, ScanLine } from 'lucide-react';
+import { Camera, ScanLine } from 'lucide-react';
 
 function invitationUrl(raw) {
   try {
@@ -75,7 +76,7 @@ export default function FavoriteQrScanner({ onClose }) {
       style={{ position: 'fixed', inset: 0, zIndex: 10000, background: '#000000', color: '#fff', display: 'flex', flexDirection: 'column', padding: 'max(env(safe-area-inset-top), 24px) 20px max(env(safe-area-inset-bottom), 24px)' }}>
       <div className="flex items-center justify-between" style={{ marginBottom: 24 }}>
         <h2 style={{ fontSize: '1.15rem', margin: 0 }}>Scanner un chauffeur</h2>
-        <button type="button" onClick={onClose} aria-label="Fermer le scanner" style={{ border: 0, background: '#2f2f33', borderRadius: 12, color: '#fff', padding: 10 }}><X size={22} /></button>
+        <CloseControl label="Fermer le scanner" onClick={onClose} />
       </div>
       <div style={{ flex: 1, display: 'grid', placeItems: 'center', minHeight: 0 }}>
         <div style={{ position: 'relative', width: '100%', maxWidth: 360, aspectRatio: '1', border: '2px solid #ffffff', borderRadius: 24, overflow: 'hidden', background: '#1a1a1d' }}>

@@ -27,7 +27,20 @@ export const MAX_HOLD_SECONDS = 60;
 // Even with an empty pool, a brand-new ride waits this long before "no driver", so a driver who just
 // came online (not yet in the pool) still gets it instead of an instant failure (load test, Dec 2026).
 export const NO_DRIVER_GRACE_SECONDS = 15;
+// Nobody advanced this search for that long (rider app closed, no driver online): it is over. Without this,
+// the ride stayed "searching" for ever and went to the next driver who came online, hours later.
+export const ABANDONED_SEARCH_MS = 3 * 60 * 1000;
+// A search with no step yet has only its creation date, and a released chained ride keeps an old one.
+export const UNPLANNED_SEARCH_MS = 2 * 60 * 60 * 1000;
 const iso = (ms) => new Date(ms).toISOString();
+
+export function isAbandonedSearch(ride, now = Date.now()) {
+  if (ride?.status !== 'searching') return false;
+  const step = Date.parse(ride.offer_expires_at || '');
+  if (Number.isFinite(step)) return now - step > ABANDONED_SEARCH_MS;
+  const since = Math.max(Date.parse(ride.created_at || '') || 0, Date.parse(ride.cancellation_v2?.at || '') || 0);
+  return since > 0 && now - since > UNPLANNED_SEARCH_MS;
+}
 
 export function individualOffer(ride, driverId) {
   return ride?.dispatch_windows?.version === 2

@@ -19,6 +19,8 @@ struct WebRideMap: UIViewRepresentable {
     var pins: [RidePin]
     var route: [CLLocationCoordinate2D] = []
     var bottomPad: CGFloat = 280
+    /// Faux pendant le choix du véhicule : seulement le départ et l'arrivée.
+    var showsPerson = true
     @ObservedObject var location = NativeLocation.shared
 
     func makeUIView(context: Context) -> MapView {
@@ -29,7 +31,8 @@ struct WebRideMap: UIViewRepresentable {
         map.ornaments.options.compass.visibility = .hidden
         map.ornaments.options.logo.position = .topLeft
         map.ornaments.options.attributionButton.position = .topRight
-        map.location.options.puckType = .puck2D(Puck2DConfiguration(topImage: Self.personImage(), scale: .constant(1.0)))
+        map.location.options.puckType = showsPerson ? .puck2D(Puck2DConfiguration(topImage: Self.personImage(), scale: .constant(1.0))) : nil
+        context.coordinator.showsPerson = showsPerson
         context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
         context.coordinator.points = map.annotations.makePointAnnotationManager()
         return map
@@ -37,6 +40,10 @@ struct WebRideMap: UIViewRepresentable {
 
     func updateUIView(_ map: MapView, context: Context) {
         let c = context.coordinator
+        if c.showsPerson != showsPerson {
+            c.showsPerson = showsPerson
+            map.location.options.puckType = showsPerson ? .puck2D(Puck2DConfiguration(topImage: Self.personImage(), scale: .constant(1.0))) : nil
+        }
         let key = pins.map { "\($0.kind)\($0.coordinate.latitude),\($0.coordinate.longitude)" }.joined(separator: "|") + "|r\(route.count)"
         if key == c.key { return }
         let fixedKey = pins.filter { $0.kind != .car }.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" }.joined(separator: "|") + "|r\(route.count)"
@@ -80,6 +87,7 @@ struct WebRideMap: UIViewRepresentable {
         var lines: PolylineAnnotationManager?
         var key = ""
         var fixedKey = ""
+        var showsPerson = true
     }
 
     /// Position du passager : bonhomme blanc, sans rond.
@@ -140,7 +148,6 @@ private func geometry(_ any: Any?) -> [CLLocationCoordinate2D] {
         return CLLocationCoordinate2D(latitude: lat, longitude: lng)
     }
 }
-private func waitingRate(_ type: String) -> Double { ["comfort": 0.60, "xl": 0.72, "pet": 0.72][type] ?? 0.50 }
 
 /// Volet du site (.rider-booking-card) : fond #10131B, rayon 20, bord doré 26 %, marge 20.
 private struct PanelHeightKey: PreferenceKey {
@@ -238,7 +245,7 @@ struct WebRiderHomeView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(470, UIScreen.main.bounds.height * 0.55) : 280).ignoresSafeArea()
+            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(470, UIScreen.main.bounds.height * 0.55) : 280, showsPerson: model.ride != nil || draft.estimate == nil).ignoresSafeArea()
             Group {
                 if model.ride == nil && !model.loaded {
                     RiderPanel { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -298,7 +305,8 @@ struct WebRiderHomeView: View {
         } else {
             if let p = draft.pickup { out.append(RidePin(kind: .pickup, coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng))) }
             if let d = draft.dropoff { out.append(RidePin(kind: .dropoff, coordinate: CLLocationCoordinate2D(latitude: d.lat, longitude: d.lng))) }
-            for n in nearby where n.o("location").has("lat") {
+            // Choix du véhicule : seulement le départ et l'arrivée.
+            for n in nearby where draft.estimate == nil && n.o("location").has("lat") {
                 out.append(RidePin(kind: .car, coordinate: CLLocationCoordinate2D(latitude: n.o("location").d("lat"), longitude: n.o("location").d("lng"))))
             }
         }
@@ -341,7 +349,7 @@ private struct BookingPanel: View {
                         favoriteRow(favorite, chosen: favoriteChosen).padding(.bottom, 4)
                     }
                     ForEach(vehicles.filter { est.o("estimates").has($0.0) }, id: \.0) { item in vehicleRow(item, est, favoriteChosen: favoriteChosen) }
-                    if let fare = fare { details(est.o("route"), fare, type: favoriteChosen ? favorite.s("vehicleType") : draft.vehicle).padding(.horizontal, 8).padding(.top, 8) }
+                    if let fare = fare { details(est.o("route"), fare).padding(.horizontal, 8).padding(.top, 8) }
                 } footer: {
                     VStack(spacing: 10) {
                         payment
@@ -397,32 +405,31 @@ private struct BookingPanel: View {
         let on = !favoriteChosen && draft.vehicle == type
         let known = availability.has(type), free = avail.i("count") > 0
         let sub = !known ? item.2 : (free ? (avail.i("etaMinutes") > 0 ? "\(avail.i("etaMinutes")) min" : "Disponible") : "Aucun chauffeur disponible")
-        return Button { draft.favoriteSelected = false; draft.vehicle = type } label: {
+        return Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { draft.favoriteSelected = false; draft.vehicle = type } } label: {
             HStack(spacing: 14) {
-                Image(systemName: ["pet": "pawprint", "xl": "person.3", "comfort": "star"][type] ?? "car").font(.system(size: 19)).foregroundColor(.white).frame(width: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.1).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                Image(systemName: ["pet": "pawprint", "xl": "person.3", "comfort": "star"][type] ?? "car").font(.system(size: 19)).foregroundColor(.white).scaleEffect(on ? 1.25 : 1).frame(width: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.1).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(on ? 1.2 : 1, anchor: .leading)
                     Text(sub).font(.system(size: 13)).foregroundColor(slate).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(euro(fare.d("total"))).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                    Text(euro(fare.d("total"))).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(on ? 1.2 : 1, anchor: .trailing)
                     if fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0 { Text(euro(fare.d("originalTotal"))).font(.system(size: 12)).strikethrough().foregroundColor(slate) }
                 }
             }
-            .padding(.horizontal, 12).frame(minHeight: 58)
-            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(sd: 0x1A1A1D) : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color.white : Color.clear, lineWidth: 1.5).padding(1))
-            .opacity(known && !free ? 0.55 : 1)
+            .padding(.horizontal, 12).frame(minHeight: on ? 76 : 58)
+            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(sd: 0x242428) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color.white : Color.clear, lineWidth: 2).padding(1))
+            .opacity(known && !free && !on ? 0.55 : 1)
             .contentShape(Rectangle())
         }.buttonStyle(TapStyle()).accessibilityLabel("\(item.1), \(sub), \(euro(fare.d("total")))\(on ? ", choisi" : "")")
     }
 
-    /// Trajet, attente et remise : tout ce qu'il faut savoir avant de payer, en petit.
-    private func details(_ route: JSON, _ fare: JSON, type: String) -> some View {
+    /// Trajet et remise : tout ce qu'il faut savoir avant de payer, en petit.
+    private func details(_ route: JSON, _ fare: JSON) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("\(kmLabel(route.d("distanceMeters"))) · \(route.b("approximate") ? "~" : "")\(durationShort(route.d("durationSeconds"))) de trajet · arrivée vers \(clockIn(route.d("durationSeconds")))\(route.b("approximate") ? " (approximatif)" : "")")
-            Text("2 minutes d’attente gratuites, puis \(type == "pet" ? "0,72 € à 0,98 € par minute selon le véhicule" : "\(euro(waitingRate(type))) par minute").")
             if fare.d("discount") > 0 {
                 Text("\(fare.d("priceEndingDiscount") > 0 ? "Ajustement du prix" : "Remise de \(Int((fare.d("discountRate") * 100).rounded())) %") : −\(euro(fare.d("discount")))").foregroundColor(.white)
             }
@@ -811,10 +818,7 @@ private struct MessageAlert: View {
                     Text(preview).font(.system(size: 13.6)).foregroundColor(slate).lineLimit(2)
                 }
                 Spacer()
-                Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
-                        .frame(width: 32, height: 32).background(Circle().fill(Color.white.opacity(0.08)))
-                }.buttonStyle(TapStyle())
+                CloseX(onClose)
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16).fill(panelBg))

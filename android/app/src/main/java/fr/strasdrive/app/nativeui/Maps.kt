@@ -216,10 +216,10 @@ private fun applyPuck(map: MapView, online: Boolean) {
 
 /** Carte Mapbox (même style sombre que le site : mapbox/dark-v11). */
 @Composable
-fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0, topPad: Double = 0.0) {
+fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0, topPad: Double = 0.0, showsPerson: Boolean = true) {
     val context = LocalContext.current
     val here = NativeLocation.last
-    val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null } }
+    val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null; var person = true } }
     AndroidView(
         modifier = modifier,
         factory = {
@@ -242,6 +242,8 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
                     )
                 }
             }
+            // Choix du véhicule : seulement le départ et l'arrivée.
+            if (state.person != showsPerson) { state.person = showsPerson; map.location.updateSettings { enabled = showsPerson && NativeLocation.hasPermission() } }
             val manager = state.manager ?: return@AndroidView
             if (pins.isEmpty()) {
                 manager.deleteAll()

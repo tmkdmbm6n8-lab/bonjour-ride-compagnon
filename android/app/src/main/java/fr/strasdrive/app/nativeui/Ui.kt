@@ -352,7 +352,7 @@ fun NavHost(stack: NavStack, root: @Composable () -> Unit) {
 fun PageHeader(title: String, onClose: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = txt(if (title.length > 24) 22f else 28f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f).padding(end = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (onClose != null) CloseCircle(onClose, 44.dp)
+        if (onClose != null) CloseCircle(onClose)
     }
 }
 
@@ -388,9 +388,15 @@ fun FullSheet(onDismiss: () -> Unit, title: String? = null, content: @Composable
 }
 
 @Composable
-fun CloseCircle(onClick: () -> Unit, size: Dp = 36.dp, bg: Color = Color.White.copy(alpha = 0.1f)) {
-    Box(Modifier.size(size).clip(CircleShape).background(bg).silentClickable { NativeSound.play("offer-dismissed"); onClick() }, contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.Close, "Fermer", tint = Theme.text, modifier = Modifier.size(size * 0.5f))
+fun CloseCircle(onClick: () -> Unit) {
+    CloseMark(Modifier.silentClickable { NativeSound.play("offer-dismissed"); onClick() })
+}
+
+/** Dessin du X, le même partout dans l'app. */
+@Composable
+fun CloseMark(modifier: Modifier = Modifier, label: String = "Fermer") {
+    Box(Modifier.size(44.dp).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, rgb(0x2F2F33), CircleShape).then(modifier), contentAlignment = Alignment.Center) {
+        Icon(Lucide.X, label, tint = Color.White, modifier = Modifier.size(28.dp))
     }
 }
 

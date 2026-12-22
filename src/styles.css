@@ -12974,3 +12974,14 @@ body:has(.mobile-ride-chat input:focus) {
 .drv-train-voie.here small { color: #55585f; }
 .drv-train-voie.none { background: #1a1a1d; }
 .drv-train-voie.none b { color: #6f737c; }
+
+/* Le même X partout : rond gris, bord fin, croix blanche. */
+.sd-close-control { border-color: #2f2f33 !important; }
+.sd-close-control svg { width: 28px !important; height: 28px !important; }
+/* Véhicule choisi : la ligne grandit et ressort. */
+.rider-vehicle-line { transition: min-height 0.22s ease, background-color 0.22s ease, opacity 0.22s ease; }
+.rider-vehicle-line > svg, .rider-vehicle-line strong { transition: transform 0.22s ease; }
+.rider-vehicle-line > span:nth-child(2) strong { transform-origin: left center; }
+.rider-vehicle-line .rider-vehicle-price strong { transform-origin: right center; }
+.rider-vehicle-line[aria-checked="true"] { min-height: 76px; border-width: 2px; background: #242428; opacity: 1; }
+.rider-vehicle-line[aria-checked="true"] > svg, .rider-vehicle-line[aria-checked="true"] strong { transform: scale(1.2); }

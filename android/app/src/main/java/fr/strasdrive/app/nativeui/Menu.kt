@@ -77,7 +77,7 @@ fun PaySheet(form: PayForm, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     FullSheet(onDismiss) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(form.title, style = txt(22f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            CloseCircle(onDismiss, 44.dp)
+            CloseCircle(onDismiss)
         }
         Box(Modifier.fillMaxSize()) {
             AndroidView(modifier = Modifier.fillMaxSize(), onRelease = { it.destroy() }, factory = { ctx ->

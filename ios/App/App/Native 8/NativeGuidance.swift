@@ -332,10 +332,7 @@ struct GuidanceOverlayView: View {
                     HStack {
                         Text("Informations du passager").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
                         Spacer()
-                        Button { profileOpen = false } label: {
-                            Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                                .frame(width: 38, height: 38).background(Color.white.opacity(0.1)).clipShape(Circle())
-                        }.accessibilityLabel("Fermer")
+                        CloseX { profileOpen = false }
                     }
                     avatar(size: 92).padding(.top, 6)
                     Text(riderName).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
@@ -511,10 +508,7 @@ struct GuidanceOverlayView: View {
                 HStack {
                     Text("Sécurité et assistance").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
                     Spacer()
-                    Button { safetyOpen = false } label: {
-                        Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2F2F33), lineWidth: 1.5))
-                    }.accessibilityLabel("Fermer")
+                    CloseX { safetyOpen = false }
                 }
                 .padding(20)
                 Divider().background(Color.white.opacity(0.1))

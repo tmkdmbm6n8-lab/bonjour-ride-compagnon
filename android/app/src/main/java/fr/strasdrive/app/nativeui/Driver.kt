@@ -464,7 +464,7 @@ fun SOSView(onClose: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SOS — Urgences en France", style = txt(18f, FontWeight.Bold), modifier = Modifier.weight(1f))
-            CloseCircle(onClose, 34.dp)
+            CloseCircle(onClose)
         }
         Text(
             "Mode discret. StrasDrive n’avertit pas le passager lorsque vous utilisez ces raccourcis d’urgence. StrasDrive ne contacte pas les secours à votre place. Pour votre sécurité, arrêtez-vous dès que possible dans un endroit sûr.",
@@ -532,9 +532,7 @@ fun OfferView(model: DriverModel, offer: Json) {
             Icon(payIcon, if (payment == "cash") "Paiement en espèces" else if (payment == "card") "Paiement par carte" else "Paiement portefeuille",
                 tint = if (payment == "cash") green else if (payment == "card") Theme.cardBlue else Theme.text, modifier = Modifier.size(24.dp))
             CountdownRing(remaining, duration)
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, goldBorder, CircleShape).silentClickable(enabled = !model.busy) { decline() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Close, "Refuser", tint = Theme.text)
-            }
+            CloseMark(Modifier.silentClickable(enabled = !model.busy) { decline() }, "Refuser")
         }
         // Même montant que le site : gain attendu (calcul de rentabilité) sinon gain net de l'offre.
         val profit = offer.o("profitability")
@@ -615,9 +613,7 @@ fun ReservationOfferView(model: DriverModel, reservation: Json) {
             Icon(Icons.Filled.EventAvailable, null, tint = blue, modifier = Modifier.size(22.dp))
             Text("COURSE PLANIFIÉE", style = txt(18f, FontWeight.Bold, blue), modifier = Modifier.weight(1f), maxLines = 1)
             Icon(if (payment == "cash") Icons.Filled.Payments else Icons.Filled.CreditCard, null, tint = Theme.payment(payment == "cash"), modifier = Modifier.size(24.dp))
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, Theme.line, CircleShape).silentClickable(enabled = !model.busy) { model.dismissReservation() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Close, "Fermer la demande", tint = Theme.text)
-            }
+            CloseMark(Modifier.silentClickable(enabled = !model.busy) { model.dismissReservation() }, "Fermer la demande")
         }
         Row(
             Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(blueBox).border(1.dp, blue.copy(alpha = 0.25f), RoundedCornerShape(16.dp))

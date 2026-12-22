@@ -559,12 +559,10 @@ struct ChatView: View {
                     }.padding(12)
                 }
             }
-            .navigationBarTitle("Messages", displayMode: .inline)
-            .navigationBarItems(
-                leading: Button { CallCenter.shared.start(ride: rideId, me: me) } label: { Label("Appeler", systemImage: "phone.fill").labelStyle(.titleAndIcon) }
-                    .foregroundColor(Theme.accent).disabled(calls.active),
-                trailing: Button { presentation.wrappedValue.dismiss() } label: { Image(systemName: "xmark") }.foregroundColor(.white).accessibilityLabel("Fermer")
-            )
+            .sheetBar("Messages", close: { presentation.wrappedValue.dismiss() }) {
+                Button { CallCenter.shared.start(ride: rideId, me: me) } label: { Label("Appeler", systemImage: "phone.fill").labelStyle(.titleAndIcon) }
+                    .foregroundColor(Theme.accent).disabled(calls.active)
+            }
         }
         .accentColor(Theme.accent)
         .sheet(isPresented: $pickingPhoto) { PhotoPicker { sendPhoto($0) } }
@@ -957,10 +955,7 @@ struct PaySheet: View {
             HStack {
                 Text(form.title).font(.system(size: 22, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
-                Button { presentation.wrappedValue.dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).foregroundColor(.white)
-                        .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
-                }.accessibilityLabel("Fermer")
+                CloseX { presentation.wrappedValue.dismiss() }
             }.padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 12)
             ZStack {
                 PayWebView(form: form, onReady: { ready = true }) { card in

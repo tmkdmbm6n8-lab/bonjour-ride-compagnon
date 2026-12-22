@@ -112,18 +112,11 @@ fun WebModal(title: String, onClose: () -> Unit, content: @Composable ColumnScop
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = txt(if (title.length > 16) 20f else 24f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
-                RingClose(onClose)
+                CloseCircle(onClose)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
             Column(Modifier.heightIn(max = (screenH * 0.62f).dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
         }
-    }
-}
-
-@Composable
-private fun RingClose(onClose: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).border(1.2.dp, ringLine.copy(alpha = 0.45f), CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.Close, "Fermer", tint = Theme.text, modifier = Modifier.size(18.dp))
     }
 }
 

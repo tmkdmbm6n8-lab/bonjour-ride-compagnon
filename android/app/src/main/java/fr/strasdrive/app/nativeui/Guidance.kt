@@ -934,7 +934,7 @@ private fun PinSheet(model: GuidanceModel, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     FullSheet(onDismiss) {
         Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("PIN du passager", style = txt(20f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f)); CloseCircle(onDismiss, 44.dp) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("PIN du passager", style = txt(20f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f)); CloseCircle(onDismiss) }
             Text("Demandez au passager son PIN à 4 chiffres.", style = txt(14f, color = soft))
             BasicTextField(
                 value = model.pin, onValueChange = { v -> model.pin = v.filter { it.isDigit() }.take(4) }, singleLine = true,
@@ -962,7 +962,7 @@ private fun FinishSheet(model: GuidanceModel, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { model.error = "" }
     FullSheet(onDismiss) {
         Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Terminer cette course ?", style = txt(22f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f)); CloseCircle(onDismiss, 44.dp) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Terminer cette course ?", style = txt(22f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f)); CloseCircle(onDismiss) }
             Text("Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination prévue.", style = txt(15f, color = soft))
             if (model.error.isNotEmpty()) Text(model.error, style = txt(14f, color = Theme.danger))
             Box(
@@ -989,7 +989,7 @@ private fun RiderProfileSheet(model: GuidanceModel, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Informations du passager", style = txt(18f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
-                CloseCircle(onDismiss, 38.dp)
+                CloseCircle(onDismiss)
             }
             RiderAvatar(model, 92.dp)
             Text(rider.s("name", "Passager"), style = txt(22f, FontWeight.Bold, Color.White))
@@ -1028,9 +1028,7 @@ private fun SafetySheet(model: GuidanceModel, onDismiss: () -> Unit) {
     FullSheet(onDismiss) {
         Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sécurité et assistance", style = txt(20f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
-            Box(Modifier.size(44.dp).clip(CircleShape).border(1.5.dp, rgb(0x2F2F33), CircleShape).clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Close, "Fermer", tint = Color.White)
-            }
+            CloseCircle(onDismiss)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

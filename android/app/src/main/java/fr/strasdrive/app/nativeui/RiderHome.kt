@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -155,7 +156,8 @@ fun RiderHomeView(model: RiderModel) {
     } else {
         booking.pickup?.let { pins.add(MapPin("Départ", it.lat, it.lng, kind = PinKind.PICKUP)) }
         booking.dropoff?.let { pins.add(MapPin("Arrivée", it.lat, it.lng, kind = PinKind.DROPOFF)) }
-        for (d in nearby.value) {
+        // Choix du véhicule : seulement le départ et l'arrivée.
+        if (booking.estimate == null) for (d in nearby.value) {
             val l = d.o("location")
             if (l.present("lat")) pins.add(MapPin("Chauffeur", l.d("lat"), l.d("lng"), kind = PinKind.CAR))
         }
@@ -164,7 +166,7 @@ fun RiderHomeView(model: RiderModel) {
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val choosing = ride == null && booking.estimate != null
-        MapPane(pins, Modifier.fillMaxSize(), route = route, bottomPad = if (choosing) minOf(460.0, LocalConfiguration.current.screenHeightDp * 0.55) else 260.0, topPad = if (route.isEmpty()) 0.0 else 80.0)
+        MapPane(pins, Modifier.fillMaxSize(), route = route, bottomPad = if (choosing) minOf(460.0, LocalConfiguration.current.screenHeightDp * 0.55) else 260.0, topPad = if (route.isEmpty()) 0.0 else 80.0, showsPerson = !choosing)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 22.dp)
                 .heightIn(max = 560.dp),
@@ -234,7 +236,7 @@ private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f)) { line(Theme.ok, true, pickup, onPickup); line(Theme.danger, false, dropoff, onDropoff) }
-        if (onClose != null) CloseCircle(onClose, 44.dp)
+        if (onClose != null) CloseCircle(onClose)
     }
 }
 
@@ -364,11 +366,10 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
             b.favoriteSelected = false; b.vehicle = item.first
         }
         if (selectedFare != null) {
-            val route = est.o("route"); val type = if (favoriteChosen) favorite.s("vehicleType") else b.vehicle
-            // Trajet, attente et remise : tout ce qu'il faut savoir avant de payer, en petit.
+            val route = est.o("route")
+            // Trajet et remise : tout ce qu'il faut savoir avant de payer, en petit.
             Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${kmLabel(route.d("distanceMeters"))} · ${if (route.b("approximate")) "~" else ""}${durationShort(route.d("durationSeconds"))} de trajet · arrivée vers ${clock(route.d("durationSeconds"))}${if (route.b("approximate")) " (approximatif)" else ""}", style = txt(12f, color = slate))
-                Text("2 minutes d’attente gratuites, puis ${if (type == "pet") "0,72 € à 0,98 € par minute selon le véhicule" else "${euro(waitingRate(type))} par minute"}.", style = txt(12f, color = slate))
                 if (selectedFare.d("discount") > 0) Text("${if (selectedFare.d("priceEndingDiscount") > 0) "Ajustement du prix" else "Remise de ${Math.round(selectedFare.d("discountRate") * 100)} %"} : −${euro(selectedFare.d("discount"))}", style = txt(12f))
             }
         }
@@ -406,11 +407,6 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
     }
 }
 
-/** Tarif d'attente par minute selon la catégorie (src/lib/ride-waiting.js). */
-private fun waitingRate(type: String): Double = when (type) {
-    "comfort" -> 0.60; "xl" -> 0.72; "pet" -> 0.72; else -> 0.50
-}
-
 @Composable
 private fun FavoriteRow(favorite: Json, selected: Boolean, onClick: () -> Unit) {
     Row(
@@ -434,18 +430,19 @@ private fun VehicleRow(item: Triple<String, String, String>, fare: Json, avail: 
     val (type, label, blurb) = item
     val free = avail == null || avail.i("count") > 0
     val sub = if (avail == null) blurb else if (!free) "Aucun chauffeur disponible" else if (avail.i("etaMinutes") > 0) "${avail.i("etaMinutes")} min" else "Disponible"
+    val grow by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 380f), label = "choix")
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 58.dp).alpha(if (free) 1f else 0.55f).clip(RoundedCornerShape(16.dp)).background(if (selected) rgb(0x1A1A1D) else Color.Transparent)
-            .border(1.5.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = (58f + 18f * grow).dp).alpha(if (free || selected) 1f else 0.55f).clip(RoundedCornerShape(16.dp)).background(if (selected) rgb(0x242428) else Color.Transparent)
+            .border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(when (type) { "pet" -> Lucide.PawPrint; "xl" -> Lucide.Users; "comfort" -> Lucide.Star; else -> Lucide.Car }, null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Icon(when (type) { "pet" -> Lucide.PawPrint; "xl" -> Lucide.Users; "comfort" -> Lucide.Star; else -> Lucide.Car }, null, tint = Color.White, modifier = Modifier.size((24f + 6f * grow).dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = txt(16f, FontWeight.Bold))
+            Text(label, style = txt(16f + 3f * grow, FontWeight.Bold))
             Text(sub, style = txt(13f, color = slate), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(euro(fare.d("total")), style = txt(16f, FontWeight.Bold), maxLines = 1)
+            Text(euro(fare.d("total")), style = txt(16f + 3f * grow, FontWeight.Bold), maxLines = 1)
             if (fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0) Text(euro(fare.d("originalTotal")), style = txt(12f, color = slate).copy(textDecoration = TextDecoration.LineThrough))
         }
     }
@@ -736,7 +733,7 @@ private fun MessageAlert(model: RiderModel, ride: Json, onOpen: () -> Unit) {
                     style = txt(13.6f, color = slate), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
-            CloseCircle({ model.lastMessage = null }, 32.dp)
+            CloseCircle({ model.lastMessage = null })
         }
     }
 }

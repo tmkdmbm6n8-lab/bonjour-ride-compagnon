@@ -184,10 +184,8 @@ struct ScanFavoriteView: View {
                 }
             }
         }
-        .navigationBarHidden(false)
         .navigationBarBackButtonHidden(true)
-        .navigationBarTitle("Scanner un chauffeur", displayMode: .inline)
-        .navigationBarItems(trailing: Button { presentation.wrappedValue.dismiss() } label: { Image(systemName: "xmark") }.foregroundColor(.white).accessibilityLabel("Fermer"))
+        .sheetBar("Scanner un chauffeur") { presentation.wrappedValue.dismiss() }
     }
 
     private func token(from raw: String) -> String? {

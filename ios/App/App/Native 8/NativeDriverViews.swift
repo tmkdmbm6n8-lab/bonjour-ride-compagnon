@@ -417,9 +417,7 @@ struct SOSView: View {
                     HStack {
                         Text("SOS — Urgences en France").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text)
                         Spacer()
-                        Button { if let close = onClose { close() } else { presentation.wrappedValue.dismiss() } } label: {
-                            Image(systemName: "xmark").foregroundColor(Theme.text).frame(width: 34, height: 34).background(Color.white.opacity(0.1)).clipShape(Circle())
-                        }
+                        CloseX { if let close = onClose { close() } else { presentation.wrappedValue.dismiss() } }
                     }
                     Text("Mode discret. StrasDrive n’avertit pas le passager lorsque vous utilisez ces raccourcis d’urgence. StrasDrive ne contacte pas les secours à votre place. Pour votre sécurité, arrêtez-vous dès que possible dans un endroit sûr.")
                         .font(.system(size: 13.5)).foregroundColor(Theme.muted)
@@ -491,8 +489,7 @@ struct OfferView: View {
                         .foregroundColor(payment == "cash" ? green : payment == "card" ? Theme.cardBlue : Theme.text)
                         .accessibilityLabel(payment == "cash" ? "Paiement en espèces" : payment == "card" ? "Paiement par carte" : "Paiement portefeuille")
                     Button { decline() } label: {
-                        Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.text)
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(borderColor, lineWidth: 1.5))
+                        CloseMark()
                     }.disabled(model.busy).accessibilityLabel("Refuser")
                 }
                 // Course très rentable (prioritaires) : carte verte, comme la notification.
@@ -619,8 +616,7 @@ struct ReservationOfferView: View {
                     Image(systemName: payment == "cash" ? "banknote" : "creditcard").font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Theme.payment(cash: payment == "cash"))
                     Button { model.dismissReservation() } label: {
-                        Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.text)
-                            .frame(width: 44, height: 44).overlay(Circle().stroke(Theme.line, lineWidth: 1.5))
+                        CloseMark()
                     }.disabled(model.busy).accessibilityLabel("Fermer la demande")
                 }
                 // Date + heure et tarif sur une seule ligne compacte, pour que tout tienne à l'écran.
@@ -1461,9 +1457,7 @@ struct AppLogView: View {
                     Spacer()
                     Button { sharing = true } label: { Image(systemName: "square.and.arrow.up").foregroundColor(Theme.accent) }
                         .accessibilityLabel("Partager le journal")
-                    Button { presentation.wrappedValue.dismiss() } label: {
-                        Image(systemName: "xmark").foregroundColor(Theme.text).frame(width: 36, height: 36).background(Color.white.opacity(0.1)).clipShape(Circle())
-                    }.accessibilityLabel("Fermer")
+                    CloseX { presentation.wrappedValue.dismiss() }
                 }
                 Picker("", selection: $filter) {
                     Text("Tout").tag("tout")
