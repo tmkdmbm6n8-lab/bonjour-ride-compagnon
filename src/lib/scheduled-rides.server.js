@@ -1,0 +1,259 @@
+import { createHash } from "node:crypto";
+import { geoSearch } from "./vtc-geocoding.server";
+import { pushUsers } from "./vtc-push.server";
+import {
+  DAY_NAMES, LAUNCH_BEFORE_MS, RECURRING_NUMBER, REMIND_BEFORE_MS, SEARCH_AFTER_MS,
+  groupTrips, reservationStep, validTime, weekOccurrences,
+} from "./scheduled-rides";
+
+const required = (result) => { if (result.error) throw new Error(result.error.message); return result.data; };
+const TABLE = "rider_scheduled_requests";
+/** Extra details of a reservation (class, coordinates, name of the trip, pause), kept without a schema change. */
+export const PLAN_TOPIC = "reservation_plan";
+const PLAN_EMAIL = "internal-reservations@strasdrive.invalid";
+const planName = (id) => `Reservation ${id}`;
+const OPEN = ["pending", "confirmed", "modified_pending"];
+const UUID = /^[0-9a-f-]{36}$/i;
+const VEHICLES = ["economy", "comfort", "pet", "xl"];
+
+/** Same reservation, same id: two servers can never create the ride twice. */
+export function stableId(...parts) {
+  const hex = createHash("sha256").update(["strasdrive", ...parts].join(":")).digest("hex").slice(0, 32).split("");
+  hex[12] = "5";
+  hex[16] = "89ab"[parseInt(hex[16], 16) % 4];
+  const text = hex.join("");
+  return `${text.slice(0, 8)}-${text.slice(8, 12)}-${text.slice(12, 16)}-${text.slice(16, 20)}-${text.slice(20)}`;
+}
+
+export async function readPlans(admin, ids) {
+  const plans = new Map();
+  for (let i = 0; i < ids.length; i += 80) {
+    const rows = required(await admin.from("contact_messages").select("name,message").eq("topic", PLAN_TOPIC).eq("email", PLAN_EMAIL)
+      .in("id", ids.slice(i, i + 80).map((id) => stableId("plan", id))));
+    for (const row of rows) {
+      try { plans.set(row.name.replace("Reservation ", ""), JSON.parse(row.message)); } catch { /* Ligne illisible : ignorée. */ }
+    }
+  }
+  return plans;
+}
+
+async function writePlans(admin, entries) {
+  if (!entries.length) return;
+  const at = new Date().toISOString();
+  required(await admin.from("contact_messages").upsert(entries.map(([id, plan]) => ({
+    id: stableId("plan", id), name: planName(id), email: PLAN_EMAIL, topic: PLAN_TOPIC,
+    status: "resolved", resolved_at: at, created_at: at, message: JSON.stringify(plan),
+  }))));
+}
+
+export async function clearPlans(admin, uid) {
+  required(await admin.from("contact_messages").delete().eq("topic", PLAN_TOPIC).eq("email", PLAN_EMAIL).like("message", `%"userId":"${uid}"%`));
+}
+
+const point = (value) => {
+  const lat = Number(value?.lat), lng = Number(value?.lng);
+  return value?.lat != null && value?.lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+};
+
+export function planFrom(body, uid) {
+  return {
+    userId: uid,
+    vehicleType: VEHICLES.includes(body.vehicleType) ? body.vehicleType : "economy",
+    pickup: point(body.pickup), dropoff: point(body.dropoff),
+  };
+}
+
+export const savePlan = (admin, id, plan) => writePlans(admin, [[id, plan]]);
+
+/** The week's rides of a recurring trip, offered in advance to drivers like any reservation. Never recreated once skipped. */
+async function fillWeek(admin, rows, plans, now = Date.now()) {
+  const wanted = [];
+  for (const row of rows) {
+    const plan = plans.get(row.id) || {};
+    if (row.status === "canceled" || plan.paused) continue;
+    for (const { day, at } of weekOccurrences(row.weekday, row.local_time, now)) wanted.push({ id: stableId("week", row.id, day), row, plan, at });
+  }
+  if (!wanted.length) return 0;
+  const known = new Set();
+  for (let i = 0; i < wanted.length; i += 80)
+    for (const found of required(await admin.from(TABLE).select("id").in("id", wanted.slice(i, i + 80).map((w) => w.id)))) known.add(found.id);
+  const missing = wanted.filter((w) => !known.has(w.id));
+  if (!missing.length) return 0;
+  await writePlans(admin, missing.map(({ id, row, plan }) => [id, {
+    userId: row.rider_id, vehicleType: plan.vehicleType, pickup: plan.pickup, dropoff: plan.dropoff, recurringId: row.id, label: plan.label,
+  }]));
+  required(await admin.from(TABLE).upsert(missing.map(({ id, row, at }) => ({
+    id, rider_id: row.rider_id, kind: "transport", transport_type: "flight", transport_number: RECURRING_NUMBER,
+    pickup_address: row.pickup_address, dropoff_address: row.dropoff_address, scheduled_at: at.toISOString(),
+    payment_method: row.payment_method, estimated_price: row.estimated_price, adjustment_consent: true,
+  })), { onConflict: "id", ignoreDuplicates: true }));
+  return missing.length;
+}
+
+export async function listReservations(admin, uid, now = Date.now()) {
+  const recurring = required(await admin.from(TABLE).select("*").eq("rider_id", uid).eq("kind", "recurring").neq("status", "canceled").order("created_at", { ascending: false }).limit(100));
+  const recurringPlans = await readPlans(admin, recurring.map((row) => row.id));
+  if (recurring.length) await fillWeek(admin, recurring, recurringPlans, now);
+  const rows = required(await admin.from(TABLE).select("*").eq("rider_id", uid).eq("kind", "transport")
+    .gte("scheduled_at", new Date(now - SEARCH_AFTER_MS).toISOString()).order("scheduled_at", { ascending: true }).limit(200));
+  const plans = await readPlans(admin, rows.map((row) => row.id));
+  const occurrences = new Map();
+  for (const row of rows) {
+    const parent = plans.get(row.id)?.recurringId;
+    if (!parent) continue;
+    const list = occurrences.get(parent) || [];
+    list.push({ id: row.id, at: row.scheduled_at, status: row.status === "canceled" ? "skipped" : row.status === "confirmed" ? "confirmed" : "planned" });
+    occurrences.set(parent, list);
+  }
+  return {
+    requests: [
+      ...rows.filter((row) => row.status !== "canceled").map((row) => ({ ...row, vehicle_type: plans.get(row.id)?.vehicleType || null, recurring: row.transport_number === RECURRING_NUMBER, label: plans.get(row.id)?.label || null })),
+      ...recurring.map((row) => ({ ...row, vehicle_type: recurringPlans.get(row.id)?.vehicleType || null })),
+    ],
+    trips: groupTrips(recurring, recurringPlans, occurrences, now),
+  };
+}
+
+export async function createRecurring(admin, uid, body, { pickup, dropoff }) {
+  const days = [...new Set((Array.isArray(body.weekdays) ? body.weekdays : [body.weekday]).map(Number))];
+  const time = String(body.localTime || "").slice(0, 5);
+  const back = body.returnTime ? String(body.returnTime).slice(0, 5) : null;
+  if (!days.length || days.length > 7 || days.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) throw new Error("Choisissez au moins un jour");
+  if (!validTime(time) || (back && !validTime(back))) throw new Error("Heure invalide");
+  if (back && back <= time) throw new Error("L’heure du retour doit être après celle de l’aller");
+  const count = required(await admin.from(TABLE).select("id").eq("rider_id", uid).eq("kind", "recurring").neq("status", "canceled").limit(60)).length;
+  if (count >= 42) throw new Error("Vous avez déjà beaucoup de trajets récurrents. Supprimez-en un d’abord.");
+  const groupId = crypto.randomUUID();
+  const base = { ...planFrom(body, uid), groupId, label: String(body.label || "Trajet").trim().slice(0, 30) || "Trajet", paused: false };
+  const price = body.estimatedPrice == null || body.estimatedPrice === "" ? NaN : Number(body.estimatedPrice);
+  const entries = [];
+  for (const day of days) for (const leg of back ? ["out", "return"] : ["out"]) {
+    const swap = leg === "return";
+    entries.push({
+      row: { id: crypto.randomUUID(), rider_id: uid, kind: "recurring", weekday: day, local_time: swap ? back : time,
+        pickup_address: swap ? dropoff : pickup, dropoff_address: swap ? pickup : dropoff, favorite_driver_id: null,
+        payment_method: body.paymentMethod === "card" ? "card" : "cash", estimated_price: Number.isFinite(price) && price >= 0 ? price : null },
+      plan: { ...base, leg, pickup: swap ? base.dropoff : base.pickup, dropoff: swap ? base.pickup : base.dropoff },
+    });
+  }
+  await writePlans(admin, entries.map(({ row, plan }) => [row.id, plan]));
+  const rows = required(await admin.from(TABLE).insert(entries.map((entry) => entry.row)).select("*"));
+  await fillWeek(admin, rows, new Map(entries.map(({ row, plan }) => [row.id, plan])));
+  return { request: rows[0], groupId };
+}
+
+/** Annule une réservation et prévient le chauffeur qui l'avait acceptée. */
+export async function cancelReservations(admin, uid, ids) {
+  if (!ids.length) return [];
+  const before = required(await admin.from(TABLE).select("id,status,favorite_driver_id,scheduled_at").eq("rider_id", uid).in("id", ids).in("status", OPEN));
+  if (!before.length) return [];
+  const done = required(await admin.from(TABLE).update({ status: "canceled" }).eq("rider_id", uid).in("id", before.map((row) => row.id)).in("status", OPEN).select("id"));
+  const closed = new Set(done.map((row) => row.id));
+  await Promise.all(before.filter((row) => closed.has(row.id) && row.favorite_driver_id && Date.parse(row.scheduled_at) > Date.now()).map((row) =>
+    notify(admin, row.favorite_driver_id, "Réservation annulée", `Le client a annulé la course du ${when(row.scheduled_at)}.`, "reservation_canceled", "/driver/reservations")));
+  return done;
+}
+
+export async function updateRecurring(admin, uid, body) {
+  const rows = required(await admin.from(TABLE).select("*").eq("rider_id", uid).eq("kind", "recurring").neq("status", "canceled").limit(100));
+  const plans = await readPlans(admin, rows.map((row) => row.id));
+  const group = rows.filter((row) => (plans.get(row.id)?.groupId || row.id) === body.groupId);
+  if (!group.length) throw new Error("Trajet introuvable");
+  const ids = new Set(group.map((row) => row.id));
+  const upcoming = async () => {
+    const list = required(await admin.from(TABLE).select("*").eq("rider_id", uid).eq("kind", "transport").eq("transport_number", RECURRING_NUMBER)
+      .gt("scheduled_at", new Date().toISOString()).limit(200));
+    const linked = await readPlans(admin, list.map((row) => row.id));
+    return list.filter((row) => ids.has(linked.get(row.id)?.recurringId));
+  };
+  const setPaused = (paused) => writePlans(admin, group.map((row) => [row.id, { userId: uid, vehicleType: "economy", ...plans.get(row.id), paused }]));
+  if (body.action === "pause") {
+    await setPaused(true);
+    await cancelReservations(admin, uid, (await upcoming()).map((row) => row.id));
+  } else if (body.action === "resume") {
+    await setPaused(false);
+    const again = (await upcoming()).filter((row) => row.status === "canceled" && Date.parse(row.scheduled_at) > Date.now() + LAUNCH_BEFORE_MS);
+    if (again.length) required(await admin.from(TABLE).update({ status: "pending", favorite_driver_id: null }).eq("rider_id", uid).eq("status", "canceled").in("id", again.map((row) => row.id)));
+  } else if (body.action === "delete") {
+    required(await admin.from(TABLE).update({ status: "canceled" }).eq("rider_id", uid).in("id", [...ids]));
+    await cancelReservations(admin, uid, (await upcoming()).map((row) => row.id));
+  } else if (body.action === "skip" || body.action === "unskip") {
+    const target = UUID.test(String(body.occurrenceId || "")) && (await upcoming()).find((row) => row.id === body.occurrenceId);
+    if (!target) throw new Error("Cette course n’est plus modifiable");
+    if (body.action === "skip") await cancelReservations(admin, uid, [target.id]);
+    else {
+      if (Date.parse(target.scheduled_at) <= Date.now() + LAUNCH_BEFORE_MS) throw new Error("Il est trop tard pour remettre cette course");
+      required(await admin.from(TABLE).update({ status: "pending", favorite_driver_id: null }).eq("rider_id", uid).eq("id", target.id).eq("status", "canceled"));
+    }
+  } else throw new Error("Action invalide");
+  return listReservations(admin, uid);
+}
+
+const when = (at) => new Date(at).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const hour = (at) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const notify = (admin, userId, title, body, type, path) => pushUsers(admin, [userId], {
+  notification: { title, body }, data: { type, path },
+  android: { priority: "high", notification: { channel_id: "ride_offers" } },
+}).catch((error) => console.error("Réservation, notification", error?.message || error));
+
+/** Once per reservation and per kind of notice, across all servers. */
+async function once(admin, kind, id) {
+  const key = stableId("notice", kind, id);
+  const { error } = await admin.from("contact_messages").insert({ id: key, name: `Notice ${id}`, email: PLAN_EMAIL, topic: PLAN_TOPIC, status: "resolved", resolved_at: new Date().toISOString(), message: JSON.stringify({ notice: kind }) });
+  if (!error) return true;
+  if (error.code === "23505") return false;
+  throw new Error(error.message);
+}
+
+async function located(address, coordinates) {
+  if (coordinates) return { ...coordinates, address };
+  const found = (await geoSearch(new URLSearchParams({ q: address }))).results?.[0];
+  if (!found || !Number.isFinite(Number(found.lat)) || !Number.isFinite(Number(found.lng))) throw new Error("Adresse introuvable");
+  return { lat: Number(found.lat), lng: Number(found.lng), address };
+}
+
+let lastRun = 0;
+/**
+ * Chaque minute : prépare la semaine des trajets récurrents, rappelle le chauffeur confirmé,
+ * puis lance la recherche un quart d'heure avant l'heure réservée.
+ * `launch` crée la vraie course (voir launchScheduledRide dans vtc.server.js).
+ */
+export async function runScheduledRides(admin, launch, now = Date.now()) {
+  if (now - lastRun < 40000) return { skipped: true };
+  lastRun = now;
+  const recurring = [];
+  for (let page = 0; page < 20; page++) {
+    const rows = required(await admin.from(TABLE).select("*").eq("kind", "recurring").neq("status", "canceled").order("id").range(page * 500, page * 500 + 499));
+    recurring.push(...rows);
+    if (rows.length < 500) break;
+  }
+  const created = recurring.length ? await fillWeek(admin, recurring, await readPlans(admin, recurring.map((row) => row.id)), now) : 0;
+  const due = required(await admin.from(TABLE).select("*").eq("kind", "transport").in("status", OPEN)
+    .gt("scheduled_at", new Date(now - SEARCH_AFTER_MS).toISOString()).lte("scheduled_at", new Date(now + REMIND_BEFORE_MS).toISOString())
+    .order("scheduled_at", { ascending: true }).limit(200));
+  const plans = await readPlans(admin, due.map((row) => row.id));
+  let launched = 0;
+  for (const row of due) {
+    const step = reservationStep(row, now);
+    try {
+      if (step === "remind" && (await once(admin, "remind", row.id)))
+        await notify(admin, row.favorite_driver_id, `Réservation à ${hour(row.scheduled_at)}`, "Restez en ligne et sans course : elle vous sera proposée 15 minutes avant.", "reservation_reminder", "/driver/reservations");
+      if (step !== "launch") continue;
+      const rideId = stableId("ride", row.id);
+      if (required(await admin.from("rides").select("id").eq("id", rideId).limit(1)).length) continue;
+      const plan = plans.get(row.id) || {};
+      const [pickup, dropoff] = await Promise.all([located(row.pickup_address, plan.pickup), located(row.dropoff_address, plan.dropoff)]);
+      const ride = await launch(admin, { rideId, request: row, pickup, dropoff, vehicleType: plan.vehicleType || "economy" });
+      if (!ride) continue;
+      launched++;
+      await notify(admin, row.rider_id, `Votre course de ${hour(row.scheduled_at)}`, "Nous cherchons votre chauffeur. Vous serez prévenu dès qu’il accepte.", "reservation_started", "/dashboard");
+    } catch (error) {
+      console.error("Réservation non lancée", row.id, error?.message || error);
+      if (await once(admin, "failed", row.id).catch(() => false))
+        await notify(admin, row.rider_id, `Votre course de ${hour(row.scheduled_at)} n’est pas lancée`, `${String(error?.message || "Un problème est survenu").slice(0, 120)}. Ouvrez l’application pour commander.`, "reservation_failed", "/dashboard");
+    }
+  }
+  return { created, due: due.length, launched };
+}
+
+export const recurringText = (day, time) => `Tous les ${DAY_NAMES[day]}s à ${String(time).slice(0, 5)}`;

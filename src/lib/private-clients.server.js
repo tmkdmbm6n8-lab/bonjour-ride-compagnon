@@ -40,7 +40,7 @@ export async function favoriteDriverId(admin, riderId) {
 
 const FAVORITE_LOCATION_TTL_MS = 35000;
 
-export async function favoriteLiveLocation(admin, riderId, now = Date.now()) {
+export async function favoriteLiveLocation(admin, riderId, now = Date.now(), { near = null, routeBetween = null, briefly = null } = {}) {
   const driverId = await favoriteDriverId(admin, riderId);
   if (!driverId || await isPairBlocked(admin, riderId, driverId)) return { status: "unavailable" };
 
@@ -48,15 +48,26 @@ export async function favoriteLiveLocation(admin, riderId, now = Date.now()) {
     .select("is_online,is_approved,location")
     .eq("user_id", driverId)
     .maybeSingle());
-  if (!driver?.is_approved || !driver.is_online) return { status: "offline", driverId };
+  if (!driver?.is_approved || !driver.is_online) return { status: "offline", availability: "offline", driverId };
+  const riding = required(await admin.from("rides").select("id").eq("driver_id", driverId).in("status", ACTIVE).limit(1));
+  const availability = riding.length ? "busy" : (await loadDriverGold(admin, driverId)).active ? "available" : "offline";
 
   const location = driver.location;
   const age = now - Date.parse(location?.observedAt);
   if (!validLocation(location) || !Number.isFinite(age) || age < 0 || age >= FAVORITE_LOCATION_TTL_MS)
-    return { status: "waiting", driverId };
+    return { status: "waiting", availability, driverId };
 
+  let etaMinutes = null;
+  if (availability === "available" && routeBetween && validLocation(near)) {
+    // Le trajet jusqu'au client est recalculé toutes les 30 secondes, pas à chaque lecture.
+    const key = `favoriteEta:${driverId}:${near.lat.toFixed(3)},${near.lng.toFixed(3)}`;
+    const compute = () => routeBetween({ lat: location.lat, lng: location.lng }, near).then((leg) => leg?.durationSeconds ?? null);
+    etaMinutes = favoriteEtaMinutes(await (briefly ? briefly(key, 30000, compute) : compute()).catch(() => null));
+  }
   return {
     status: "online",
+    availability,
+    etaMinutes,
     driverId,
     position: {
       lat: Number(location.lat.toFixed(3)),
@@ -99,13 +110,41 @@ export async function favoriteCard(admin, riderId) {
     .eq("is_test", false);
   if (together.error) throw new Error(together.error.message);
   const rating = (await accountRating(admin, id, "driver")).average;
+  const last = required(await admin.from("rides").select("rating").eq("rider_id", riderId).eq("driver_id", id).eq("status", "completed").eq("is_test", false)
+    .not("rating", "is", null).order("created_at", { ascending: false }).limit(5));
+  const yourRating = Number(last.map((row) => row.rating?.byRider).find((value) => Number(value) > 0)) || null;
   return {
     driver: {
       ...who.card,
       rating: Number.isFinite(rating) ? rating : null,
       completedTogether: together.count || 0,
+      yourRating,
     },
   };
+}
+
+/** Les derniers chauffeurs du client qui peuvent devenir favoris (Gold actif). */
+export async function recentDrivers(admin, riderId) {
+  const rows = required(
+    await admin.from("rides").select("id,driver_id,completed_at,created_at").eq("rider_id", riderId).eq("status", "completed").eq("is_test", false)
+      .not("driver_id", "is", null).order("created_at", { ascending: false }).limit(100),
+  );
+  const seen = new Map();
+  for (const row of rows) {
+    const known = seen.get(row.driver_id);
+    if (known) known.rides++;
+    else seen.set(row.driver_id, { rides: 1, lastAt: row.completed_at || row.created_at });
+  }
+  const drivers = [];
+  for (const [id, info] of [...seen].slice(0, 12)) {
+    if (drivers.length >= 5) break;
+    if (id === riderId || !(await loadDriverGold(admin, id)).active || (await isPairBlocked(admin, riderId, id))) continue;
+    const who = await driverIdentity(admin, id);
+    if (!who?.row.is_approved) continue;
+    const rating = Number((await accountRating(admin, id, "driver")).average);
+    drivers.push({ id, name: who.card.name, avatar: who.card.avatar, rating: Number.isFinite(rating) ? rating : null, ...info });
+  }
+  return { drivers, hasRides: rows.length > 0 };
 }
 
 /** Favorite shown first in the ride comparator, with his live approach time and the fare of his own class. */

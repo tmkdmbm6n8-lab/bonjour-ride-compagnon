@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { DRIVER_FEEDBACK_TOPICS } from './driver-feedback';
 
 const TOPIC = 'admin_support_archive';
-const excludedTopics = ['ride_chat_archive', 'ride_chat_cleanup', TOPIC, ...Object.values(DRIVER_FEEDBACK_TOPICS)];
+const excludedTopics = ['ride_chat_archive', 'ride_chat_cleanup', 'reservation_plan', TOPIC, ...Object.values(DRIVER_FEEDBACK_TOPICS)];
 const INTERNAL_EMAIL = 'internal-support-archive@strasdrive.invalid';
 const uuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value || '');
 const required = (result) => { if (result.error) throw new Error(result.error.message); return result.data; };

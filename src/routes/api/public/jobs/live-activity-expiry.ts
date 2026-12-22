@@ -10,6 +10,10 @@ export const Route = createFileRoute('/api/public/jobs/live-activity-expiry')({
         if (failure) return failure;
 
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+        // Réservations et trajets récurrents : même rendez-vous d'une minute.
+        const { runReservations, refreshDestinationOffers } = await import('@/lib/vtc.server');
+        await runReservations(supabaseAdmin).catch((error: unknown) => console.error('Réservations', error));
+        await refreshDestinationOffers(supabaseAdmin).catch((error: unknown) => console.error('Recherches en cours', error));
         const { endRideOfferLiveActivities } = await import('@/lib/vtc-push.server');
         const { data: activities, error } = await supabaseAdmin
           .from('live_activity_update_tokens')

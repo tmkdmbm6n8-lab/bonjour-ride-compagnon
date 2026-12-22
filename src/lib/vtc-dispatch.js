@@ -87,7 +87,7 @@ export function favoriteCanTake(ride, driver) {
   return Boolean(
     driver &&
       compensationDriverAllowed(ride, driver.user_id) &&
-      (driver.is_priority === true || driver.gold_active === true) &&
+      (driver.is_priority === true || driver.gold_active === true || ride.route?.reservedDriverId === driver.user_id) &&
       driver.user_id !== ride.rider_id &&
       canServe(driver, ride.vehicle_type) &&
       !(ride.declined || []).includes(driver.user_id) &&

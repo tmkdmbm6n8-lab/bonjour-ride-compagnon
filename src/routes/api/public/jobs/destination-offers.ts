@@ -9,7 +9,8 @@ export const Route = createFileRoute("/api/public/jobs/destination-offers")({
         if (failure) return failure;
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { refreshDestinationOffers } = await import("@/lib/vtc.server");
+        const { refreshDestinationOffers, runReservations } = await import("@/lib/vtc.server");
+        await runReservations(supabaseAdmin).catch((error: unknown) => console.error("Réservations", error));
         const checked = await refreshDestinationOffers(supabaseAdmin);
         return Response.json({ checked });
       },
