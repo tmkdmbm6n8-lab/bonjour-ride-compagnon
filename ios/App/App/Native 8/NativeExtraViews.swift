@@ -575,6 +575,9 @@ struct GoldView: View {
     private var price: String { euro(account.d("monthlyCents", 1999) / 100) }
     private var subscribed: Bool { ["trialing", "active", "past_due"].contains(account.s("status")) }
 
+    /// Gold offert, sans abonnement payant à côté : rien à payer ni à résilier.
+    private var free: Bool { account.b("included") && !subscribed }
+
     var body: some View {
         Screen("StrasDrive Gold") {
             if loading { ProgressView().frame(maxWidth: .infinity) }
@@ -583,7 +586,9 @@ struct GoldView: View {
             if !account.isEmpty {
                 state
                 if subscribed { payment }
-                if !account.b("included") { actions }
+                if !free { actions }
+                if account.b("included") && subscribed { Text("Gold est aussi offert sur votre compte. Si vous résiliez, vous gardez 0 % sur vos clients privés, mais plus les 5 % sur les autres courses.").font(.system(size: 13.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+                benefits
                 invoices
             }
         }
@@ -605,8 +610,8 @@ struct GoldView: View {
                         .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(tint.opacity(0.14)))
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(account.b("included") ? "Inclus" : price).font(.system(size: 34, weight: .bold)).foregroundColor(.white)
-                    if !account.b("included") { Text("par mois").font(.system(size: 15)).foregroundColor(Theme.muted) }
+                    Text(free ? "Offert" : price).font(.system(size: 34, weight: .bold)).foregroundColor(.white)
+                    if !free { Text("par mois").font(.system(size: 15)).foregroundColor(Theme.muted) }
                 }
                 Text(sentence).font(.system(size: 14.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
@@ -614,7 +619,7 @@ struct GoldView: View {
     }
 
     private var label: String {
-        if account.b("included") { return "Inclus" }
+        if free { return "Actif" }
         if account.b("canceling") && active { return "Résilié" }
         switch account.s("status") {
         case "trialing": return "Essai gratuit"
@@ -626,10 +631,10 @@ struct GoldView: View {
     private var tint: Color {
         if account.s("status") == "past_due" { return Theme.danger }
         if account.b("canceling") && active { return Theme.warning }
-        return active || account.b("included") ? Theme.ok : Theme.muted
+        return active || free ? Theme.ok : Theme.muted
     }
     private var sentence: String {
-        if account.b("included") { return "Gold est offert sur votre compte : aucun prélèvement." }
+        if free { return "Gold est offert sur votre compte : aucun prélèvement." }
         if account.b("canceling") && active { return "Actif jusqu’au \(day(account.s("endsAt"))), puis plus aucun prélèvement." }
         switch account.s("status") {
         case "trialing": return account.has("renewsAt") ? "Gratuit jusqu’au \(day(account.s("renewsAt"))), puis \(price) par mois." : "Gratuit jusqu’au \(day(account.s("endsAt")))."
@@ -637,6 +642,29 @@ struct GoldView: View {
         case "past_due": return "Votre banque a refusé le dernier paiement. Changez de carte pour garder Gold."
         default: return "Développez votre clientèle privée et retrouvez vos clients favoris en priorité."
         }
+    }
+
+    @ViewBuilder private var benefits: some View {
+        Text(active || free ? "Vos avantages" : "Ce que Gold vous apporte").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(.top, 8)
+        VStack(spacing: 0) {
+            benefit("qrcode", "0 % sur vos clients privés", account.b("included") ? "Aucune commission quand vous conduisez vos propres clients." : "Aucune commission sur vos propres clients, dès le premier paiement.")
+            if !free { benefit("percent", "5 % au lieu de 10 % ailleurs", "Commission réduite sur les autres courses, dès le premier paiement.") }
+            benefit("person.2", "Votre clientèle à vous", "Partagez votre QR code : vos clients favoris vous retrouvent en premier.")
+            benefit("airplane", "Courses avec retour possible", "Des courses vers la gare ou l’aéroport, au moment des arrivées. Le retour dépend des réservations.")
+        }
+        .padding(.vertical, 6).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
+    }
+
+    private func benefit(_ icon: String, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white)
+                .frame(width: 40, height: 40).background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.11)))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
+                Text(text).font(.system(size: 13.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }.padding(.horizontal, 14).padding(.vertical, 10)
     }
 
     private var payment: some View {

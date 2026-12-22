@@ -437,6 +437,19 @@ fun SupportView(showBack: Boolean = true) {
 
 // MARK: Chauffeur : Gold, destination, feuille de route, notes
 
+@Composable
+private fun GoldBenefit(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.11f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = txt(15.5f, FontWeight.SemiBold))
+            Text(text, style = txt(13.5f, color = Theme.muted))
+        }
+    }
+}
+
 /** Abonnement Gold géré entièrement ici : état, prix, prochain paiement, carte, factures, résiliation. */
 @Composable
 fun GoldView() {
@@ -477,8 +490,10 @@ fun GoldView() {
         if (a != null) {
             val included = a.b("included"); val status = a.s("status"); val ending = a.b("canceling") && a.b("gold")
             val subscribed = status in listOf("trialing", "active", "past_due")
-            val label = when { included -> "Inclus"; ending -> "Résilié"; status == "trialing" -> "Essai gratuit"; status == "active" -> "Actif"; status == "past_due" -> "Paiement refusé"; else -> "Inactif" }
-            val tint = when { status == "past_due" -> Theme.danger; ending -> Theme.warning; a.b("gold") || included -> Theme.ok; else -> Theme.muted }
+            // Gold offert, sans abonnement payant à côté : rien à payer ni à résilier.
+            val free = included && !subscribed
+            val label = when { free -> "Actif"; ending -> "Résilié"; status == "trialing" -> "Essai gratuit"; status == "active" -> "Actif"; status == "past_due" -> "Paiement refusé"; else -> "Inactif" }
+            val tint = when { status == "past_due" -> Theme.danger; ending -> Theme.warning; a.b("gold") || free -> Theme.ok; else -> Theme.muted }
             SdCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Lucide.Crown, null, tint = Color.White, modifier = Modifier.size(24.dp)); Grow()
@@ -486,12 +501,12 @@ fun GoldView() {
                 }
                 Gap(10)
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (included) "Inclus" else price, style = txt(34f, FontWeight.Bold))
-                    if (!included) Text("par mois", style = txt(15f, color = Theme.muted), modifier = Modifier.padding(bottom = 6.dp))
+                    Text(if (free) "Offert" else price, style = txt(34f, FontWeight.Bold))
+                    if (!free) Text("par mois", style = txt(15f, color = Theme.muted), modifier = Modifier.padding(bottom = 6.dp))
                 }
                 Gap(6)
                 Text(when {
-                    included -> "Gold est offert sur votre compte : aucun prélèvement."
+                    free -> "Gold est offert sur votre compte : aucun prélèvement."
                     ending -> "Actif jusqu’au ${day(a.s("endsAt"))}, puis plus aucun prélèvement."
                     status == "trialing" -> if (a.present("renewsAt")) "Gratuit jusqu’au ${day(a.s("renewsAt"))}, puis $price par mois." else "Gratuit jusqu’au ${day(a.s("endsAt"))}."
                     status == "active" -> "Prochain paiement de $price le ${day(a.s("renewsAt"))}."
@@ -510,13 +525,21 @@ fun GoldView() {
                     GoldButton(if (none) "Ajouter" else "Changer", filled = false, fill = false, enabled = !busy) { act("card") }
                 }
             }
-            if (!included) {
+            if (!free) {
                 if (!subscribed) {
                     val trial = a.b("trialAvailable")
                     GoldButton(if (trial) "Essayer ${a.i("trialDays", 7)} jours gratuits" else "Activer Gold · $price par mois", loading = busy) { act("start") }
                     Text(if (trial) "Sans carte. Ensuite $price par mois si vous en ajoutez une." else "Sans engagement, résiliable ici à tout moment.", style = txt(13f, color = Theme.muted))
                 } else if (a.b("canceling")) GoldButton("Reprendre mon abonnement", loading = busy) { act("resume") }
                 else GoldButton("Résilier", filled = false, danger = true, loading = busy) { confirmCancel = true }
+            }
+            if (included && subscribed) Text("Gold est aussi offert sur votre compte. Si vous résiliez, vous gardez 0 % sur vos clients privés, mais plus les 5 % sur les autres courses.", style = txt(13.5f, color = Theme.muted))
+            Text(if (a.b("gold") || free) "Vos avantages" else "Ce que Gold vous apporte", style = txt(18f, FontWeight.Bold), modifier = Modifier.padding(top = 8.dp))
+            SdCard {
+                GoldBenefit(Lucide.QrCode, "0 % sur vos clients privés", if (included) "Aucune commission quand vous conduisez vos propres clients." else "Aucune commission sur vos propres clients, dès le premier paiement.")
+                if (!free) GoldBenefit(Lucide.Percent, "5 % au lieu de 10 % ailleurs", "Commission réduite sur les autres courses, dès le premier paiement.")
+                GoldBenefit(Lucide.Users, "Votre clientèle à vous", "Partagez votre QR code : vos clients favoris vous retrouvent en premier.")
+                GoldBenefit(Lucide.Plane, "Courses avec retour possible", "Des courses vers la gare ou l’aéroport, au moment des arrivées. Le retour dépend des réservations.")
             }
             val invoices = a.a("invoices")
             if (invoices.isNotEmpty()) {

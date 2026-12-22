@@ -30,7 +30,7 @@ describe('attribution des courses', () => {
     const r = apply(ride({ favorite_driver_id: fav.user_id }), planDispatch(ride({ favorite_driver_id: fav.user_id }), pool, NOW));
     expect(r.dispatch_phase).toBe('private');
     expect(r.offer_driver_id).toBe('favori');
-    expect(new Date(r.offer_expires_at).getTime() - NOW).toBe(45000);
+    expect(new Date(r.offer_expires_at).getTime() - NOW).toBe(48000);
     expect(canSeeOffer(r, fav, NOW, pool)).toBe(true);
     expect(canSeeOffer(r, near, NOW, pool)).toBe(false);
     expect(canSeeOffer(r, far, NOW, pool)).toBe(false);
@@ -221,15 +221,15 @@ describe('Mode Destination', () => {
       dispatch_phase: 'destination', offer_driver_id: first.user_id,
       destination_activation_id: first.destination_mode.activationId,
       destination_driver_id: first.user_id,
-      offer_expires_at: new Date(NOW + 45000).toISOString(),
+      offer_expires_at: new Date(NOW + 48000).toISOString(),
     });
     const offered = apply(base, patch);
     expect(canSeeOffer(offered, first, NOW + 44999, pool)).toBe(true);
     expect(canSeeOffer(offered, second, NOW + 44999, pool)).toBe(false);
     expect(canSeeOffer(offered, priority, NOW + 44999, pool)).toBe(false);
     expect(planDispatch(offered, pool, NOW + 44999)).toBeNull();
-    expect(canSeeOffer(offered, first, NOW + 45000, pool)).toBe(false);
-    expect(planDispatch(offered, pool, NOW + 45000)?.dispatch_phase).toBe('priority');
+    expect(canSeeOffer(offered, first, NOW + 48000, pool)).toBe(false);
+    expect(planDispatch(offered, pool, NOW + 48000)?.dispatch_phase).toBe('priority');
   });
 
   it('reprend la distribution classique dès un refus, une absence ou une réactivation du mode', () => {
@@ -263,7 +263,7 @@ describe('Mode Destination', () => {
     const base = ride({ dropoff, favorite_driver_id: favorite.user_id });
     const privateOffer = apply(base, planDispatch(base, [first, favorite], NOW));
     expect(privateOffer.dispatch_phase).toBe('private');
-    expect(planDispatch(privateOffer, pool, NOW + 45000)?.dispatch_phase).toBe('priority');
+    expect(planDispatch(privateOffer, pool, NOW + 48000)?.dispatch_phase).toBe('priority');
 
     const wrongWay = ride({ dropoff: at(-10) });
     const classic = apply(wrongWay, planDispatch(wrongWay, [first], NOW));

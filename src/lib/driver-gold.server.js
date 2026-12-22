@@ -210,7 +210,7 @@ const endsSoon = (subscription) => Boolean(subscription?.cancel_at_period_end ||
 /** Tout ce que montre l'écran Gold de l'app : état, prix, prochain paiement, carte et factures. */
 async function goldAccountView(admin, stripe, driver, owner) {
   const gold = await driverGold(admin, driver);
-  const view = { gold, included: Boolean(driver.is_priority), monthlyCents: GOLD_MONTHLY_CENTS, trialDays: GOLD_TRIAL_DAYS,
+  const view = { gold: gold.active === true, included: Boolean(driver.is_priority), monthlyCents: GOLD_MONTHLY_CENTS, trialDays: GOLD_TRIAL_DAYS,
     trialAvailable: !owner?.trial_used, status: "none", endsAt: null, renewsAt: null, canceling: false, card: null, invoices: [] };
   if (!owner) return view;
   const subscription = (await goldSubscriptions(stripe, owner.stripe_customer_id)).find(({ status }) => !terminal.has(status) && status !== "incomplete");
