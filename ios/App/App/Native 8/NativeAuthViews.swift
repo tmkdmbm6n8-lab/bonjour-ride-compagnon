@@ -60,8 +60,6 @@ struct LoginView: View {
                     Button("Contact") { legal = WebPage(url: URL(string: "https://strasdrive.fr/contact")!) }
                 }
                 .font(.system(size: 13)).foregroundColor(Theme.muted).padding(.top, 8)
-                Button("Ouvrir la version web") { WebFallback.open("/login") }
-                    .font(.system(size: 13)).foregroundColor(Theme.muted).padding(.top, 4)
             }
             .padding(.horizontal, 22)
         }

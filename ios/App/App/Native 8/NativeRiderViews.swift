@@ -101,7 +101,7 @@ final class RiderModel: ObservableObject {
 struct RiderRootView: View {
     @EnvironmentObject var session: Session
     @StateObject private var model = RiderModel()
-    @State private var tab = 0
+    @ObservedObject private var flow = RiderFlow.shared
 
     // Mêmes onglets que le site (Voyager, Favori, Réservation, Récurrents, Menu).
     var body: some View {
@@ -119,10 +119,11 @@ struct RiderRootView: View {
                 AnyView(WebRecurringView()),
                 AnyView(WebRiderMenuView()),
             ],
-            selected: $tab
+            selected: $flow.tab
         )
         .accentColor(Theme.accent)
         .onAppear {
+            flow.tab = 0
             model.start()
             NativeLocation.shared.start(background: false)
         }
@@ -699,7 +700,6 @@ func statusColor(_ s: String) -> Color {
 struct RideDetailView: View {
     let ride: JSON
     let view: String
-    @State private var web: WebPage?
 
     var body: some View {
         Screen("Détail de la course") {
@@ -715,26 +715,19 @@ struct RideDetailView: View {
                     if view == "driver" { Row(title: "Gains", value: euro(ride.o("fare").d("driverEarnings"))) }
                 }
             }
-            if ride.s("status") == "completed" && view == "rider" { RideDisputeSection(ride: ride) }
-            if ride.s("status") == "completed" {
-                Button { WebFallback.open("/rides/\(ride.s("id"))") } label: { Text("Voir la facture") }
-                    .buttonStyle(GoldButtonStyle(filled: false))
-            }
         }
-        .sheet(item: $web) { page in SafariView(url: page.url) }
     }
 }
 
 // MARK: - Portefeuille
 
+/// Portefeuille du chauffeur : gains et virements (le client a « RiderWalletView »).
 struct WalletView: View {
     @EnvironmentObject var session: Session
     @State private var balance: Double = 0
     @State private var transactions: [JSON] = []
     @State private var loading = true
     @State private var error = ""
-    @State private var paying = false
-    @State private var form: PayForm?
 
     var body: some View {
         Screen("Portefeuille") {
@@ -742,17 +735,6 @@ struct WalletView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Solde").foregroundColor(Theme.muted).font(.system(size: 14))
                     Text(euro(balance)).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.accent)
-                }
-            }
-            Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Recharger").foregroundColor(Theme.muted).font(.system(size: 13))
-                    HStack(spacing: 8) {
-                        ForEach([10, 20, 50, 100], id: \.self) { amount in
-                            Button { topUp(amount) } label: { Text("\(amount) €") }
-                                .buttonStyle(GoldButtonStyle(filled: false)).disabled(paying)
-                        }
-                    }
                 }
             }
             NavigationLink(destination: CardsView()) { Text("Mes cartes bancaires") }
@@ -773,32 +755,7 @@ struct WalletView: View {
                 }
             }
         }
-        .sheet(item: $form) { f in PaySheet(form: f) { _ in finishTopUp(f.session) } }
         .onAppear { load() }
-    }
-
-    private func topUp(_ amount: Int) {
-        paying = true; error = ""
-        Task {
-            do {
-                let res = try await NativeAPI.shared.call("POST", "/wallet/checkout", body: [
-                    "amount": amount, "inApp": true, "origin": "https://strasdrive.fr",
-                ])
-                form = try PayForm(title: "Recharger \(amount) €", button: "Payer \(amount) €", type: "checkout", from: res)
-            } catch { self.error = error.localizedDescription }
-            paying = false
-        }
-    }
-
-    private func finishTopUp(_ id: String) {
-        Task {
-            do {
-                let res = try await NativeAPI.shared.call("GET", "/wallet/checkout?session_id=\(id)&hosted=1")
-                if !res.b("paid") { error = res.s("error", "Paiement en cours de vérification : votre solde sera mis à jour dès sa confirmation.") }
-            } catch { self.error = error.localizedDescription }
-            await session.refreshUser()
-            load()
-        }
     }
 
     private func label(_ type: String) -> String {
@@ -862,10 +819,10 @@ struct ProfileView: View {
                     .buttonStyle(GoldButtonStyle(filled: false))
             }
             Group {
-                NavigationLink(destination: RidesListView(view: "rider")) { linkLabel("Mes courses") }
-                NavigationLink(destination: WalletView()) { linkLabel("Portefeuille") }
+                NavigationLink(destination: RiderRidesView()) { linkLabel("Mes courses") }
+                NavigationLink(destination: RiderWalletView()) { linkLabel("Portefeuille") }
                 NavigationLink(destination: TransportBoardView()) { linkLabel("Arrivées gare et aéroport") }
-                NavigationLink(destination: FavoriteView()) { linkLabel("Mon chauffeur favori") }
+                NavigationLink(destination: WebFavoriteView()) { linkLabel("Mon chauffeur favori") }
                 NavigationLink(destination: DebtsView()) { linkLabel("Solde à régulariser") }
                 NavigationLink(destination: SupportView()) { linkLabel("Assistance") }
             }

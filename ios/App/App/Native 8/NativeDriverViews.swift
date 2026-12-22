@@ -1078,8 +1078,6 @@ struct DriverRideView: View {
                 } label: { Label("Ouvrir le guidage GPS", systemImage: "location.north.fill") }
                     .buttonStyle(GoldButtonStyle())
                 ErrorText(message: guideError)
-                Button { WebFallback.open("/driver/dashboard") } label: { Text("Guidage version web (secours)") }
-                    .buttonStyle(GoldButtonStyle(filled: false))
                 if !ride.o("rider").s("phone").isEmpty {
                     Button {
                         let digits = ride.o("rider").s("phone").filter { "+0123456789".contains($0) }

@@ -3,6 +3,8 @@ import Network
 import UserNotifications
 import StoreKit
 import PhotosUI
+import CoreLocation
+import AVFoundation
 
 // MARK: - Réservations à l'avance (passager)
 
@@ -203,54 +205,6 @@ struct TransportBoardView: View {
     }
 }
 
-// MARK: - Chauffeur favori
-
-struct FavoriteView: View {
-    @State private var card: JSON = [:]
-    @State private var loading = true
-    @State private var error = ""
-
-    var body: some View {
-        Screen("Mon chauffeur favori") {
-            if loading { ProgressView() }
-            ErrorText(message: error)
-            let driver = card.has("driver") ? card.o("driver") : card.o("favorite").o("driver")
-            if !driver.s("name").isEmpty {
-                Card {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(driver.s("name")).foregroundColor(Theme.text).font(.system(size: 20, weight: .bold))
-                        let v = driver.o("vehicle")
-                        let car = [v.s("color"), v.s("make"), v.s("model")].filter { !$0.isEmpty }.joined(separator: " ")
-                        if !car.isEmpty { Text(car).foregroundColor(Theme.muted) }
-                    }
-                }
-                Button { remove() } label: { Text("Retirer ce favori") }
-                    .buttonStyle(GoldButtonStyle(filled: false, danger: true))
-            } else if !loading {
-                Text("Aucun chauffeur favori. Scannez le QR code d’un chauffeur pour l’ajouter.").foregroundColor(Theme.muted)
-            }
-            NavigationLink(destination: ScanFavoriteView()) { Text("Scanner un QR code") }
-                .buttonStyle(GoldButtonStyle(filled: false))
-        }
-        .onAppear { load() }
-    }
-
-    private func load() {
-        Task {
-            do { card = try await NativeAPI.shared.call("GET", "/riders/me/favorite") }
-            catch { self.error = error.localizedDescription }
-            loading = false
-        }
-    }
-
-    private func remove() {
-        Task {
-            do { _ = try await NativeAPI.shared.call("DELETE", "/riders/me/favorite"); load() }
-            catch { self.error = error.localizedDescription }
-        }
-    }
-}
-
 // MARK: - Devenir chauffeur
 
 struct BecomeDriverView: View {
@@ -300,117 +254,6 @@ struct BecomeDriverView: View {
                 let res = try await NativeAPI.shared.call("POST", "/users/me/driver-application", body: ["confirmedDocuments": Array(confirmed)])
                 status = res.o("application").s("status", "pending")
                 await session.refreshUser()
-            } catch { self.error = error.localizedDescription }
-            sending = false
-        }
-    }
-}
-
-// MARK: - Solde impayé
-
-struct DebtsView: View {
-    @State private var view: JSON = [:]
-    @State private var loading = true
-    @State private var error = ""
-    @State private var form: PayForm?
-
-    var body: some View {
-        Screen("Solde à régulariser") {
-            if loading { ProgressView() }
-            ErrorText(message: error)
-            let debts = view.a("debts").filter { $0.d("dueCents") > 0 }
-            if debts.isEmpty && !loading { Text("Aucun montant à régulariser.").foregroundColor(Theme.muted) }
-            ForEach(Array(debts.enumerated()), id: \.offset) { _, d in
-                Card {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if !d.s("label").isEmpty { Row(title: "Motif", value: d.s("label")) }
-                        Row(title: "Reste à payer", value: euro(d.d("dueCents") / 100))
-                        Row(title: "Date", value: shortDate(d.s("createdAt")))
-                    }
-                }
-            }
-            if !debts.isEmpty {
-                Button { pay() } label: { Text("Régulariser maintenant") }.buttonStyle(GoldButtonStyle())
-            }
-        }
-        .sheet(item: $form) { f in PaySheet(form: f) { _ in finish(f.session) } }
-        .onAppear { load() }
-    }
-
-    private func load() {
-        Task {
-            do { view = try await NativeAPI.shared.call("GET", "/riders/me/debts") }
-            catch { self.error = error.localizedDescription }
-            loading = false
-        }
-    }
-
-    private func pay() {
-        Task {
-            do {
-                let res = try await NativeAPI.shared.call("POST", "/riders/me/debts/checkout", body: ["inApp": true, "origin": "https://strasdrive.fr"])
-                form = try PayForm(title: "Solde à régulariser", button: "Payer \(euro(res.d("amountCents") / 100))", type: "checkout", from: res)
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    private func finish(_ id: String) {
-        Task {
-            _ = try? await NativeAPI.shared.call("GET", "/riders/me/debts/checkout?session_id=\(id)&hosted=1")
-            load()
-        }
-    }
-}
-
-// MARK: - Assistance
-
-struct SupportView: View {
-    @State private var items: [JSON] = []
-    @State private var text = ""
-    @State private var subject = ""
-    @State private var error = ""
-    @State private var sending = false
-    @State private var loading = true
-
-    var body: some View {
-        Screen("Assistance") {
-            ErrorText(message: error)
-            Field(title: "Sujet", text: $subject)
-            Field(title: "Votre message", text: $text)
-            Button { send() } label: { if sending { ProgressView() } else { Text("Envoyer à l’assistance") } }
-                .buttonStyle(GoldButtonStyle()).disabled(sending || text.trimmingCharacters(in: .whitespaces).count < 3)
-            if loading { ProgressView() }
-            ForEach(Array(items.enumerated()), id: \.offset) { _, t in
-                Card {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(t.s("subject", "Demande")).foregroundColor(Theme.text).font(.system(size: 16, weight: .bold))
-                        ForEach(Array(t.a("messages").suffix(3).enumerated()), id: \.offset) { _, m in
-                            Text("\(m.s("from") == "admin" ? "Assistance" : "Vous") : \(m.s("text"))").foregroundColor(Theme.muted).font(.system(size: 13))
-                        }
-                    }
-                }
-            }
-        }
-        .onAppear { load() }
-    }
-
-    private func load() {
-        Task {
-            do {
-                let res = try await NativeAPI.shared.call("GET", "/users/me/support?page=0")
-                items = res.a("threads").isEmpty ? res.a("requests") : res.a("threads")
-            } catch { self.error = error.localizedDescription }
-            loading = false
-        }
-    }
-
-    private func send() {
-        sending = true; error = ""
-        Task {
-            do {
-                _ = try await NativeAPI.shared.call("POST", "/users/me/support", body: ["subject": subject, "text": text])
-                text = ""; subject = ""
-                load()
             } catch { self.error = error.localizedDescription }
             sending = false
         }
@@ -1069,6 +912,1362 @@ enum ReviewPrompt {
         d.set(Date().timeIntervalSince1970, forKey: "sd-native-review-at")
         if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
             SKStoreReviewController.requestReview(in: scene)
+        }
+    }
+}
+
+// MARK: - Pages du client : briques communes
+
+/// Passage d'un onglet à l'autre : trajet à refaire, réservation pour plus tard, chauffeur favori.
+final class RiderFlow: ObservableObject {
+    static let shared = RiderFlow()
+    struct Trip { var pickup: Place?; var dropoff: Place? }
+    @Published var tab = 0
+    @Published var again: Trip?
+    @Published var later: Trip?
+    @Published var favorite = false
+    func order(_ trip: Trip?, favorite: Bool = false) { self.favorite = favorite; again = trip; tab = 0 }
+    func book(_ trip: Trip?) { later = trip; tab = 2 }
+    static func place(_ j: JSON) -> Place? {
+        guard j.has("lat"), j.has("lng"), !j.s("address").isEmpty else { return nil }
+        return Place(name: j.s("address"), address: j.s("address"), lat: j.d("lat"), lng: j.d("lng"))
+    }
+}
+
+func shortAddress(_ address: String) -> String {
+    let first = address.split(separator: ",").first.map(String.init) ?? address
+    return first.trimmingCharacters(in: .whitespaces)
+}
+func upperFirst(_ text: String) -> String { text.prefix(1).uppercased() + String(text.dropFirst()) }
+func starText(_ value: Double) -> String { "★ " + String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",") }
+
+/// Position du client et son adresse ; nil s'il refuse la localisation.
+func riderHere() async -> Place? {
+    await MainActor.run { NativeLocation.shared.start(background: false) }
+    var waited = 0
+    while NativeLocation.shared.last == nil && waited < 16 { try? await Task.sleep(nanoseconds: 500_000_000); waited += 1 }
+    guard let here = NativeLocation.shared.last else { return nil }
+    let lat = here.coordinate.latitude, lng = here.coordinate.longitude
+    var address = "Position actuelle"
+    if let res = try? await NativeAPI.shared.call("GET", "/geo/search?reverse=1&lat=\(lat)&lng=\(lng)"), let first = res.a("results").first { address = first.s("address", address) }
+    return Place(name: address, address: address, lat: lat, lng: lng)
+}
+
+struct RPBox<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+}
+
+struct RPPanel<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .top, endPoint: .bottom))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+}
+
+struct RPLine: View { var body: some View { Rectangle().fill(Color(sd: 0x242428)).frame(height: 1) } }
+
+struct RPTitle: View {
+    let text: String
+    var side: String = ""
+    var body: some View {
+        HStack {
+            Text(text).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+            Spacer()
+            if !side.isEmpty { Text(side).font(.system(size: 15)).foregroundColor(Theme.muted) }
+        }.padding(.horizontal, 2).padding(.top, 6)
+    }
+}
+
+struct RPIcon: View {
+    let icon: String
+    var danger = false
+    var body: some View {
+        Image(systemName: icon).font(.system(size: 17)).foregroundColor(danger ? Theme.danger : .white)
+            .frame(width: 42, height: 42)
+            .background(RoundedRectangle(cornerRadius: 13).fill(danger ? Theme.danger.opacity(0.12) : Color(sd: 0x242428)))
+    }
+}
+
+struct RPDate: View {
+    let iso: String
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(webFormatIso(iso, "d")).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+            Text(webFormatIso(iso, "MMM").uppercased()).font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.muted)
+        }
+        .frame(width: 46, height: 50).background(RoundedRectangle(cornerRadius: 14).fill(Color(sd: 0x242428)))
+    }
+}
+
+struct RPText: View {
+    let title: String
+    var detail: String = ""
+    var tint: Color = Theme.muted
+    var titleTint: Color = .white
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 15.5, weight: .bold)).foregroundColor(titleTint).lineLimit(1)
+            if !detail.isEmpty { Text(detail).font(.system(size: 13)).foregroundColor(tint).lineLimit(1) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Ligne à toucher : icône, titre, détail, flèche.
+struct RPLink: View {
+    let icon: String, title: String
+    var detail: String = ""
+    var danger = false
+    var square = true
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                if square { RPIcon(icon: icon, danger: danger) }
+                else { Image(systemName: icon).font(.system(size: 18)).foregroundColor(danger ? Theme.danger : .white).frame(width: 24) }
+                RPText(title: title, detail: detail, titleTint: danger ? Theme.danger : .white)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
+            }.frame(minHeight: 62).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+    }
+}
+
+struct RPButton: View {
+    let title: String
+    var icon: String = ""
+    var white = true
+    var tint: Color = .white
+    var busy = false
+    var height: CGFloat = 50
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                if busy { ProgressView().tint(white ? .black : .white) }
+                else {
+                    if !icon.isEmpty { Image(systemName: icon).font(.system(size: 16, weight: .semibold)) }
+                    Text(title).font(.system(size: height < 48 ? 14 : 15.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                }
+            }
+            .foregroundColor(white ? .black : tint).padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(Capsule().fill(white ? Color.white : Theme.raised))
+            .overlay(Capsule().stroke(white ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
+        }.buttonStyle(TapStyle()).disabled(busy)
+    }
+}
+
+struct RPSmall: View {
+    let title: String
+    var white = false
+    var tint: Color = .white
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13.5, weight: .bold)).foregroundColor(white ? .black : tint)
+                .padding(.horizontal, 15).frame(minHeight: 38).background(Capsule().fill(white ? Color.white : Color.white.opacity(0.08)))
+        }.buttonStyle(TapStyle())
+    }
+}
+
+struct RPRound: View {
+    let icon: String
+    var white = false
+    let label: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundColor(white ? .black : .white)
+                .frame(width: 44, height: 44).background(Circle().fill(white ? Color.white : Theme.raised))
+                .overlay(Circle().stroke(white ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
+        }.buttonStyle(TapStyle()).accessibilityLabel(label)
+    }
+}
+
+struct RPSegment: View {
+    /// (valeur, texte, icône)
+    let options: [(String, String, String)]
+    @Binding var value: String
+    var soft = false
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.0) { option in
+                let on = option.0 == value
+                Button { value = option.0 } label: {
+                    HStack(spacing: 7) {
+                        if !option.2.isEmpty { Image(systemName: option.2).font(.system(size: 14, weight: .semibold)) }
+                        Text(option.1).font(.system(size: 14.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .foregroundColor(on ? (soft ? .white : .black) : Theme.muted)
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .background(Capsule().fill(on ? (soft ? Color.white.opacity(0.12) : Color.white) : Color.clear))
+                    .contentShape(Capsule())
+                }.buttonStyle(TapStyle())
+            }
+        }
+        .padding(4).background(Capsule().fill(Theme.card)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+}
+
+/// Départ et arrivée l'un sous l'autre ; chaque ligne ouvre la recherche d'adresse.
+struct RPRoute: View {
+    @Binding var pickup: Place?
+    @Binding var dropoff: Place?
+    var onError: (String) -> Void = { _ in }
+    @State private var picking: Pick?
+    @State private var locating = false
+    private struct Pick: Identifiable { let id: String }
+    var body: some View {
+        HStack(spacing: 13) {
+            VStack(spacing: 4) {
+                Circle().fill(Color.white).frame(width: 10, height: 10)
+                Rectangle().fill(Color(sd: 0x3A3A40)).frame(width: 2, height: 34)
+                RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 10, height: 10)
+            }
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    line(pickup, "Lieu de départ") { picking = Pick(id: "pickup") }
+                    Button { locate() } label: {
+                        Group { if locating { ProgressView().tint(.white) } else { Image(systemName: "scope").font(.system(size: 18)).foregroundColor(.white) } }
+                            .frame(width: 44, height: 44)
+                    }.buttonStyle(TapStyle()).disabled(locating).accessibilityLabel("Partir de ma position")
+                }
+                RPLine()
+                line(dropoff, "Où allez-vous ?") { picking = Pick(id: "dropoff") }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        .sheet(item: $picking) { kind in
+            PlaceSearchView(title: kind.id == "pickup" ? "Lieu de départ" : "Où allez-vous ?") { place in
+                if kind.id == "pickup" { pickup = place } else { dropoff = place }
+            }
+        }
+    }
+    private func line(_ place: Place?, _ hint: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(place?.address ?? hint).font(.system(size: 15.5, weight: place == nil ? .regular : .semibold))
+                .foregroundColor(place == nil ? Theme.muted : .white).lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+    }
+    private func locate() {
+        locating = true
+        Task {
+            let here = await riderHere()
+            if let here = here { pickup = here } else { onError("Impossible d’obtenir votre position. Autorisez la localisation.") }
+            locating = false
+        }
+    }
+}
+
+/// − 07:30 + : l'heure se touche aussi directement.
+struct RPHour: View {
+    @Binding var date: Date
+    var body: some View {
+        HStack {
+            step("minus", -5)
+            Spacer()
+            DatePicker("", selection: $date, displayedComponents: .hourAndMinute).labelsHidden().colorScheme(.dark)
+                .environment(\.locale, Locale(identifier: "fr_FR")).environment(\.timeZone, TimeZone(identifier: "Europe/Paris") ?? .current).scaleEffect(1.35)
+            Spacer()
+            step("plus", 5)
+        }
+        .padding(9).background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+    private func step(_ icon: String, _ minutes: Double) -> some View {
+        Button {
+            let next = date.addingTimeInterval(minutes * 60)
+            if webFormat(next, "yyyy-MM-dd") == webFormat(date, "yyyy-MM-dd") { date = next }
+        } label: {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(.white)
+                .frame(width: 48, height: 48).background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.08)))
+        }.buttonStyle(TapStyle()).accessibilityLabel(minutes < 0 ? "5 minutes plus tôt" : "5 minutes plus tard")
+    }
+}
+
+struct RPSwitch: View {
+    let on: Bool
+    let label: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            ZStack(alignment: on ? .trailing : .leading) {
+                Capsule().fill(on ? Color.white : Color(sd: 0x3A3A40)).frame(width: 48, height: 29)
+                Circle().fill(on ? Color.black : Color.white).frame(width: 23, height: 23).padding(.horizontal, 3)
+            }
+        }.buttonStyle(TapStyle()).accessibilityLabel(label).accessibilityValue(on ? "Activé" : "Désactivé")
+    }
+}
+
+struct RPStep: View {
+    let mark: String
+    var tint: Color = .white
+    let title: String, detail: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 13) {
+            Text(mark).font(.system(size: 14, weight: .heavy)).foregroundColor(tint == Theme.danger ? .white : .black)
+                .frame(width: 30, height: 30).background(Circle().fill(tint))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+                Text(detail).font(.system(size: 13)).foregroundColor(Theme.muted)
+            }
+            Spacer(minLength: 0)
+        }.padding(.vertical, 9)
+    }
+}
+
+struct RPHero<Content: View>: View {
+    let icon: String, title: String, text: String
+    var filled = false
+    let content: Content
+    init(icon: String, title: String, text: String, filled: Bool = false, @ViewBuilder _ content: () -> Content) {
+        self.icon = icon; self.title = title; self.text = text; self.filled = filled; self.content = content()
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: icon).font(.system(size: 30, weight: .semibold)).foregroundColor(filled ? .black : .white)
+                .frame(width: 76, height: 76).background(Circle().fill(filled ? Color.white : Color.white.opacity(0.11)))
+                .padding(9).background(Circle().fill(Color.white.opacity(0.05)))
+            Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(.white).padding(.top, 14)
+            Text(text).font(.system(size: 14.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center).padding(.top, 5).padding(.bottom, 14)
+            content
+        }
+        .padding(16).frame(maxWidth: .infinity)
+        .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .top, endPoint: .bottom))
+        .clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+}
+
+struct RPEmpty: View {
+    let text: String
+    var body: some View { Text(text).font(.system(size: 14.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 24) }
+}
+
+// MARK: - Prix d'une réservation
+
+struct PriceSheet: View {
+    let pickup: Place, dropoff: Place
+    let summary: String, confirm: String
+    /// Enregistre avec (gamme, paiement, prix).
+    let onConfirm: (String, String, Double) async throws -> Void
+    @Environment(\.presentationMode) private var presentation
+    @State private var estimates: JSON?
+    @State private var vehicle = "economy"
+    @State private var payment = "cash"
+    @State private var busy = false
+    @State private var error = ""
+    private let classes = [("economy", "Go", "Le trajet du quotidien"), ("comfort", "Comfort", "Plus d’espace, voiture récente"), ("pet", "Pet", "Avec votre animal"), ("xl", "XL", "Jusqu’à 8 passagers")]
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(summary).font(.system(size: 14.5)).foregroundColor(Theme.muted)
+                        if let found = estimates { list(found) } else if error.isEmpty { RPEmpty(text: "Calcul du prix…") }
+                        RPSegment(options: [("cash", "Espèces", "banknote"), ("card", "Carte", "creditcard")], value: $payment)
+                        Text(payment == "card" ? "Prix estimé aujourd’hui. Votre carte est vérifiée 10 minutes avant le départ." : "Prix estimé aujourd’hui. Vous payez le chauffeur à la fin de la course.")
+                            .font(.system(size: 13)).foregroundColor(Theme.muted)
+                        ErrorText(message: error)
+                        RPButton(title: confirm, busy: busy) { save() }.opacity(estimates == nil ? 0.5 : 1).disabled(estimates == nil)
+                    }.padding(16)
+                }
+            }.sheetBar("Votre prix") { presentation.wrappedValue.dismiss() }
+        }
+        .preferredColorScheme(.dark)
+        .task { await load() }
+    }
+
+    private func list(_ found: JSON) -> some View {
+        let shown = classes.filter { found.has($0.0) }
+        return RPBox {
+            ForEach(shown, id: \.0) { item in
+                Button { vehicle = item.0 } label: {
+                    HStack(spacing: 12) {
+                        RPText(title: item.1, detail: item.2)
+                        Text(euro(found.o(item.0).d("total"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+                        Image(systemName: vehicle == item.0 ? "largecircle.fill.circle" : "circle").font(.system(size: 21)).foregroundColor(vehicle == item.0 ? .white : Color(sd: 0x55585F))
+                    }.frame(minHeight: 60).contentShape(Rectangle())
+                }.buttonStyle(TapStyle())
+            }
+        }
+    }
+
+    private func load() async {
+        do {
+            let res = try await NativeAPI.shared.call("POST", "/rides/estimate", body: ["pickup": ["lat": pickup.lat, "lng": pickup.lng], "dropoff": ["lat": dropoff.lat, "lng": dropoff.lng]])
+            guard res.has("estimates") else { throw NativeError(message: res.s("error", "Prix indisponible. Réessayez.")) }
+            estimates = res.o("estimates")
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func save() {
+        guard let total = estimates?.o(vehicle).d("total"), !busy else { return }
+        busy = true; error = ""
+        Task {
+            do { try await onConfirm(vehicle, payment, total); presentation.wrappedValue.dismiss() }
+            catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+// MARK: - Mes courses (client)
+
+struct RiderRidesView: View {
+    @ObservedObject private var flow = RiderFlow.shared
+    @State private var rides: [JSON] = []
+    @State private var loading = true
+    @State private var error = ""
+    @State private var openId = ""
+    @State private var receipt: IdentifiedJSON?
+    @State private var detail: IdentifiedJSON?
+    private let over = ["completed", "cancelled"]
+
+    var body: some View {
+        Screen("Mes courses") {
+            if loading { ProgressView().frame(maxWidth: .infinity) }
+            ErrorText(message: error)
+            if !loading && rides.isEmpty && error.isEmpty {
+                RPHero(icon: "car", title: "Aucune course pour le moment", text: "Elles apparaîtront ici après votre premier trajet.") { RPButton(title: "Commander une course") { flow.order(nil) } }
+            }
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                if group.big, let ride = group.rides.first { big(ride) } else { small(group.rides) }
+            }
+        }
+        .task { await load() }
+        // Une seule grande à la fois ; la dernière course redevient grande quand on quitte l'onglet.
+        .onChange(of: flow.tab) { _ in openId = "" }
+        .onDisappear { if detail == nil { openId = "" } }
+        .sheet(item: $receipt) { wrap in ReceiptView(ride: wrap.json) }
+        .sheet(item: $detail) { wrap in RiderRideDetail(ride: wrap.json) }
+    }
+
+    private struct Group_ { let big: Bool; var rides: [JSON] }
+    private var groups: [Group_] {
+        let chosen = openId.isEmpty ? (rides.first?.s("id") ?? "") : openId
+        var out: [Group_] = []
+        for ride in rides {
+            if ride.s("id") == chosen { out.append(Group_(big: true, rides: [ride])) }
+            else if let last = out.last, !last.big { out[out.count - 1].rides.append(ride) }
+            else { out.append(Group_(big: false, rides: [ride])) }
+        }
+        return out
+    }
+
+    private func big(_ ride: JSON) -> some View {
+        let cancelled = ride.s("status") == "cancelled"
+        let first = ride.s("id") == rides.first?.s("id")
+        return VStack(spacing: 0) {
+            RideThumb(ride: ride).frame(height: 150)
+            Button { detail = IdentifiedJSON(json: ride) } label: {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text((first ? "Dernière course · " : "") + rideDay(ride)).font(.system(size: 13)).foregroundColor(Theme.muted)
+                        Text(shortAddress(ride.o("dropoff").s("address"))).font(.system(size: 17, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        Text(cancelled ? "Annulée" : ride.o("driver").s("name").isEmpty ? "Terminée" : "avec \(ride.o("driver").s("name"))").font(.system(size: 13)).foregroundColor(cancelled ? Theme.danger : Theme.muted)
+                    }
+                    Spacer()
+                    Text(ridePrice(ride)).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
+                }.padding(.horizontal, 15).padding(.vertical, 12).contentShape(Rectangle())
+            }.buttonStyle(TapStyle())
+            HStack(spacing: 9) {
+                RPButton(title: "Refaire ce trajet", icon: "repeat", height: 44) { flow.order(rideTrip(ride)) }
+                if ridePaid(ride) { RPButton(title: "Reçu", icon: "doc.plaintext", white: false, height: 44) { receipt = IdentifiedJSON(json: ride) }.frame(width: 118) }
+            }.padding(.horizontal, 13).padding(.bottom, 13)
+        }
+        .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+
+    private func small(_ list: [JSON]) -> some View {
+        RPBox {
+            ForEach(Array(list.enumerated()), id: \.offset) { i, ride in
+                if i > 0 { RPLine() }
+                Button { withAnimation(.easeInOut(duration: 0.22)) { openId = ride.s("id") } } label: {
+                    HStack(spacing: 12) {
+                        RPDate(iso: rideAt(ride))
+                        RPText(title: shortAddress(ride.o("dropoff").s("address")), detail: "\(webFormatIso(rideAt(ride), "HH:mm")) · \(shortAddress(ride.o("pickup").s("address")))")
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(ridePrice(ride)).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+                            if ride.s("status") == "cancelled" { Text("Annulée").font(.system(size: 13)).foregroundColor(Theme.danger) }
+                        }
+                    }.padding(.vertical, 9).contentShape(Rectangle())
+                }.buttonStyle(TapStyle())
+            }
+        }
+    }
+
+    private func load() async {
+        do {
+            let res = try await NativeAPI.shared.call("GET", "/rides?view=rider&limit=50")
+            rides = res.a("rides").filter { over.contains($0.s("status")) }; error = ""
+        } catch { self.error = error.localizedDescription }
+        loading = false
+    }
+}
+
+func rideAt(_ ride: JSON) -> String { ride.s("completedAt").isEmpty ? ride.s("createdAt") : ride.s("completedAt") }
+func rideDay(_ ride: JSON) -> String { webFormatIso(rideAt(ride), "EEEE d MMMM · HH:mm") }
+func ridePaid(_ ride: JSON) -> Bool { ride.s("status") == "completed" || ride.o("fare").d("cancellationFee") > 0 }
+func ridePrice(_ ride: JSON) -> String { euro(ride.s("status") == "completed" ? ride.o("fare").d("total") : ride.o("fare").d("cancellationFee")) }
+func rideTrip(_ ride: JSON) -> RiderFlow.Trip { RiderFlow.Trip(pickup: RiderFlow.place(ride.o("pickup")), dropoff: RiderFlow.place(ride.o("dropoff"))) }
+
+/// Petite carte du trajet.
+struct RideThumb: View {
+    let ride: JSON
+    var body: some View {
+        var offer: JSON = ["pickup": ride.o("pickup"), "dropoff": ride.o("dropoff")]
+        if let line = ride.o("route")["geometry"] { offer["routeGeometry"] = line }
+        return OfferMiniMap(offer: offer).allowsHitTesting(false).id(ride.s("id"))
+    }
+}
+
+struct RiderRideDetail: View {
+    let ride: JSON
+    @Environment(\.presentationMode) private var presentation
+    @State private var full: JSON?
+    @State private var favoriteId = ""
+    @State private var addable: [String] = []
+    @State private var receipt = false
+    @State private var help = false
+    @State private var replace = false
+    @State private var error = ""
+
+    var body: some View {
+        let r = full ?? ride
+        return NavigationView {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 11) {
+                        summary(r)
+                        RPBox {
+                            leg("Départ", r.o("pickup").s("address"), r.s("started_at"))
+                            RPLine()
+                            leg("Arrivée", r.o("dropoff").s("address"), r.s("completedAt"))
+                        }
+                        if r.has("driver") { driver(r) }
+                        RPBox {
+                            if ridePaid(r) { RPLink(icon: "doc.plaintext", title: "Reçu et facture", square: false) { receipt = true }; RPLine() }
+                            RPLink(icon: "bubble.left", title: "Objet oublié ou question", square: false) { help = true }
+                        }
+                        if r.s("status") == "completed" { RideDisputeSection(ride: r) }
+                        ErrorText(message: error)
+                        RPButton(title: "Refaire ce trajet", icon: "repeat") { presentation.wrappedValue.dismiss(); RiderFlow.shared.order(rideTrip(r)) }
+                    }.padding(16)
+                }
+            }.sheetBar("Votre course") { presentation.wrappedValue.dismiss() }
+        }
+        .preferredColorScheme(.dark)
+        .task { await load() }
+        .sheet(isPresented: $receipt) { ReceiptView(ride: r) }
+        .sheet(isPresented: $help) { NavigationView { HelpDeskView(about: "\(shortAddress(r.o("dropoff").s("address"))), \(webFormatIso(rideAt(r), "d MMMM"))") } }
+        .alert(isPresented: $replace) {
+            Alert(title: Text("Remplacer votre chauffeur favori ?"), message: Text("\(r.o("driver").s("name")) prendra sa place."), primaryButton: .default(Text("Remplacer")) { add(r.o("driver").s("id"), true) }, secondaryButton: .cancel(Text("Annuler")))
+        }
+    }
+
+    private func summary(_ r: JSON) -> some View {
+        let done = r.s("status") == "completed"
+        return VStack(spacing: 0) {
+            RideThumb(ride: r).frame(height: 150)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(upperFirst(webFormatIso(rideAt(r), "EEEE d MMMM"))).font(.system(size: 13)).foregroundColor(Theme.muted)
+                    Text(ridePrice(r)).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                }
+                Spacer()
+                Text(done ? "Terminée" : "Annulée").font(.system(size: 13.5, weight: .semibold)).foregroundColor(done ? Theme.ok : Theme.danger)
+            }.padding(15)
+        }
+        .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+
+    private func leg(_ name: String, _ address: String, _ at: String) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.system(size: 13)).foregroundColor(Theme.muted)
+                Text(address).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+            }
+            Spacer()
+            Text(webFormatIso(at, "HH:mm")).font(.system(size: 13)).foregroundColor(Theme.muted)
+        }.padding(.vertical, 11)
+    }
+
+    private func driver(_ r: JSON) -> some View {
+        let d = r.o("driver"), id = d.s("id")
+        let mine = !id.isEmpty && id == favoriteId
+        let note = r.o("rating").i("byRider")
+        let car = [d.o("vehicle").s("make"), d.o("vehicle").s("model")].filter { !$0.isEmpty }.joined(separator: " ")
+        return RPBox {
+            HStack(spacing: 12) {
+                WebAvatar(name: d.s("name"), url: d.s("avatar"), size: 44)
+                RPText(title: d.s("name", "Chauffeur"), detail: [car, note > 0 ? "votre note \(note) ★" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                if r.s("status") == "completed" && (mine || addable.contains(id)) {
+                    RPRound(icon: mine ? "heart.fill" : "heart", label: mine ? "Votre chauffeur favori" : "Ajouter en favori") {
+                        if mine { return }
+                        if favoriteId.isEmpty { add(id, false) } else { replace = true }
+                    }
+                }
+            }.padding(.vertical, 10)
+        }
+    }
+
+    private func load() async {
+        if let res = try? await NativeAPI.shared.call("GET", "/rides/\(ride.s("id"))"), res.has("ride") { full = res.o("ride") }
+        if let mine = try? await NativeAPI.shared.call("GET", "/riders/me/favorite") { favoriteId = mine.o("driver").s("id") }
+        if let recent = try? await NativeAPI.shared.call("GET", "/riders/me/recent-drivers") { addable = recent.a("drivers").map { $0.s("id") } }
+    }
+
+    private func add(_ id: String, _ replacing: Bool) {
+        error = ""
+        Task {
+            do {
+                var body: JSON = ["driverId": id, "confirmReplacement": replacing]
+                if replacing { body["expectedDriverId"] = favoriteId }
+                _ = try await NativeAPI.shared.call("POST", "/riders/me/favorite", body: body)
+                favoriteId = id
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+// MARK: - Reçu dans l'app
+
+struct ReceiptView: View {
+    let ride: JSON
+    @Environment(\.presentationMode) private var presentation
+    @State private var invoice = ""
+    @State private var asking = false
+    @State private var error = ""
+
+    private var method: String {
+        let p = ride.o("payment")
+        let name = p.s("method") == "cash" ? "Espèces" : p.s("method") == "card" ? "Carte bancaire" : "Solde"
+        return p.s("last4").isEmpty ? name : "\(name) •••• \(p.s("last4"))"
+    }
+    private var lines: [(String, Double)] {
+        let f = ride.o("fare")
+        guard ride.s("status") == "completed" else { return [("Frais d’annulation", f.d("cancellationFee"))] }
+        let all: [(String, Double)] = [
+            ("Prise en charge", f.d("baseFare")), ("Distance", f.d("distanceFare")), ("Durée", f.d("timeFare")), ("Prix minimum", f.d("minimumFareSupplement")),
+            ("Supplément", f.d("supplement")), ("Majoration", f.d("surgeFare")), ("Frais de réservation", f.d("bookingFee")), ("Complément chauffeur", f.d("driverFloorSupplement")),
+            ("Attente à la prise en charge", f.o("pickupWaiting").d("amount")), ("Remise", -f.d("discount")),
+        ]
+        return all.filter { $0.1 != 0 }
+    }
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 11) {
+                        ReceiptPage(ride: ride, method: method, lines: lines)
+                        RPButton(title: "Enregistrer ou partager en PDF", icon: "square.and.arrow.up") { share() }
+                        RPButton(title: invoice.isEmpty ? "Demander une facture" : "Demande transmise", icon: "doc.text", white: false, busy: asking) { ask() }.disabled(!invoice.isEmpty)
+                        if !invoice.isEmpty { Text(invoice).font(.system(size: 13.5)).foregroundColor(Theme.ok) }
+                        ErrorText(message: error)
+                    }.padding(16)
+                }
+            }.sheetBar("Reçu") { presentation.wrappedValue.dismiss() }
+        }.preferredColorScheme(.dark)
+    }
+
+    private func ask() {
+        asking = true; error = ""
+        Task {
+            do { invoice = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/invoice", body: [:]).s("message", "Votre demande a été transmise à l’assistance.") }
+            catch { self.error = error.localizedDescription }
+            asking = false
+        }
+    }
+
+    /// Reçu imprimé noir sur blanc, au format A4.
+    private func share() {
+        let page = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let data = UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
+            ctx.beginPage()
+            var y: CGFloat = 56
+            func write(_ text: String, _ size: CGFloat, _ weight: UIFont.Weight = .regular, _ color: UIColor = .black) {
+                let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color]
+                let box = CGRect(x: 56, y: y, width: 483, height: 400)
+                let height = (text as NSString).boundingRect(with: box.size, options: .usesLineFragmentOrigin, attributes: attributes, context: nil).height
+                (text as NSString).draw(with: box, options: .usesLineFragmentOrigin, attributes: attributes, context: nil)
+                y += height + 8
+            }
+            write("StrasDrive", 24, .bold)
+            write("Reçu de course", 15, .semibold)
+            write(upperFirst(webFormatIso(rideAt(ride), "EEEE d MMMM yyyy, HH:mm")), 12, .regular, .darkGray)
+            y += 14
+            write("Départ : \(ride.o("pickup").s("address"))", 12)
+            write("Arrivée : \(ride.o("dropoff").s("address"))", 12)
+            if !ride.o("driver").s("name").isEmpty { write("Chauffeur : \(ride.o("driver").s("name"))", 12) }
+            y += 14
+            for (name, value) in lines { write("\(name) : \(euro(value))", 12) }
+            y += 6
+            write("Total : \(ridePrice(ride))", 18, .bold)
+            write("Paiement : \(method)", 12)
+            y += 14
+            write("Référence : \(ride.s("id"))", 10, .regular, .darkGray)
+            write("Ce reçu n’est pas une facture.", 10, .regular, .darkGray)
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("strasdrive-recu-\(ride.s("id").prefix(8)).pdf")
+        do { try data.write(to: url); presentShare([url]) } catch { self.error = "Le PDF n’a pas pu être préparé. Réessayez." }
+    }
+}
+
+private struct ReceiptPage: View {
+    let ride: JSON
+    let method: String
+    let lines: [(String, Double)]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(upperFirst(rideDay(ride))).font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                Text(ridePrice(ride)).font(.system(size: 40, weight: .bold)).foregroundColor(.white)
+                Text(ride.o("driver").s("name").isEmpty ? method : "\(method) · avec \(ride.o("driver").s("name"))").font(.system(size: 13.5)).foregroundColor(Theme.muted)
+            }
+            RPBox {
+                address("Départ", ride.o("pickup").s("address"))
+                RPLine()
+                address("Arrivée", ride.o("dropoff").s("address"))
+            }
+            RPBox {
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                    if i > 0 { RPLine() }
+                    HStack { Text(line.0).foregroundColor(.white); Spacer(); Text(euro(line.1)).fontWeight(.bold).foregroundColor(.white) }.font(.system(size: 15)).padding(.vertical, 11)
+                }
+            }
+        }
+    }
+    private func address(_ name: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.system(size: 13)).foregroundColor(Theme.muted)
+            Text(text).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+        }.padding(.vertical, 11)
+    }
+}
+
+// MARK: - Portefeuille du client : cartes et paiements
+
+struct RiderWalletView: View {
+    @State private var cards: [JSON] = []
+    @State private var payments: JSON = [:]
+    @State private var loading = true
+    @State private var error = ""
+    @State private var form: PayForm?
+    @State private var edit: IdentifiedJSON?
+
+    var body: some View {
+        Screen("Portefeuille") {
+            if loading { ProgressView().frame(maxWidth: .infinity) }
+            ErrorText(message: error)
+            if payments.d("remaining") > 0 {
+                Label("Il vous reste \(euro(payments.d("remaining"))). Choisissez « Solde » en commandant.", systemImage: "wallet.pass").font(.system(size: 14)).foregroundColor(Theme.ok)
+            }
+            if !loading && cards.isEmpty {
+                RPHero(icon: "creditcard", title: "Ajoutez votre carte", text: "Payez vos courses sans y penser.", filled: true) { RPButton(title: "Ajouter une carte", icon: "plus") { add() } }
+                Label("Paiement sécurisé par Stripe. StrasDrive ne voit jamais votre numéro de carte.", systemImage: "lock").font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                RPTitle(text: "Vous pouvez aussi payer")
+                RPBox { HStack(spacing: 12) { RPIcon(icon: "banknote"); RPText(title: "En espèces", detail: "Directement au chauffeur") }.padding(.vertical, 10) }
+            } else if !cards.isEmpty {
+                RPTitle(text: "Mes cartes")
+                RPBox {
+                    ForEach(Array(cards.enumerated()), id: \.offset) { _, card in cardRow(card); RPLine() }
+                    RPLink(icon: "plus", title: "Ajouter une carte") { add() }
+                }
+            }
+            if !payments.a("items").isEmpty { history }
+        }
+        .task { await load() }
+        .sheet(item: $form) { f in PaySheet(form: f) { card in save(card) } }
+        .confirmationDialog(edit.map { RiderCards.label($0.json) } ?? "", isPresented: Binding(get: { edit != nil }, set: { if !$0 { edit = nil } }), titleVisibility: .visible) {
+            if let card = edit?.json {
+                if !card.b("is_default") { Button("En faire la carte principale") { act("/rider/cards/default", card.s("id")) } }
+                Button("Supprimer cette carte", role: .destructive) { act("/rider/cards/delete", card.s("id")) }
+            }
+            Button("Annuler", role: .cancel) {}
+        }
+    }
+
+    private func cardRow(_ card: JSON) -> some View {
+        let main = card.b("is_default")
+        return Button { edit = IdentifiedJSON(json: card) } label: {
+            HStack(spacing: 12) {
+                RPIcon(icon: "creditcard")
+                RPText(title: RiderCards.label(card), detail: main ? "Carte principale" : "Expire en \(String(format: "%02d", card.i("exp_month")))/\(card.i("exp_year") % 100)")
+                Image(systemName: main ? "checkmark" : "chevron.right").font(.system(size: main ? 16 : 13, weight: .semibold)).foregroundColor(main ? .white : Theme.muted)
+            }.frame(minHeight: 64).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+    }
+
+    private var history: some View {
+        let items = payments.a("items")
+        return VStack(alignment: .leading, spacing: 10) {
+            RPTitle(text: upperFirst(payments.s("month")), side: "\(euro(payments.d("monthTotal"))) de courses")
+            RPBox {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                    if i > 0 { RPLine() }
+                    let back = item.s("kind") == "refund"
+                    HStack(spacing: 12) {
+                        RPIcon(icon: back ? "arrow.uturn.backward" : "car")
+                        RPText(title: shortAddress(item.s("title")), detail: "\(webFormatIso(item.s("at"), "d MMMM")) · \(item.s("method"))")
+                        Text((back ? "+" : "") + euro(item.d("amount"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(back ? Theme.ok : .white)
+                    }.padding(.vertical, 10)
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        do { cards = try await NativeAPI.shared.call("GET", "/rider/cards").a("cards"); error = "" } catch { self.error = error.localizedDescription }
+        if let res = try? await NativeAPI.shared.call("GET", "/riders/me/payments") { payments = res }
+        loading = false
+    }
+    private func add() { error = ""; Task { do { form = try await RiderCards.form() } catch { self.error = error.localizedDescription } } }
+    private func save(_ card: String) { Task { do { try await RiderCards.save(card) } catch { self.error = error.localizedDescription }; await load() } }
+    private func act(_ path: String, _ id: String) { Task { do { _ = try await NativeAPI.shared.call("POST", path, body: ["cardId": id]) } catch { self.error = error.localizedDescription }; await load() } }
+}
+
+// MARK: - Solde à régulariser
+
+struct DebtsView: View {
+    @State private var view: JSON = [:]
+    @State private var loading = true
+    @State private var error = ""
+    @State private var form: PayForm?
+    @State private var paying = false
+    @State private var contest = false
+
+    var body: some View {
+        let debts = view.a("debts")
+        let due = debts.filter { $0.d("dueCents") > 0 }
+        let paid = debts.filter { $0.s("status") == "settled" }
+        return Screen("Solde à régulariser") {
+            if loading { ProgressView().frame(maxWidth: .infinity) }
+            if !loading && error.isEmpty && due.isEmpty {
+                RPHero(icon: "checkmark", title: "Tout est réglé", text: "Vous n’avez rien à payer.", filled: true) { RPButton(title: "Commander une course") { RiderFlow.shared.order(nil) } }
+            }
+            if !due.isEmpty {
+                steps(due)
+                RPBox { RPLink(icon: "questionmark.circle", title: "Ce montant me paraît faux", square: false) { contest = true } }
+            }
+            ErrorText(message: error)
+            if !paid.isEmpty {
+                RPTitle(text: "Déjà réglé")
+                RPBox {
+                    ForEach(Array(paid.enumerated()), id: \.offset) { i, d in
+                        if i > 0 { RPLine() }
+                        HStack(spacing: 12) {
+                            RPIcon(icon: "checkmark")
+                            RPText(title: reason(d), detail: d.s("settledAt").isEmpty ? "Payé" : "Payé le \(webFormatIso(d.s("settledAt"), "d MMMM"))")
+                            Text(euro(d.d("repaidCents") / 100)).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+                        }.padding(.vertical, 10)
+                    }
+                }
+            }
+        }
+        .sheet(item: $form) { f in PaySheet(form: f) { _ in finish(f.session) } }
+        .sheet(isPresented: $contest) { NavigationView { HelpDeskView(topic: "Un paiement", about: due.first.map { reason($0) } ?? "", draft: "Ce montant me paraît faux : ") } }
+        .onAppear { load() }
+    }
+
+    private func reason(_ d: JSON) -> String { d.s("label", "Frais").replacingOccurrences(of: " impayés", with: "") }
+
+    private func steps(_ due: [JSON]) -> some View {
+        let total = due.reduce(0.0) { $0 + $1.d("dueCents") } / 100
+        return RPPanel {
+            Text("Reste à payer").font(.system(size: 13)).foregroundColor(Theme.muted)
+            Text(euro(total)).font(.system(size: 40, weight: .bold)).foregroundColor(.white).padding(.bottom, 6)
+            ForEach(Array(due.enumerated()), id: \.offset) { _, d in
+                RPStep(mark: "✓", tint: Theme.ok, title: "Course du \(webFormatIso(d.s("createdAt"), "d MMMM"))", detail: detail(d))
+                RPStep(mark: "!", tint: Theme.danger, title: "Paiement non passé", detail: "Ce montant n’a pas pu être prélevé")
+            }
+            RPStep(mark: "3", title: "Régler le montant", detail: "Puis vous pouvez commander de nouveau")
+            RPButton(title: "Payer \(euro(total))", busy: paying) { pay() }.padding(.top, 6)
+        }
+    }
+
+    private func detail(_ d: JSON) -> String {
+        var text = "\(reason(d)) : \(euro(d.d("advancedCents") / 100))"
+        if d.d("feeCents") > 0 { text += " · frais de régularisation : \(euro(d.d("feeCents") / 100))" }
+        if d.d("repaidCents") > 0 { text += " · déjà payé : \(euro(d.d("repaidCents") / 100))" }
+        return text
+    }
+
+    private func load() {
+        Task {
+            do { view = try await NativeAPI.shared.call("GET", "/riders/me/debts"); error = "" }
+            catch { self.error = error.localizedDescription }
+            loading = false
+        }
+    }
+
+    private func pay() {
+        paying = true; error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("POST", "/riders/me/debts/checkout", body: ["inApp": true, "origin": "https://strasdrive.fr"])
+                form = try PayForm(title: "Solde à régulariser", button: "Payer \(euro(res.d("amountCents") / 100))", type: "checkout", from: res)
+            } catch { self.error = error.localizedDescription }
+            paying = false
+        }
+    }
+
+    private func finish(_ id: String) {
+        Task {
+            _ = try? await NativeAPI.shared.call("GET", "/riders/me/debts/checkout?session_id=\(id)&hosted=1")
+            load()
+        }
+    }
+}
+
+// MARK: - Assistance
+
+/// Page « Assistance » du menu.
+struct SupportView: View { var body: some View { HelpDeskView() } }
+
+/// Choisir son problème, la course concernée, puis écrire. Avec « about » ou « topic », la demande s'ouvre directement.
+struct HelpDeskView: View {
+    var topic: String = ""
+    var about: String = ""
+    var draft: String = ""
+    @Environment(\.presentationMode) private var presentation
+    @State private var rows: [JSON] = []
+    @State private var rides: [JSON] = []
+    @State private var loading = true
+    @State private var step = Step.home
+    @State private var subject = ""
+    @State private var rideText = ""
+    @State private var openId = ""
+    @State private var text = ""
+    @State private var sending = false
+    @State private var error = ""
+    @State private var ready = false
+    private enum Step { case home, ride, write, thread }
+    private let topics = [("Une course", "Trajet, chauffeur", "car"), ("Un paiement", "Prix, reçu, carte", "creditcard"), ("Objet oublié", "Dans la voiture", "bag"), ("Mon compte", "Profil, connexion", "person")]
+
+    var body: some View {
+        Screen(step == .home ? "Assistance" : step == .thread ? "Votre demande" : subject, onClose: { close() }) {
+            switch step {
+            case .home: home
+            case .ride: chooseRide
+            case .write: write
+            case .thread: thread
+            }
+            ErrorText(message: error)
+        }
+        .task {
+            if !ready {
+                ready = true
+                if !topic.isEmpty || !about.isEmpty { subject = topic.isEmpty ? "Une course" : topic; rideText = about; text = draft; step = .write }
+            }
+            await load()
+        }
+        // Réponse de l'assistance : la conversation ouverte se met à jour toute seule.
+        .task(id: openId) {
+            while !Task.isCancelled && !openId.isEmpty {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                if !Task.isCancelled { await load() }
+            }
+        }
+    }
+
+    private func close() {
+        let direct = !topic.isEmpty || !about.isEmpty
+        if step == .home || (direct && step == .write) { presentation.wrappedValue.dismiss(); return }
+        step = .home; openId = ""; text = ""; error = ""; rideText = ""
+    }
+
+    private func rideLabel(_ ride: JSON) -> String { "\(shortAddress(ride.o("dropoff").s("address"))), \(webFormatIso(rideAt(ride), "d MMMM"))" }
+
+    @ViewBuilder private var home: some View {
+        if let last = rides.first {
+            Button { subject = "Une course"; rideText = rideLabel(last); step = .write } label: {
+                HStack(spacing: 13) {
+                    RPDate(iso: rideAt(last))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Un souci avec cette course ?").font(.system(size: 13)).foregroundColor(Theme.muted)
+                        Text("\(shortAddress(last.o("dropoff").s("address"))) · \(ridePrice(last))").font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
+                }
+                .padding(13).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x1A1A1D)))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            }.buttonStyle(TapStyle())
+        }
+        RPTitle(text: "Comment peut-on vous aider ?")
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            ForEach(topics, id: \.0) { item in tile(item) }
+        }
+        RPTitle(text: "Mes messages")
+        RPBox {
+            if loading && rows.isEmpty { RPEmpty(text: "Chargement…") }
+            else if rows.isEmpty { RPEmpty(text: "Aucun message pour le moment.") }
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                if i > 0 { RPLine() }
+                threadRow(row)
+            }
+        }
+        Text("Pour une urgence, appelez le 17, le 15 ou le 112.").font(.system(size: 13.5)).foregroundColor(Theme.muted)
+    }
+
+    private func tile(_ item: (String, String, String)) -> some View {
+        Button {
+            subject = item.0; rideText = ""; text = ""
+            step = item.0 != "Mon compte" && !rides.isEmpty ? .ride : .write
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: item.2).font(.system(size: 22)).foregroundColor(.white)
+                Spacer(minLength: 14)
+                Text(item.0).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                Text(item.1).font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1)
+            }
+            .padding(15).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+            .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        }.buttonStyle(TapStyle())
+    }
+
+    private func threadRow(_ row: JSON) -> some View {
+        let last = row.a("messages").last ?? [:]
+        let answered = last.s("from") == "admin", closed = row.s("status") == "resolved"
+        return Button { openId = row.s("id"); text = ""; step = .thread } label: {
+            HStack(spacing: 12) {
+                RPIcon(icon: "bubble.left")
+                RPText(title: row.s("subject", "Demande"), detail: "\(answered ? "Assistance" : "Vous") : \(last.s("text"))")
+                Text(closed ? "Terminé" : answered ? "Répondu" : "En attente").font(.system(size: 13, weight: .semibold)).foregroundColor(closed ? Theme.muted : answered ? Theme.ok : Theme.warning)
+            }.padding(.vertical, 10).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+    }
+
+    @ViewBuilder private var chooseRide: some View {
+        RPTitle(text: "Quelle course ?")
+        RPBox {
+            ForEach(Array(rides.prefix(10).enumerated()), id: \.offset) { _, ride in
+                Button { rideText = rideLabel(ride); step = .write } label: {
+                    HStack(spacing: 12) {
+                        RPDate(iso: rideAt(ride))
+                        RPText(title: "\(shortAddress(ride.o("dropoff").s("address"))) · \(ridePrice(ride))", detail: webFormatIso(rideAt(ride), "HH:mm") + (ride.o("driver").s("name").isEmpty ? "" : " · avec \(ride.o("driver").s("name"))"))
+                    }.padding(.vertical, 9).contentShape(Rectangle())
+                }.buttonStyle(TapStyle())
+                RPLine()
+            }
+            RPLink(icon: "ellipsis", title: "Une autre course, ou aucune", square: false) { rideText = ""; step = .write }
+        }
+    }
+
+    @ViewBuilder private var write: some View {
+        if !rideText.isEmpty { Label(rideText, systemImage: "car").font(.system(size: 14)).foregroundColor(Theme.muted) }
+        bubble(subject == "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. Nous demandons à votre chauffeur." : "Expliquez-nous ce qui s’est passé. Nous vous répondons ici.", "Assistance StrasDrive", mine: false)
+        composer
+    }
+
+    @ViewBuilder private var thread: some View {
+        let row = rows.first { $0.s("id") == openId } ?? [:]
+        Text(row.s("subject")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.muted)
+        ForEach(Array(row.a("messages").enumerated()), id: \.offset) { _, m in
+            let admin = m.s("from") == "admin"
+            bubble(m.s("text"), (admin ? "Assistance · " : "") + webFormatIso(m.s("createdAt"), "d MMM, HH:mm"), mine: !admin)
+        }
+        composer
+    }
+
+    private func bubble(_ text: String, _ note: String, mine: Bool) -> some View {
+        HStack {
+            if mine { Spacer(minLength: 50) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(text).font(.system(size: 15.5)).foregroundColor(mine ? .black : .white)
+                Text(note).font(.system(size: 11.5)).foregroundColor(mine ? Color(sd: 0x55585F) : Theme.muted)
+            }
+            .padding(.horizontal, 15).padding(.vertical, 11).background(RoundedRectangle(cornerRadius: 20).fill(mine ? Color.white : Color(sd: 0x1F1F23)))
+            if !mine { Spacer(minLength: 50) }
+        }
+    }
+
+    private var composer: some View {
+        let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(alignment: .bottom, spacing: 9) {
+            ZStack(alignment: .topLeading) {
+                if text.isEmpty { Text("Votre message").foregroundColor(Theme.muted).padding(.top, 11).padding(.leading, 6) }
+                DarkEditor(text: $text).frame(minHeight: 44, maxHeight: 130)
+            }.font(.system(size: 16)).padding(.leading, 8)
+            RPRound(icon: "arrow.up", white: true, label: "Envoyer") { send() }.disabled(empty || sending).opacity(empty || sending ? 0.5 : 1)
+        }
+        .padding(6).background(RoundedRectangle(cornerRadius: 26).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 26).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+
+    private func load() async {
+        do {
+            let res = try await NativeAPI.shared.call("GET", "/users/me/support?page=0")
+            rows = res.a("requests").isEmpty ? res.a("threads") : res.a("requests")
+        } catch { self.error = error.localizedDescription }
+        loading = false
+        if rides.isEmpty, let res = try? await NativeAPI.shared.call("GET", "/rides?view=rider&limit=10") {
+            rides = res.a("rides").filter { ["completed", "cancelled"].contains($0.s("status")) }
+        }
+    }
+
+    private func send() {
+        let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty, !sending else { return }
+        var body: JSON = ["text": message]
+        if step == .thread { body["id"] = openId } else { body["subject"] = rideText.isEmpty ? subject : "\(subject) — \(rideText)" }
+        sending = true; error = ""
+        Task {
+            do {
+                let res = try await NativeAPI.shared.call("POST", "/users/me/support", body: body)
+                text = ""
+                await load()
+                if !res.o("thread").s("id").isEmpty { openId = res.o("thread").s("id"); step = .thread }
+            } catch { self.error = error.localizedDescription }
+            sending = false
+        }
+    }
+}
+
+/// Zone de texte sur fond noir : UITextView n'a pas de fond transparent avant iOS 16 avec TextEditor.
+struct DarkEditor: UIViewRepresentable {
+    @Binding var text: String
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.backgroundColor = .clear; view.textColor = .white; view.tintColor = .white
+        view.font = .systemFont(ofSize: 16); view.keyboardAppearance = .dark
+        view.delegate = context.coordinator
+        return view
+    }
+    func updateUIView(_ view: UITextView, context: Context) { if view.text != text { view.text = text } }
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    final class Coordinator: NSObject, UITextViewDelegate {
+        private let parent: DarkEditor
+        init(_ parent: DarkEditor) { self.parent = parent }
+        func textViewDidChange(_ view: UITextView) { parent.text = view.text }
+    }
+}
+
+// MARK: - Mes données
+
+struct PrivacyView: View {
+    @EnvironmentObject var session: Session
+    @Environment(\.scenePhase) private var phase
+    @State private var states: [String: Int] = [:] // 0 à demander, 1 autorisé, 2 refusé
+    @State private var push: String?
+    @State private var closing = false
+    @State private var exporting = false
+    @State private var saved = false
+    @State private var error = ""
+
+    var body: some View {
+        Screen("Mes données") {
+            RPTitle(text: "Autorisations")
+            HStack(spacing: 9) {
+                permission("location", "Position", "location")
+                permission("notifications", "Notifications", "bell")
+                permission("camera", "Appareil photo", "camera")
+            }
+            RPTitle(text: "Ce que nous gardons")
+            RPBox {
+                RPLink(icon: "person", title: "Mon profil", detail: "Nom, téléphone, e-mail") { push = "account" }
+                RPLine()
+                RPLink(icon: "car", title: "Mes courses", detail: "Trajets, dates et prix") { push = "rides" }
+                RPLine()
+                RPLink(icon: "creditcard", title: "Mes paiements", detail: "Jamais votre numéro de carte") { push = "wallet" }
+                RPLine()
+                RPLink(icon: "bubble.left", title: "Mes messages", detail: "Chauffeurs et assistance") { push = "support" }
+            }
+            RPTitle(text: "Ce que vous pouvez faire")
+            RPBox {
+                RPLink(icon: "doc.text", title: "Politique de confidentialité", detail: "Ce que nous en faisons") { AppPage.open("https://strasdrive.fr/privacy") }
+                RPLine()
+                RPLink(icon: "square.and.arrow.down", title: "Télécharger mes données", detail: exporting ? "Préparation du fichier…" : "Un fichier à garder") { exportData() }.disabled(exporting)
+                RPLine()
+                RPLink(icon: "trash", title: "Supprimer mon compte", detail: "Définitif", danger: true) { closing = true }
+            }
+            ErrorText(message: error)
+        }
+        .background(links)
+        .onAppear { refresh() }
+        .onChange(of: phase) { if $0 == .active { refresh() } }
+        .sheet(isPresented: $closing) { CloseAccountView(saved: $saved, exportData: exportData, exporting: exporting).environmentObject(session) }
+    }
+
+    private var links: some View {
+        ZStack {
+            NavigationLink(destination: RiderAccountView(), tag: "account", selection: $push) { EmptyView() }
+            NavigationLink(destination: RiderRidesView(), tag: "rides", selection: $push) { EmptyView() }
+            NavigationLink(destination: RiderWalletView(), tag: "wallet", selection: $push) { EmptyView() }
+            NavigationLink(destination: SupportView(), tag: "support", selection: $push) { EmptyView() }
+        }.hidden()
+    }
+
+    private func permission(_ key: String, _ name: String, _ icon: String) -> some View {
+        let state = states[key] ?? 0
+        return Button { ask(key, state) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 20)).foregroundColor(.white).frame(height: 24)
+                Text(name).font(.system(size: 13, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.75)
+                Text(state == 1 ? "Autorisé" : state == 2 ? "Refusé" : "À demander").font(.system(size: 13)).foregroundColor(state == 1 ? Theme.ok : Theme.muted)
+            }
+            .padding(.vertical, 13).padding(.horizontal, 4).frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x1A1A1D))).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        }.buttonStyle(TapStyle())
+    }
+
+    private func refresh() {
+        let place = CLLocationManager().authorizationStatus
+        states["location"] = place == .notDetermined ? 0 : (place == .denied || place == .restricted ? 2 : 1)
+        let camera = AVCaptureDevice.authorizationStatus(for: .video)
+        states["camera"] = camera == .notDetermined ? 0 : (camera == .authorized ? 1 : 2)
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            let value = status == .notDetermined ? 0 : (status == .denied ? 2 : 1)
+            DispatchQueue.main.async { states["notifications"] = value }
+        }
+    }
+
+    /// Première fois : la demande d'iOS. Ensuite, seul l'écran Réglages permet de changer.
+    private func ask(_ key: String, _ state: Int) {
+        guard state == 0 else {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            return
+        }
+        switch key {
+        case "location": NativeLocation.shared.start(background: false)
+        case "camera": AVCaptureDevice.requestAccess(for: .video) { _ in DispatchQueue.main.async { refresh() } }
+        default: UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in DispatchQueue.main.async { refresh() } }
+        }
+    }
+
+    private func exportData() {
+        exporting = true; error = ""
+        Task {
+            do {
+                var result: JSON = [:]
+                let keys = ["rides", "walletTransactions", "supportRequests"]
+                var collections: [String: [Any]] = [:]
+                var seen: [String: Set<String>] = [:]
+                for key in keys { collections[key] = []; seen[key] = [] }
+                var page = 0
+                while true {
+                    var path = "/users/me/export?page=\(page)"
+                    if let at = result["exportedAt"] as? String { path += "&until=" + (at.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? at) }
+                    let data = try await NativeAPI.shared.call("GET", path)
+                    if result.isEmpty { result = data }
+                    for key in keys {
+                        for row in data.a(key) {
+                            let id = row.s("id")
+                            if !id.isEmpty { if seen[key]?.contains(id) == true { continue }; seen[key]?.insert(id) }
+                            collections[key]?.append(row)
+                        }
+                    }
+                    if !data.o("pagination").b("hasMore") || page > 400 { break }
+                    page += 1
+                }
+                for (k, v) in collections { result[k] = v }
+                result.removeValue(forKey: "pagination")
+                let file = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("strasdrive-mes-donnees.json")
+                try file.write(to: url)
+                saved = true
+                presentShare([url])
+            } catch { self.error = error.localizedDescription }
+            exporting = false
+        }
+    }
+}
+
+/// Avant de supprimer : ce qui bloque, ce qui part, et une dernière chance de garder ses données.
+struct CloseAccountView: View {
+    @EnvironmentObject var session: Session
+    @Environment(\.presentationMode) private var presentation
+    @Binding var saved: Bool
+    let exportData: () -> Void
+    let exporting: Bool
+    @State private var checked = false
+    @State private var debt = false
+    @State private var riding = false
+    @State private var plans = 0
+    @State private var confirm = false
+    @State private var working = false
+    @State private var error = ""
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        RPPanel {
+                            Text("Avant de partir").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(.bottom, 4)
+                            if checked { checks } else { RPEmpty(text: "Vérification…") }
+                            if !saved { RPButton(title: "Télécharger mes données", icon: "square.and.arrow.down", white: false, busy: exporting) { exportData() }.padding(.top, 6) }
+                        }
+                        RPTitle(text: "Ce qui sera supprimé")
+                        RPBox {
+                            Text("Profil, photo, cartes, favori et messages").font(.system(size: 15)).foregroundColor(.white).padding(.vertical, 14)
+                            RPLine()
+                            Text("Si vous avez déjà payé une course, le montant et la date restent dans nos comptes, sans votre nom.").font(.system(size: 15)).foregroundColor(.white).padding(.vertical, 14)
+                        }
+                        ErrorText(message: error)
+                        Button { confirm = true } label: { if working { ProgressView().tint(.white) } else { Text("Supprimer mon compte") } }
+                            .buttonStyle(GoldButtonStyle(filled: true, danger: true)).disabled(blocked).opacity(blocked ? 0.5 : 1)
+                        Button { presentation.wrappedValue.dismiss() } label: { Text("Garder mon compte").font(.system(size: 15.5, weight: .semibold)).foregroundColor(Theme.muted).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(TapStyle())
+                    }.padding(16)
+                }
+            }.sheetBar("Supprimer mon compte") { presentation.wrappedValue.dismiss() }
+        }
+        .preferredColorScheme(.dark)
+        .task { await check() }
+        .alert(isPresented: $confirm) {
+            Alert(title: Text("Supprimer le compte ?"), message: Text("C’est définitif."), primaryButton: .destructive(Text("Supprimer")) { delete() }, secondaryButton: .cancel(Text("Garder")))
+        }
+    }
+
+    private var blocked: Bool { !checked || debt || riding || working }
+
+    private var checks: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            RPStep(mark: debt ? "!" : "✓", tint: debt ? Theme.danger : Theme.ok, title: debt ? "Un montant reste à payer" : "Rien à payer", detail: debt ? "Réglez-le avant de supprimer le compte" : "Votre solde est réglé")
+            RPStep(mark: riding ? "!" : "✓", tint: riding ? Theme.danger : Theme.ok, title: riding ? "Une course est en cours" : "Aucune course en cours", detail: plans == 0 ? "Et aucune réservation à venir" : plans == 1 ? "1 réservation sera annulée" : "\(plans) réservations seront annulées")
+            RPStep(mark: saved ? "✓" : "!", tint: saved ? Theme.ok : Theme.danger, title: saved ? "Données téléchargées" : "Données non téléchargées", detail: saved ? "Le fichier est prêt" : "Vous ne pourrez plus les récupérer")
+        }
+    }
+
+    private func check() async {
+        if let res = try? await NativeAPI.shared.call("GET", "/riders/me/debts") { debt = res.a("debts").contains { $0.d("dueCents") > 0 } }
+        if let res = try? await NativeAPI.shared.call("GET", "/rides/active?view=rider") { riding = res.has("ride") }
+        if let res = try? await NativeAPI.shared.call("GET", "/riders/me/scheduled-requests") { plans = res.a("requests").filter { $0.s("kind") == "transport" }.count }
+        checked = true
+    }
+
+    private func delete() {
+        working = true; error = ""
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/users/me/deletion-request", body: [:])
+                presentation.wrappedValue.dismiss()
+                session.signOut()
+            } catch { self.error = error.localizedDescription }
+            working = false
         }
     }
 }
