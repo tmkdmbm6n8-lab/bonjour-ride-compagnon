@@ -120,8 +120,8 @@ class RiderModel {
                 ride = null
                 loadCompleted(old.s("id"))
             }
-            loaded = true
-        } catch (_: Exception) { loaded = true }
+            loaded = true; StartupCover.finish()
+        } catch (_: Exception) { loaded = true; StartupCover.finish() }
     }
 
     private suspend fun loadCompleted(id: String) {

@@ -236,8 +236,8 @@ object NativeGuidance {
         // Position GPS pas encore prête : on réessaie (jusqu'à ~30 s).
         if (NativeLocation.last == null) {
             NativeLocation.start(background = true)
-            if (attempt < 30) AppScope.launch { delay(1000); autoBegin(ride, attempt + 1, report) }
-            else report("Position GPS indisponible. Activez la localisation.")
+            if (attempt < 120) AppScope.launch { delay(250); autoBegin(ride, attempt + 1, report) }
+            else { StartupCover.finish(); report("Position GPS indisponible. Activez la localisation.") }
             return
         }
         begin(ride) { message -> if (message != null) report(message) }
@@ -249,6 +249,8 @@ object NativeGuidance {
         if (active) { completion(null); return }
         if (NativeLocation.last == null) { completion("Position GPS indisponible. Activez la localisation."); return }
         if (!MapboxNavigationApp.isSetup()) { completion("Guidage indisponible sur cet appareil."); return }
+        StartupCover.show(0.6f)
+        StartupCover.advance(0.8f)
         val m = GuidanceModel(ride)
         m.onEnd = {
             // Course terminée ou annulée : on ne la rouvre plus automatiquement.
@@ -268,11 +270,15 @@ object NativeGuidance {
         model?.stopPolling()
         model = null
         active = false
+        StartupCover.finish()
         done?.invoke(message)
     }
 
     fun started() {
         AppLog.log("guidage : écran affiché")
+        StartupCover.advance(0.9f)
+        // La carte termine le chargement dès qu'elle est visible ; au pire deux secondes plus tard.
+        AppScope.launch { delay(2000); StartupCover.finish() }
         val done = pendingCompletion; pendingCompletion = null
         done?.invoke(null)
     }
@@ -457,6 +463,7 @@ class NavEngine(private val context: Context) {
             override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector) = false
             override fun onMoveEnd(detector: com.mapbox.android.gestures.MoveGestureDetector) {}
         })
+        map.mapboxMap.subscribeMapLoaded { StartupCover.finish() }
         map.mapboxMap.subscribeStyleLoaded { map.mapboxMap.style?.let { s -> routeLineApi.getRouteDrawData { v -> routeLineView.renderRouteDrawData(s, v) } } }
         startCamera()
     }

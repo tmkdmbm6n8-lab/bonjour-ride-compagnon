@@ -1454,7 +1454,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                                 let themed = self.themeNavigationUI()
                                 if (themed && self.themeTicks >= 6) || self.themeTicks >= 40 {
                                     self.themeRevealed = true
+                                    // La carte apparaît sous l'écran de chargement, qui s'efface ensuite.
                                     UIView.animate(withDuration: 0.2) { self.navigationController?.view.alpha = 1 }
+                                    StartupCover.shared.finish()
                                 }
                             } else if self.themeTicks % 8 == 0 {
                                 self.themeNavigationUI()

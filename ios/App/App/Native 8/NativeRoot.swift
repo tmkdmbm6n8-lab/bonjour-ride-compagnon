@@ -14,10 +14,7 @@ struct NativeRootView: View {
             Theme.bg.ignoresSafeArea()
             switch session.phase {
             case .loading:
-                VStack(spacing: 14) {
-                    Text("StrasDrive").font(.system(size: 36, weight: .bold)).foregroundColor(Theme.gold)
-                    ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Theme.gold))
-                }
+                StartupRoadView(progress: StartupCover.shared.progress)
             case .signedOut:
                 AuthRootView()
             case .signedIn:
@@ -38,7 +35,16 @@ struct NativeRootView: View {
         .environmentObject(session)
         .preferredColorScheme(.dark)
         .accentColor(Theme.gold)
-        .onAppear { Task { await session.bootstrap() } }
+        .onAppear {
+            Task {
+                StartupCover.shared.advance(to: 0.35)
+                await session.bootstrap()
+                // Les espaces client et chauffeur terminent le chargement eux-mêmes, une fois la course connue.
+                let driving = session.driverMode && session.canDrive
+                if session.phase != .signedIn || (session.user.b("fleetManager") && !driving) { StartupCover.shared.finish() }
+                else { StartupCover.shared.advance(to: 0.55) }
+            }
+        }
     }
 }
 

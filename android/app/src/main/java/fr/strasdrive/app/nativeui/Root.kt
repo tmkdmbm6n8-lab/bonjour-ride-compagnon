@@ -37,21 +37,22 @@ import kotlinx.coroutines.launch
 fun NativeRootView() {
     LaunchedEffect(Unit) {
         Session.start()
+        StartupCover.advance(0.35f)
         Session.bootstrap()
+        // Les espaces client et chauffeur terminent le chargement eux-mêmes, une fois la course connue.
+        if (Session.phase != Session.Phase.SIGNED_IN || (Session.user.b("fleetManager") && !(Session.driverMode && Session.canDrive))) StartupCover.finish()
+        else StartupCover.advance(0.55f)
     }
     // Espace chauffeur (palette chaude) ou espace client (palette bleu nuit), comme sur le site.
     Theme.driver = Session.phase == Session.Phase.SIGNED_IN && Session.driverMode && Session.canDrive
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         when (Session.phase) {
-            Session.Phase.LOADING -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("StrasDrive", style = txt(36f, FontWeight.Bold, Theme.gold))
-                Gap(14)
-                Spinner()
-            }
+            Session.Phase.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
             Session.Phase.SIGNED_OUT -> Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) { AuthRootView() }
             Session.Phase.SIGNED_IN -> SignedInView()
         }
         if (VolumeCombo.openLogs) AppLogSheet { VolumeCombo.openLogs = false }
+        StartupOverlay()
     }
 }
 

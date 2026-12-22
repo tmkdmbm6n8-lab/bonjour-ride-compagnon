@@ -140,6 +140,8 @@ class DriverModel {
             var profileAt = 0L
             while (isActive) {
                 refreshRide()
+                // Course en cours : le chargement reste affiché jusqu'à la carte du guidage, sans passer par l'accueil.
+                if (tick == 0) { if (ride?.s("status") in listOf("accepted", "arrived", "in_progress")) StartupCover.advance(0.7f) else StartupCover.finish() }
                 // Profil, solde et gains : toutes les 5 s sans canal temps réel, toutes les 2 min avec.
                 val now = System.currentTimeMillis()
                 if (now - profileAt >= (if (NativeLive.ready) 120_000L else 5_000L)) { profileAt = now; refreshProfile() }

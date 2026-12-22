@@ -16,7 +16,7 @@ struct MapPin: Identifiable {
 final class RiderModel: ObservableObject {
     @Published var ride: JSON?
     @Published var completed: JSON?
-    @Published var loaded = false
+    @Published var loaded = false { didSet { if loaded && !oldValue { StartupCover.shared.finish() } } }
     @Published var unread = 0
     @Published var lastMessage: JSON?
     var chatOpen = false

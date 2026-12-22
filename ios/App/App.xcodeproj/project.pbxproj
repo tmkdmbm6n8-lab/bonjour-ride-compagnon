@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0BF1EE8730D00D2F00A8BB67 /* NativeStartup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF1EE8630D00D2F00A8BB67 /* NativeStartup.swift */; };
 		0BF1EE8230D00D2F00A8BB67 /* NativeCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF1EE8130D00D2F00A8BB67 /* NativeCall.swift */; };
 		0BF1EE8530D00D2F00A8BB67 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 0BF1EE8430D00D2F00A8BB67 /* WebRTC */; };
 		0B18578B30BA2C4F000FC265 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B18578A30BA2C4F000FC265 /* WidgetKit.framework */; };
@@ -69,6 +70,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0BF1EE8630D00D2F00A8BB67 /* NativeStartup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeStartup.swift; sourceTree = "<group>"; };
 		0BF1EE8130D00D2F00A8BB67 /* NativeCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCall.swift; sourceTree = "<group>"; };
 		0B18578830BA2C4F000FC265 /* StrasDriveLiveActivityExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StrasDriveLiveActivityExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B18578A30BA2C4F000FC265 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
@@ -165,6 +167,7 @@
 			children = (
 				0BE17E1430D00D2F00A8BB67 /* NativeAuthViews.swift */,
 				0BF1EE8130D00D2F00A8BB67 /* NativeCall.swift */,
+				0BF1EE8630D00D2F00A8BB67 /* NativeStartup.swift */,
 				0BE17E1530D00D2F00A8BB67 /* NativeCore.swift */,
 				0BE17E1630D00D2F00A8BB67 /* NativeDriverHome.swift */,
 				0BE17E1730D00D2F00A8BB67 /* NativeDriverViews.swift */,
@@ -367,6 +370,7 @@
 				0BE17E2330D00D2F00A8BB67 /* NativeDriverHome.swift in Sources */,
 				0BE17E2430D00D2F00A8BB67 /* NativeAuthViews.swift in Sources */,
 				0BF1EE8230D00D2F00A8BB67 /* NativeCall.swift in Sources */,
+				0BF1EE8730D00D2F00A8BB67 /* NativeStartup.swift in Sources */,
 				0BE17E2530D00D2F00A8BB67 /* NativeCore.swift in Sources */,
 				0BE17E2630D00D2F00A8BB67 /* NativeExtraViews.swift in Sources */,
 				0BE17E2730D00D2F00A8BB67 /* NativeSound.swift in Sources */,

@@ -65,6 +65,11 @@ final class DriverModel: ObservableObject {
             var profileAt = Date.distantPast
             while !Task.isCancelled {
                 await refreshRide()
+                // Course en cours : le chargement reste affiché jusqu'à la carte du guidage, sans passer par l'accueil.
+                if tick == 0 {
+                    if ["accepted", "arrived", "in_progress"].contains(ride?.s("status") ?? "") { StartupCover.shared.advance(to: 0.7) }
+                    else { StartupCover.shared.finish() }
+                }
                 // Profil, solde et gains : toutes les 5 s sans canal temps réel, toutes les 2 min avec.
                 if Date().timeIntervalSince(profileAt) >= (NativeLive.shared.ready ? 120 : 5) {
                     profileAt = Date()

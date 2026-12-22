@@ -803,15 +803,16 @@ final class NativeGuidance {
         let id = ride.s("id")
         guard !active, !id.isEmpty, !closedRides.contains(id),
               ["accepted", "arrived", "in_progress"].contains(ride.s("status")) else { return }
-        // Position GPS ou module de navigation pas encore prêts : on réessaie (jusqu'à ~30 s).
+        // Position GPS ou module de navigation pas encore prêts : on réessaie quatre fois par seconde (jusqu'à ~30 s).
         if NativeLocation.shared.last == nil || plugin == nil || bridgeVC == nil {
             NativeLocation.shared.start(background: true)
-            if attempt < 30 {
+            if attempt < 120 {
                 Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    try? await Task.sleep(nanoseconds: 250_000_000)
                     self?.autoBegin(ride: ride, attempt: attempt + 1, report: report)
                 }
             } else {
+                StartupCover.shared.finish()
                 report(plugin == nil ? "Module de guidage non chargé." : "Position GPS indisponible. Activez la localisation.")
             }
             return
@@ -829,6 +830,9 @@ final class NativeGuidance {
         guard let plugin = plugin, bridgeVC != nil else { completion("Guidage indisponible sur cet appareil."); return }
         guard let here = NativeLocation.shared.last else { completion("Position GPS indisponible. Activez la localisation."); return }
         active = true
+        // Cache la fiche de secours, la page web et l'écran noir pendant que la carte se prépare.
+        StartupCover.shared.show(from: 0.6)
+        StartupCover.shared.advance(to: 0.8)
         StrasDriveNavigationPlugin.nativeControlled = false
         let model = GuidanceModel(ride: ride)
         self.model = model
@@ -878,6 +882,7 @@ final class NativeGuidance {
                 Task { @MainActor in
                     StrasDriveNavigationPlugin.nativeControlled = true
                     self?.showOverlay(window: window)
+                    StartupCover.shared.advance(to: 0.9)
                     completion(nil)
                 }
             }
@@ -894,6 +899,7 @@ final class NativeGuidance {
         model?.stopPolling()
         model = nil
         NativeHost.backToNative()
+        StartupCover.shared.finish()
         completion(message)
     }
 
