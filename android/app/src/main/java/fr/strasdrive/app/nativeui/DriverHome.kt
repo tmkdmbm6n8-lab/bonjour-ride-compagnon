@@ -401,10 +401,14 @@ fun DriverIdleView(model: DriverModel) {
                 OnlineStrip(model, statusOpen) { statusOpen = !statusOpen }
             }
         }
+        // Message centré sous la carte du haut : il s'efface seul après 4 s, ou d'un appui.
         if (model.error.isNotEmpty()) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 150.dp, start = 16.dp, end = 16.dp).clip(RoundedCornerShape(12.dp)).background(Theme.card).padding(10.dp)) {
-                ErrorText(model.error)
-            }
+            LaunchedEffect(model.error) { delay(4000); model.error = "" }
+            Box(
+                Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 140.dp, start = 24.dp, end = 24.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Theme.raised).border(1.dp, Theme.danger.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .clickable { model.error = "" }.padding(horizontal = 18.dp, vertical = 12.dp),
+            ) { Text(model.error, style = txt(14f, FontWeight.SemiBold, Color.White), textAlign = TextAlign.Center) }
         }
         when (modal) {
             "idea", "report" -> FeedbackModal(modal!!) { modal = null }

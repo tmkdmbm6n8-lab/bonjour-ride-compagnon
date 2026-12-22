@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -120,6 +121,9 @@ class DriverModel {
     private var lastSent = 0L
     private var lastPoint: Location? = null
     private var lastOfferId = ""
+    private var expiredOffer = ""
+    /** Une même course peut revenir plus tard (nouveau tour) : chaque tour a sa propre clé. */
+    private fun turnKey(o: Json) = o.s("rideId") + "|" + o.s("phase") + "|" + o.s("offerIssuedAt")
     private var stopRing: (() -> Unit)? = null
     private var lastOfferWasMine = false
     private var reservationRing: (() -> Unit)? = null
@@ -228,10 +232,15 @@ class DriverModel {
     }
 
     private suspend fun refreshOffer() {
+        val asked = System.currentTimeMillis()
         val res = try { NativeAPI.call("GET", "/drivers/offers") } catch (e: Exception) {
             AppLog.log("ERREUR lecture des offres : ${e.userMessage()}", "error"); return
         }
-        val next = if (res.present("offer")) res.o("offer") else null
+        // Une réponse (accepter, refuser) est en route : la fenêtre ne bouge pas avant le résultat.
+        if (busy) return
+        // Fin calculée depuis l'envoi de la demande : le compte à rebours n'a jamais de retard sur le serveur.
+        val next = (if (res.present("offer")) res.o("offer") else null)?.takeIf { turnKey(it) != expiredOffer }
+            ?.let { it.copy().put("deadline", asked / 1000.0 + it.i("expiresInSeconds")) }
         if (next != null && next.s("rideId") != lastOfferId) {
             AppLog.log("nouvelle offre reçue : ${next.s("rideId")}")
             lastOfferId = next.s("rideId")
@@ -247,6 +256,16 @@ class DriverModel {
             lastOfferId = ""; lastOfferWasMine = false
         }
         offer = next
+    }
+
+    /** Compte à rebours terminé sans réponse : la fenêtre se ferme tout de suite, sans message. */
+    fun offerExpired(id: String) {
+        val current = offer
+        if (busy || current == null || current.s("rideId") != id) return
+        expiredOffer = turnKey(current)
+        stopRing?.invoke(); stopRing = null
+        lastOfferWasMine = true
+        offer = null
     }
 
     private suspend fun refreshReservation() {
@@ -378,6 +397,12 @@ class DriverModel {
         } catch (e: Exception) {
             error = e.userMessage()
             AppLog.log("action $action refusée : ${e.userMessage()}", "error")
+            if (action == "accept") {
+                // Course prise ou terminée : on ferme la fenêtre ; si elle est encore valable (réseau), elle revient.
+                stopRing?.invoke(); stopRing = null; lastOfferWasMine = true
+                busy = false
+                refreshOffer()
+            }
             false
         } finally { busy = false }
     }
@@ -468,10 +493,18 @@ fun SOSView(onClose: () -> Unit) {
 @Composable
 fun OfferView(model: DriverModel, offer: Json) {
     val scope = rememberCoroutineScope()
-    val left = maxOf(0, offer.i("expiresInSeconds"))
+    val current by rememberUpdatedState(offer)
+    fun secondsLeft() = ceil(current.d("deadline") - System.currentTimeMillis() / 1000.0).toInt().coerceAtLeast(0)
+    val left = remember(offer.s("rideId")) { secondsLeft() }
     var remaining by remember(offer.s("rideId")) { mutableIntStateOf(left) }
     val duration = remember(offer.s("rideId")) { maxOf(1, if (left > 0) left else 45) }
-    LaunchedEffect(offer.s("rideId")) { while (remaining > 0) { delay(1000); remaining-- } }
+    LaunchedEffect(offer.s("rideId")) {
+        while (true) {
+            remaining = secondsLeft()
+            if (remaining == 0) model.offerExpired(current.s("rideId"))
+            delay(500)
+        }
+    }
 
     val goldTitle = rgb(0xFFFFFF); val goldBorder = rgb(0x2F2F33)
     val green = rgb(0x3FBF87)

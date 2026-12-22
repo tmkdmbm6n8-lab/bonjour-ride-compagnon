@@ -33,7 +33,7 @@ export default function DriverIncomingOffer() {
   const isDestination = incoming?.phase === 'destination';
   const isReservation = Boolean(incoming && !incoming.rideId);
   const key = incoming ? `${incoming.rideId || incoming.id}:${incoming.offerIssuedAt || incoming.phase || 'reservation'}` : null;
-  const deadline = incoming ? isReservation ? incoming.deadline : incoming.expiresAt ? Date.parse(incoming.expiresAt) : incoming.receivedAt + Math.max(0, incoming.expiresInSeconds ?? 0) * 1000 : 0;
+  const deadline = incoming ? isReservation ? incoming.deadline : incoming.answerBy || incoming.expiresAt ? Date.parse(incoming.answerBy || incoming.expiresAt) : incoming.receivedAt + Math.max(0, incoming.expiresInSeconds ?? 0) * 1000 : 0;
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
   const duration = isReservation ? RESERVATION_RESPONSE_SECONDS : Math.max(1, incoming?.expiresInSeconds || 45);
 

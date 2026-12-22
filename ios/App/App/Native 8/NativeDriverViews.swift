@@ -33,6 +33,9 @@ final class DriverModel: ObservableObject {
     private var lastSent: Date = .distantPast
     private var lastPoint: CLLocation?
     private var lastOfferId = ""
+    private var expiredOffer = ""
+    /// Une même course peut revenir plus tard (nouveau tour) : chaque tour a sa propre clé.
+    private func turnKey(_ o: JSON) -> String { o.s("rideId") + "|" + o.s("phase") + "|" + o.s("offerIssuedAt") }
     private var stopRing: (() -> Void)?
     private var lastOfferWasMine = false
     private var reservationRing: (() -> Void)?
@@ -154,12 +157,20 @@ final class DriverModel: ObservableObject {
 
     private func refreshOffer() async {
         let res: JSON
+        let asked = Date()
         do { res = try await NativeAPI.shared.call("GET", "/drivers/offers") } catch {
             AppLog.log("ERREUR lecture des offres : \(error.localizedDescription)", level: "error")
             return
         }
         if let n = res["offer"] as? JSON, n.s("rideId") != lastOfferId { AppLog.log("nouvelle offre reçue : \(n.s("rideId"))") }
-        let next = res["offer"] as? JSON
+        // Une réponse (accepter, refuser) est en route : la fenêtre ne bouge pas avant le résultat.
+        if busy { return }
+        var next = res["offer"] as? JSON
+        if let n = next {
+            // Fin calculée depuis l'envoi de la demande : le compte à rebours n'a jamais de retard sur le serveur.
+            next?["deadline"] = asked.addingTimeInterval(Double(n.i("expiresInSeconds"))).timeIntervalSince1970
+            if turnKey(n) == expiredOffer { next = nil }
+        }
         if let n = next, n.s("rideId") != lastOfferId {
             lastOfferId = n.s("rideId")
             stopRing?()
@@ -171,6 +182,15 @@ final class DriverModel: ObservableObject {
             lastOfferId = ""; lastOfferWasMine = false
         }
         offer = next
+    }
+
+    /// Compte à rebours terminé sans réponse : la fenêtre se ferme tout de suite, sans message.
+    func offerExpired(_ id: String) {
+        guard !busy, let current = offer, current.s("rideId") == id else { return }
+        expiredOffer = turnKey(current)
+        stopRing?(); stopRing = nil
+        lastOfferWasMine = true
+        offer = nil
     }
 
     private func refreshReservation() async {
@@ -302,6 +322,12 @@ final class DriverModel: ObservableObject {
         } catch {
             self.error = error.localizedDescription
             AppLog.log("action \(action) refusée : \(error.localizedDescription)", level: "error")
+            if action == "accept" {
+                // Course prise ou terminée : on ferme la fenêtre ; si elle est encore valable (réseau), elle revient.
+                stopRing?(); stopRing = nil; lastOfferWasMine = true
+                busy = false
+                await refreshOffer()
+            }
             return false
         }
     }
@@ -428,7 +454,7 @@ struct OfferView: View {
     let offer: JSON
     @State private var remaining: Int = 0
     @State private var duration: Int = 45
-    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255, opacity: alpha)
@@ -531,12 +557,17 @@ struct OfferView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .onAppear {
-            let left = max(0, offer.i("expiresInSeconds"))
+            let left = secondsLeft
             remaining = left
             duration = max(1, left > 0 ? left : 45)
         }
-        .onReceive(timer) { _ in if remaining > 0 { remaining -= 1 } }
+        .onReceive(timer) { _ in
+            remaining = secondsLeft
+            if remaining == 0 { model.offerExpired(offer.s("rideId")) }
+        }
     }
+
+    private var secondsLeft: Int { max(0, Int((offer.d("deadline") - Date().timeIntervalSince1970).rounded(.up))) }
 
     private func decline() { Task { _ = await model.rideAction(offer.s("rideId"), "decline") } }
 }

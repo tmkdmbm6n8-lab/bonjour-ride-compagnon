@@ -1,7 +1,7 @@
 import { haversineDistance } from "./utils/geo";
 import { canServe } from "./vtc-classes";
 import { tripPrefsAllow } from "./vtc-trip-prefs";
-import { individualOffer, planIndividualWindows } from "./dispatch-windows";
+import { individualOffer, planIndividualWindows, ANSWER_GRACE_SECONDS } from "./dispatch-windows";
 import { compensationDriverAllowed } from "./cancellation-rules";
 
 // Ride dispatch, in three steps:
@@ -127,7 +127,7 @@ export function planDispatch(ride, drivers, now = Date.now(), destinationMatches
       return {
         dispatch_phase: "private",
         offer_driver_id: favorite.user_id,
-        offer_expires_at: iso(now + PRIVATE_OFFER_SECONDS * 1000),
+        offer_expires_at: iso(now + (PRIVATE_OFFER_SECONDS + ANSWER_GRACE_SECONDS) * 1000),
       };
     }
   }
@@ -148,7 +148,7 @@ export function planDispatch(ride, drivers, now = Date.now(), destinationMatches
         offer_driver_id: best.driver.user_id,
         destination_driver_id: best.driver.user_id,
         destination_activation_id: best.driver.destination_mode.activationId,
-        offer_expires_at: iso(now + DESTINATION_OFFER_SECONDS * 1000),
+        offer_expires_at: iso(now + (DESTINATION_OFFER_SECONDS + ANSWER_GRACE_SECONDS) * 1000),
       };
     }
   }

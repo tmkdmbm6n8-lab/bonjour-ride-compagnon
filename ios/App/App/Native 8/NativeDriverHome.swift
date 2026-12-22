@@ -468,6 +468,27 @@ struct DriverIdleView: View {
             .padding(.horizontal, 12).padding(.top, 8)
         }
     }
+    /// Message centré sous la carte du haut : il s'efface seul après 4 s, ou d'un appui.
+    @ViewBuilder private var notice: some View {
+        if !model.error.isEmpty {
+            Button { model.error = "" } label: {
+                Text(model.error).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(Theme.raised).clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.danger.opacity(0.5), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.45), radius: 10, y: 4)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .padding(.horizontal, 24).padding(.top, 12)
+            .transition(.opacity)
+            .task(id: model.error) {
+                let shown = model.error
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if !Task.isCancelled, model.error == shown { model.error = "" }
+            }
+        }
+    }
     private var destinationActive: Bool { model.driver.o("destination").b("active") }
     /// Taille commune des petits boutons ronds (haut et bas de l'accueil).
     static let small: CGFloat = 36
@@ -475,7 +496,7 @@ struct DriverIdleView: View {
     var body: some View {
         ZStack {
             MapPane(pins: [], follow: true, online: model.online, isClient: false).ignoresSafeArea()
-            VStack(spacing: 0) { topCard; debtBanner; Spacer() }
+            VStack(spacing: 0) { topCard; debtBanner; notice; Spacer() }.animation(.easeInOut(duration: 0.25), value: model.error)
             VStack(spacing: 0) {
                 Spacer()
                 HStack(alignment: .bottom) {
@@ -499,9 +520,6 @@ struct DriverIdleView: View {
                 if model.online { onlineStrip.transition(.move(edge: .bottom)).zIndex(1) }
             }
             .animation(.easeInOut(duration: 0.3), value: model.online)
-            if !model.error.isEmpty {
-                VStack { Spacer(); ErrorText(message: model.error).padding(10).background(Theme.card).cornerRadius(12).padding(.bottom, 150) }
-            }
             overlayModal
         }
         .navigationBarHidden(true)

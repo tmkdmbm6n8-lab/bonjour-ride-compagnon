@@ -1,7 +1,7 @@
 import { distanceToPickupKm, approachSecondsFor, profitability } from "./vtc-dispatch";
 import { fareForDriver } from "./driver-ride-fare.server";
 import { favoriteDriverId } from "./private-clients.server";
-import { individualDeadline, individualOffer, individualSecondsLeft } from "./dispatch-windows";
+import { answerDeadline, individualOffer, individualSecondsLeft } from "./dispatch-windows";
 // Sends ride-offer notifications to drivers' phones through Firebase Cloud Messaging (connector gateway).
 import { buildOfferMessage, appDisplayedOffer, isStaleTokenError, isApnsHexToken, APPLE_BUNDLE_ID } from "./vtc-push";
 import {
@@ -364,7 +364,7 @@ export async function pushRideOffer(admin, ride, userIds) {
       const chained = chainedMap.get(row.user_id);
       const driverRide = {
         ...ride,
-        offer_expires_at: individualDeadline(ride, row.user_id),
+        offer_expires_at: answerDeadline(ride, row.user_id),
         fare: driverFare,
         rider_name: riderName,
         rider_rating: riderRating,

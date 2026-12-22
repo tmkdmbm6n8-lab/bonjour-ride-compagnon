@@ -151,7 +151,7 @@ import {
   releaseQueuedForDriver,
   reserveChainedRide,
 } from "./chained-rides.server";
-import { individualDeadline, individualOffer, individualSecondsLeft, nextDispatchDeadline, liveOfferIds } from "./dispatch-windows";
+import { ANSWER_GRACE_SECONDS, answerDeadline, individualDeadline, individualOffer, individualSecondsLeft, nextDispatchDeadline, liveOfferIds } from "./dispatch-windows";
 import { validLiveActivityDeviceId, validLiveActivityReference, validLiveActivityToken } from "./live-activity-offers";
 import {
   pushRideOffer,
@@ -2253,7 +2253,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       r = test.ride;
       me = me || test.driver;
     }
-    if (!r) return { offer: null };
+    // Countdown over on the phone: the grace that follows is only for an answer already on its way.
+    if (!r || individualSecondsLeft(r, uid) <= 0) return { offer: null };
     const offerFare = await fareForDriver(admin, r, uid);
     const approachKm = distanceToPickupKm(r, me),
       approachMeters = Number.isFinite(approachKm) ? Math.round(approachKm * 1350) : null;
@@ -2302,6 +2303,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         surgeMultiplier: r.fare.surgeMultiplier,
         expiresInSeconds: individualSecondsLeft(r, uid),
         expiresAt: individualDeadline(r, uid),
+        answerBy: answerDeadline(r, uid),
         offerIssuedAt: individualOffer(r, uid)?.issuedAt,
         ownClass: driverClass(me),
         lowerClass: isLowerClassRide(me, r.vehicle_type),
@@ -2502,15 +2504,16 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           : null;
       if (individual) {
         // A close driver can accept across the broadcast transition; SQL checks his own deadline at commit.
-        claim = claim.contains("dispatch_windows", { version: 2, offers: { [uid]: individual } });
+        // Another driver refusing at the same moment must not cancel this acceptance: only his own refusal counts.
+        claim = claim.contains("dispatch_windows", { version: 2, offers: { [uid]: individual } }).not("declined", "cs", `{${uid}}`);
       } else {
         claim = claim
           .eq("dispatch_phase", r.dispatch_phase)
           .eq("offer_expires_at", r.offer_expires_at)
           .gt("offer_expires_at", new Date().toISOString());
         claim = r.offer_driver_id ? claim.eq("offer_driver_id", r.offer_driver_id) : claim.is("offer_driver_id", null);
+        claim = claim.eq("declined", `{${(r.declined || []).join(",")}}`);
       }
-      claim = claim.eq("declined", `{${(r.declined || []).join(",")}}`);
       // En phase nearest, le plus proche peut accepter tout de suite ;
       // les autres attendent le passage à la phase broadcast.
 
@@ -2996,7 +2999,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           is_test: true,
           dispatch_phase: "nearest",
           offer_driver_id: d.user_id,
-          offer_expires_at: new Date(Date.now() + TEST_OFFER_SECONDS * 1000).toISOString(),
+          offer_expires_at: new Date(Date.now() + (TEST_OFFER_SECONDS + ANSWER_GRACE_SECONDS) * 1000).toISOString(),
         })
         .select("id")
         .single(),

@@ -1,13 +1,16 @@
 // Persisted recipients are immutable: a driver's turn is never renewed or extended.
 // Dispatch by waves (owner's choice, Dec 2026): the nearest driver has the ride alone for SOLO_SECONDS,
 // then the next one is added every JOIN_EVERY_SECONDS, up to WAVE_SIZE phones, and the first to accept
-// wins; the wave ends WAVE_SECONDS after it started. With nobody, a new wave starts with the next
+// wins; the drivers see it end WAVE_SECONDS after it started. With nobody, a new wave starts with the next
 // drivers. Never every driver at once: that woke hundreds of phones per ride and saturated the server
 // (load test, Dec 2026). The notification's « Accepter » button makes a 5 s head start enough.
 export const SOLO_SECONDS = 5;
 export const JOIN_EVERY_SECONDS = 5;
 export const WAVE_SECONDS = 15;
 export const WAVE_SIZE = 3;
+// The phone's countdown ends this long before the server really closes the turn: a tap on the last second
+// still has time to travel and be checked. Never shown to the driver.
+export const ANSWER_GRACE_SECONDS = 3;
 export const SEQUENTIAL_OFFER_SECONDS = WAVE_SECONDS;
 export const MAX_SEQUENTIAL_OFFERS = 9;
 // Priority drivers within reach keep their head start (owner's choice): the nearest one has the ride alone
@@ -38,8 +41,16 @@ export function individualDeadline(ride, driverId) {
   return ride?.offer_expires_at || null;
 }
 
-export function individualSecondsLeft(ride, driverId, now = Date.now()) {
+/** The date the driver sees: his real deadline minus the answer grace. */
+export function answerDeadline(ride, driverId) {
   const deadline = individualDeadline(ride, driverId);
+  if (!deadline) return null;
+  const graced = ride.is_test || ride.dispatch_windows?.version === 2 || ['private', 'destination'].includes(ride.dispatch_phase);
+  return graced ? iso(Date.parse(deadline) - ANSWER_GRACE_SECONDS * 1000) : deadline;
+}
+
+export function individualSecondsLeft(ride, driverId, now = Date.now()) {
+  const deadline = answerDeadline(ride, driverId);
   return deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) : 0;
 }
 
@@ -97,7 +108,7 @@ export function planIndividualWindows(ride, pool, orderedIds, now, priorityIds =
   // New wave: priority drivers within reach first (one wave), then the nearest drivers.
   const startWave = (group, id) => {
     const waveId = `w${Object.values(offers).filter((offer) => offer.wave).length + 1}-${now}`;
-    const endsAt = iso(now + WAVE_SECONDS * 1000);
+    const endsAt = iso(now + (WAVE_SECONDS + ANSWER_GRACE_SECONDS) * 1000);
     const nextJoinAt = iso(now + (group === 'priority' ? PRIORITY_SOLO_SECONDS : SOLO_SECONDS) * 1000);
     offers[id] = { group, wave: waveId, issuedAt: iso(now), expiresAt: endsAt };
     return withWave({ dispatch_phase: group === 'priority' ? 'priority' : 'nearest', offer_driver_id: id, offer_expires_at: nextJoinAt },

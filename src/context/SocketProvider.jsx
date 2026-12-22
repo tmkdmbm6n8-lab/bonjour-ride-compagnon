@@ -52,7 +52,7 @@ export function SocketProvider({ children }) {
           if (!res.ok) { setConnected(false); return; }
           const j = await res.json();
           const key = j.offer ? `${j.offer.rideId}:${j.offer.phase || ""}` : null;
-          nextAt = j.offer?.expiresAt || null;
+          nextAt = j.offer?.answerBy || j.offer?.expiresAt || null;
           if (j.offer) {
             const metadata = JSON.stringify(j.offer.airportReturn || null);
             if (key !== offerKey) {
