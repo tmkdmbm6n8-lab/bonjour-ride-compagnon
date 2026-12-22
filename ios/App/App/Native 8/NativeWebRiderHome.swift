@@ -137,10 +137,6 @@ private func durationShort(_ seconds: Double) -> String {
     let m = Int((seconds / 60).rounded())
     return m < 60 ? "\(max(1, m)) min" : "\(m / 60) h \(String(format: "%02d", m % 60))"
 }
-private func routeQuality(_ r: JSON) -> String {
-    if r.b("approximate") { return "Itinéraire approximatif" }
-    return r.s("source") == "mapbox" || r.s("source") == "google" ? "Trafic en temps réel" : "Itinéraire calculé"
-}
 private func geometry(_ any: Any?) -> [CLLocationCoordinate2D] {
     guard let arr = any as? [[Any]] else { return [] }
     return arr.compactMap { p in
@@ -259,7 +255,7 @@ struct WebRiderHomeView: View {
             .padding(.horizontal, 12).padding(.bottom, 22)
             VStack {
                 if let ride = model.ride {
-                    if ride.s("status") == "searching" { TripCard(pickup: ride.o("pickup").s("address"), dropoff: ride.o("dropoff").s("address")) }
+                    TripCard(pickup: ride.o("pickup").s("address"), dropoff: ride.o("dropoff").s("address"))
                 } else if model.loaded && draft.estimate != nil && !draft.estimating {
                     TripCard(pickup: draft.pickup?.address ?? "Départ", dropoff: draft.dropoff?.address ?? "Destination",
                              onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" }) {
@@ -640,165 +636,164 @@ private struct ShimmerFill: View {
 
 private struct ActivePanel: View {
     @EnvironmentObject var model: RiderModel
+    @ObservedObject private var calls = CallCenter.shared
     let ride: JSON
     let onCancel: () -> Void
     let onChat: () -> Void
     @State private var copied = false
+    @State private var opened = false
 
     var body: some View {
         let status = ride.s("status")
-        let driver = ride.o("driver")
         let live = ride.o("liveRoute")
         let toDestination = status == "in_progress"
-        let hasLive = (status == "accepted" || status == "in_progress") && live.has("durationSeconds")
-        let minutes = max(1, Int((live.d("durationSeconds") / 60).rounded()))
-        let approx = live.b("approximate") ? "~" : ""
-        return RiderPanel {
-            if ride.has("driver") {
-                HStack(spacing: 12) {
-                    WebAvatar(name: driver.s("name"), url: driver.s("avatar"))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(driver.s("name", "Chauffeur")).font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                        HStack(spacing: 8) {
-                            Text("★ \(String(format: "%.2f", driver.d("rating", 5)).replacingOccurrences(of: ".", with: ","))\(driver.i("ratingCount") == 0 ? " · Nouveau" : "")").font(.system(size: 12, weight: .semibold)).foregroundColor(WebTheme.accent)
-                            Text("\(driver.i("totalTrips")) courses").font(.system(size: 12)).foregroundColor(slate)
-                        }
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
-                        let v = driver.o("vehicle")
-                        Text([v.s("color"), v.s("make"), v.s("model")].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 13.6, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                        if !v.s("plate").isEmpty {
-                            Text(v.s("plate")).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(.white)
-                                .padding(.horizontal, 10).padding(.vertical, 3).background(Capsule().fill(Color.white.opacity(0.08)))
-                        }
-                    }
-                }
-                .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x141416))).padding(.bottom, 12)
-            }
-            HStack(spacing: 8) {
-                small("checkmark.shield", "Sécurité") { open("https://strasdrive.fr/contact?topic=safety&ride=\(ride.s("id"))") }
-                small("flag", "Signaler") { open("https://strasdrive.fr/contact?topic=ride_issue&ride=\(ride.s("id"))") }
-            }
-            if status != "in_progress" {
+        let hasLive = (status == "accepted" || toDestination) && live.has("durationSeconds")
+        return RiderPanel(inset: 16) {
+            VStack(alignment: .leading, spacing: 14) {
+                stages(status, live, hasLive: hasLive)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title(status)).font(.system(size: 20, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer(minLength: 10)
+                    Text(minutes(status, live, hasLive: hasLive)).font(.system(size: 20, weight: .bold)).foregroundColor(.white).fixedSize()
+                }.padding(.top, -3)
+                if status == "queued" { Text("Il termine une course à proximité, puis il vient vers vous.").font(.system(size: 13.5)).foregroundColor(slate).padding(.top, -8) }
+                if ride.has("driver") { driverRow }
                 HStack {
-                    Text("Votre course").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                    Spacer()
-                    Button(action: onCancel) {
-                        HStack(spacing: 6) { Image(systemName: "xmark"); Text("Annuler la course").font(.system(size: 13.6, weight: .semibold)) }
-                            .foregroundColor(Color(sd: 0xFF5C5C)).padding(.horizontal, 12).frame(minHeight: 44)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0x242428)))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(sd: 0xFF5C5C, alpha: 0.4), lineWidth: 1))
-                    }.buttonStyle(TapStyle())
-                }.padding(.top, 8).padding(.bottom, 14)
-            }
-            if status == "queued" {
-                let wait = ride.o("chaining").d("estimatedPickupWaitSeconds")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Votre chauffeur termine actuellement une course à proximité.").font(.system(size: 13.6, weight: .bold)).foregroundColor(.white)
-                    Text("Il se dirigera ensuite vers vous\(wait > 0 ? ", dans environ \(max(1, Int((wait / 60).rounded()))) minutes" : "").").font(.system(size: 13.6)).foregroundColor(slate)
+                    Text("Prix de la course · \(paymentLabel(ride.o("payment").s("method")))").font(.system(size: 14.5)).foregroundColor(slate).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 8)
+                    Text(euro(ride.o("fare").d("total"))).font(.system(size: 19, weight: .bold)).foregroundColor(.white).fixedSize()
                 }
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.08))).padding(.bottom, 12)
-            } else {
-                let unread = model.unread
-                Button(action: onChat) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "message").font(.system(size: 16))
-                        Text(unread > 1 ? "\(unread) nouveaux messages" : (unread == 1 ? "Nouveau message" : "Message au conducteur"))
-                            .font(.system(size: 15.2, weight: unread > 0 ? .bold : .semibold))
-                    }
-                    .foregroundColor(unread > 0 ? Color(sd: 0x000000) : .white).frame(maxWidth: .infinity, minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(unread > 0 ? WebTheme.accent : Color.white.opacity(0.06)))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(unread > 0 ? Color.clear : Color.white.opacity(0.12), lineWidth: 1))
-                }.buttonStyle(TapStyle()).padding(.bottom, 12)
+                actions(status)
+                if opened { drawer(status, live, hasLive: hasLive) }
             }
-            HStack {
-                WebDotBadge(text: badge(status, hasLive: hasLive, minutes: minutes, approx: approx), color: status == "in_progress" ? WebTheme.accent : accentIcon)
-                Spacer()
-                if hasLive { Text("\(kmLabel(live.d("distanceMeters"))) \(toDestination ? "restants" : "de distance")").font(.system(size: 12)).foregroundColor(slate) }
-            }
-            if hasLive {
-                HStack {
-                    Text(routeQuality(live)).font(.system(size: 12)).foregroundColor(live.b("approximate") ? Theme.warning : Theme.text)
-                    Spacer()
-                    Text("\(toDestination ? "Arrivée à destination" : "Chauffeur là") vers \(clockIn(live.d("durationSeconds")))").font(.system(size: 12, weight: .bold)).foregroundColor(.white)
-                }.padding(.vertical, 8)
-                let total = max(1, ride.o("route").d("distanceMeters"))
-                let pct = min(96, max(4, toDestination ? 100 - live.d("distanceMeters") / total * 100 : 100 - min(100, live.d("distanceMeters") / 3000 * 100)))
+        } footer: { EmptyView() }
+    }
+
+    private func title(_ status: String) -> String {
+        ["queued": "Chauffeur réservé", "accepted": "En route", "arrived": "Votre chauffeur est là", "in_progress": "Vers la destination"][status] ?? ""
+    }
+    private func minutes(_ status: String, _ live: JSON, hasLive: Bool) -> String {
+        if status == "queued" {
+            let wait = ride.o("chaining").d("estimatedPickupWaitSeconds")
+            return wait > 0 ? "\(max(1, Int((wait / 60).rounded()))) min" : ""
+        }
+        return hasLive ? "\(live.b("approximate") ? "~" : "")\(max(1, Int((live.d("durationSeconds") / 60).rounded()))) min" : ""
+    }
+
+    /// Quatre traits : accepté, en route, arrivé, en course.
+    private func stages(_ status: String, _ live: JSON, hasLive: Bool) -> some View {
+        let step = ["queued": 0, "accepted": 1, "arrived": 2, "in_progress": 3][status] ?? 0
+        let total = max(1, status == "in_progress" ? ride.o("route").d("distanceMeters") : 3000)
+        let part = hasLive ? min(0.96, max(0.08, 1 - live.d("distanceMeters") / total)) : 0.08
+        return HStack(spacing: 6) {
+            ForEach(0..<4, id: \.self) { i in
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color(sd: 0x2F2F33))
-                        Capsule().fill(LinearGradient(colors: [Color(sd: 0x1A1A1D), Color(sd: 0xFFFFFF)], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * CGFloat(pct / 100))
-                            .animation(.easeInOut(duration: 0.9), value: pct)
+                        Capsule().fill(Color.white).frame(width: geo.size.width * CGFloat(i < step ? 1 : (i > step ? 0 : (step == 1 || step == 3 ? part : 1))))
                     }
-                }.frame(height: 4).padding(.bottom, 14)
-            } else { Spacer().frame(height: 12) }
+                }.frame(height: 5)
+            }
+        }
+        .animation(.easeInOut(duration: 0.9), value: part).animation(.easeInOut(duration: 0.5), value: step)
+        .accessibilityHidden(true)
+    }
+
+    private var driverRow: some View {
+        let driver = ride.o("driver"), v = driver.o("vehicle")
+        return HStack(spacing: 12) {
+            WebAvatar(name: driver.s("name"), url: driver.s("avatar"))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(driver.s("name", "Chauffeur")).font(.system(size: 17, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                Text("★ \(String(format: "%.2f", driver.d("rating", 5)).replacingOccurrences(of: ".", with: ","))\(driver.i("ratingCount") == 0 ? " · Nouveau" : "")")
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            VStack(alignment: .trailing, spacing: 5) {
+                if !v.s("plate").isEmpty { PlateTag(text: v.s("plate")) }
+                Text([v.s("make"), v.s("model"), v.s("color")].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 12.5)).foregroundColor(slate).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    private func actions(_ status: String) -> some View {
+        HStack(spacing: 10) {
             if (status == "accepted" || status == "arrived") && !ride.s("pin").isEmpty {
                 Button {
                     UIPasteboard.general.string = ride.s("pin"); copied = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
                 } label: {
-                    HStack {
-                        Image(systemName: "checkmark.shield").foregroundColor(Color(sd: 0xFFFFFF))
-                        Text(copied ? "Code copié" : "Votre code PIN").font(.system(size: 13.6, weight: .semibold)).foregroundColor(.white)
-                        Spacer()
-                        Text(ride.s("pin")).font(.system(size: 20.8, weight: .heavy)).tracking(5).foregroundColor(accentIcon)
-                        Image(systemName: "doc.on.doc").font(.system(size: 13)).foregroundColor(accentIcon)
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.10)))
-                }.buttonStyle(TapStyle()).padding(.bottom, 16)
+                    HStack(spacing: 10) {
+                        Text(copied ? "Copié" : "Code").font(.system(size: 14)).foregroundColor(slate)
+                        Text(ride.s("pin")).font(.system(size: 20, weight: .heavy)).tracking(4).foregroundColor(.white)
+                    }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Color(sd: 0x141416))).contentShape(Capsule())
+                }.buttonStyle(TapStyle()).accessibilityLabel("Code \(ride.s("pin")), appuyer pour copier")
+            } else {
+                Button { open("safety") } label: {
+                    HStack(spacing: 8) { Image(systemName: "checkmark.shield").font(.system(size: 16)); Text("Sécurité").font(.system(size: 15, weight: .semibold)) }
+                        .foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Color(sd: 0x141416))).contentShape(Capsule())
+                }.buttonStyle(TapStyle())
             }
-            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-            VStack(alignment: .leading, spacing: 8) {
-                address("circle", ride.o("pickup").s("address"))
-                address("mappin.and.ellipse", ride.o("dropoff").s("address"))
-                HStack {
-                    Text("Course").foregroundColor(slate)
-                    Spacer()
-                    Text("\(kmLabel(ride.o("route").d("distanceMeters"))) · \(ride.o("route").b("approximate") ? "~" : "")\(durationShort(ride.o("route").d("durationSeconds"))) de trajet").foregroundColor(.white)
-                }.font(.system(size: 13.6)).padding(.top, 8)
-                HStack {
-                    Text("Tarif (\(paymentLabel(ride.o("payment").s("method"))))").foregroundColor(slate)
-                    Spacer()
-                    Text(euro(ride.o("fare").d("total"))).fontWeight(.bold).foregroundColor(.white)
-                }.font(.system(size: 13.6))
-            }.padding(.top, 12)
-            if status == "arrived" {
-                Text("Une annulation maintenant entraîne des frais d’annulation tardive de 3,00 €").font(.system(size: 12)).foregroundColor(slate)
-                    .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 12)
+            if status != "queued" {
+                Button(action: onChat) {
+                    round("message", on: model.unread > 0)
+                        .overlay(Group {
+                            if model.unread > 0 { Text("\(min(9, model.unread))").font(.system(size: 11, weight: .bold)).foregroundColor(.white).frame(width: 19, height: 19).background(Circle().fill(Color(sd: 0xFF5C5C))).offset(x: 3, y: -3) }
+                        }, alignment: .topTrailing)
+                }.buttonStyle(TapStyle()).accessibilityLabel(model.unread > 0 ? "\(model.unread) nouveaux messages" : "Message au chauffeur")
+                Button { CallCenter.shared.start(ride: ride.s("id"), me: "rider") } label: { round("phone").opacity(calls.active ? 0.45 : 1) }
+                    .buttonStyle(TapStyle()).disabled(calls.active).accessibilityLabel("Appeler le chauffeur")
+            }
+            Button { withAnimation(.easeInOut(duration: 0.25)) { opened.toggle() } } label: { round(opened ? "chevron.up" : "chevron.down") }
+                .buttonStyle(TapStyle()).accessibilityLabel(opened ? "Fermer les détails" : "Voir les détails")
+        }
+    }
+
+    private func round(_ icon: String, on: Bool = false) -> some View {
+        Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundColor(on ? .black : .white).frame(width: 48, height: 48)
+            .background(Circle().fill(on ? Color.white : Color(sd: 0x1A1A1D))).overlay(Circle().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+
+    /// Le reste, derrière la flèche.
+    private func drawer(_ status: String, _ live: JSON, hasLive: Bool) -> some View {
+        let route = ride.o("route")
+        return VStack(spacing: 0) {
+            line("point.topleft.down.curvedto.point.bottomright.up", "Trajet", "\(kmLabel(route.d("distanceMeters"))) · \(route.b("approximate") ? "~" : "")\(durationShort(route.d("durationSeconds")))")
+            if hasLive { line("clock", status == "in_progress" ? "Arrivée à destination" : "Chauffeur là", "vers \(clockIn(live.d("durationSeconds")))\(live.b("approximate") ? " environ" : "")") }
+            if status == "accepted" || status == "arrived" { Button { open("safety") } label: { line("checkmark.shield", "Sécurité") }.buttonStyle(TapStyle()) }
+            Button { open("ride_issue") } label: { line("flag", "Signaler un problème") }.buttonStyle(TapStyle())
+            if status != "in_progress" {
+                Button(action: onCancel) { line("xmark", "Annuler la course", status == "arrived" ? "3,00 € de frais" : "", color: Color(sd: 0xFF5C5C)) }.buttonStyle(TapStyle())
             }
         }
     }
 
-    private func badge(_ status: String, hasLive: Bool, minutes: Int, approx: String) -> String {
-        switch status {
-        case "queued": return "Chauffeur réservé · fin de la course précédente"
-        case "accepted": return hasLive ? "Chauffeur à \(approx)\(minutes) min" : "Chauffeur en route"
-        case "arrived": return "Votre chauffeur est là"
-        case "in_progress": return hasLive ? "\(approx)\(minutes) min jusqu’à destination" : "En route vers la destination"
-        default: return ""
+    private func line(_ icon: String, _ label: String, _ value: String = "", color: Color = .white) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 16)).frame(width: 22)
+            Text(label).font(.system(size: 15, weight: .semibold))
+            Spacer(minLength: 8)
+            Text(value).font(.system(size: 14)).foregroundColor(slate).lineLimit(1)
         }
+        .foregroundColor(color).frame(minHeight: 46).contentShape(Rectangle())
+        .overlay(Rectangle().fill(Color(sd: 0x242428)).frame(height: 1), alignment: .top)
     }
 
-    private func open(_ url: String) { if let u = URL(string: url) { UIApplication.shared.open(u) } }
+    private func open(_ topic: String) { if let u = URL(string: "https://strasdrive.fr/contact?topic=\(topic)&ride=\(ride.s("id"))") { UIApplication.shared.open(u) } }
+}
 
-    private func small(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) { Image(systemName: icon).font(.system(size: 13)); Text(label).font(.system(size: 13, weight: .semibold)) }
-                .foregroundColor(.white).padding(.horizontal, 12).frame(height: 36)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
-        }.buttonStyle(TapStyle())
-    }
-
-    private func address(_ icon: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: icon).font(.system(size: 12)).foregroundColor(WebTheme.accent).padding(.top, 3)
-            Text(text).font(.system(size: 13.6)).foregroundColor(slate).lineLimit(1)
+/// Plaque : fond blanc, bandes noires.
+private struct PlateTag: View {
+    let text: String
+    var body: some View {
+        HStack(spacing: 7) {
+            Color.black.frame(width: 8)
+            Text(text).font(.system(size: 15, weight: .heavy)).tracking(0.5).foregroundColor(.black).lineLimit(1).fixedSize()
+            Color.black.frame(width: 8)
         }
+        .frame(height: 27).background(Color.white).clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white, lineWidth: 1.5)).fixedSize()
+        .accessibilityElement(children: .ignore).accessibilityLabel("Plaque \(text)")
     }
 }
 

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -180,7 +181,7 @@ fun RiderHomeView(model: RiderModel) {
         }
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (ride != null) {
-                if (ride.s("status") == "searching") TripCard(ride.o("pickup").s("address"), ride.o("dropoff").s("address"))
+                TripCard(ride.o("pickup").s("address"), ride.o("dropoff").s("address"))
             } else if (model.loaded && booking.estimate != null && !booking.estimating) {
                 TripCard(booking.pickup?.address ?: "Départ", booking.dropoff?.address ?: "Destination", onPickup = { booking.picking = "pickup" }, onDropoff = { booking.picking = "dropoff" }) {
                     booking.dropoff = null; booking.estimate = null; booking.favoriteSelected = false
@@ -532,144 +533,119 @@ private fun SearchingPanel(onCancel: () -> Unit) {
 @Composable
 private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onChat: () -> Unit) {
     val status = ride.s("status")
-    val driver = ride.o("driver")
     val live = ride.o("liveRoute")
-    val toDestination = status == "in_progress"
     val hasLive = (status == "accepted" || status == "in_progress") && live.present("durationSeconds")
-    val minutes = maxOf(1, Math.round(live.d("durationSeconds") / 60).toInt())
-    RiderPanel {
-        if (ride.present("driver")) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x141416)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Avatar(driver.s("name"), driver.s("avatar"), 56)
-                Column(Modifier.weight(1f)) {
-                    Text(driver.s("name", "Chauffeur"), style = txt(16f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Stars(driver.d("rating", 5.0))
-                        if (driver.i("ratingCount") == 0) Text("Nouveau", style = txt(12f, FontWeight.SemiBold))
-                        Text("${driver.i("totalTrips")} courses", style = txt(12f, color = slate))
+    var opened by remember { mutableStateOf(false) }
+    fun contact(topic: String) = Browser.open("https://strasdrive.fr/contact?topic=$topic&ride=${ride.s("id")}")
+    RiderPanel(16.dp) {
+        // Quatre traits : accepté, en route, arrivé, en course.
+        val step = when (status) { "accepted" -> 1; "arrived" -> 2; "in_progress" -> 3; else -> 0 }
+        val total = maxOf(1.0, if (step == 3) ride.o("route").d("distanceMeters") else 3000.0)
+        val part by animateFloatAsState(if (hasLive) (1 - live.d("distanceMeters") / total).coerceIn(0.08, 0.96).toFloat() else 0.08f, tween(900), label = "trajet")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in 0..3) Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(rgb(0x2F2F33))) {
+                val w = if (i < step) 1f else if (i > step) 0f else if (step == 1 || step == 3) part else 1f
+                Box(Modifier.fillMaxHeight().fillMaxWidth(w).clip(CircleShape).background(Color.White))
+            }
+        }
+        val wait = ride.o("chaining").d("estimatedPickupWaitSeconds")
+        Row(Modifier.fillMaxWidth().padding(top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (status) { "queued" -> "Chauffeur réservé"; "accepted" -> "En route"; "arrived" -> "Votre chauffeur est là"; "in_progress" -> "Vers la destination"; else -> "" },
+                style = txt(20f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            val seconds = if (status == "queued") wait else if (hasLive) live.d("durationSeconds") else 0.0
+            if (hasLive || seconds > 0) Text("${if (hasLive && live.b("approximate")) "~" else ""}${maxOf(1, Math.round(seconds / 60).toInt())} min", style = txt(20f, FontWeight.Bold), modifier = Modifier.padding(start = 10.dp))
+        }
+        if (status == "queued") Text("Il termine une course à proximité, puis il vient vers vous.", style = txt(13.5f, color = slate), modifier = Modifier.padding(top = 4.dp))
+        if (ride.present("driver")) DriverRow(ride.o("driver"))
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Prix de la course · ${paymentLabel(ride.o("payment").s("method"))}", style = txt(14.5f, color = slate), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(euro(ride.o("fare").d("total")), style = txt(19f, FontWeight.Bold))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val pin = ride.s("pin")
+            val hasPin = (status == "accepted" || status == "arrived") && pin.isNotEmpty()
+            Row(
+                Modifier.weight(1f).height(48.dp).clip(CircleShape).background(rgb(0x141416)).clickable {
+                    if (hasPin) Host.app.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("PIN", pin))
+                    else contact("safety")
+                },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            ) {
+                if (hasPin) {
+                    Text("Code", style = txt(14f, color = slate))
+                    Text(pin, style = txt(20f, FontWeight.ExtraBold).copy(letterSpacing = 4.sp), maxLines = 1)
+                } else {
+                    Icon(Lucide.ShieldCheck, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Text("Sécurité", style = txt(15f, FontWeight.SemiBold))
+                }
+            }
+            if (status != "queued") {
+                Box {
+                    RoundAction(Lucide.MessageCircle, "Message au chauffeur", on = model.unread > 0, onClick = onChat)
+                    if (model.unread > 0) Box(Modifier.align(Alignment.TopEnd).size(19.dp).clip(CircleShape).background(rgb(0xFF5C5C)), contentAlignment = Alignment.Center) {
+                        Text("${minOf(9, model.unread)}", style = txt(11f, FontWeight.Bold))
                     }
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    val v = driver.o("vehicle")
-                    Text(listOf(v.s("color"), v.s("make"), v.s("model")).filter { it.isNotEmpty() }.joinToString(" "), style = txt(13.6f, FontWeight.Bold), maxLines = 1)
-                    if (v.s("plate").isNotEmpty()) Text(v.s("plate"), style = txt(12f, FontWeight.SemiBold).copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier.padding(top = 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 10.dp, vertical = 3.dp))
-                }
+                RoundAction(Lucide.Phone, "Appeler le chauffeur", enabled = !CallCenter.active) { CallCenter.start(ride.s("id"), "rider") }
             }
-            Gap(12)
+            RoundAction(if (opened) Lucide.ChevronUp else Lucide.ChevronDown, if (opened) "Fermer les détails" else "Voir les détails") { opened = !opened }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallAction(Lucide.ShieldCheck, "Sécurité") { Browser.open("https://strasdrive.fr/contact?topic=safety&ride=${ride.s("id")}") }
-            SmallAction(Lucide.Flag, "Signaler") { Browser.open("https://strasdrive.fr/contact?topic=ride_issue&ride=${ride.s("id")}") }
+        // Le reste, derrière la flèche.
+        if (opened) Column(Modifier.padding(top = 14.dp)) {
+            val route = ride.o("route")
+            DetailLine(Lucide.Route, "Trajet", "${kmLabel(route.d("distanceMeters"))} · ${if (route.b("approximate")) "~" else ""}${durationShort(route.d("durationSeconds"))}")
+            if (hasLive) DetailLine(Lucide.Clock, if (status == "in_progress") "Arrivée à destination" else "Chauffeur là", "vers ${clock(live.d("durationSeconds"))}${if (live.b("approximate")) " environ" else ""}")
+            if (status == "accepted" || status == "arrived") DetailLine(Lucide.ShieldCheck, "Sécurité") { contact("safety") }
+            DetailLine(Lucide.Flag, "Signaler un problème") { contact("ride_issue") }
+            if (status != "in_progress") DetailLine(Lucide.X, "Annuler la course", if (status == "arrived") "3,00 € de frais" else "", rgb(0xFF5C5C), onCancel)
         }
-        if (status != "in_progress") {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Votre course", style = txt(15f, FontWeight.Bold), modifier = Modifier.weight(1f))
-                Row(
-                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x242428)).border(1.dp, rgb(0xFF5C5C, 0.4f), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onCancel).padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(Lucide.X, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(16.dp))
-                    Text("Annuler la course", style = txt(13.6f, FontWeight.SemiBold, rgb(0xFF5C5C)))
-                }
-            }
-        }
-        if (status == "queued") {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rgb(0xFFFFFF, 0.08f)).padding(12.dp)) {
-                Text("Votre chauffeur termine actuellement une course à proximité.", style = txt(13.6f, FontWeight.Bold))
-                val wait = ride.o("chaining").d("estimatedPickupWaitSeconds")
-                Text("Il se dirigera ensuite vers vous${if (wait > 0) ", dans environ ${maxOf(1, Math.round(wait / 60).toInt())} minutes" else ""}.", style = txt(13.6f, color = slate))
-            }
-            Gap(12)
-        } else {
-            val unread = model.unread
-            Row(
-                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (unread > 0) rgb(0xFFFFFF) else Color.White.copy(alpha = 0.06f))
-                    .border(1.dp, if (unread > 0) Color.Transparent else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                    .clickable(onClick = onChat),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val fg = if (unread > 0) rgb(0x000000) else Theme.text
-                Icon(Lucide.MessageCircle, null, tint = fg, modifier = Modifier.size(17.dp))
-                Text(
-                    if (unread > 1) "$unread nouveaux messages" else if (unread == 1) "Nouveau message" else "Message au conducteur",
-                    style = txt(15.2f, if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, fg),
-                )
-            }
-            Gap(12)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val badge = when (status) {
-                "queued" -> "Chauffeur réservé · fin de la course précédente"
-                "accepted" -> if (hasLive) "Chauffeur à ${if (live.b("approximate")) "~" else ""}$minutes min" else "Chauffeur en route"
-                "arrived" -> "Votre chauffeur est là"
-                "in_progress" -> if (hasLive) "${if (live.b("approximate")) "~" else ""}$minutes min jusqu’à destination" else "En route vers la destination"
-                else -> ""
-            }
-            DotBadge(badge, if (status == "in_progress") rgb(0xFFFFFF) else accentIcon)
-            Spacer(Modifier.weight(1f))
-            if (hasLive) Text("${kmLabel(live.d("distanceMeters"))} ${if (toDestination) "restants" else "de distance"}", style = txt(12f, color = slate))
-        }
-        if (hasLive) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-                Text(routeQuality(live), style = txt(12f, color = if (live.b("approximate")) Theme.warning else rgb(0xFFFFFF)), modifier = Modifier.weight(1f))
-                Text("${if (toDestination) "Arrivée à destination" else "Chauffeur là"} vers ${clock(live.d("durationSeconds"))}", style = txt(12f, FontWeight.Bold))
-            }
-            // Barre de progression du trajet (dégradé encre → or).
-            val total = maxOf(1.0, ride.o("route").d("distanceMeters"))
-            val pct = (if (toDestination) 100 - live.d("distanceMeters") / total * 100 else 100 - minOf(100.0, live.d("distanceMeters") / 3000 * 100)).coerceIn(4.0, 96.0)
-            val w by animateFloatAsState((pct / 100).toFloat(), tween(900), label = "trip")
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(rgb(0x2F2F33))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(w).clip(RoundedCornerShape(2.dp)).background(Brush.horizontalGradient(listOf(rgb(0x1A1A1D), rgb(0xFFFFFF)))))
-            }
-            Gap(14)
-        } else Gap(12)
-        if ((status == "accepted" || status == "arrived") && ride.s("pin").isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rgb(0xFFFFFF, 0.10f)).clickable {
-                    val cm = Host.app.getSystemService(android.content.ClipboardManager::class.java)
-                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("PIN", ride.s("pin")))
-                }.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Lucide.ShieldCheck, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(18.dp))
-                Text("Votre code PIN", style = txt(13.6f, FontWeight.SemiBold), modifier = Modifier.padding(start = 8.dp).weight(1f))
-                Text(ride.s("pin"), style = txt(20.8f, FontWeight.ExtraBold, accentIcon).copy(letterSpacing = 5.sp))
-                Icon(Lucide.Copy, "Copier le code PIN", tint = accentIcon, modifier = Modifier.padding(start = 8.dp).size(14.dp))
-            }
-            Gap(16)
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AddressLine(Lucide.Circle, ride.o("pickup").s("address"))
-            AddressLine(Lucide.MapPin, ride.o("dropoff").s("address"))
-            Row(Modifier.padding(top = 8.dp)) {
-                Text("Course", style = txt(13.6f, color = slate), modifier = Modifier.weight(1f))
-                Text("${kmLabel(ride.o("route").d("distanceMeters"))} · ${if (ride.o("route").b("approximate")) "~" else ""}${durationShort(ride.o("route").d("durationSeconds"))} de trajet", style = txt(13.6f))
-            }
-            Row {
-                Text("Tarif (${paymentLabel(ride.o("payment").s("method"))})", style = txt(13.6f, color = slate), modifier = Modifier.weight(1f))
-                Text(euro(ride.o("fare").d("total")), style = txt(13.6f, FontWeight.Bold))
-            }
-        }
-        if (status == "arrived") Text(
-            "Une annulation maintenant entraîne des frais d’annulation tardive de 3,00 €", style = txt(12f, color = slate),
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        )
     }
 }
 
 @Composable
-private fun SmallAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun DriverRow(driver: Json) {
+    val v = driver.o("vehicle")
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Avatar(driver.s("name"), driver.s("avatar"), 52)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(driver.s("name", "Chauffeur"), style = txt(17f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("★ ${"%.2f".format(java.util.Locale.FRANCE, driver.d("rating", 5.0))}${if (driver.i("ratingCount") == 0) " · Nouveau" else ""}", style = txt(13f, FontWeight.SemiBold), maxLines = 1)
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // Plaque : fond blanc, bandes noires.
+            if (v.s("plate").isNotEmpty()) Row(
+                Modifier.height(27.dp).clip(RoundedCornerShape(5.dp)).background(Color.White).border(1.5.dp, Color.White, RoundedCornerShape(5.dp)).padding(1.5.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(Modifier.width(7.dp).fillMaxHeight().background(Color.Black))
+                Text(v.s("plate"), style = txt(15f, FontWeight.ExtraBold, Color.Black).copy(letterSpacing = 0.5.sp), maxLines = 1)
+                Box(Modifier.width(7.dp).fillMaxHeight().background(Color.Black))
+            }
+            Text(listOf(v.s("make"), v.s("model"), v.s("color")).filter { it.isNotEmpty() }.joinToString(" "), style = txt(12.5f, color = slate), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
+        }
+    }
+}
+
+@Composable
+private fun RoundAction(icon: ImageVector, label: String, on: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).alpha(if (enabled) 1f else 0.45f).clip(CircleShape).background(if (on) Color.White else rgb(0x1A1A1D)).border(1.dp, rgb(0x2F2F33), CircleShape).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(20.dp)) }
+}
+
+@Composable
+private fun DetailLine(icon: ImageVector, label: String, value: String = "", color: Color = Color.White, onClick: (() -> Unit)? = null) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(rgb(0x242428)))
     Row(
-        Modifier.height(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.06f)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 46.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, null, tint = Theme.text, modifier = Modifier.size(15.dp))
-        Text(label, style = txt(13f, FontWeight.SemiBold))
+        Icon(icon, null, tint = color, modifier = Modifier.size(19.dp))
+        Text(label, style = txt(15f, FontWeight.SemiBold, color), modifier = Modifier.weight(1f))
+        if (value.isNotEmpty()) Text(value, style = txt(14f, color = slate), maxLines = 1)
     }
 }
 
@@ -681,14 +657,6 @@ fun DotBadge(text: String, color: Color) {
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(color))
         Text(text, style = txt(12f, FontWeight.SemiBold, color), maxLines = 1)
-    }
-}
-
-@Composable
-private fun AddressLine(icon: ImageVector, text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, null, tint = rgb(0xFFFFFF), modifier = Modifier.padding(top = 4.dp).size(14.dp))
-        Text(text, style = txt(13.6f, color = slate), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

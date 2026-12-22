@@ -20,6 +20,8 @@ import useVisualViewport from '@/hooks/useVisualViewport';
 export default function ChatSheet(props) {
   const [calling, setCalling] = useState(false);
   const endCall = useCallback(() => setCalling(false), []);
+  // Bouton « Appeler » hors de la messagerie : chaque appui augmente callRequest.
+  useEffect(() => { if (props.callRequest) setCalling(true); }, [props.callRequest]);
   // L’appel reste ouvert quand la discussion est fermée.
   return <>
     <RideCall key={props.rideId} rideId={props.rideId} role={props.role} messages={props.messages} outgoing={calling} onEnd={endCall}

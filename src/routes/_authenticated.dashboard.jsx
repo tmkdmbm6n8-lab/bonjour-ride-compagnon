@@ -1,7 +1,6 @@
 import TripCard from "@/components/ride/TripCard";
 import CancellationPolicyNotice from "@/components/ride/CancellationPolicyNotice";
-import ReportDriverButton from "@/components/ride/ReportDriverButton";
-import RideSafety from "@/components/ride/RideSafety";
+import ActiveRidePanel from "@/components/ride/ActiveRidePanel";
 import { createFileRoute } from "@tanstack/react-router";
 import RiderLayout from "@/components/RiderLayout";
 import UnpaidBalanceCard from "@/components/ride/UnpaidBalanceCard";
@@ -10,7 +9,6 @@ import { apiFetch as fetch } from "@/lib/archive-fetch";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Navigation,
   Clock,
   UserRound,
   MapPin,
@@ -18,13 +16,8 @@ import {
   Car,
   PawPrint,
   Users,
-  Zap,
   Banknote,
   CreditCard,
-  MessageCircle,
-  X,
-  ShieldCheck,
-  Copy,
   LocateFixed,
   Loader2,
   Star,
@@ -38,7 +31,7 @@ import MessageAlert from "@/components/ride/MessageAlert";
 import { whenChatMessageReady } from "@/lib/chat-media-cache";
 import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { Avatar, Stars, StarPicker, money } from "@/components/ui/bits";
+import { StarPicker, money } from "@/components/ui/bits";
 import useRiderRide from "@/hooks/useRiderRide";
 import { paymentMethodLabel } from "@/lib/vtc-pricing";
 import FavoriteQuoteRow from "@/components/private-clients/FavoriteQuoteRow";
@@ -399,6 +392,7 @@ function RiderDashboard() {
 
   const favoriteChosen = favoriteSelected && estimate?.favorite?.status === "available" && estimate.favorite.fare;
   const selectedFare = favoriteChosen ? estimate.favorite.fare : estimate?.estimates?.[vehicleType];
+  const [callRequest, setCallRequest] = useState(0);
   const [payOpen, setPayOpen] = useState(false);
   const choosing = phase === "idle" && Boolean(estimate) && !estimating && !searchFocused;
   const surge = selectedFare?.surgeMultiplier > 1;
@@ -488,7 +482,7 @@ function RiderDashboard() {
         <MapView center={center} zoom={13} {...mapProps} />
       </div>
       {choosing && <TripCard pickup={pickupText} dropoff={dropoffText} onEdit={editTrip} onClose={closeEstimate} disabled={booking} />}
-      {phase === "searching" && ride && <TripCard pickup={ride.pickup?.address} dropoff={ride.dropoff?.address} />}
+      {(phase === "searching" || phase === "active") && ride && <TripCard pickup={ride.pickup?.address} dropoff={ride.dropoff?.address} />}
 
       <div
         className={`ride-panel rider-trip-panel ${searchFocused ? "is-editing" : ""} ${choosing ? "is-choosing" : ""}`}
@@ -765,204 +759,20 @@ function RiderDashboard() {
 
         {/* ── ACTIVE ── */}
         {phase === "active" && ride && (
-          <div className="card card-pad animate-in rider-active-card">
-            {ride.driver && (
-              <div className="rider-active-driver flex items-center gap-3 mb-4">
-                <Avatar name={ride.driver.name} src={ride.driver.avatar} size="lg" />
-                <div className="flex-1" style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700 }} className="truncate">
-                    {ride.driver.name}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Stars value={ride.driver.rating} />{ride.driver.ratingCount === 0 && <span className="tiny">Nouveau</span>}
-                    <span className="tiny muted">{ride.driver.totalTrips} courses</span>
-                  </div>
-                </div>
-                <div className="rider-active-vehicle text-right">
-                  <div className="small" style={{ fontWeight: 700 }}>
-                    {ride.driver.vehicle?.color} {ride.driver.vehicle?.make} {ride.driver.vehicle?.model}
-                  </div>
-                  <div className="badge badge-neutral mono-nums" style={{ marginTop: 4 }}>
-                    {ride.driver.vehicle?.plate}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="rider-safety-actions">
-              <RideSafety ride={ride} />
-              <ReportDriverButton key={ride.id} ride={ride} />
-            </div>
-            {ride.status !== "in_progress" && (
-              <div className="rider-trip-toolbar">
-                <strong>Votre course</strong>
-                <button
-                  type="button"
-                  className="rider-cancel-button"
-                  onClick={() => setCancelOpen(true)}
-                  disabled={cancelling}
-                >
-                  <X size={16} /> Annuler la course
-                </button>
-              </div>
-            )}
-            {ride.status === "queued" && (
-              <div className="rider-chained-notice" role="status">
-                <strong>Votre chauffeur termine actuellement une course à proximité.</strong>
-                <p>
-                  Il se dirigera ensuite vers vous
-                  {ride.chaining?.estimatedPickupWaitSeconds != null
-                    ? `, dans environ ${Math.max(1, Math.round(ride.chaining.estimatedPickupWaitSeconds / 60))} minutes`
-                    : ""}
-                  .
-                </p>
-              </div>
-            )}
-            {ride.status !== "queued" && (
-              <div className="rider-active-chat flex gap-2 mb-3">
-                <button
-                  type="button"
-                  className={`btn flex-1 ${unread > 0 ? "chat-btn-unread" : "btn-secondary"}`}
-                  onClick={() => {
-                    setChatOpen(true);
-                    setUnread(0);
-                    setLastMsg(null);
-                  }}
-                  style={{ position: "relative" }}
-                >
-                  <MessageCircle size={17} />{" "}
-                  {unread > 0
-                    ? unread > 1
-                      ? `${unread} nouveaux messages`
-                      : "Nouveau message"
-                    : "Message au conducteur"}
-                  {unread > 0 && <span className="chat-unread-badge mono-nums">{unread}</span>}
-                </button>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between mb-3 wrap gap-2">
-              <span className={`badge badge-dot ${ride.status === "in_progress" ? "badge-info" : "badge-gold"}`}>
-                {ride.status === "queued" && "Chauffeur réservé · fin de la course précédente"}
-                {ride.status === "accepted" &&
-                  (liveTrip
-                    ? `Chauffeur à ${liveTrip.approximate ? "~" : ""}${liveTrip.minutes} min`
-                    : etaMinutes
-                      ? `Arrivée du chauffeur dans ~${etaMinutes} min`
-                      : "Chauffeur en route")}
-                {ride.status === "arrived" && "Votre chauffeur est là"}
-                {ride.status === "in_progress" &&
-                  (liveTrip
-                    ? `${liveTrip.approximate ? "~" : ""}${liveTrip.minutes} min jusqu’à destination`
-                    : "En route vers la destination")}
-              </span>
-              {liveTrip && (
-                <span className="tiny muted mono-nums">
-                  {formatDistance(liveTrip.meters)} {liveTrip.toDestination ? "restants" : "de distance"}
-                </span>
-              )}
-            </div>
-            {liveTrip && (
-              <div className="flex items-center justify-between mb-2 tiny" style={{ gap: 8 }}>
-                <span style={{ color: liveTrip.approximate ? "#e9a23b" : "#e4e6ea" }}>{liveTrip.quality}</span>
-                <span className="mono-nums" style={{ fontWeight: 700 }}>
-                  {liveTrip.toDestination ? "Arrivée à destination" : "Chauffeur là"} vers{" "}
-                  {arrivalClock(liveTrip.seconds)}
-                </span>
-              </div>
-            )}
-
-            {/* Live trip progress */}
-            {liveTrip && (
-              <div
-                style={{
-                  height: 4,
-                  borderRadius: 2,
-                  background: "var(--ink-100)",
-                  overflow: "hidden",
-                  marginBottom: 14,
-                }}
-                aria-hidden="true"
-              >
-                <div
-                  style={{
-                    height: "100%",
-                    borderRadius: 2,
-                    background: "linear-gradient(90deg, var(--ink-900), var(--gold-600))",
-                    width: `${Math.max(
-                      4,
-                      Math.min(
-                        96,
-                        liveTrip.toDestination
-                          ? 100 - (liveTrip.meters / Math.max(1, ride.route?.distanceMeters || 1)) * 100
-                          : 100 - Math.min(100, (liveTrip.meters / 3000) * 100),
-                      ),
-                    )}%`,
-                    transition: "width 900ms var(--ease)",
-                  }}
-                />
-              </div>
-            )}
-
-            {(ride.status === "accepted" || ride.status === "arrived") && ride.pin && (
-              <div
-                className="rider-active-pin flex items-center justify-between card-pad mb-4"
-                style={{ background: "var(--gold-50)", borderRadius: 12, padding: "12px 16px" }}
-              >
-                <div className="flex items-center gap-2">
-                  <ShieldCheck size={18} style={{ color: "var(--gold-700)" }} />
-                  <span className="small" style={{ fontWeight: 600 }}>
-                    Votre code PIN
-                  </span>
-                </div>
-                <button
-                  className="flex items-center gap-2"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(ride.pin);
-                    toast("Code PIN copié", "info", 1500);
-                  }}
-                  aria-label="Copier le code PIN"
-                  style={{ fontWeight: 800, fontSize: "1.3rem", letterSpacing: "0.25em", color: "var(--gold-700)" }}
-                >
-                  {ride.pin} <Copy size={14} />
-                </button>
-              </div>
-            )}
-
-            <div
-              className="rider-active-addresses flex-col gap-2 small"
-              style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}
-            >
-              <div className="flex gap-2">
-                <Circle size={14} style={{ marginTop: 4, color: "var(--gold-600)", flexShrink: 0 }} />
-                <span className="truncate muted">{ride.pickup.address}</span>
-              </div>
-              <div className="flex gap-2">
-                <MapPin size={14} style={{ marginTop: 4, color: "var(--gold-600)", flexShrink: 0 }} />
-                <span className="truncate muted">{ride.dropoff.address}</span>
-              </div>
-              <div className="flex items-center justify-between mt-2">
-                <span className="muted">Course</span>
-                <span className="mono-nums">
-                  {formatDistance(ride.route?.distanceMeters || 0)} · {ride.route?.approximate ? "~" : ""}
-                  {formatDuration(ride.route?.durationSeconds || 0)} de trajet
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="muted">{`Tarif (${paymentMethodLabel(ride.payment?.method)})`}</span>
-                <span className="mono-nums" style={{ fontWeight: 700 }}>
-                  {money(ride.fare?.total)}
-                </span>
-              </div>
-            </div>
-
-            {ride.status === "arrived" && (
-              <p className="tiny muted mt-3 text-center">
-                {" "}
-                Une annulation maintenant entraîne des frais d’annulation tardive de 3,00 €{" "}
-              </p>
-            )}
-          </div>
+          <ActiveRidePanel
+            ride={ride}
+            liveTrip={liveTrip}
+            etaMinutes={etaMinutes}
+            unread={unread}
+            cancelling={cancelling}
+            onChat={() => {
+              setChatOpen(true);
+              setUnread(0);
+              setLastMsg(null);
+            }}
+            onCall={() => setCallRequest((count) => count + 1)}
+            onCancel={() => setCancelOpen(true)}
+          />
         )}
 
         {loadingActive && (
@@ -991,6 +801,7 @@ function RiderDashboard() {
       {/* Chat */}
       {phase === "active" && ride && (
         <ChatSheet
+          callRequest={callRequest}
           rideId={ride.id}
           role="rider"
           messages={ride.messages || []}

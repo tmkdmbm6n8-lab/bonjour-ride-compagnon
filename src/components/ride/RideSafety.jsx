@@ -5,7 +5,7 @@ import Modal from "@/components/ui/Modal";
 import Link from "@/lib/archive-navigation";
 import { shareRideText } from "@/lib/ride-documents";
 
-export default function RideSafety({ ride }) {
+export default function RideSafety({ ride, label = "", className = "" }) {
   const [open, setOpen] = useState(false);
   const sos = useSosSettings(open);
   const [message, setMessage] = useState("");
@@ -30,7 +30,7 @@ export default function RideSafety({ ride }) {
     <>
       <button
         type="button"
-        className="btn ride-safety-button"
+        className={className || "btn ride-safety-button"}
         aria-label="Sécurité et assistance"
         title="Sécurité et assistance"
         onClick={() => {
@@ -39,7 +39,7 @@ export default function RideSafety({ ride }) {
           setOpen(true);
         }}
       >
-        <ShieldCheck size={22} strokeWidth={2.3} aria-hidden="true" />
+        <ShieldCheck size={label ? 19 : 22} strokeWidth={label ? 2 : 2.3} aria-hidden="true" />{label && <span>{label}</span>}
       </button>
       <Modal portal keyboardSafe sheetOnMobile={false} open={open} onClose={() => setOpen(false)} title="Sécurité et assistance">
         {sos.enabled && sos.silentMode && (

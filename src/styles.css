@@ -12985,3 +12985,39 @@ body:has(.mobile-ride-chat input:focus) {
 .rider-vehicle-line .rider-vehicle-price strong { transform-origin: right center; }
 .rider-vehicle-line[aria-checked="true"] { min-height: 76px; border-width: 2px; background: #242428; opacity: 1; }
 .rider-vehicle-line[aria-checked="true"] > svg, .rider-vehicle-line[aria-checked="true"] strong { transform: scale(1.2); }
+
+/* Course acceptée (client) : mini volet, étapes, prix ; le reste derrière la flèche. */
+.shell-rider .rider-live-card { display: grid; gap: 14px; padding: 16px; border: 1px solid #2f2f33; border-radius: 22px; background: #000 !important; color: #fff; }
+.rider-live-steps { display: flex; gap: 6px; }
+.rider-live-steps i { flex: 1; height: 5px; overflow: hidden; border-radius: 9px; background: #2f2f33; }
+.rider-live-steps b { display: block; height: 100%; border-radius: 9px; background: #fff; transition: width 0.9s ease; }
+.rider-live-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: -3px; font-size: 20px; font-weight: 700; }
+.rider-live-title span { flex: none; }
+.rider-live-note { margin: -8px 0 0; color: #a4a9b4; font-size: 13.5px; }
+.rider-live-driver { display: flex; align-items: center; gap: 12px; }
+.rider-live-driver > div:nth-child(2) { flex: 1; min-width: 0; }
+.rider-live-driver strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
+.rider-live-driver span { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.rider-live-car { display: grid; flex: none; justify-items: end; gap: 5px; max-width: 48%; }
+.rider-live-car small { max-width: 100%; overflow: hidden; color: #a4a9b4; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.rider-plate { padding: 0 7px; border: 1.5px solid #fff; border-radius: 5px; background: #fff; box-shadow: inset 7px 0 #000, inset -7px 0 #000; color: #000; font-size: 15px; font-weight: 800; letter-spacing: 0.5px; line-height: 24px; white-space: nowrap; }
+.rider-live-car .rider-plate { padding: 0 14px; }
+.rider-live-price { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #a4a9b4; font-size: 14.5px; }
+.rider-live-price strong { color: #fff; font-size: 19px; }
+.rider-live-actions { display: flex; align-items: center; gap: 10px; }
+.rider-live-pill { display: flex; flex: 1; align-items: center; justify-content: center; gap: 10px; min-width: 0; height: 48px; border: 0; border-radius: 99px; background: #141416; color: #a4a9b4; font-size: 14px; }
+.rider-live-pill b { color: #fff; font-size: 20px; font-weight: 800; letter-spacing: 4px; }
+.rider-live-pill.is-safety { color: #fff; font-size: 15px; font-weight: 600; }
+.rider-live-round { position: relative; display: grid; flex: none; place-items: center; width: 48px; height: 48px; border: 1px solid #2f2f33; border-radius: 50%; background: #1a1a1d; color: #fff; }
+.rider-live-round.is-unread { background: #fff; color: #000; }
+.rider-live-round em { position: absolute; top: -3px; right: -3px; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: #ff5c5c; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
+.rider-live-more > * { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; margin: 0; padding: 0; border: 0; border-top: 1px solid #242428; background: none; color: #fff; font-size: 15px; font-weight: 600; text-align: left; }
+.rider-live-more span { flex: 1; }
+.rider-live-more small { color: #a4a9b4; font-size: 14px; font-weight: 400; }
+.rider-live-more .is-danger { color: #ff5c5c; }
+.rider-live-card button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 900px) {
+  .shell-rider .rider-active-trip > .rider-trip-panel { top: calc(var(--rider-visible-top, 0px) + var(--rider-visible-height, 100dvh) - var(--shell-nav-height, 84px) - 14px) !important; bottom: auto !important; left: 50vw !important; right: auto !important; width: min(560px, calc(100vw - 24px)) !important; transform: translate(-50%, -100%); max-height: calc(var(--rider-visible-height, 100dvh) - var(--shell-nav-height, 84px) - 120px); overflow-y: auto; }
+}
+.shell-dark.shell-rider .ride-panel > .card.rider-live-card:not(.selected), .shell-dark.shell-rider .ride-panel > .card.rider-search-card:not(.selected), .shell-dark.shell-rider .ride-panel.is-choosing > .card:not(.selected),
+.shell-rider .ride-panel > .card.rider-live-card:not(.selected):not(.x), .shell-rider .ride-panel > .card.rider-search-card:not(.selected):not(.x), .shell-rider .ride-panel.is-choosing > .card:not(.selected):not(.x) { background: #000 !important; }
