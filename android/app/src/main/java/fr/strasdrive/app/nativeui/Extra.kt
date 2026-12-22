@@ -533,13 +533,17 @@ fun GoldView() {
                 } else if (a.b("canceling")) GoldButton("Reprendre mon abonnement", loading = busy) { act("resume") }
                 else GoldButton("Résilier", filled = false, danger = true, loading = busy) { confirmCancel = true }
             }
-            if (included && subscribed) Text("Gold est aussi offert sur votre compte. Si vous résiliez, vous gardez 0 % sur vos clients privés, mais plus les 5 % sur les autres courses.", style = txt(13.5f, color = Theme.muted))
+            if (included && subscribed) Text("Gold est aussi offert sur votre compte. Si vous résiliez, vous gardez 0 % sur vos clients favoris, mais plus les 5 % sur les autres courses.", style = txt(13.5f, color = Theme.muted))
             Text(if (a.b("gold") || free) "Vos avantages" else "Ce que Gold vous apporte", style = txt(18f, FontWeight.Bold), modifier = Modifier.padding(top = 8.dp))
             SdCard {
-                GoldBenefit(Lucide.QrCode, "0 % sur vos clients privés", if (included) "Aucune commission quand vous conduisez vos propres clients." else "Aucune commission sur vos propres clients, dès le premier paiement.")
-                if (!free) GoldBenefit(Lucide.Percent, "5 % au lieu de 10 % ailleurs", "Commission réduite sur les autres courses, dès le premier paiement.")
+                GoldBenefit(Lucide.QrCode, "0 % sur vos clients favoris", if (included) "Aucune commission quand un client qui vous a mis en favori voyage avec vous." else "Aucune commission quand un client qui vous a mis en favori voyage avec vous, dès le premier paiement.")
+                if (!free) GoldBenefit(Lucide.Percent, "5 % sur les autres courses", "Au lieu de 10 % sans Gold, dès le premier paiement.")
+                GoldBenefit(Lucide.Clock, "45 secondes rien que pour vous", "La demande d’un client favori vous est proposée à vous seul en premier.")
                 GoldBenefit(Lucide.Users, "Votre clientèle à vous", "Partagez votre QR code : vos clients favoris vous retrouvent en premier.")
+                GoldBenefit(Lucide.TrainFront, "Trafic en direct", "Arrivées des trains et des avions, pour savoir où aller et quand.")
                 GoldBenefit(Lucide.Plane, "Courses avec retour possible", "Des courses vers la gare ou l’aéroport, au moment des arrivées. Le retour dépend des réservations.")
+                if (included) GoldBenefit(Lucide.Star, "Vous passez en premier", "Votre compte est prioritaire : une nouvelle course vous est proposée avant les autres si vous êtes à portée.")
+                if (free) GoldBenefit(Lucide.Percent, "10 % sur les autres courses", "La commission normale. Les 5 % sont réservés à l’abonnement payant.")
             }
             val invoices = a.a("invoices")
             if (invoices.isNotEmpty()) {

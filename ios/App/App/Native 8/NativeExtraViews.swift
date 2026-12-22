@@ -587,7 +587,7 @@ struct GoldView: View {
                 state
                 if subscribed { payment }
                 if !free { actions }
-                if account.b("included") && subscribed { Text("Gold est aussi offert sur votre compte. Si vous résiliez, vous gardez 0 % sur vos clients privés, mais plus les 5 % sur les autres courses.").font(.system(size: 13.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+                if account.b("included") && subscribed { Text("Gold est aussi offert sur votre compte. Si vous résiliez, vous gardez 0 % sur vos clients favoris, mais plus les 5 % sur les autres courses.").font(.system(size: 13.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true) }
                 benefits
                 invoices
             }
@@ -647,10 +647,14 @@ struct GoldView: View {
     @ViewBuilder private var benefits: some View {
         Text(active || free ? "Vos avantages" : "Ce que Gold vous apporte").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(.top, 8)
         VStack(spacing: 0) {
-            benefit("qrcode", "0 % sur vos clients privés", account.b("included") ? "Aucune commission quand vous conduisez vos propres clients." : "Aucune commission sur vos propres clients, dès le premier paiement.")
-            if !free { benefit("percent", "5 % au lieu de 10 % ailleurs", "Commission réduite sur les autres courses, dès le premier paiement.") }
+            benefit("qrcode", "0 % sur vos clients favoris", account.b("included") ? "Aucune commission quand un client qui vous a mis en favori voyage avec vous." : "Aucune commission quand un client qui vous a mis en favori voyage avec vous, dès le premier paiement.")
+            if !free { benefit("percent", "5 % sur les autres courses", "Au lieu de 10 % sans Gold, dès le premier paiement.") }
+            benefit("clock", "45 secondes rien que pour vous", "La demande d’un client favori vous est proposée à vous seul en premier.")
             benefit("person.2", "Votre clientèle à vous", "Partagez votre QR code : vos clients favoris vous retrouvent en premier.")
+            benefit("tram", "Trafic en direct", "Arrivées des trains et des avions, pour savoir où aller et quand.")
             benefit("airplane", "Courses avec retour possible", "Des courses vers la gare ou l’aéroport, au moment des arrivées. Le retour dépend des réservations.")
+            if account.b("included") { benefit("star", "Vous passez en premier", "Votre compte est prioritaire : une nouvelle course vous est proposée avant les autres si vous êtes à portée.") }
+            if free { benefit("percent", "10 % sur les autres courses", "La commission normale. Les 5 % sont réservés à l’abonnement payant.") }
         }
         .padding(.vertical, 6).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
     }
