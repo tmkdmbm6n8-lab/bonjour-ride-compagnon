@@ -3666,28 +3666,6 @@ a.activity-pill:hover {
   color: #ff5c5c;
   background: #2f2f33;
 }
-.discover-changes {
-  background: #2f2f33;
-  border: 1px solid #ffffff;
-  padding: 14px;
-  border-radius: 12px;
-  margin: 16px 0;
-}
-.discover-changes strong {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.discover-changes button {
-  display: block;
-  border: 0;
-  background: none;
-  color: #ffffff;
-  padding: 8px 0;
-  text-align: left;
-  cursor: pointer;
-  font-size: 13px;
-}
 .discover-sources {
   padding-top: 24px;
   color: #999;
@@ -4809,18 +4787,6 @@ a.activity-pill:hover {
 .transport-status.cancelled {
   background: color-mix(in oklab, var(--danger) 20%, transparent);
   color: color-mix(in oklab, var(--danger) 55%, white);
-}
-.discover-changes {
-  border-radius: var(--drv-radius);
-  background: var(--drv-accent-soft);
-  border: 1px solid var(--drv-accent-line);
-}
-.discover-changes strong {
-  color: var(--drv-accent);
-  font-size: 14px;
-}
-.discover-changes button {
-  color: var(--drv-text);
 }
 .discover-sources {
   color: var(--drv-text-3);
@@ -12970,3 +12936,8 @@ body:has(.mobile-ride-chat input:focus) {
 }
 .rider-menu-page { max-width: 640px; }
 .rider-menu-logout { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 28px auto 12px; padding: 14px 36px; border: 1px solid rgba(255, 92, 92, 0.35); border-radius: 99px; background: rgba(255, 92, 92, 0.1); color: #ff5c5c; font-size: 15px; font-weight: 500; }
+
+/* Trafic : chaque changement est écrit sur la carte du train ou du vol concerné. */
+.drv-traffic-note { margin: 4px 0 0; color: #e9a23b; font-size: 12.5px; font-weight: 600; }
+.transport-status.on-time { color: #3fbf87; }
+.drv-traffic-delay { color: #e9a23b; }

@@ -451,6 +451,9 @@ fun DiscoverView() {
     }
 }
 
+private fun planned(item: Json) = item.s("status") == "scheduled" || item.s("statusText") in listOf("", "Prévu", "Statut non publié")
+private fun statusLabel(item: Json) = if (planned(item)) "Prévu" else item.s("statusText")
+
 @Composable
 private fun TrafficPage(page: Modifier) {
     var kind by remember { mutableStateOf("flight") }
@@ -458,7 +461,8 @@ private fun TrafficPage(page: Modifier) {
     var data by remember { mutableStateOf<Json?>(null) }
     var error by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
-    var changes by remember { mutableStateOf(listOf<Json>()) }
+    // Voie, porte ou terminal modifiés : écrits sur la carte concernée.
+    var notes by remember { mutableStateOf(mapOf<String, Map<String, String>>()) }
     var selected by remember { mutableStateOf<Json?>(null) }
     val savedKey = "saved-transports:${Session.user.s("id").ifEmpty { "account" }}"
     var saved by remember { mutableStateOf(Prefs.string(savedKey)?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()) }
@@ -470,12 +474,14 @@ private fun TrafficPage(page: Modifier) {
                 val prev = data
                 if (prev != null && prev.s("day") == next.s("day")) {
                     val old = prev.a("items").associateBy { it.s("id") }
-                    val updated = next.a("items").filter { item ->
-                        val o = old[item.s("id")] ?: return@filter false
-                        listOf("status", "estimated", "platform", "gate", "terminal").any { f -> o.s(f) != item.s(f) }
+                    for (item in next.a("items")) {
+                        val id = item.s("id"); val o = old[id] ?: continue
+                        for ((f, label) in listOf("platform" to "Voie changée", "gate" to "Porte changée", "terminal" to "Terminal changé")) {
+                            val before = o.s(f); val after = item.s(f)
+                            if (before.isNotEmpty() && after.isNotEmpty() && before != after) notes = notes + (id to ((notes[id] ?: emptyMap()) + (f to "$label : $before → $after")))
+                        }
                     }
-                    if (updated.isNotEmpty()) changes = (updated + changes.filter { c -> updated.none { it.s("id") == c.s("id") } }).take(8)
-                } else changes = emptyList()
+                } else notes = emptyMap()
                 data = next; error = ""
             } catch (e: Exception) { error = e.userMessage() }
             delay(60_000)
@@ -484,7 +490,7 @@ private fun TrafficPage(page: Modifier) {
     fun clock(iso: String) = parseIso(iso)?.let { formatDate(it, "HH:mm") } ?: ""
     val now = System.currentTimeMillis()
     val items = (data?.a("items") ?: emptyList()).filter {
-        it.s("kind") == kind && it.s("direction") == direction && it.s("status") != "completed" && it.s("status") != "cancelled" &&
+        it.s("kind") == kind && it.s("direction") == direction && it.s("status") != "completed" &&
             (parseIso(it.s("actual").ifEmpty { it.s("estimated").ifEmpty { it.s("scheduled") } })?.time ?: 0L) > now
     }
     val gold = rgb(0xFFFFFF)
@@ -527,19 +533,6 @@ private fun TrafficPage(page: Modifier) {
                 ) { Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) Color.White else rgb(0x6F737C))) }
             }
         }
-        if (changes.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(gold.copy(alpha = 0.08f)).border(1.dp, gold.copy(alpha = 0.35f), RoundedCornerShape(16.dp)).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Lucide.BellRing, null, tint = gold, modifier = Modifier.size(16.dp))
-                    Text("Ajustements d'horaires récents", style = txt(14f, FontWeight.Bold, gold))
-                }
-                for (c in changes) Text(
-                    listOfNotNull("${c.s("number")} · ${c.s("city")} · ${c.s("statusText")}", c.s("estimated").takeIf { it.isNotEmpty() }?.let { clock(it) }, c.s("platform").takeIf { it.isNotEmpty() }?.let { "voie $it" }).joinToString(" · "),
-                    style = txt(13.5f), modifier = Modifier.fillMaxWidth().clickable { selected = c },
-                )
-            }
-        }
         if (error.isNotEmpty()) { ErrorText(error); GoldButton("Réessayer", filled = false, fill = false) { tick++ } }
         if (data == null && error.isEmpty()) LoadingBox()
         if (data != null && items.isEmpty()) {
@@ -561,14 +554,14 @@ private fun TrafficPage(page: Modifier) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(clock(item.s("scheduled")), style = txt(15f, FontWeight.Bold))
-                            if (item.s("estimated").isNotEmpty() && item.s("estimated") != item.s("scheduled")) Text(" → ${clock(item.s("estimated"))}", style = txt(15f, FontWeight.Bold, rgb(0xE9A23B)))
+                            if (item.s("status") != "cancelled" && item.s("estimated").isNotEmpty() && item.s("estimated") != item.s("scheduled")) Text(" → ${clock(item.s("estimated"))}", style = txt(15f, FontWeight.Bold, rgb(0xE9A23B)))
                             Spacer(Modifier.weight(1f))
-                            val st = item.s("status")
-                            Text(item.s("statusText"), style = txt(11.5f, FontWeight.SemiBold, when (st) { "cancelled" -> rgb(0xFF5C5C); "delayed" -> rgb(0xE9A23B); else -> rgb(0x3FBF87) }))
+                            Text(statusLabel(item), style = txt(11.5f, FontWeight.SemiBold, when { item.s("status") == "cancelled" -> rgb(0xFF5C5C); item.s("status") == "delayed" -> rgb(0xE9A23B); planned(item) -> rgb(0xA4A9B4); else -> rgb(0x3FBF87) }))
                         }
                         Text("${item.s("number")} · ${item.s("city").ifEmpty { "Strasbourg" }}", style = txt(14.5f, FontWeight.SemiBold, Color.White), modifier = Modifier.padding(top = 2.dp))
-                        Text(listOfNotNull(item.s("carrier").ifEmpty { null }, item.s("platform").takeIf { it.isNotEmpty() }?.let { "Voie $it" }, item.s("terminal").takeIf { it.isNotEmpty() }?.let { "T$it" }).joinToString(" · "),
+                        Text(listOfNotNull(item.s("carrier").ifEmpty { null }, item.s("platform").takeIf { it.isNotEmpty() }?.let { "Voie $it" }, item.s("terminal").takeIf { it.isNotEmpty() }?.let { "T$it" }, item.s("gate").takeIf { it.isNotEmpty() }?.let { "Porte $it" }).joinToString(" · "),
                             style = txt(12.5f, color = rgb(0xA4A9B4)))
+                        for (note in notes[item.s("id")]?.values ?: emptyList()) Text(note, style = txt(12.5f, FontWeight.SemiBold, rgb(0xE9A23B)), modifier = Modifier.padding(top = 3.dp))
                     }
                 }
                 Box(Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape).background(if (isSaved) gold.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f)).clickable {
@@ -584,7 +577,7 @@ private fun TrafficPage(page: Modifier) {
         WebModal("${sel.s("number")} · ${sel.s("city")}", { selected = null }) {
             for ((label, value) in listOf(
                 "Trajet" to (if (sel.s("direction") == "arrival") "${sel.s("city")} → Strasbourg" else "Strasbourg → ${sel.s("city")}"),
-                "Heure prévue" to clock(sel.s("scheduled")), "Heure estimée" to clock(sel.s("estimated")), "Statut" to sel.s("statusText"),
+                "Heure prévue" to clock(sel.s("scheduled")), "Heure estimée" to clock(sel.s("estimated")), "Statut" to statusLabel(sel),
                 "Transporteur" to sel.s("carrier"), "Voie" to sel.s("platform"), "Porte" to sel.s("gate"), "Terminal" to sel.s("terminal"),
                 "Dernière mise à jour" to clock(sel.s("updatedAt")),
             ).filter { it.second.isNotEmpty() }) {

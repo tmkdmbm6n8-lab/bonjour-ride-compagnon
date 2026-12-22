@@ -1153,7 +1153,8 @@ struct WebTrafficView: View {
     @State private var direction = "arrival"
     @State private var data: JSON?
     @State private var error = ""
-    @State private var changes: [JSON] = []
+    /// Voie, porte ou terminal modifiés : écrits sur la carte concernée.
+    @State private var notes: [String: [String: String]] = [:]
     @State private var selected: JSON?
     @State private var saved: [String] = []
     @State private var tick = 0
@@ -1201,22 +1202,34 @@ struct WebTrafficView: View {
             if let prev = data, prev.s("day") == next.s("day") {
                 var old: [String: JSON] = [:]
                 for it in prev.a("items") { old[it.s("id")] = it }
-                let updated = next.a("items").filter { item in
-                    guard let o = old[item.s("id")] else { return false }
-                    return ["status", "estimated", "platform", "gate", "terminal"].contains { o.s($0) != item.s($0) }
+                for item in next.a("items") {
+                    guard let o = old[item.s("id")] else { continue }
+                    for (field, label) in [("platform", "Voie changée"), ("gate", "Porte changée"), ("terminal", "Terminal changé")] {
+                        let before = o.s(field), after = item.s(field)
+                        if !before.isEmpty && !after.isEmpty && before != after { notes[item.s("id"), default: [:]][field] = "\(label) : \(before) → \(after)" }
+                    }
                 }
-                if !updated.isEmpty { changes = Array((updated + changes.filter { c in !updated.contains { $0.s("id") == c.s("id") } }).prefix(8)) }
-            } else { changes = [] }
+            } else { notes = [:] }
             data = next; error = ""
         } catch { self.error = error.localizedDescription }
     }
 
     private func clock(_ iso: String) -> String { webFormatIso(iso, "HH:mm") }
 
+    private func planned(_ item: JSON) -> Bool { item.s("status") == "scheduled" || ["", "Prévu", "Statut non publié"].contains(item.s("statusText")) }
+    private func statusLabel(_ item: JSON) -> String { planned(item) ? "Prévu" : item.s("statusText") }
+    private func statusColor(_ item: JSON) -> Color {
+        switch item.s("status") {
+        case "cancelled": return Color(sd: 0xFF5C5C)
+        case "delayed": return Color(sd: 0xE9A23B)
+        default: return planned(item) ? Color(sd: 0xA4A9B4) : Color(sd: 0x3FBF87)
+        }
+    }
+
     @ViewBuilder private var traffic: some View {
         let now = Date()
         let items = (data?.a("items") ?? []).filter {
-            $0.s("kind") == kind && $0.s("direction") == direction && $0.s("status") != "completed" && $0.s("status") != "cancelled" &&
+            $0.s("kind") == kind && $0.s("direction") == direction && $0.s("status") != "completed" &&
                 (webParseIso($0.s("actual", $0.s("estimated", $0.s("scheduled")))) ?? .distantPast) > now
         }
         HStack {
@@ -1256,22 +1269,6 @@ struct WebTrafficView: View {
                 }.buttonStyle(TapStyle())
             }
         }
-        if !changes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "bell.badge").foregroundColor(WebTheme.accent)
-                    Text("Ajustements d'horaires récents").font(.system(size: 14, weight: .bold)).foregroundColor(WebTheme.accent)
-                }
-                ForEach(Array(changes.enumerated()), id: \.offset) { _, c in
-                    Button { selected = c } label: {
-                        Text(["\(c.s("number")) · \(c.s("city")) · \(c.s("statusText"))", c.s("estimated").isEmpty ? nil : clock(c.s("estimated")), c.s("platform").isEmpty ? nil : "voie \(c.s("platform"))"].compactMap { $0 }.joined(separator: " · "))
-                            .font(.system(size: 13.5)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(TapStyle())
-                }
-            }
-            .padding(14).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0xFFFFFF, alpha: 0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0xFFFFFF, alpha: 0.35), lineWidth: 1))
-        }
         if !error.isEmpty { ErrorText(message: error); WebButton(title: "Réessayer", full: false) { tick += 1 } }
         if data == nil && error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
         if data != nil && items.isEmpty {
@@ -1291,16 +1288,18 @@ struct WebTrafficView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 Text(clock(item.s("scheduled"))).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                                if !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled") {
+                                if item.s("status") != "cancelled" && !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled") {
                                     Text("→ \(clock(item.s("estimated")))").font(.system(size: 15, weight: .bold)).foregroundColor(Color(sd: 0xE9A23B))
                                 }
                                 Spacer()
-                                Text(item.s("statusText")).font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundColor(item.s("status") == "cancelled" ? Color(sd: 0xFF5C5C) : (item.s("status") == "delayed" ? Color(sd: 0xE9A23B) : Color(sd: 0x3FBF87)))
+                                Text(statusLabel(item)).font(.system(size: 11.5, weight: .semibold)).foregroundColor(statusColor(item))
                             }
                             Text("\(item.s("number")) · \(item.s("city", "Strasbourg"))").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
-                            Text([item.s("carrier"), item.s("platform").isEmpty ? "" : "Voie \(item.s("platform"))", item.s("terminal").isEmpty ? "" : "T\(item.s("terminal"))"].filter { !$0.isEmpty }.joined(separator: " · "))
+                            Text([item.s("carrier"), item.s("platform").isEmpty ? "" : "Voie \(item.s("platform"))", item.s("terminal").isEmpty ? "" : "T\(item.s("terminal"))", item.s("gate").isEmpty ? "" : "Porte \(item.s("gate"))"].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
+                            ForEach((notes[item.s("id")] ?? [:]).values.sorted(), id: \.self) { note in
+                                Text(note).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(sd: 0xE9A23B))
+                            }
                         }
                     }.padding(14)
                 }.buttonStyle(TapStyle())
@@ -1320,7 +1319,7 @@ struct WebTrafficView: View {
     private func detail(_ sel: JSON) -> some View {
         let rows: [(String, String)] = [
             ("Trajet", sel.s("direction") == "arrival" ? "\(sel.s("city")) → Strasbourg" : "Strasbourg → \(sel.s("city"))"),
-            ("Heure prévue", clock(sel.s("scheduled"))), ("Heure estimée", clock(sel.s("estimated"))), ("Statut", sel.s("statusText")),
+            ("Heure prévue", clock(sel.s("scheduled"))), ("Heure estimée", clock(sel.s("estimated"))), ("Statut", statusLabel(sel)),
             ("Transporteur", sel.s("carrier")), ("Voie", sel.s("platform")), ("Porte", sel.s("gate")), ("Terminal", sel.s("terminal")),
             ("Dernière mise à jour", clock(sel.s("updatedAt"))),
         ].filter { !$0.1.isEmpty }

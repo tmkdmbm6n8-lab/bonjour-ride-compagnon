@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Plane, TrainFront, Bookmark, RefreshCw, BellRing, Clock } from "lucide-react";
+import { Plane, TrainFront, Bookmark, RefreshCw, Clock } from "lucide-react";
 import DriverLayout, { useDriverGold, useDriverGoldLoad } from "@/components/DriverLayout";
 import { Button } from "@/components/ui/button";
 import Link from "@/lib/archive-navigation";
@@ -9,7 +9,7 @@ import { Loading } from "@/components/ui/bits";
 import useDriverData from "@/hooks/useDriverData";
 import { useSession } from "@/lib/archive-auth";
 import { clock, parisDay } from "@/lib/vtc-dates";
-import { transportChanges } from "@/lib/vtc-transport";
+import { transportNotes } from "@/lib/vtc-transport";
 
 function DiscoverPage() {
   const day = parisDay(); // Uniquement la journée actuelle en temps réel
@@ -17,7 +17,7 @@ function DiscoverPage() {
   const [direction, setDirection] = useState("arrival");
   const [saved, setSaved] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
-  const [changes, setChanges] = useState([]);
+  const [notes, setNotes] = useState({});
   const previous = useRef(null);
   const { data: session } = useSession();
   const storageKey = `strasdrive:saved-transports:${session?.user?.id || "account"}`;
@@ -35,12 +35,10 @@ function DiscoverPage() {
   useEffect(() => {
     if (!data) return;
     if (previous.current?.day === data.day) {
-      const updated = transportChanges(previous.current.items, data.items);
-      if (updated.length) {
-        setChanges((old) => [...updated, ...old.filter((next) => !updated.some((i) => i.id === next.id))].slice(0, 8));
-      }
+      const before = previous.current.items;
+      setNotes((old) => transportNotes(before, data.items, old));
     } else {
-      setChanges([]);
+      setNotes({});
     }
     previous.current = data;
   }, [data]);
@@ -54,7 +52,7 @@ function DiscoverPage() {
   }
 
   const selected = data?.items.find((item) => item.id === selectedId);
-  const items = (data?.items || []).filter((item) => item.kind === kind && item.direction === direction && item.status !== "completed" && item.status !== "cancelled" && Date.parse(item.actual || item.estimated || item.scheduled) > Date.now());
+  const items = (data?.items || []).filter((item) => item.kind === kind && item.direction === direction && item.status !== "completed" && Date.parse(item.actual || item.estimated || item.scheduled) > Date.now());
 
   const formattedDay = new Intl.DateTimeFormat("fr-FR", {
     weekday: "long",
@@ -119,21 +117,6 @@ function DiscoverPage() {
         </button>
       </div>
 
-      {/* ── Alertes & changements récents ── */}
-      {changes.length > 0 && (
-        <div className="discover-changes" role="status">
-          <strong>
-            <BellRing size={16} /> Ajustements d'horaires récents
-          </strong>
-          {changes.map((item) => (
-            <button key={item.id} onClick={() => setSelectedId(item.id)}>
-              {item.number} · {item.city} · {item.statusText}
-              {item.estimated ? ` · ${clock(item.estimated)}` : ""}
-              {item.platform ? ` · voie ${item.platform}` : ""}
-            </button>
-          ))}
-        </div>
-      )}
       {error && (
         <div role="alert" className="driver-notice">
           {error}
@@ -163,12 +146,12 @@ function DiscoverPage() {
                 <div className="drv-traffic-header-line">
                   <span className="drv-traffic-time">
                     {clock(item.scheduled)}
-                    {item.estimated && item.estimated !== item.scheduled ? (
+                    {item.status !== "cancelled" && item.estimated && item.estimated !== item.scheduled ? (
                       <span className="drv-traffic-delay"> → {clock(item.estimated)}</span>
                     ) : null}
                   </span>
                   <span
-                    className={`transport-status ${item.status === "cancelled" ? "cancelled" : item.status === "delayed" ? "delayed" : ""}`}
+                    className={`transport-status ${item.status === "cancelled" ? "cancelled" : item.status === "delayed" ? "delayed" : item.live && item.statusText !== "Prévu" ? "on-time" : ""}`}
                   >
                     {item.statusText}
                   </span>
@@ -178,8 +161,13 @@ function DiscoverPage() {
                 </h3>
                 <p className="drv-traffic-sub">
                   {item.carrier} {item.platform ? `· Voie ${item.platform}` : ""}{" "}
-                  {item.terminal ? `· T${item.terminal}` : ""}
+                  {item.terminal ? `· T${item.terminal}` : ""} {item.gate ? `· Porte ${item.gate}` : ""}
                 </p>
+                {Object.values(notes[item.id] || {}).map((note) => (
+                  <p key={note} className="drv-traffic-note" role="status">
+                    {note}
+                  </p>
+                ))}
               </div>
             </button>
             <button

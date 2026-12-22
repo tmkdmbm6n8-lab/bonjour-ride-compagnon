@@ -28,7 +28,7 @@ export function parseAirportBoard(html, day, fetchedAt) {
       const estimated = clockNearScheduled(day, estimatedClock, scheduled);
       const actualClock = statusText.match(/(?:ARRIV[ÉE]|D[ÉE]COLL[ÉE]|PARTI)\s*(?:[ÀA]\s*)?(\d{1,2})[:h](\d{2})/i);
       const actual = clockNearScheduled(day, actualClock, scheduled);
-      items.push({ id: `flight:${direction}:${day}:${number}:${scheduled}`, kind: 'flight', direction, number, city, scheduled, estimated, actual, status: /ANNUL|CANCEL|D[ÉE]ROUT/i.test(statusText) ? 'cancelled' : actual ? 'completed' : /RETARD/i.test(statusText) || estimated && Date.parse(estimated) > Date.parse(scheduled) + 60000 ? 'delayed' : 'published', statusText: statusText || 'Statut non publié', carrier: clean(block.match(/images\/comp\/([^".]+)\./)?.[1]).replace(/_/g, ' '), gate: '', platform: '', terminal: '', live: day === parisDay(fetchedAt) && Boolean(statusText), updatedAt: fetchedAt, source: 'Aéroport de Strasbourg' });
+      items.push({ id: `flight:${direction}:${day}:${number}:${scheduled}`, kind: 'flight', direction, number, city, scheduled, estimated, actual, status: /ANNUL|CANCEL|D[ÉE]ROUT/i.test(statusText) ? 'cancelled' : actual ? 'completed' : /RETARD/i.test(statusText) || estimated && Date.parse(estimated) > Date.parse(scheduled) + 60000 ? 'delayed' : 'published', statusText: statusText || 'Prévu', carrier: clean(block.match(/images\/comp\/([^".]+)\./)?.[1]).replace(/_/g, ' '), gate: '', platform: '', terminal: '', live: day === parisDay(fetchedAt) && Boolean(statusText), updatedAt: fetchedAt, source: 'Aéroport de Strasbourg' });
     }
   }
   return items;
@@ -38,7 +38,7 @@ export function parseTrainSchedule(data, day) {
   if (offset < 0 || offset > 30 || day > data.au) return [];
   return (data.trains || []).flatMap(([number, product, origin, destination, arrival, departure, mask]) => {
     if (!(mask & (1 << offset)) || data.familles?.[product] === 'CAR' || /^car\b|coach|bus/i.test(data.produits?.[product] || '')) return [];
-    return [['arrival', arrival], ['departure', departure]].filter(([, value]) => value != null).map(([direction, minutes]) => ({ id: `train:${direction}:${day}:${number}:${minutes}`, kind: 'train', direction, number: String(number), city: direction === 'arrival' ? origin : destination, scheduled: parisInstant(day, minutes * 60), estimated: null, actual: null, status: 'scheduled', statusText: 'Horaire prévu · temps réel non disponible', carrier: data.produits?.[product] || '', platform: '', gate: '', terminal: '', live: false, updatedAt: null, source: 'SNCF · Train Nomade' }));
+    return [['arrival', arrival], ['departure', departure]].filter(([, value]) => value != null).map(([direction, minutes]) => ({ id: `train:${direction}:${day}:${number}:${minutes}`, kind: 'train', direction, number: String(number), city: direction === 'arrival' ? origin : destination, scheduled: parisInstant(day, minutes * 60), estimated: null, actual: null, status: 'scheduled', statusText: 'Prévu', carrier: data.produits?.[product] || '', platform: '', gate: '', terminal: '', live: false, updatedAt: null, source: 'SNCF · Train Nomade' }));
   });
 }
 export function mergeTrainRealtime(schedule, data, day, now = Date.now()) {
@@ -54,7 +54,7 @@ export function mergeTrainRealtime(schedule, data, day, now = Date.now()) {
       const existing = result.findIndex((item) => item.direction === direction && item.number === String(passage.n) && Math.abs(Date.parse(item.scheduled) - Date.parse(scheduled)) < 60000);
       const cancelled = Boolean(passage.an || passage.x);
       const live = !passage.nm;
-      const item = { ...(result[existing] || {}), id: result[existing]?.id || `train:${direction}:${day}:${passage.n}:${time / 60}`, kind: 'train', direction, number: String(passage.n), scheduled, estimated: live && !cancelled ? parisInstant(day, time + (delay || 0)) : null, actual: null, city: data.noms?.[direction === 'arrival' ? passage.o : passage.de] || result[existing]?.city || '', carrier: result[existing]?.carrier || passage.pr || 'Train', platform: passage.v || '', status: cancelled ? 'cancelled' : !live ? 'scheduled' : (delay || 0) >= 60 ? 'delayed' : 'published', statusText: cancelled ? 'Supprimé' : !live ? 'Horaire prévu · sans suivi temps réel' : delay >= 60 ? `Retard +${Math.round(delay / 60)} min` : passage.p ? direction === 'arrival' ? 'Arrivée constatée' : 'Départ constaté' : 'À l’heure', live, updatedAt: data.donnee_du || data.collecte_le, source: 'SNCF · Train Nomade' };
+      const item = { ...(result[existing] || {}), id: result[existing]?.id || `train:${direction}:${day}:${passage.n}:${time / 60}`, kind: 'train', direction, number: String(passage.n), scheduled, estimated: live && !cancelled ? parisInstant(day, time + (delay || 0)) : null, actual: null, city: data.noms?.[direction === 'arrival' ? passage.o : passage.de] || result[existing]?.city || '', carrier: result[existing]?.carrier || passage.pr || 'Train', platform: passage.v || '', status: cancelled ? 'cancelled' : !live ? 'scheduled' : (delay || 0) >= 60 ? 'delayed' : 'published', statusText: cancelled ? 'Supprimé' : !live ? 'Prévu' : delay >= 60 ? `Retard +${Math.round(delay / 60)} min` : passage.p ? direction === 'arrival' ? 'Arrivée constatée' : 'Départ constaté' : 'À l’heure', live, updatedAt: data.donnee_du || data.collecte_le, source: 'SNCF · Train Nomade' };
       if (existing >= 0) result[existing] = item; else result.push(item);
     }
   }
@@ -63,4 +63,16 @@ export function mergeTrainRealtime(schedule, data, day, now = Date.now()) {
 export function transportChanges(previous, current) {
   const old = new Map(previous.map((item) => [item.id, item]));
   return current.filter((item) => old.has(item.id) && ['status', 'estimated', 'platform', 'gate', 'terminal'].some((field) => (old.get(item.id)[field] || '') !== (item[field] || '')));
+}
+/** Voie, porte ou terminal modifiés depuis la lecture précédente : texte affiché sur la carte concernée. */
+export function transportNotes(previous, current, notes = {}) {
+  const old = new Map(previous.map((item) => [item.id, item]));
+  const next = { ...notes };
+  for (const item of current) {
+    for (const [field, label] of [['platform', 'Voie'], ['gate', 'Porte'], ['terminal', 'Terminal']]) {
+      const before = old.get(item.id)?.[field];
+      if (before && item[field] && before !== item[field]) next[item.id] = { ...next[item.id], [field]: `${label} changée : ${before} → ${item[field]}`.replace('Terminal changée', 'Terminal changé') };
+    }
+  }
+  return next;
 }
