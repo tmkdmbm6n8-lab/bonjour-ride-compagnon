@@ -54,7 +54,7 @@ export function mergeTrainRealtime(schedule, data, day, now = Date.now()) {
       const existing = result.findIndex((item) => item.direction === direction && item.number === String(passage.n) && Math.abs(Date.parse(item.scheduled) - Date.parse(scheduled)) < 60000);
       const cancelled = Boolean(passage.an || passage.x);
       const live = !passage.nm;
-      const item = { ...(result[existing] || {}), id: result[existing]?.id || `train:${direction}:${day}:${passage.n}:${time / 60}`, kind: 'train', direction, number: String(passage.n), scheduled, estimated: live && !cancelled ? parisInstant(day, time + (delay || 0)) : null, actual: null, city: data.noms?.[direction === 'arrival' ? passage.o : passage.de] || result[existing]?.city || '', carrier: result[existing]?.carrier || passage.pr || 'Train', platform: passage.v || '', status: cancelled ? 'cancelled' : !live ? 'scheduled' : (delay || 0) >= 60 ? 'delayed' : 'published', statusText: cancelled ? 'Supprimé' : !live ? 'Prévu' : delay >= 60 ? `Retard +${Math.round(delay / 60)} min` : passage.p ? direction === 'arrival' ? 'Arrivée constatée' : 'Départ constaté' : 'À l’heure', live, updatedAt: data.donnee_du || data.collecte_le, source: 'SNCF · Train Nomade' };
+      const item = { ...(result[existing] || {}), id: result[existing]?.id || `train:${direction}:${day}:${passage.n}:${time / 60}`, kind: 'train', direction, number: String(passage.n), scheduled, estimated: live && !cancelled ? parisInstant(day, time + (delay || 0)) : null, actual: null, city: data.noms?.[direction === 'arrival' ? passage.o : passage.de] || result[existing]?.city || '', carrier: result[existing]?.carrier || passage.pr || 'Train', platform: passage.v || '', otherStation: String(direction === 'arrival' ? passage.o ?? '' : passage.de ?? '').match(/87\d{6}/)?.[0] || '', otherPlatform: '', status: cancelled ? 'cancelled' : !live ? 'scheduled' : (delay || 0) >= 60 ? 'delayed' : 'published', statusText: cancelled ? 'Supprimé' : !live ? 'Prévu' : delay >= 60 ? `Retard +${Math.round(delay / 60)} min` : passage.p ? direction === 'arrival' ? 'Arrivée constatée' : 'Départ constaté' : 'À l’heure', live, updatedAt: data.donnee_du || data.collecte_le, source: 'SNCF · Train Nomade' };
       if (existing >= 0) result[existing] = item; else result.push(item);
     }
   }
@@ -75,4 +75,13 @@ export function transportNotes(previous, current, notes = {}) {
     }
   }
   return next;
+}
+/** Voie dans l'autre gare (Paris Est, Mulhouse…), lue sur le tableau de cette gare ; vide si elle n'est pas publiée. */
+export function withOtherPlatforms(items, boards, day, now = Date.now()) {
+  return items.map((item) => {
+    const board = boards[item.otherStation];
+    if (!board || board.jour !== day || !(Date.parse(board.perime_apres) > now)) return item;
+    const passage = (board.passages || []).find((row) => String(row.n) === item.number && row.v && (item.direction === 'arrival' ? row.d : row.a) != null);
+    return passage ? { ...item, otherPlatform: String(passage.v) } : item;
+  });
 }

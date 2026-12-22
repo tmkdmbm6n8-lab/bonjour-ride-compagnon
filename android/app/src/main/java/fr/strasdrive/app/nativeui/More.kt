@@ -1,5 +1,8 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableIntStateOf
@@ -454,6 +457,60 @@ fun DiscoverView() {
 private fun planned(item: Json) = item.s("status") == "scheduled" || item.s("statusText") in listOf("", "Prévu", "Statut non publié")
 private fun statusLabel(item: Json) = if (planned(item)) "Prévu" else item.s("statusText")
 
+private fun statusColor(item: Json) = when { item.s("status") == "cancelled" -> rgb(0xFF5C5C); item.s("status") == "delayed" -> rgb(0xE9A23B); planned(item) -> rgb(0xA4A9B4); else -> rgb(0x3FBF87) }
+
+/** Train : départ et arrivée, chacun avec sa voie. Strasbourg en blanc. */
+@Composable
+private fun TrainCard(item: Json, clock: (String) -> String, notes: List<String>, isSaved: Boolean, onSave: () -> Unit, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x141416)).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
+                Icon(Lucide.TrainFront, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Text(listOf(item.s("carrier"), item.s("number")).filter { it.isNotEmpty() }.joinToString(" "), style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(statusLabel(item), style = txt(12f, FontWeight.SemiBold, statusColor(item)), maxLines = 1,
+                modifier = Modifier.clip(CircleShape).background(statusColor(item).copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 5.dp))
+            Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = if (isSaved) 0.15f else 0.05f)).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
+                Icon(Lucide.Bookmark, if (isSaved) "Retirer" else "Enregistrer", tint = if (isSaved) Color.White else rgb(0xA4A9B4), modifier = Modifier.size(16.dp))
+            }
+        }
+        Box(Modifier.padding(top = 12.dp, bottom = 6.dp).fillMaxWidth().height(1.dp).background(rgb(0x242428)))
+        Box {
+            Box(Modifier.matchParentSize().padding(start = 4.dp, top = 28.dp, bottom = 28.dp)) { Box(Modifier.width(2.dp).fillMaxHeight().background(rgb(0x3A3A40))) }
+            Column { TrainEnd(item, clock, true); TrainEnd(item, clock, false) }
+        }
+        for (note in notes) Text(note, style = txt(12.5f, FontWeight.SemiBold, rgb(0xE9A23B)), modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun TrainEnd(item: Json, clock: (String) -> String, from: Boolean) {
+    val here = from == (item.s("direction") == "departure") // cette ligne est Strasbourg
+    val late = here && item.s("status") != "cancelled" && item.s("estimated").isNotEmpty() && item.s("estimated") != item.s("scheduled")
+    val voie = if (here) item.s("platform") else item.s("otherPlatform")
+    val on = here && voie.isNotEmpty()
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(10.dp).clip(if (from) CircleShape else RoundedCornerShape(2.dp)).background(if (from) rgb(0x3FBF87) else rgb(0xFF5C5C)))
+        Column(Modifier.weight(1f)) {
+            Text(if (from) "Départ" else "Arrivée", style = txt(11.5f, color = rgb(0xA4A9B4)))
+            Text(if (here) "Strasbourg" else item.s("city").ifEmpty { "—" }, style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (here) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (late) Text(clock(item.s("scheduled")), style = txt(13f, color = rgb(0x6F737C)).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough))
+                Text(clock(if (late) item.s("estimated") else item.s("scheduled")), style = txt(17f, FontWeight.Bold, if (late) rgb(0xE9A23B) else Color.White))
+            }
+        }
+        Column(
+            Modifier.widthIn(min = 52.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color.White else if (voie.isEmpty()) rgb(0x1A1A1D) else rgb(0x242428)).padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Text("Voie", style = txt(10f, color = if (on) rgb(0x55585F) else rgb(0xA4A9B4)))
+            Text(voie.ifEmpty { "–" }, style = txt(17f, FontWeight.Bold, if (on) Color.Black else if (voie.isEmpty()) rgb(0x6F737C) else Color.White), maxLines = 1)
+        }
+    }
+}
+
 @Composable
 private fun TrafficPage(page: Modifier) {
     var kind by remember { mutableStateOf("flight") }
@@ -543,6 +600,13 @@ private fun TrafficPage(page: Modifier) {
         }
         for (item in items) {
             val isSaved = item.s("id") in saved
+            if (item.s("kind") == "train") {
+                TrainCard(item, ::clock, notes[item.s("id")]?.values?.toList() ?: emptyList(), isSaved, onSave = {
+                    saved = if (isSaved) saved - item.s("id") else (saved + item.s("id")).takeLast(300)
+                    Prefs.setString(savedKey, saved.joinToString(","))
+                }) { selected = item }
+                continue
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp)),
                 verticalAlignment = Alignment.CenterVertically,
@@ -578,7 +642,7 @@ private fun TrafficPage(page: Modifier) {
             for ((label, value) in listOf(
                 "Trajet" to (if (sel.s("direction") == "arrival") "${sel.s("city")} → Strasbourg" else "Strasbourg → ${sel.s("city")}"),
                 "Heure prévue" to clock(sel.s("scheduled")), "Heure estimée" to clock(sel.s("estimated")), "Statut" to statusLabel(sel),
-                "Transporteur" to sel.s("carrier"), "Voie" to sel.s("platform"), "Porte" to sel.s("gate"), "Terminal" to sel.s("terminal"),
+                "Transporteur" to sel.s("carrier"), "Voie à Strasbourg" to sel.s("platform"), "Voie à ${sel.s("city")}" to sel.s("otherPlatform"), "Porte" to sel.s("gate"), "Terminal" to sel.s("terminal"),
                 "Dernière mise à jour" to clock(sel.s("updatedAt")),
             ).filter { it.second.isNotEmpty() }) {
                 Row {

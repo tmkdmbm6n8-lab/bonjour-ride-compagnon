@@ -136,7 +136,42 @@ function DiscoverPage() {
 
       {/* ── Liste des événements en cartes cockpit ── */}
       <div className="discover-events">
-        {items.map((item) => (
+        {items.map((item) => item.kind === "train" ? (
+          <article key={item.id} className="drv-train-card">
+            <button type="button" className="drv-train-main" onClick={() => setSelectedId(item.id)}>
+              <span className="drv-train-head">
+                <span className="drv-train-icon"><TrainFront size={20} aria-hidden="true" /></span>
+                <strong>{[item.carrier, item.number].filter(Boolean).join(" ")}</strong>
+                <em className={item.status === "cancelled" ? "cancelled" : item.status === "delayed" ? "delayed" : item.live && item.statusText !== "Prévu" ? "on-time" : ""}>{item.statusText}</em>
+              </span>
+              <span className="drv-train-way">
+                {["from", "to"].map((end) => {
+                  const here = (end === "from") === (item.direction === "departure"); // cette ligne est Strasbourg
+                  const late = here && item.status !== "cancelled" && item.estimated && item.estimated !== item.scheduled;
+                  const platform = here ? item.platform : item.otherPlatform;
+                  return (
+                    <span key={end} className="drv-train-end">
+                      <i className={end} aria-hidden="true" />
+                      <span className="drv-train-city"><small>{end === "from" ? "Départ" : "Arrivée"}</small><b>{here ? "Strasbourg" : item.city || "—"}</b></span>
+                      {here && <span className="drv-train-time">{late && <s>{clock(item.scheduled)}</s>}<b className={late ? "late" : ""}>{clock(late ? item.estimated : item.scheduled)}</b></span>}
+                      <span className={`drv-train-voie${platform ? here ? " here" : "" : " none"}`}><small>Voie</small><b>{platform || "–"}</b></span>
+                    </span>
+                  );
+                })}
+              </span>
+              {Object.values(notes[item.id] || {}).map((note) => (
+                <span key={note} className="drv-traffic-note" role="status">{note}</span>
+              ))}
+            </button>
+            <button
+              className={`drv-bookmark-btn ${saved.includes(item.id) ? "saved" : ""}`}
+              onClick={() => toggleSave(item.id)}
+              aria-label={saved.includes(item.id) ? "Retirer" : "Enregistrer"}
+            >
+              <Bookmark size={16} fill={saved.includes(item.id) ? "currentColor" : "none"} />
+            </button>
+          </article>
+        ) : (
           <article key={item.id} className="drv-traffic-card">
             <button className="drv-traffic-main" onClick={() => setSelectedId(item.id)}>
               <div className="drv-traffic-icon-box">
@@ -199,7 +234,8 @@ function DiscoverPage() {
               ["Heure estimée", clock(selected.estimated)],
               ["Statut", selected.statusText],
               ["Transporteur", selected.carrier],
-              ["Voie", selected.platform],
+              ["Voie à Strasbourg", selected.platform],
+              [`Voie à ${selected.city}`, selected.otherPlatform],
               ["Porte", selected.gate],
               ["Terminal", selected.terminal],
               ["Dernière mise à jour", clock(selected.updatedAt)],

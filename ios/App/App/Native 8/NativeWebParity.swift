@@ -1279,48 +1279,118 @@ struct WebTrafficView: View {
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         }
         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-            let isSaved = saved.contains(item.s("id"))
-            HStack(spacing: 0) {
-                Button { selected = item } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").foregroundColor(WebTheme.accent)
-                            .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.1)))
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(clock(item.s("scheduled"))).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                                if item.s("status") != "cancelled" && !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled") {
-                                    Text("→ \(clock(item.s("estimated")))").font(.system(size: 15, weight: .bold)).foregroundColor(Color(sd: 0xE9A23B))
-                                }
-                                Spacer()
-                                Text(statusLabel(item)).font(.system(size: 11.5, weight: .semibold)).foregroundColor(statusColor(item))
-                            }
-                            Text("\(item.s("number")) · \(item.s("city", "Strasbourg"))").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
-                            Text([item.s("carrier"), item.s("platform").isEmpty ? "" : "Voie \(item.s("platform"))", item.s("terminal").isEmpty ? "" : "T\(item.s("terminal"))", item.s("gate").isEmpty ? "" : "Porte \(item.s("gate"))"].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
-                            ForEach((notes[item.s("id")] ?? [:]).values.sorted(), id: \.self) { note in
-                                Text(note).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(sd: 0xE9A23B))
-                            }
-                        }
-                    }.padding(14)
-                }.buttonStyle(TapStyle())
-                Button {
-                    saved = isSaved ? saved.filter { $0 != item.s("id") } : Array((saved + [item.s("id")]).suffix(300))
-                    UserDefaults.standard.set(saved, forKey: savedKey)
-                } label: {
-                    Image(systemName: isSaved ? "bookmark.fill" : "bookmark").font(.system(size: 14)).foregroundColor(isSaved ? WebTheme.accent : Color(sd: 0xA4A9B4))
-                        .frame(width: 36, height: 36).background(Circle().fill(isSaved ? Color(sd: 0xFFFFFF, alpha: 0.15) : Color.white.opacity(0.05)))
-                }.buttonStyle(TapStyle()).padding(.trailing, 10)
-            }
-            .background(RoundedRectangle(cornerRadius: 18).fill(WebTheme.stone))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(WebTheme.cardLine, lineWidth: 1))
+            if item.s("kind") == "train" { trainCard(item) } else { flightCard(item) }
         }
+    }
+
+    private func bookmark(_ item: JSON) -> some View {
+        let isSaved = saved.contains(item.s("id"))
+        return Button {
+            saved = isSaved ? saved.filter { $0 != item.s("id") } : Array((saved + [item.s("id")]).suffix(300))
+            UserDefaults.standard.set(saved, forKey: savedKey)
+        } label: {
+            Image(systemName: isSaved ? "bookmark.fill" : "bookmark").font(.system(size: 14)).foregroundColor(isSaved ? WebTheme.accent : Color(sd: 0xA4A9B4))
+                .frame(width: 36, height: 36).background(Circle().fill(isSaved ? Color(sd: 0xFFFFFF, alpha: 0.15) : Color.white.opacity(0.05)))
+        }.buttonStyle(TapStyle())
+    }
+
+    private func noteLines(_ item: JSON) -> some View {
+        ForEach((notes[item.s("id")] ?? [:]).values.sorted(), id: \.self) { note in
+            Text(note).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(sd: 0xE9A23B))
+        }
+    }
+
+    /// Train : départ et arrivée, chacun avec sa voie. Strasbourg en blanc.
+    private func trainCard(_ item: JSON) -> some View {
+        Button { selected = item } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "tram.fill").font(.system(size: 17)).foregroundColor(.white)
+                        .frame(width: 38, height: 38).background(RoundedRectangle(cornerRadius: 11).fill(Color.white.opacity(0.1)))
+                    Text([item.s("carrier"), item.s("number")].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(statusLabel(item)).font(.system(size: 12, weight: .semibold)).foregroundColor(statusColor(item)).lineLimit(1).fixedSize()
+                        .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(statusColor(item).opacity(0.13)))
+                }.padding(.trailing, 46)
+                Rectangle().fill(Color(sd: 0x242428)).frame(height: 1).padding(.top, 12).padding(.bottom, 6)
+                VStack(spacing: 0) {
+                    trainEnd(item, from: true)
+                    trainEnd(item, from: false)
+                }
+                .background(Rectangle().fill(Color(sd: 0x3A3A40)).frame(width: 2).padding(.vertical, 28).padding(.leading, 4), alignment: .leading)
+                noteLines(item).padding(.top, 4)
+            }
+            .padding(14)
+            .background(Color(sd: 0x141416)).clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TapStyle())
+        .overlay(bookmark(item).padding(.top, 15).padding(.trailing, 14), alignment: .topTrailing)
+    }
+
+    private func trainEnd(_ item: JSON, from: Bool) -> some View {
+        let here = from == (item.s("direction") == "departure") // cette ligne est Strasbourg
+        let late = here && item.s("status") != "cancelled" && !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled")
+        let voie = here ? item.s("platform") : item.s("otherPlatform")
+        let on = here && !voie.isEmpty
+        return HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: from ? 5 : 2).fill(from ? Color(sd: 0x3FBF87) : Color(sd: 0xFF5C5C)).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(from ? "Départ" : "Arrivée").font(.system(size: 11.5)).foregroundColor(Color(sd: 0xA4A9B4))
+                Text(here ? "Strasbourg" : item.s("city", "—")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if here {
+                HStack(spacing: 6) {
+                    if late { Text(clock(item.s("scheduled"))).font(.system(size: 13)).strikethrough().foregroundColor(Color(sd: 0x6F737C)) }
+                    Text(clock(late ? item.s("estimated") : item.s("scheduled"))).font(.system(size: 17, weight: .bold)).foregroundColor(late ? Color(sd: 0xE9A23B) : .white)
+                }.fixedSize()
+            }
+            VStack(spacing: 0) {
+                Text("Voie").font(.system(size: 10)).foregroundColor(on ? Color(sd: 0x55585F) : Color(sd: 0xA4A9B4))
+                Text(voie.isEmpty ? "–" : voie).font(.system(size: 17, weight: .bold)).foregroundColor(on ? .black : (voie.isEmpty ? Color(sd: 0x6F737C) : .white)).lineLimit(1)
+            }
+            .padding(.horizontal, 6).frame(minWidth: 52, minHeight: 46)
+            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.white : (voie.isEmpty ? Color(sd: 0x1A1A1D) : Color(sd: 0x242428))))
+        }.frame(minHeight: 56)
+    }
+
+    private func flightCard(_ item: JSON) -> some View {
+        HStack(spacing: 0) {
+            Button { selected = item } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").foregroundColor(WebTheme.accent)
+                        .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.1)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(clock(item.s("scheduled"))).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                            if item.s("status") != "cancelled" && !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled") {
+                                Text("→ \(clock(item.s("estimated")))").font(.system(size: 15, weight: .bold)).foregroundColor(Color(sd: 0xE9A23B))
+                            }
+                            Spacer()
+                            Text(statusLabel(item)).font(.system(size: 11.5, weight: .semibold)).foregroundColor(statusColor(item))
+                        }
+                        Text("\(item.s("number")) · \(item.s("city", "Strasbourg"))").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
+                        Text([item.s("carrier"), item.s("platform").isEmpty ? "" : "Voie \(item.s("platform"))", item.s("terminal").isEmpty ? "" : "T\(item.s("terminal"))", item.s("gate").isEmpty ? "" : "Porte \(item.s("gate"))"].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
+                        ForEach((notes[item.s("id")] ?? [:]).values.sorted(), id: \.self) { note in
+                            Text(note).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(sd: 0xE9A23B))
+                        }
+                    }
+                }.padding(14)
+            }.buttonStyle(TapStyle())
+            bookmark(item).padding(.trailing, 10)
+        }
+        .background(RoundedRectangle(cornerRadius: 18).fill(WebTheme.stone))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(WebTheme.cardLine, lineWidth: 1))
     }
 
     private func detail(_ sel: JSON) -> some View {
         let rows: [(String, String)] = [
             ("Trajet", sel.s("direction") == "arrival" ? "\(sel.s("city")) → Strasbourg" : "Strasbourg → \(sel.s("city"))"),
             ("Heure prévue", clock(sel.s("scheduled"))), ("Heure estimée", clock(sel.s("estimated"))), ("Statut", statusLabel(sel)),
-            ("Transporteur", sel.s("carrier")), ("Voie", sel.s("platform")), ("Porte", sel.s("gate")), ("Terminal", sel.s("terminal")),
+            ("Transporteur", sel.s("carrier")), ("Voie à Strasbourg", sel.s("platform")), ("Voie à \(sel.s("city"))", sel.s("otherPlatform")), ("Porte", sel.s("gate")), ("Terminal", sel.s("terminal")),
             ("Dernière mise à jour", clock(sel.s("updatedAt"))),
         ].filter { !$0.1.isEmpty }
         return WebScreen {

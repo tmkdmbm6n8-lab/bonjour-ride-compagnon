@@ -1,5 +1,5 @@
 import { parisDay, validDay, shiftDay } from './vtc-dates';
-import { parseAirportBoard, parseTrainSchedule, mergeTrainRealtime, AIRPORT, STATION } from './vtc-transport';
+import { parseAirportBoard, parseTrainSchedule, mergeTrainRealtime, withOtherPlatforms, AIRPORT, STATION } from './vtc-transport';
 import { haversineDistance } from './utils/geo';
 import { airportReturnHint, stationReturnHint } from './vtc-opportunities';
 const cache = new Map();
@@ -34,13 +34,28 @@ export async function flightsForDay(day) {
     return { items, source: 'Aéroport de Strasbourg', sourceUrl: 'https://www.strasbourg.aeroport.fr/passagers/voyager/vols-du-jour-en-temps-reel/', fetchedAt, warning: items.length ? source.partial ? 'Une partie du tableau aéroport est indisponible ; les vols accessibles restent affichés.' : 'Tableau public : certains détails ne sont pas publiés par l’aéroport.' : 'L’aéroport ne publie pas les horaires de cette date dans son tableau public actuel.' };
   });
 }
+/** Tableaux des autres gares : les 12 premières utiles seulement, sans jamais retarder la page de plus de 2 s. */
+async function otherPlatforms(items, day) {
+  const now = Date.now();
+  const codes = [...new Set(items
+    .filter((item) => item.otherStation && item.status !== 'cancelled' && Date.parse(item.estimated || item.scheduled) > now)
+    .sort((a, b) => Date.parse(a.scheduled) - Date.parse(b.scheduled))
+    .map((item) => item.otherStation))].slice(0, 12);
+  if (!codes.length) return items;
+  const boards = {};
+  const loads = Promise.all(codes.map((code) => cached(`station:${code}`, 60000, () => get(`https://api.trainnomade.fr/gare/${code}.json`)).then((board) => { boards[code] = board; }).catch(() => {})));
+  let timer;
+  await Promise.race([loads, new Promise((resolve) => { timer = setTimeout(resolve, 2000); })]);
+  clearTimeout(timer);
+  return withOtherPlatforms(items, boards, day, now);
+}
 export async function trainsForDay(day) {
   const schedule = await cached('train-schedule', 3600000, () => get('https://api.trainnomade.fr/gares/horaires/gare-de-strasbourg.json'));
   let items = parseTrainSchedule(schedule, day), warning = '', liveAt = null;
   if (day === parisDay()) {
     try {
       const live = await cached('train-live', 60000, () => get('https://api.trainnomade.fr/gare/87212027.json'));
-      items = mergeTrainRealtime(items, live, day);
+      items = await otherPlatforms(mergeTrainRealtime(items, live, day), day);
       if (Date.parse(live.perime_apres) <= Date.now()) warning = 'Temps réel ferroviaire indisponible : horaires prévus affichés.';
       liveAt = live.donnee_du || live.collecte_le;
     } catch { warning = 'Temps réel ferroviaire indisponible : horaires prévus affichés.'; }
