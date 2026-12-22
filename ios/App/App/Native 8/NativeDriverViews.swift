@@ -760,7 +760,7 @@ enum ReservationRoute {
     }
 }
 
-/// Carte de l'offre : même style sombre Mapbox, même ligne GPS dorée (#d4af37) que l'app.
+/// Carte de l'offre : même style sombre Mapbox, même ligne GPS blanche que l'app.
 /// La carte est posée dans un conteneur UIKit à sa vraie taille dès la création, et elle se recadre
 /// à chaque changement de taille tant que le chauffeur ne l'a pas touchée.
 struct OfferMiniMap: UIViewRepresentable {
@@ -859,11 +859,11 @@ struct OfferMiniMap: UIViewRepresentable {
             outline.lineColor = StyleColor(UIColor.black.withAlphaComponent(0.45))
             outline.lineWidth = 8
             outline.lineJoin = .round
-            var gold = PolylineAnnotation(lineCoordinates: route)
-            gold.lineColor = StyleColor(UIColor(red: 212 / 255, green: 175 / 255, blue: 55 / 255, alpha: 1))
-            gold.lineWidth = 5
-            gold.lineJoin = .round
-            c.lines?.annotations = [outline, gold]
+            var road = PolylineAnnotation(lineCoordinates: route)
+            road.lineColor = StyleColor(UIColor.white)
+            road.lineWidth = 5
+            road.lineJoin = .round
+            c.lines?.annotations = [outline, road]
         } else {
             c.lines?.annotations = []
         }
@@ -887,28 +887,16 @@ struct OfferMiniMap: UIViewRepresentable {
         DispatchQueue.main.async { c.fitIfUntouched() }
     }
 
-    /// Bonhomme (prise en charge) : rond vert, silhouette sombre.
-    private static func pickupImage() -> UIImage {
-        UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { _ in
-            let ring = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 36, height: 36))
-            UIColor(red: 46 / 255, green: 224 / 255, blue: 123 / 255, alpha: 1).setFill(); ring.fill()
-            UIColor(red: 11 / 255, green: 13 / 255, blue: 19 / 255, alpha: 1).setStroke(); ring.lineWidth = 3; ring.stroke()
-            UIColor(red: 11 / 255, green: 13 / 255, blue: 19 / 255, alpha: 1).setFill()
-            UIBezierPath(ovalIn: CGRect(x: 15.5, y: 9, width: 9, height: 9)).fill()
-            let body = UIBezierPath()
-            body.move(to: CGPoint(x: 12, y: 30))
-            body.addCurve(to: CGPoint(x: 28, y: 30), controlPoint1: CGPoint(x: 12, y: 18), controlPoint2: CGPoint(x: 28, y: 18))
-            body.close(); body.fill()
-        }
-    }
+    /// Bonhomme (prise en charge) : silhouette verte, sans rond.
+    private static func pickupImage() -> UIImage { MapMark.person(MapMark.green) }
 
-    /// Point (arrivée) : rond sombre cerclé de blanc, centre blanc.
+    /// Point (arrivée) : rond noir cerclé de blanc, centre rouge.
     private static func destinationImage() -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { _ in
             let ring = UIBezierPath(ovalIn: CGRect(x: 3, y: 3, width: 26, height: 26))
-            UIColor(red: 11 / 255, green: 13 / 255, blue: 19 / 255, alpha: 1).setFill(); ring.fill()
+            UIColor.black.setFill(); ring.fill()
             UIColor.white.setStroke(); ring.lineWidth = 3; ring.stroke()
-            UIColor.white.setFill()
+            MapMark.red.setFill()
             UIBezierPath(ovalIn: CGRect(x: 10.5, y: 10.5, width: 11, height: 11)).fill()
         }
     }

@@ -43,10 +43,10 @@ struct WebRideMap: UIViewRepresentable {
         let refit = fixedKey != c.fixedKey
         c.key = key; c.fixedKey = fixedKey
 
-        // Itinéraire doré du site (#d4af37).
+        // Itinéraire blanc.
         if route.count >= 2 {
             var line = PolylineAnnotation(lineCoordinates: route)
-            line.lineColor = StyleColor(UIColor(red: 212 / 255, green: 175 / 255, blue: 55 / 255, alpha: 1))
+            line.lineColor = StyleColor(UIColor.white)
             line.lineWidth = 4
             c.lines?.annotations = [line]
         } else { c.lines?.annotations = [] }
@@ -82,42 +82,27 @@ struct WebRideMap: UIViewRepresentable {
         var fixedKey = ""
     }
 
-    private static let navy = UIColor(red: 23 / 255, green: 33 / 255, blue: 45 / 255, alpha: 1)
-    private static let goldRing = UIColor(red: 233 / 255, green: 190 / 255, blue: 112 / 255, alpha: 1)
-    private static let gold = UIColor(red: 212 / 255, green: 175 / 255, blue: 55 / 255, alpha: 1)
+    /// Position du passager : bonhomme blanc, sans rond.
+    static func personImage() -> UIImage { MapMark.person(.white) }
 
-    /// Position du passager (.marker-dot-simple) : rond #17212D 28 px, bord #E9BE70, halo, silhouette dorée.
-    static func personImage() -> UIImage {
-        UIGraphicsImageRenderer(size: CGSize(width: 44, height: 44)).image { _ in
-            goldRing.withAlphaComponent(0.18).setFill(); UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 40, height: 40)).fill()
-            let ring = UIBezierPath(ovalIn: CGRect(x: 8, y: 8, width: 28, height: 28))
-            navy.setFill(); ring.fill(); goldRing.setStroke(); ring.lineWidth = 2.5; ring.stroke()
-            goldRing.setFill()
-            UIBezierPath(ovalIn: CGRect(x: 18.5, y: 14, width: 7, height: 7)).fill()
-            UIBezierPath(roundedRect: CGRect(x: 15, y: 22.5, width: 14, height: 7), cornerRadius: 3.5).fill()
-        }
-    }
-
-    /// Départ (.marker-pin.pickup) : rond #17212D 16 px, bord #D4AF37, point doré.
+    /// Départ : point vert cerclé de noir.
     static let pickupImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in
-        let o = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 16, height: 16))
-        navy.setFill(); o.fill(); gold.setStroke(); o.lineWidth = 2; o.stroke()
-        gold.setFill(); UIBezierPath(ovalIn: CGRect(x: 7.5, y: 7.5, width: 5, height: 5)).fill()
+        let o = UIBezierPath(ovalIn: CGRect(x: 3, y: 3, width: 14, height: 14))
+        MapMark.green.setFill(); o.fill(); UIColor.black.setStroke(); o.lineWidth = 2.5; o.stroke()
     }
 
-    /// Arrivée (.marker-pin.dropoff) : carré doré arrondi, bord #17212D.
+    /// Arrivée : carré rouge arrondi, cerclé de noir.
     static let dropoffImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in
-        let r = UIBezierPath(roundedRect: CGRect(x: 2, y: 2, width: 18, height: 18), cornerRadius: 5)
-        gold.setFill(); r.fill(); navy.setStroke(); r.lineWidth = 2; r.stroke()
-        navy.setFill(); UIBezierPath(roundedRect: CGRect(x: 8, y: 8, width: 6, height: 6), cornerRadius: 1).fill()
+        let r = UIBezierPath(roundedRect: CGRect(x: 3, y: 3, width: 16, height: 16), cornerRadius: 5)
+        MapMark.red.setFill(); r.fill(); UIColor.black.setStroke(); r.lineWidth = 2.5; r.stroke()
     }
 
-    /// Chauffeur (.marker-driver) : rond #17212D 34 px, bord #E9BE70, voiture #F4CF85.
+    /// Chauffeur (.marker-driver) : rond noir 34 px, bord blanc, voiture blanche.
     static let carImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 38, height: 38)).image { _ in
         let o = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 34, height: 34))
-        navy.setFill(); o.fill(); goldRing.setStroke(); o.lineWidth = 2; o.stroke()
+        UIColor.black.setFill(); o.fill(); UIColor.white.setStroke(); o.lineWidth = 2; o.stroke()
         let config = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        if let car = UIImage(systemName: "car.fill", withConfiguration: config)?.withTintColor(UIColor(red: 244 / 255, green: 207 / 255, blue: 133 / 255, alpha: 1), renderingMode: .alwaysOriginal) {
+        if let car = UIImage(systemName: "car.fill", withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
             car.draw(in: CGRect(x: 19 - car.size.width / 2, y: 19 - car.size.height / 2, width: car.size.width, height: car.size.height))
         }
     }

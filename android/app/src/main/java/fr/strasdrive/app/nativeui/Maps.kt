@@ -96,45 +96,41 @@ object MapImages {
         }
     }
 
-    /** Repère de position du site (.marker-dot-simple) : rond #17212D 28 px, bord #E9BE70 2,5 px, halo 6 px, silhouette dorée. */
-    val person: Bitmap by lazy {
-        bitmap(44) { c, _ ->
-            c.drawOval(RectF(2f, 2f, 42f, 42f), paint(0x2EE9BE70))
-            c.drawOval(RectF(8f, 8f, 36f, 36f), paint(0xFF17212D.toInt()))
-            c.drawOval(RectF(9.25f, 9.25f, 34.75f, 34.75f), paint(0xFFE9BE70.toInt(), 2.5f))
-            // Silhouette 15 px (cercle r4 en 12,7 + buste), centrée.
-            val k = 15f / 24f; val ox = 22f - 12f * k; val oy = 22f - 12f * k
-            c.drawOval(RectF(ox + 8f * k, oy + 3f * k, ox + 16f * k, oy + 11f * k), paint(0xFFE9BE70.toInt()))
-            val body = Path().apply { moveTo(ox + 4f * k, oy + 21f * k); lineTo(ox + 4f * k, oy + 18f * k); cubicTo(ox + 4f * k, oy + 7.5f * k, ox + 20f * k, oy + 7.5f * k, ox + 20f * k, oy + 18f * k); lineTo(ox + 20f * k, oy + 21f * k); close() }
-            c.drawPath(body, paint(0xFFE9BE70.toInt()))
-        }
+    /** Bonhomme : silhouette seule, sans rond ; le contour noir la garde lisible sur toutes les rues. */
+    private fun figure(color: Int): Bitmap = bitmap(40) { c, _ ->
+        val head = RectF(14f, 5f, 26f, 17f)
+        val body = Path().apply { moveTo(9f, 34f); cubicTo(9f, 15f, 31f, 15f, 31f, 34f); close() }
+        val edge = paint(0xFF000000.toInt(), 4f); val fill = paint(color)
+        c.drawOval(head, edge); c.drawPath(body, edge)
+        c.drawPath(body, fill); c.drawOval(head, fill)
     }
 
-    /** Départ (.marker-pin.pickup) : rond #17212D 16 px, bord #D4AF37 2 px, point doré. */
+    /** Position (hors ligne, passager) : bonhomme blanc. */
+    val person: Bitmap by lazy { figure(PIN_WHITE) }
+
+    /** Départ : point vert cerclé de noir. */
     val ridePickup: Bitmap by lazy {
         bitmap(20) { c, _ ->
-            c.drawOval(RectF(2f, 2f, 18f, 18f), paint(0xFF17212D.toInt()))
-            c.drawOval(RectF(3f, 3f, 17f, 17f), paint(0xFFD4AF37.toInt(), 2f))
-            c.drawOval(RectF(7.5f, 7.5f, 12.5f, 12.5f), paint(0xFFD4AF37.toInt()))
+            c.drawOval(RectF(3f, 3f, 17f, 17f), paint(MARK_GREEN))
+            c.drawOval(RectF(3f, 3f, 17f, 17f), paint(0xFF000000.toInt(), 2.5f))
         }
     }
 
-    /** Arrivée (.marker-pin.dropoff) : carré doré 18 px arrondi 5, bord #17212D. */
+    /** Arrivée : carré rouge arrondi, cerclé de noir. */
     val rideDropoff: Bitmap by lazy {
         bitmap(22) { c, _ ->
-            c.drawRoundRect(RectF(2f, 2f, 20f, 20f), 5f, 5f, paint(0xFFD4AF37.toInt()))
-            c.drawRoundRect(RectF(3f, 3f, 19f, 19f), 4f, 4f, paint(0xFF17212D.toInt(), 2f))
-            c.drawRoundRect(RectF(8f, 8f, 14f, 14f), 1f, 1f, paint(0xFF17212D.toInt()))
+            c.drawRoundRect(RectF(3f, 3f, 19f, 19f), 5f, 5f, paint(MARK_RED))
+            c.drawRoundRect(RectF(3f, 3f, 19f, 19f), 5f, 5f, paint(0xFF000000.toInt(), 2.5f))
         }
     }
 
-    /** Chauffeur (.marker-driver) : rond #17212D 34 px, bord #E9BE70 2 px, voiture #F4CF85. */
+    /** Chauffeur (.marker-driver) : rond noir 34 px, bord blanc, voiture blanche. */
     val car: Bitmap by lazy {
         bitmap(38) { c, _ ->
-            c.drawOval(RectF(2f, 2f, 36f, 36f), paint(0xFF17212D.toInt()))
-            c.drawOval(RectF(3f, 3f, 35f, 35f), paint(0xFFE9BE70.toInt(), 2f))
+            c.drawOval(RectF(2f, 2f, 36f, 36f), paint(0xFF000000.toInt()))
+            c.drawOval(RectF(3f, 3f, 35f, 35f), paint(0xFFFFFFFF.toInt(), 2f))
             val k = 17f / 24f; val ox = 19f - 12f * k; val oy = 19f - 12f * k
-            val st = paint(0xFFF4CF85.toInt(), 2f * k).apply { strokeCap = Paint.Cap.ROUND }
+            val st = paint(0xFFFFFFFF.toInt(), 2f * k).apply { strokeCap = Paint.Cap.ROUND }
             val body = Path().apply { moveTo(ox + 3f * k, oy + 16f * k); lineTo(ox + 3f * k, oy + 12f * k); lineTo(ox + 6f * k, oy + 6f * k); lineTo(ox + 18f * k, oy + 6f * k); lineTo(ox + 21f * k, oy + 12f * k); lineTo(ox + 21f * k, oy + 16f * k); close() }
             c.drawPath(body, st)
             c.drawOval(RectF(ox + 5f * k, oy + 15f * k, ox + 9f * k, oy + 19f * k), st)
@@ -147,27 +143,22 @@ object MapImages {
         c.drawOval(RectF(4f, 4f, 30f, 30f), paint(0xFFFFFFFF.toInt(), 3f))
     }
 
-    /** Bonhomme (prise en charge) : rond vert, silhouette sombre. */
-    val pickup: Bitmap by lazy {
-        bitmap(40) { c, _ ->
-            c.drawOval(RectF(2f, 2f, 38f, 38f), paint(0xFF2EE07B.toInt()))
-            c.drawOval(RectF(2f, 2f, 38f, 38f), paint(0xFF0B0D13.toInt(), 3f))
-            c.drawOval(RectF(15.5f, 9f, 24.5f, 18f), paint(0xFF0B0D13.toInt()))
-            val body = Path().apply { moveTo(12f, 30f); cubicTo(12f, 18f, 28f, 18f, 28f, 30f); close() }
-            c.drawPath(body, paint(0xFF0B0D13.toInt()))
-        }
-    }
+    /** Bonhomme (prise en charge) : silhouette verte, sans rond. */
+    val pickup: Bitmap by lazy { figure(MARK_GREEN) }
 
-    /** Point (arrivée) : rond sombre cerclé de blanc, centre blanc. */
+    /** Point (arrivée) : rond noir cerclé de blanc, centre rouge. */
     val destination: Bitmap by lazy {
         bitmap(32) { c, _ ->
-            c.drawOval(RectF(3f, 3f, 29f, 29f), paint(0xFF0B0D13.toInt()))
+            c.drawOval(RectF(3f, 3f, 29f, 29f), paint(0xFF000000.toInt()))
             c.drawOval(RectF(3f, 3f, 29f, 29f), paint(0xFFFFFFFF.toInt(), 3f))
-            c.drawOval(RectF(10.5f, 10.5f, 21.5f, 21.5f), paint(0xFFFFFFFF.toInt()))
+            c.drawOval(RectF(10.5f, 10.5f, 21.5f, 21.5f), paint(MARK_RED))
         }
     }
 }
 
+/** Vert du départ et rouge de l’arrivée, comme dans le volet de course. */
+const val MARK_GREEN = 0xFF3FBF87.toInt()
+const val MARK_RED = 0xFFFF5C5C.toInt()
 const val PIN_GREEN = 0xFF34C759.toInt()
 const val PIN_YELLOW = 0xFFFFCC00.toInt()
 const val PIN_WHITE = 0xFFFFFFFF.toInt()
@@ -261,9 +252,9 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
             if (key == state.pinKey) return@AndroidView
             val refit = state.pinKey.substringBefore("|r") != key.substringBefore("|r") || route.isNotEmpty()
             state.pinKey = key
-            // Itinéraire doré du site (#d4af37).
+            // Itinéraire blanc.
             state.lines?.deleteAll()
-            if (route.size >= 2) state.lines?.create(PolylineAnnotationOptions().withPoints(route).withLineColor("#d4af37").withLineWidth(4.0).withLineJoin(LineJoin.ROUND))
+            if (route.size >= 2) state.lines?.create(PolylineAnnotationOptions().withPoints(route).withLineColor("#ffffff").withLineWidth(4.0).withLineJoin(LineJoin.ROUND))
             manager.deleteAll()
             manager.create(pins.map {
                 val icon = when (it.kind) {
@@ -343,7 +334,7 @@ fun OfferMiniMap(offer: Json, modifier: Modifier = Modifier) {
                 state.lines?.deleteAll()
                 if (line.size >= 2) {
                     state.lines?.create(PolylineAnnotationOptions().withPoints(line).withLineColor("#000000").withLineOpacity(0.45).withLineWidth(8.0).withLineJoin(LineJoin.ROUND))
-                    state.lines?.create(PolylineAnnotationOptions().withPoints(line).withLineColor("#d4af37").withLineWidth(5.0).withLineJoin(LineJoin.ROUND))
+                    state.lines?.create(PolylineAnnotationOptions().withPoints(line).withLineColor("#ffffff").withLineWidth(5.0).withLineJoin(LineJoin.ROUND))
                 }
                 state.points?.deleteAll()
                 (dropoff ?: line.lastOrNull())?.let { state.points?.create(PointAnnotationOptions().withPoint(it).withIconImage(MapImages.destination)) }

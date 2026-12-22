@@ -165,7 +165,7 @@ function StartupLogo({ ready, onDone }: { ready: boolean; onDone: () => void }) 
           strokeLinecap="round"
         />
         <path
-          d="M29.2 15A6 6 0 1 0 24 24A6 6 0 0 1 25.55 35.8"
+          d="M29.2 15A6 6 0 1 0 24 24A6 6 0 1 1 18.8 33"
           stroke="#44403C"
           strokeWidth="1.2"
           strokeLinecap="round"

@@ -405,7 +405,7 @@ private struct FleetMapPage: View {
         Field(title: "Nom du chauffeur ou plaque", text: $query)
         MapPane(pins: located.map { d in
             MapPin(title: d.s("name"), coordinate: CLLocationCoordinate2D(latitude: d.o("location").d("lat"), longitude: d.o("location").d("lng")),
-                   tint: UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1))
+                   tint: MapMark.green)
         }).frame(height: 420).clipShape(RoundedRectangle(cornerRadius: 20))
         FleetNote(text: "\(located.count) chauffeur(s) localisé(s)")
         ForEach(Array(located.enumerated()), id: \.offset) { _, d in

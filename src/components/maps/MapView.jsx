@@ -27,7 +27,7 @@ const DOT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"
 const SQUARE =
   '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 const USER =
-  '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3Z"/></svg>';
+  '<svg width="40" height="40" viewBox="0 0 40 40" fill="#fff" stroke="#000" stroke-width="4" stroke-linejoin="round" paint-order="stroke"><path d="M9 34C9 15 31 15 31 34Z"/><circle cx="20" cy="11" r="6"/></svg>';
 const valid = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
 
 const savedViews = new Map();

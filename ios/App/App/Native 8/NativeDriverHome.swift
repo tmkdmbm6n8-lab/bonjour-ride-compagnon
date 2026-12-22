@@ -105,23 +105,34 @@ struct MapPane: UIViewRepresentable {
         }
     }
 
-    /// Pastille ronde avec silhouette (hors ligne / passager).
-    private static func personImage() -> UIImage {
-        UIGraphicsImageRenderer(size: CGSize(width: 44, height: 44)).image { _ in
-            let ring = UIBezierPath(ovalIn: CGRect(x: 3, y: 3, width: 38, height: 38))
-            UIColor(red: 14 / 255, green: 17 / 255, blue: 23 / 255, alpha: 1).setFill(); ring.fill()
-            goldUI.setStroke(); ring.lineWidth = 3; ring.stroke()
-            goldUI.setFill()
-            UIBezierPath(ovalIn: CGRect(x: 17, y: 12, width: 10, height: 10)).fill()
-            UIBezierPath(roundedRect: CGRect(x: 13, y: 23, width: 18, height: 9), cornerRadius: 4.5).fill()
-        }
-    }
+    /// Bonhomme blanc, sans rond (hors ligne).
+    private static func personImage() -> UIImage { MapMark.person(.white) }
 
     private static func pinImage(_ tint: UIColor) -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 34, height: 34)).image { _ in
             let dot = UIBezierPath(ovalIn: CGRect(x: 4, y: 4, width: 26, height: 26))
             tint.setFill(); dot.fill()
             UIColor.white.setStroke(); dot.lineWidth = 3; dot.stroke()
+        }
+    }
+}
+
+/// Bonhomme des cartes : silhouette seule, sans rond ; le contour noir la garde lisible sur toutes les rues.
+enum MapMark {
+    static let green = UIColor(red: 63 / 255, green: 191 / 255, blue: 135 / 255, alpha: 1)
+    static let red = UIColor(red: 255 / 255, green: 92 / 255, blue: 92 / 255, alpha: 1)
+
+    static func person(_ color: UIColor) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { _ in
+            let head = UIBezierPath(ovalIn: CGRect(x: 14, y: 5, width: 12, height: 12))
+            let body = UIBezierPath()
+            body.move(to: CGPoint(x: 9, y: 34))
+            body.addCurve(to: CGPoint(x: 31, y: 34), controlPoint1: CGPoint(x: 9, y: 15), controlPoint2: CGPoint(x: 31, y: 15))
+            body.close()
+            UIColor.black.setStroke()
+            for shape in [head, body] { shape.lineWidth = 4; shape.lineJoinStyle = .round; shape.stroke() }
+            color.setFill()
+            for shape in [body, head] { shape.fill() }
         }
     }
 }
@@ -422,6 +433,9 @@ struct DriverIdleView: View {
     @State private var goldActive = false
     @State private var supportOpen = false
     @State private var statusOpen = false
+    /// Le volet « en ligne » suit le doigt ; il revient tout seul si le geste est interrompu.
+    @GestureState(resetTransaction: Transaction(animation: DriverIdleView.sheetMotion)) private var sheetDrag: CGFloat = 0
+    private static let sheetMotion = Animation.timingCurve(0.22, 0.61, 0.36, 1, duration: 0.4)
 
     private var petActive: Bool {
         let classes = (model.driver["acceptsClasses"] as? [String]) ?? []
@@ -436,7 +450,7 @@ struct DriverIdleView: View {
         if !model.driver.b("cashDebtExempt"), let balance = model.walletBalance, balance <= -20 {
             let blocked = balance < -25
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 18)).foregroundColor(Color(sd: 0xFFFFFF))
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 18)).foregroundColor(Theme.warning)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(blocked ? "Solde à régulariser" : "Courses en espèces suspendues")
                         .font(.system(size: 15, weight: .bold)).foregroundColor(.white)
@@ -450,7 +464,7 @@ struct DriverIdleView: View {
             .padding(12)
             .background(Color(sd: 0x242428).opacity(0.95))
             .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(sd: 0xFFFFFF).opacity(0.6), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.warning.opacity(0.6), lineWidth: 1))
             .padding(.horizontal, 12).padding(.top, 8)
         }
     }
@@ -481,7 +495,8 @@ struct DriverIdleView: View {
                     round("questionmark.circle", tint: .white, ring: Color.white.opacity(0.08)) { modal = "faq" }
                 }
                 .padding(.horizontal, 14).padding(.bottom, model.online ? 12 : 14)
-                if model.online { onlineStrip.transition(.move(edge: .bottom)) }
+                // Au-dessus de GO : la bande le recouvre en montant et le découvre en descendant.
+                if model.online { onlineStrip.transition(.move(edge: .bottom)).zIndex(1) }
             }
             .animation(.easeInOut(duration: 0.3), value: model.online)
             if !model.error.isEmpty {
@@ -492,7 +507,11 @@ struct DriverIdleView: View {
         .navigationBarHidden(true)
         .sheet(isPresented: $supportOpen) { NavigationView { SupportView() }.accentColor(Theme.accent) }
         .onAppear { loadGold(); statusOpen = false }
-        .onChange(of: model.online) { _ in statusOpen = false }
+        .onChange(of: model.online) { on in
+            if on { statusOpen = false; return }
+            // Le volet descend entier, puis se referme une fois hors de l'écran.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if !model.online { statusOpen = false } }
+        }
     }
 
     @ViewBuilder private var overlayModal: some View {
@@ -631,6 +650,8 @@ struct DriverIdleView: View {
 
     private var onlineStrip: some View {
         let panelH = max(210, UIScreen.main.bounds.height * 0.5 - 150)
+        // Partie visible du contenu : il est toujours là, caché sous la barre, et la bande le découvre en montant.
+        let shown = min(panelH, max(0, (statusOpen ? panelH : 0) - sheetDrag))
         return VStack(spacing: 0) {
             Button { toggleStatus() } label: {
                 HStack(spacing: 12) {
@@ -641,7 +662,7 @@ struct DriverIdleView: View {
                     Spacer()
                     VStack(spacing: 2) {
                         Image(systemName: "chevron.up").font(.system(size: 14, weight: .semibold)).foregroundColor(Color(white: 0.8))
-                            .rotationEffect(.degrees(statusOpen ? 180 : 0))
+                            .rotationEffect(.degrees(180 * Double(shown / panelH)))
                         SonarRadar().frame(width: 30, height: 30)
                     }
                 }
@@ -649,31 +670,45 @@ struct DriverIdleView: View {
                 .background(WaveSweep())
                 .contentShape(Rectangle())
             }.buttonStyle(PlainButtonStyle())
-            if statusOpen {
-                VStack(spacing: 10) {
-                    Circle().fill(Theme.ok).frame(width: 7, height: 7).padding(.top, 14)
-                    Text("Prêt pour votre prochaine course").font(.system(size: 15, weight: .medium)).foregroundColor(.white)
-                    Text("Vous recevrez les nouvelles demandes ici. Vos clients privés peuvent voir votre position approximative tant que vous êtes en ligne.")
-                        .font(.system(size: 12)).foregroundColor(Color(sd: 0xA4A9B4))
-                        .multilineTextAlignment(.center).frame(maxWidth: 320)
-                    Spacer(minLength: 4)
-                    Button { model.setOnline(false) } label: { PowerOrbit() }.disabled(model.busy)
-                    Spacer(minLength: 8)
-                }
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity).frame(height: panelH)
-                .transition(.opacity)
+            VStack(spacing: 10) {
+                Circle().fill(Theme.ok).frame(width: 7, height: 7).padding(.top, 14)
+                Text("Prêt pour votre prochaine course").font(.system(size: 15, weight: .medium)).foregroundColor(.white)
+                Text("Vous recevrez les nouvelles demandes ici. Vos clients privés peuvent voir votre position approximative tant que vous êtes en ligne.")
+                    .font(.system(size: 12)).foregroundColor(Color(sd: 0xA4A9B4))
+                    .multilineTextAlignment(.center).frame(maxWidth: 320)
+                Spacer(minLength: 4)
+                Button { model.setOnline(false) } label: { PowerOrbit(moving: shown > 0) }.buttonStyle(PlainButtonStyle()).disabled(model.busy)
+                Spacer(minLength: 8)
             }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity).frame(height: panelH)
+            .modifier(SheetReveal(shown: shown))
+            .allowsHitTesting(statusOpen)
+            .accessibilityHidden(!statusOpen)
         }
         .background(stripColor)
-        .gesture(DragGesture(minimumDistance: 20).onEnded { v in
-            if v.translation.height < -45, !statusOpen { toggleStatus() }
-            else if v.translation.height > 45, statusOpen { toggleStatus() }
-        })
+        .gesture(DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .updating($sheetDrag) { value, drag, _ in drag = value.translation.height }
+            .onEnded { value in
+                let rest = (statusOpen ? panelH : 0) - value.predictedEndTranslation.height
+                withAnimation(Self.sheetMotion) { statusOpen = rest > panelH / 2 }
+            })
     }
 
     private func toggleStatus() {
-        withAnimation(.timingCurve(0.22, 0.61, 0.36, 1, duration: 0.45)) { statusOpen.toggle() }
+        withAnimation(Self.sheetMotion) { statusOpen.toggle() }
+    }
+}
+
+/// Hauteur visible du volet, recalculée à chaque image : la bande, les textes et le bouton bougent d'un seul bloc.
+private struct SheetReveal: ViewModifier, Animatable {
+    var shown: CGFloat
+    var animatableData: CGFloat {
+        get { shown }
+        set { shown = newValue }
+    }
+    func body(content: Content) -> some View {
+        content.frame(height: max(0, shown), alignment: .top).clipped()
     }
 }
 
@@ -720,6 +755,7 @@ struct WaveSweep: View {
 
 /// Bouton rouge d'arrêt avec anneau orbital (arcs haut/bas, -60° ↔ 120°, 8 s).
 struct PowerOrbit: View {
+    var moving = true
     private let red = Color(sd: 0xFF5C5C)
     var body: some View {
         ZStack {
@@ -727,7 +763,7 @@ struct PowerOrbit: View {
                 .frame(width: 72, height: 72)
             Circle().stroke(red.opacity(0.45), lineWidth: 1.5).frame(width: 72, height: 72)
             Image(systemName: "power").font(.system(size: 30, weight: .medium)).foregroundColor(red)
-            TimelineView(.animation) { tl in
+            TimelineView(.animation(minimumInterval: nil, paused: !moving)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 8) / 8
                 let eased = 0.5 - 0.5 * cos(t * 2 * .pi)
                 ZStack {

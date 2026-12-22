@@ -509,7 +509,7 @@ private fun OnlineStrip(model: DriverModel, open: Boolean, toggle: () -> Unit) {
                 SonarRadar(Modifier.size(30.dp))
             }
         }
-        AnimatedVisibility(open, enter = expandVertically(tween(450, easing = FastOutSlowInEasing)) + fadeIn(), exit = shrinkVertically(tween(450, easing = FastOutSlowInEasing)) + fadeOut()) {
+        AnimatedVisibility(open, enter = expandVertically(tween(400, easing = FastOutSlowInEasing), Alignment.Top), exit = shrinkVertically(tween(400, easing = FastOutSlowInEasing), Alignment.Top)) {
             Column(Modifier.fillMaxWidth().height(panelH).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.padding(top = 14.dp).size(7.dp).clip(CircleShape).background(Theme.ok))
                 Text("Prêt pour votre prochaine course", style = txt(15f, FontWeight.Medium, Color.White))

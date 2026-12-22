@@ -337,11 +337,11 @@ class NavEngine(private val context: Context) {
     private var frame: Choreographer.FrameCallback? = null
 
     init {
-        val gold = 0xFFF5B800.toInt()
+        val route = 0xFFFFFFFF.toInt()
         val colors = RouteLineColorResources.Builder()
-            .routeDefaultColor(gold).routeUnknownCongestionColor(gold).routeLowCongestionColor(gold)
+            .routeDefaultColor(route).routeUnknownCongestionColor(route).routeLowCongestionColor(route)
             .routeModerateCongestionColor(0xFFFF8C28.toInt()).routeHeavyCongestionColor(0xFFEF4444.toInt()).routeSevereCongestionColor(0xFFEF4444.toInt())
-            .routeCasingColor(0xFF785400.toInt())
+            .routeCasingColor(0xFF6F737C.toInt())
             .build()
         routeLineView = MapboxRouteLineView(MapboxRouteLineViewOptions.Builder(context).routeLineColorResources(colors).build())
     }

@@ -336,7 +336,7 @@ private fun LiveMapPage(f: Json) {
     fun plate(d: Json) = cars.firstOrNull { it.s("driver") == d.s("id") }?.s("plate").orEmpty()
     val located = f.a("drivers").filter { it.b("online") && it.o("location").present("lat") && matches("${it.s("name")} ${plate(it)}", query) }
     Field("Nom du chauffeur ou plaque", query, { query = it })
-    MapPane(located.map { MapPin(it.s("name"), it.o("location").d("lat"), it.o("location").d("lng"), GOLD_ARGB) }, Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(20.dp)))
+    MapPane(located.map { MapPin(it.s("name"), it.o("location").d("lat"), it.o("location").d("lng"), MARK_GREEN) }, Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(20.dp)))
     Note("${located.size} chauffeur(s) localisé(s)")
     for (d in located) SdCard { InfoRow(d.s("name", "Chauffeur"), plate(d).ifEmpty { "Sans véhicule" }) }
 }

@@ -7251,32 +7251,33 @@ a.activity-pill:hover {
   color: #d5dfe6;
 }
 .modern-map .marker-driver {
-  background: #17212d;
-  color: #f4cf85;
-  border: 2px solid #e9be70;
+  background: #000;
+  color: #fff;
+  border: 2px solid #fff;
   box-shadow:
     0 3px 12px #080f1c80,
-    0 0 0 4px #f4cf8512;
+    0 0 0 4px #ffffff12;
 }
 .modern-map .marker-pin {
   width: 16px;
   height: 16px;
   box-shadow: none;
-  border: 2px solid #d4af37;
-  background: #17212d;
-  color: #d4af37;
+  border: 2px solid #000;
+  background: #fff;
+  color: #fff;
 }
 .modern-map .marker-pin.pickup {
-  background: #17212d;
-  color: #d4af37;
+  background: #3fbf87;
+  color: #3fbf87;
+  border-color: #000;
 }
 .modern-map .marker-pin.dropoff {
   width: 18px;
   height: 18px;
   border-radius: 5px;
-  background: #d4af37;
-  color: #17212d;
-  border-color: #17212d;
+  background: #ff5c5c;
+  color: #ff5c5c;
+  border-color: #000;
 }
 .driver-dark-map.modern-map .mapboxgl-marker:not(.marker-pin):not(.marker-car),
 .driver-dark-map .modern-map .mapboxgl-marker:not(.marker-pin):not(.marker-car) {
@@ -7302,58 +7303,17 @@ a.activity-pill:hover {
 .driver-dark-map .modern-map .marker-driver {
   width: 34px !important;
   height: 34px !important;
-  background: #17212d !important;
-  border: 2px solid #e9be70 !important;
+  background: #000 !important;
+  border: 2px solid #fff !important;
   box-shadow: 0 3px 12px #080f1c80 !important;
 }
 .modern-map .marker-dot-simple {
-  width: 18px !important;
-  height: 18px !important;
-  border-radius: 50%;
-  background: #8cc8f0 !important;
-  border: 3px solid #f0f7fc !important;
-  box-shadow: 0 0 0 7px #8cc8f025 !important;
-}
-
-.modern-map .marker-dot-simple svg {
-  display: none;
-}
-
-/* Repère de géolocalisation partagé dans les espaces client et chauffeur. */
-:is(.shell-rider, .shell-driver) .modern-map .marker-dot-simple {
-  width: 28px !important;
-  height: 28px !important;
-  border-radius: 50% !important;
-  background: #17212d !important;
-  color: #e9be70 !important;
-  border: 2.5px solid #e9be70 !important;
-  box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.45),
-    0 0 0 6px rgba(233, 190, 112, 0.18);
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  animation: sd-rider-gps-glow 2s ease-in-out infinite;
-}
-
-@keyframes sd-rider-gps-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 5px #e9be7033;
-  }
-  50% {
-    box-shadow: 0 0 20px #e9be70aa;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :is(.shell-rider, .shell-driver) .modern-map .marker-dot-simple {
-    animation: none;
-  }
-}
-
-:is(.shell-rider, .shell-driver) .modern-map .marker-dot-simple svg {
-  display: block;
+  /* Bonhomme blanc, sans rond autour. */
+  width: 40px !important;
+  height: 40px !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 /* Desktop passenger workspace: keep these changes separate from the mobile UI. */
@@ -12745,8 +12705,8 @@ body:has(.mobile-ride-chat input:focus) {
   transition: width 0.25s linear;
 }
 .marker-pin.driver-destination-marker {
-  background: var(--gold-500);
-  color: #18130a;
+  background: #ff5c5c;
+  color: #ff5c5c;
 }
 .driver-incoming-actions button:disabled {
   opacity: 0.5;

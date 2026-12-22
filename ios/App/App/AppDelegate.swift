@@ -794,10 +794,10 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             // Doré sur le trajet restant ; la partie déjà parcourue devient transparente (le trait s'efface derrière le curseur).
             let traveled = max(0, min(0.999, lastFraction))
             let gradient: [Any] = traveled > 0.0005
-                ? ["step", ["line-progress"], "rgba(245,184,0,0)", traveled, "#f5b800"]
-                : ["interpolate", ["linear"], ["line-progress"], 0, "#f5b800", 1, "#f5b800"]
+                ? ["step", ["line-progress"], "rgba(255,255,255,0)", traveled, "#ffffff"]
+                : ["interpolate", ["linear"], ["line-progress"], 0, "#ffffff", 1, "#ffffff"]
             try? map.setLayerProperty(for: info.id, property: "line-gradient", value: gradient)
-            try? map.setLayerProperty(for: info.id, property: "line-color", value: "#f5b800")
+            try? map.setLayerProperty(for: info.id, property: "line-color", value: "#ffffff")
         }
     }
 
@@ -883,16 +883,16 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         }
     }
 
-    /// Carte et curseur aux couleurs du site : itinéraire doré, curseur doré.
+    /// Carte et curseur aux couleurs du site : itinéraire blanc, curseur doré.
     @MainActor private func styleMap() {
         guard embedded, !styledMap, let map = navigationController?.navigationMapView else { return }
         styledMap = true
-        let gold = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
+        let route = UIColor.white
         let orange = UIColor(red: 255 / 255, green: 140 / 255, blue: 40 / 255, alpha: 1)
         let red = UIColor(red: 239 / 255, green: 68 / 255, blue: 68 / 255, alpha: 1)
-        let casing = UIColor(red: 120 / 255, green: 84 / 255, blue: 0, alpha: 1)
+        let casing = UIColor(red: 111 / 255, green: 115 / 255, blue: 124 / 255, alpha: 1)
         let colors: [(String, UIColor)] = [
-            ("routeColor", gold), ("routeLineColor", gold), ("mainRouteColor", gold), ("trafficUnknownColor", gold), ("trafficLowColor", gold), ("trafficModerateColor", orange),
+            ("routeColor", route), ("routeLineColor", route), ("mainRouteColor", route), ("trafficUnknownColor", route), ("trafficLowColor", route), ("trafficModerateColor", orange),
             ("trafficHeavyColor", red), ("trafficSevereColor", red), ("routeCasingColor", casing),
             ("traversedRouteColor", UIColor(white: 1, alpha: 0.15))
         ]
@@ -937,12 +937,11 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @MainActor private var themeTicks = 0
     @MainActor private var themeRevealed = false
 
-    /// Habille la bannière du guidage aux couleurs du site (fond sombre, texte clair, distance en doré).
+    /// Habille la bannière du guidage aux couleurs du site (fond noir, texte et distance en blanc).
     @MainActor @discardableResult private func themeNavigationUI() -> Bool {
         guard embedded, let root = navigationController?.view else { return false }
         var sawText = false
-        let background = UIColor(red: 11 / 255, green: 13 / 255, blue: 18 / 255, alpha: 1)
-        let gold = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
+        let background = UIColor.black
         let muted = UIColor(red: 170 / 255, green: 176 / 255, blue: 189 / 255, alpha: 1)
         func isLight(_ color: UIColor?) -> Bool {
             guard let color else { return false }
@@ -961,7 +960,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 if let label = view as? UILabel {
                     if !(label.text ?? "").isEmpty { sawText = true }
                     let size = label.font.pointSize
-                    if name.contains("Distance") { label.textColor = gold }
+                    if name.contains("Distance") { label.textColor = .white }
                     else if size >= 22 { label.textColor = .white }
                     else { label.textColor = muted }
                 }
