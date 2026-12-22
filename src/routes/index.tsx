@@ -46,8 +46,8 @@ const DEMO_RIDE: RideSummary = {
 const FEATURES = [
   {
     icon: Wallet,
-    title: "Les chauffeurs conservent 85 %",
-    text: "StrasDrive prélève 15 % de commission pour les courses ordinaires, et 0 % lorsque le chauffeur abonné Gold payant transporte son propre client privé.",
+    title: "Les chauffeurs conservent 90 %",
+    text: "StrasDrive prélève 10 % de commission pour les courses ordinaires, et 0 % lorsque le chauffeur abonné Gold payant transporte son propre client privé.",
   },
   {
     icon: Zap,
@@ -395,7 +395,7 @@ function LandingContent({ loadSummary }: { loadSummary: boolean }) {
               <h3 style={{ fontSize: "1.3rem" }}>Transformez votre voiture en source de revenus</h3>
               <p className="small mt-1" style={{ color: "rgba(250,250,249,0.7)" }}>
                 {" "}
-                Conservez 85 % du prix de la course ordinaire, et 100 % lorsque vous transportez votre propre client
+                Conservez 90 % du prix de la course ordinaire, et 100 % lorsque vous transportez votre propre client
                 privé avec Gold payant. Passez en ligne quand cela vous convient.{" "}
               </p>
             </div>

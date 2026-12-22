@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Clock, CreditCard, Crown, Download, Percent, Plane, QrCode, Star, TrainFront, Users } from "lucide-react";
+import { Clock, CreditCard, Crown, Download, Percent, Plane, QrCode, TrainFront, Users } from "lucide-react";
 import { apiFetch } from "@/lib/archive-fetch";
 import PayFrame from "@/components/payments/PayFrame";
 
@@ -44,7 +44,7 @@ export default function GoldAccount() {
   const price = euro(account.monthlyCents);
   const ending = account.canceling && account.gold;
   const subscribed = ["trialing", "active", "past_due"].includes(status);
-  // Gold offert, sans abonnement payant à côté : rien à payer ni à résilier.
+  // Accès sans abonnement payant : rien à payer ni à résilier.
   const free = included && !subscribed;
   const benefits = [
     [QrCode, "0 % sur vos clients favoris", included ? "Aucune commission quand un client qui vous a mis en favori voyage avec vous." : "Aucune commission quand un client qui vous a mis en favori voyage avec vous, dès le premier paiement."],
@@ -53,12 +53,10 @@ export default function GoldAccount() {
     [Users, "Votre clientèle à vous", "Partagez votre QR code : vos clients favoris vous retrouvent en premier."],
     [TrainFront, "Trafic en direct", "Arrivées des trains et des avions, pour savoir où aller et quand."],
     [Plane, "Courses avec retour possible", "Des courses vers la gare ou l’aéroport, au moment des arrivées. Le retour dépend des réservations."],
-    included && [Star, "Vous passez en premier", "Votre compte est prioritaire : une nouvelle course vous est proposée avant les autres si vous êtes à portée."],
-    free && [Percent, "10 % sur les autres courses", "La commission normale. Les 5 % sont réservés à l’abonnement payant."],
   ].filter(Boolean);
   const label = free ? "Actif" : ending ? "Résilié" : { trialing: "Essai gratuit", active: "Actif", past_due: "Paiement refusé" }[status] || "Inactif";
   const tint = status === "past_due" ? "#ff5c5c" : ending ? "#e9a23b" : account.gold || free ? "#3fbf87" : "#a4a9b4";
-  const sentence = free ? "Gold est offert sur votre compte : aucun prélèvement."
+  const sentence = free ? "Votre accès Gold est actif."
     : ending ? `Actif jusqu’au ${day(account.endsAt)}, puis plus aucun prélèvement.`
     : status === "trialing" ? (account.renewsAt ? `Gratuit jusqu’au ${day(account.renewsAt)}, puis ${price} par mois.` : `Gratuit jusqu’au ${day(account.endsAt)}.`)
     : status === "active" ? `Prochain paiement de ${price} le ${day(account.renewsAt)}.`
@@ -75,7 +73,7 @@ export default function GoldAccount() {
     <section className="drv-panel">
       <div className="flex items-center justify-between"><Crown size={22} aria-hidden="true" />
         <span style={{ color: tint, background: `${tint}24`, borderRadius: 99, padding: "6px 12px", fontSize: 13, fontWeight: 700 }}>{label}</span></div>
-      <p style={{ fontSize: 32, fontWeight: 700, marginTop: 8 }}>{free ? "Offert" : price}{!free && <small className="muted" style={{ fontSize: 15, fontWeight: 400 }}> par mois</small>}</p>
+      <p style={{ fontSize: 32, fontWeight: 700, marginTop: 8 }}>{free ? "Gold" : price}{!free && <small className="muted" style={{ fontSize: 15, fontWeight: 400 }}> par mois</small>}</p>
       <p className="muted">{sentence}</p>
     </section>
     {subscribed && <section className="drv-panel flex items-center gap-3">
@@ -96,7 +94,6 @@ export default function GoldAccount() {
         <div className="flex gap-2 mt-3"><button type="button" className="btn btn-secondary flex-1" onClick={() => setLeaving(false)}>Garder Gold</button>
           <button type="button" className="btn btn-danger flex-1" disabled={busy} onClick={() => act({ action: "cancel" })}>Résilier</button></div>
       </section> : <button type="button" className="btn btn-secondary" style={{ color: "#ff5c5c" }} disabled={busy} onClick={() => setLeaving(true)}>Résilier</button>)}
-    {included && subscribed && <p className="small muted">Gold est aussi offert sur votre compte. Si vous résiliez, vous gardez 0 % sur vos clients favoris, mais plus les 5 % sur les autres courses.</p>}
     <section><h3 className="drv-help-title">{account.gold || free ? "Vos avantages" : "Ce que Gold vous apporte"}</h3><div className="drv-panel flex-col gap-4">
       {benefits.map(([Icon, title, text]) => <div key={title} className="flex gap-3"><span className="drv-menu-icon"><Icon size={20} aria-hidden="true" /></span><span className="flex-1"><strong>{title}</strong><br /><small className="muted">{text}</small></span></div>)}
     </div></section>
