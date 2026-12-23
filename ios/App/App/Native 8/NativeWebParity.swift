@@ -2827,6 +2827,7 @@ struct RiderAccountView: View {
     @State private var user: JSON?
     @State private var info: JSON = [:]
     @State private var ready = false
+    @State private var blocked = ""
     @State private var error = ""
     @State private var notice = ""
     @State private var sheet: AccountSheet?
@@ -2842,7 +2843,8 @@ struct RiderAccountView: View {
             ErrorText(message: error)
             if let u = user { content(u) } else if error.isEmpty { ProgressView().tint(.white).frame(maxWidth: .infinity) }
         }
-        .task { await load() }
+        // Tâche indépendante de l'écran : un rafraîchissement de la page ne coupe pas la lecture.
+        .onAppear { Task { await load() } }
         .sheet(item: $sheet) { kind in
             switch kind {
             case .photo: PhotoPicker { data in sheet = nil; if let image = UIImage(data: data) { upload(image) } }
@@ -2878,6 +2880,7 @@ struct RiderAccountView: View {
         if !info.o("refused").s("note").isEmpty {
             Text("\(info.o("refused").s("kind") == "photo" ? "Nouvelle photo refusée" : "À corriger") : \(info.o("refused").s("note"))").font(.system(size: 14.5)).foregroundColor(Theme.danger).fixedSize(horizontal: false, vertical: true)
         }
+        if !blocked.isEmpty { DPNote(text: "Vérifications indisponibles : \(blocked)") }
         if mode == "rider" {
             HStack(spacing: 9) {
                 figure(String(format: "%.2f", u.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ","), "Note")
@@ -2929,8 +2932,14 @@ struct RiderAccountView: View {
             // Le profil s'affiche même si les vérifications ne répondent pas.
             user = try await NativeAPI.shared.call("GET", "/users/me?view=\(mode)").o("user")
             error = ""
-            let known = try? await NativeAPI.shared.call("GET", "/users/me/identity")
-            if let known = known { info = known; ready = true }
+            do {
+                info = try await NativeAPI.shared.call("GET", "/users/me/identity")
+                ready = true; blocked = ""
+            } catch {
+                // La raison reste visible : une panne cachée ne se répare pas.
+                blocked = error.localizedDescription
+                AppLog.log("profil : vérifications refusées : \(error.localizedDescription) [\((error as? NativeError)?.code ?? "")]", level: "error")
+            }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 
