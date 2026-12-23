@@ -27,6 +27,9 @@ export async function listVehicleReviews(admin) {
     ...fleet.data.map(({ sd_fleets: f, driver_id, ...v }) => ({ ...v, kind: "fleet", photos: v.photos || [], owner: `Flotte ${f?.name || ""}`, inUse: Boolean(driver_id) })),
     ...solo.data.map(({ user_id, ...v }) => ({ ...v, id: user_id, kind: "driver", photos: v.photos || [], owner: `Chauffeur ${names.get(user_id) || ""}`, inUse: false })),
   ].sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
+  // Photos et papiers joints par le chauffeur, pour les demandes en attente.
+  const { plateFiles } = await import("./driver-vehicle.server");
+  await Promise.all(vehicles.filter((v) => v.kind === "driver" && v.status === "pending").slice(0, 30).map(async (v) => { v.files = await plateFiles(admin, v.id, v.plate).catch(() => []); }));
   return { ready: true, vehicles };
 }
 
@@ -92,7 +95,8 @@ export async function reviewVehicle(admin, body) {
       throw e;
     }
   }
-  if (change.photos) await clearVehiclePhotos(admin, vehicle.id, change.photos.map(fileOf)).catch((e) => console.error("Anciennes photos :", e?.message || e));
+  const kept = solo && change.photos ? await (await import("./driver-vehicle.server")).keptPhotos(admin, vehicle.id).catch(() => null) : [];
+  if (change.photos && kept) await clearVehiclePhotos(admin, vehicle.id, [...kept, ...change.photos.map(fileOf)]).catch((e) => console.error("Anciennes photos :", e?.message || e));
 
   // Véhicule déjà en service : le modèle vu par les clients suit la fiche.
   if (change.model && vehicle.driver_id && change.model !== vehicle.model) {
@@ -104,11 +108,11 @@ export async function reviewVehicle(admin, body) {
   if (change.status !== vehicle.status && vehicle.owner) {
     const { tell, fleetUrl } = await import("./fleet.server");
     const ok = change.status === "approved", name = ok ? `${change.model} (${vehicle.plate})` : `Le véhicule ${vehicle.plate}`;
-    const sentence = ok ? `${name} est validé. ${solo ? "Vous pouvez rouler avec." : "Vos chauffeurs peuvent le choisir."}` : `${name} est refusé : ${change.reason}`;
+    const sentence = ok ? `${name} est validé. ${solo ? "Il est dans votre liste de véhicules." : "Vos chauffeurs peuvent le choisir."}` : `${name} est refusé : ${change.reason}`;
     await tell(admin, vehicle.owner, {
-      type: "fleet_vehicle", path: solo ? "/driver/profile" : undefined, title: ok ? "Véhicule validé" : "Véhicule refusé", body: sentence.slice(0, 180),
+      type: "fleet_vehicle", path: solo ? "/driver/vehicles" : undefined, title: ok ? "Véhicule validé" : "Véhicule refusé", body: sentence.slice(0, 180),
       subject: `StrasDrive — véhicule ${ok ? "validé" : "refusé"} : ${vehicle.plate}`,
-      text: `Bonjour,\n\n${sentence}${ok ? "" : "\n\nCorrigez la plaque ou envoyez un autre véhicule."}\n\n${solo ? "Votre véhicule : https://strasdrive.fr/driver/profile" : `Votre espace flotte : ${fleetUrl()}`}\n\nStrasDrive`,
+      text: `Bonjour,\n\n${sentence}${ok ? "" : "\n\nCorrigez la plaque ou envoyez un autre véhicule."}\n\n${solo ? "Votre véhicule : https://strasdrive.fr/driver/vehicles" : `Votre espace flotte : ${fleetUrl()}`}\n\nStrasDrive`,
       key: `fleet-vehicle-${vehicle.id}-${change.status}-${Date.parse(vehicle.submitted_at)}`,
     });
   }

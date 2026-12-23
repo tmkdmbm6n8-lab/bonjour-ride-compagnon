@@ -14,6 +14,8 @@ export const DRIVER_PAGES = [
   '/driver/menu',
   '/driver/preferences',
   '/driver/profile',
+  '/driver/vehicles',
+  '/driver/documents',
   '/driver/private-clients',
   '/driver/trips',
   '/driver/wallet',

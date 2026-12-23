@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { Mail, Phone } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Car, ChevronRight, FileText, Folder, LogOut, Mail, MapPin, Phone, Plus, Route } from "lucide-react";
+import Link from "@/lib/archive-navigation";
+import Modal from "@/components/ui/Modal";
+import PageHead from "@/components/driver/PageHead";
+import { CarPicture, plateText } from "@/components/driver/VehiclesPage";
+import { DOC_ICONS } from "@/components/driver/DocumentsCard";
 import { supabase } from "@/integrations/supabase/client";
 import { apiFetch } from "@/lib/archive-fetch";
-import { VehiclePhotos } from "@/components/FleetVehicles";
 import { usable } from "@/lib/vehicle-review";
 import { DOCUMENTS_BUCKET, MAX_DOCUMENT_BYTES } from "@/lib/vtc-documents";
 
@@ -20,15 +24,21 @@ function Pill({ state, label }) {
   return <span style={{ color, background: `${color}24`, borderRadius: 99, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}>{label || text}</span>;
 }
 
-/** Invitation, puis « Gérer la flotte » : véhicule, documents remis au gérant, contact, départ. */
+const TONES = { approved: ["Validé", "ok", ""], pending: ["En vérification", "wait", ""], refused: ["Refusé", "bad", "rp-bad"], missing: ["Ajouter", "", ""] };
+const NAMES = { driving_license: "Permis de conduire", vtc_card: "Carte VTC" };
+const initials = (name) => String(name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+
+/** Page Flotte du chauffeur : l’invitation, puis tout sur une page (gérant, véhicule, documents, changement, départ). */
 export default function FleetMember({ fleet, act, busy }) {
-  const [member, setMember] = useState(null);
-  const [sending, setSending] = useState("");
-  const [error, setError] = useState("");
-  const [leaving, setLeaving] = useState(false);
+  const [member, setMember] = useState(null), [mine, setMine] = useState(null);
+  const [sending, setSending] = useState(""), [error, setError] = useState(""), [leaving, setLeaving] = useState(false), [open, setOpen] = useState(null);
+  const input = useRef(null);
   const joined = fleet.role === "driver";
-  const load = useCallback(() => call("member").then(setMember).catch((e) => setError(e.message)), []);
-  useEffect(() => { if (joined) void load(); }, [joined, load]);
+  const load = useCallback(() => {
+    call("member").then(setMember).catch((e) => setError(e.message));
+    apiFetch("/api/drivers/me/documents").then((r) => r.json()).then((d) => setMine(d.page || null)).catch(() => {});
+  }, []);
+  useEffect(() => { if (joined) load(); }, [joined, load]);
 
   async function send(type, file) {
     if (!file) return;
@@ -43,6 +53,7 @@ export default function FleetMember({ fleet, act, busy }) {
       if (sent.error) throw new Error("Envoi du fichier impossible");
       path = target;
       setMember(await call("doc_send", { type, path }));
+      setOpen(null);
     } catch (e) {
       setError(e.message);
       if (path) await supabase.storage.from(DOCUMENTS_BUCKET).remove([path]);
@@ -50,39 +61,40 @@ export default function FleetMember({ fleet, act, busy }) {
     setSending("");
   }
 
-  if (fleet.role === "none") return <p>Vous ne faites partie d’aucune flotte. Un gérant peut vous inviter avec votre adresse e-mail chauffeur.</p>;
-  if (fleet.role === "invited") return <section className="card card-pad flex-col gap-3"><h2>{fleet.name} vous invite à la rejoindre</h2>
-    <p className="muted">Vous pourrez utiliser ses véhicules. Le gérant verra vos courses, et votre position quand vous êtes en ligne. Vous pourrez partir quand vous voulez.</p>
-    <button disabled={busy} className="btn btn-primary" onClick={() => act("accept")}>Rejoindre la flotte</button>
-    <button disabled={busy} className="btn btn-secondary" onClick={() => act("decline")}>Refuser</button></section>;
+  if (fleet.role === "none") return <><PageHead title="Flotte" /><p className="rp-note">Vous ne faites partie d’aucune flotte. Un gérant peut vous inviter avec votre adresse e-mail chauffeur.</p></>;
+  if (fleet.role === "invited") return <><PageHead title="Invitation" />
+    <div className="ft-invite"><i>{initials(fleet.name)}</i><h2>{fleet.name}<br />vous invite</h2></div>
+    <div className="rp-box">{[[Car, "Vous roulez avec ses véhicules"], [MapPin, "Le gérant voit votre position", "Quand vous êtes en ligne"], [Route, "Il voit aussi vos courses"], [LogOut, "Vous partez quand vous voulez"]].map(([Icon, title, text]) => <div className="rp-row gd-row" key={title}><Icon size={20} /><span className="rp-grow"><b>{title}</b>{text && <small>{text}</small>}</span></div>)}</div>
+    <button type="button" disabled={busy} className="rp-btn white" onClick={() => act("accept")}>Rejoindre la flotte</button>
+    <button type="button" disabled={busy} className="rp-btn" onClick={() => act("decline")}>Refuser</button></>;
 
-  const mine = fleet.vehicles.find((v) => v.driver === fleet.me);
-  const others = fleet.vehicles.filter((v) => v.driver !== fleet.me);
-  const vehicle = (v, state, label, action) => <div key={v.id} className="flex wrap justify-between items-center gap-3" style={{ padding: "10px 0" }}>
-    {v.status === "approved" && v.photos?.length > 0 && <VehiclePhotos vehicle={v} />}
-    <div className="flex-1"><strong>{v.model || v.plate}</strong><p className="small muted">{v.plate}</p></div><Pill state={state} label={label} />{action}</div>;
+  const car = fleet.vehicles.find((v) => v.driver === fleet.me), others = fleet.vehicles.filter((v) => v.driver !== fleet.me);
+  const photo = (v) => (v.status === "approved" ? v.photos?.[0] : null);
+  const manager = member?.manager;
   return <>
-    {error && <p role="alert" className="input-error-msg">{error}</p>}
-    <section className="card card-pad flex-col gap-3"><h2>{fleet.name}</h2>
-      {member?.manager && <><p className="muted">Gérant : {member.manager.name}</p><div className="flex wrap gap-2">
-        {member.manager.phone && <a className="btn btn-secondary" href={`tel:${member.manager.phone.replace(/[^+\d]/g, "")}`}><Phone size={16} /> Appeler</a>}
-        {member.manager.email && <a className="btn btn-secondary" href={`mailto:${member.manager.email}`}><Mail size={16} /> E-mail</a>}</div></>}</section>
-    <section className="card card-pad"><h2>Mon véhicule</h2>
-      {mine ? vehicle(mine, "approved", "Votre véhicule", <button disabled={busy} className="btn btn-secondary" onClick={() => act("release", { id: mine.id, driver: fleet.me })}>Libérer</button>)
-        : <p className="muted">{others.length ? "Choisissez un véhicule disponible ci-dessous." : "Aucun véhicule enregistré par le gérant."}</p>}</section>
-    {others.length > 0 && <section className="card card-pad"><h2>{mine ? "Changer de véhicule" : "Véhicules de la flotte"}</h2>
-      {others.map((v) => { const free = !v.taken && usable(v);
-        return vehicle(v, free ? "approved" : "missing", v.taken ? "Occupé" : free ? "Disponible" : "En vérification",
-          free && <button disabled={busy} className="btn btn-primary" onClick={() => act(mine ? "switch" : "claim", { id: v.id })}>{mine ? "Prendre celui-ci" : "Choisir"}</button>); })}</section>}
-    {member?.documents && <section className="card card-pad"><h2>Documents pour le gérant</h2><p className="small muted">PDF ou photo, 10 Mo maximum. Seul votre gérant les voit.</p>
-      {member.documents.map((d) => <div key={d.type} className="flex wrap items-center gap-2" style={{ padding: "12px 0" }}>
-        <div className="flex-1"><strong>{d.label}</strong>{d.reason && <p className="small" style={{ color: "#ff5c5c" }}>{d.reason}</p>}</div><Pill state={d.status} />
-        {d.url && <a className="btn btn-secondary btn-sm" href={d.url} target="_blank" rel="noreferrer">Voir</a>}
-        <label className="btn btn-secondary btn-sm">{sending === d.type ? "Envoi…" : d.status === "missing" ? "Envoyer" : "Remplacer"}
-          <input type="file" hidden accept="application/pdf,image/*" disabled={Boolean(sending)} onChange={(e) => { void send(d.type, e.target.files?.[0]); e.target.value = ""; }} /></label></div>)}</section>}
-    {leaving ? <section className="card card-pad flex-col gap-3" role="alert"><p>Votre véhicule sera libéré et vos documents remis au gérant seront supprimés.</p>
-      <div className="flex gap-2"><button className="btn btn-secondary flex-1" onClick={() => setLeaving(false)}>Annuler</button><button disabled={busy} className="btn btn-danger flex-1" onClick={() => act("leave")}>Quitter</button></div></section>
-      : <button className="btn btn-secondary" style={{ color: "#ff5c5c" }} onClick={() => setLeaving(true)}>Quitter la flotte</button>}
+    <PageHead title="Flotte" />
+    {error && <p role="alert" className="rp-bad">{error}</p>}
+    <div className="rp-box rp-row"><span className="ft-face">{initials(manager?.name || fleet.name)}</span><span className="rp-grow"><b>{fleet.name}</b>{manager && <small>Gérant : {manager.name}</small>}</span>
+      {manager?.phone && <a className="rp-round" aria-label="Appeler le gérant" href={`tel:${manager.phone.replace(/[^+\d]/g, "")}`}><Phone size={18} /></a>}
+      {manager?.email && <a className="rp-round" aria-label="Écrire au gérant" href={`mailto:${manager.email}`}><Mail size={18} /></a>}</div>
+    {car ? <section className="rp-card vh-main"><span className="vh-top"><CarPicture photo={photo(car)} color={car.specs?.color} /><em>Vous roulez avec</em></span>
+      <div className="vh-name"><span><b>{car.model || car.plate}</b><small>{plateText(car.plate)}</small></span><button type="button" disabled={busy} className="rp-btn po-ask" onClick={() => act("release", { id: car.id, driver: fleet.me })}>Libérer</button></div></section>
+      : <p className="rp-note">{others.length ? "Prenez un véhicule en bas de la page." : "Le gérant n’a pas encore ajouté de véhicule."}</p>}
+    {member?.documents && <><h2 className="rp-title">Documents</h2><div className="rp-box">
+      {member.documents.map((d) => { const Icon = d.type === "other" && d.status === "missing" ? Plus : DOC_ICONS[d.type] || FileText, [text, dot, tone] = TONES[d.status]; return <button type="button" className="rp-row gd-row" key={d.type} onClick={() => { setError(""); setOpen(d); }}><Icon size={20} /><b className="rp-grow">{NAMES[d.type] || d.label}</b><small className={tone}>{sending === d.type ? "Envoi…" : text}</small>{dot && <i className={`dp-dot ${dot}`} />}<ChevronRight size={17} /></button>; })}
+      <Link href="/driver/documents" className="rp-row gd-row"><Folder size={20} /><b className="rp-grow">Documents StrasDrive</b><small>{mine?.summary || ""}</small>{mine && <i className={`dp-dot ${mine.todo.some((d) => d.tone === "bad") ? "bad" : mine.todo.length ? "warn" : mine.summary === "À jour" ? "ok" : "wait"}`} />}<ChevronRight size={17} /></Link>
+    </div></>}
+    {others.length > 0 && <><h2 className="rp-title">{car ? "Changer de véhicule" : "Prendre un véhicule"}</h2><div className="rp-box">{others.map((v) => { const free = !v.taken && usable(v); return <div className="rp-row" key={v.id}><CarPicture photo={photo(v)} color={v.specs?.color} small /><span className="rp-grow"><b>{v.model || v.plate}</b><small>{plateText(v.plate)}</small></span>{free ? <button type="button" disabled={busy} className="rp-btn white po-ask" onClick={() => act(car ? "switch" : "claim", { id: v.id })}>Prendre</button> : <small>{v.taken ? "Occupé" : "En vérification"}</small>}</div>; })}</div></>}
+    {leaving ? <section className="rp-card" role="alert"><p>Votre véhicule sera libéré et vos documents remis au gérant seront supprimés.</p>
+      <div className="resa-actions"><button type="button" className="rp-btn" onClick={() => setLeaving(false)}>Rester</button><button type="button" disabled={busy} className="rp-btn danger" onClick={() => act("leave")}>Quitter</button></div></section>
+      : <button type="button" className="rp-btn text danger" onClick={() => setLeaving(true)}>Quitter la flotte</button>}
+    <Modal open={Boolean(open)} onClose={() => setOpen(null)} title={open ? NAMES[open.type] || open.label : ""} portal>{open && <div className="rp-modal">
+      {open.reason && <p className="rp-bad">Refusé : {open.reason}</p>}
+      {open.url && <a className="rp-btn" href={open.url} target="_blank" rel="noreferrer">Voir le document</a>}
+      <button type="button" className="rp-btn white" disabled={Boolean(sending)} onClick={() => input.current?.click()}>{sending ? "Envoi…" : open.status === "missing" ? "Choisir une photo ou un PDF" : "Remplacer"}</button>
+      <input ref={input} type="file" hidden accept="application/pdf,image/*" onChange={(e) => { void send(open.type, e.target.files?.[0]); e.target.value = ""; }} />
+      {error && <p role="alert" className="rp-bad">{error}</p>}
+      <p className="gd-note">Seul votre gérant voit ce document.</p></div>}</Modal>
   </>;
 }
 

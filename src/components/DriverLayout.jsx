@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, createContext, useContext, useState } from "react";
 import Link from "@/lib/archive-navigation";
+import useFleetBadge from "@/hooks/useFleetBadge";
 import useDriverData from "@/hooks/useDriverData";
 import AppShell from "@/components/shell/AppShell";
 import { registerDriverPush } from "@/lib/native-push";
@@ -74,9 +75,10 @@ export default function DriverLayout({ children }) {
   const gold = goldData?.gold;
   const isSuspended = live?.suspended && !live?.hasDriverRide;
   const { data: reservationData } = useDriverData("/api/drivers/me/accepted-reservations", 5000);
+  const fleet = useFleetBadge();
   const reservationBadge = (reservationData?.reservations || []).filter(item => item.status === "modified_pending").length;
   const navWithBadges = (gold?.active ? NAV : STANDARD_NAV).map(item =>
-    item.href === "/driver/reservations" ? {...item,badge:reservationBadge} : item
+    item.href === "/driver/reservations" ? {...item,badge:reservationBadge} : item.href === "/driver/menu" ? {...item,badge:fleet.count} : item
   );
 
   useEffect(() => { registerDriverPush(); }, []);

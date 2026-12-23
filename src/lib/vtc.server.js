@@ -243,14 +243,23 @@ async function serialize(db, r, actor, raw = false) {
     isPriorityDriver = Boolean(d.is_priority);
     // A driver's average moves slowly (500 rides, published after 12 h): kept 10 min per server copy.
     const driverStars = await briefly(`driverRating:${r.driver_id}`, 600000, () => accountRating(db, r.driver_id, "driver"));
+    // Distinction du chauffeur, d’après ses notes 5 étoiles publiées : elle bouge très lentement.
+    const badge = await briefly(`driverBadge:${r.driver_id}`, 3600000, async () => {
+      const { DRIVER_BADGE_TIERS } = await import("./driver-achievements");
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const stars = await supabaseAdmin.from("rides").select("id", { count: "exact", head: true }).eq("driver_id", r.driver_id).eq("status", "completed").eq("is_test", false).eq("rating->>byRider", "5").lte("completed_at", new Date(Date.now() - 12 * 3600000).toISOString());
+      const tier = [...DRIVER_BADGE_TIERS].reverse().find((item) => (stars.count || 0) >= item.threshold);
+      return tier ? { threshold: tier.threshold, name: tier.name } : null;
+    }).catch(() => null);
     driver = {
       id: p.id,
       name: p.name,
       avatar: p.avatar,
       rating: driverStars.average,
       ratingCount: driverStars.count,
+      badge,
       totalTrips: d.stats?.totalTrips,
-      vehicle: { ...d.vehicle, type: driverClass(d) },
+      vehicle: { ...d.vehicle, operator: undefined, type: driverClass(d) },
       // A queued rider gets an ETA, never the previous passenger's detailed live trip.
       location: r.status === "queued" ? null : d.location && { ...d.location, still: undefined },
       // Priority is secret: only the driver viewing his own ride sees it, never the rider.
@@ -1509,7 +1518,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const driver = required(await admin.from("drivers").select("trip_prefs").eq("user_id", uid).single());
     if (method === "PATCH") {
       const goals = sanitizeGoals({ ...driver.trip_prefs?.goals, ...body.goals });
-      required(await admin.from("drivers").update({ trip_prefs: { ...tripPrefsOf(driver), goals } }).eq("user_id", uid));
+      required(await admin.from("drivers").update({ trip_prefs: { ...driver.trip_prefs, goals } }).eq("user_id", uid));
       return { goals };
     }
     const today = parisDay();
@@ -1624,6 +1633,13 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       throw new Error("Le Mode Destination n’est pas encore activé sur le serveur.");
     const destination = required(result);
     if (action === "deactivate") await refreshDriverDestinationOffers(admin, uid);
+    // Ligne blanche vers la destination, demandée une fois par l’accueil (?from=lat,lng).
+    const [lat, lng] = String(q.get("from") || "").split(",").map(Number);
+    if (method === "GET" && destination?.active && destination.target && q.get("from") && validLocation({ lat, lng })) {
+      const key = `destinationLine:${uid}:${destination.target.lat}:${destination.target.lng}`;
+      const route = await briefly(key, 300000, () => routeBetween({ lat, lng }, destination.target)).catch(() => null);
+      return { ...destination, routeGeometry: route?.geometry || null };
+    }
     return destination;
   }
   if (p === "/api/drivers/me/vehicle") {
@@ -1631,7 +1647,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const vehicle = await import("./driver-vehicle.server");
     if (method === "GET") return vehicle.driverVehicle(admin, uid);
     if (method !== "POST") throw new Error("Méthode non autorisée");
-    return vehicle.submitDriverPlate(admin, uid, body.plate);
+    if (body.action === "choose") return vehicle.chooseDriverVehicle(admin, uid, body.plate);
+    if (body.action === "remove") return vehicle.removeDriverVehicle(admin, uid, body.plate);
+    if (body.action === "cancel") return vehicle.cancelDriverPlate(admin, uid);
+    return vehicle.submitDriverPlate(admin, uid, body.plate, body.files);
   }
   if (p === "/api/drivers/me") {
     if (method === "PATCH") {
@@ -1766,7 +1785,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     // Préférences de course : écrites uniquement par le serveur, après nettoyage.
     const cur = required(await db.from("drivers").select("trip_prefs").eq("user_id", uid).single());
     const next = sanitizeTripPrefs({ ...tripPrefsOf(cur), ...(body.tripPrefs || {}) });
-    required(await admin.from("drivers").update({ trip_prefs: { ...next, ...(cur.trip_prefs?.goals ? { goals: cur.trip_prefs.goals } : {}) } }).eq("user_id", uid));
+    required(await admin.from("drivers").update({ trip_prefs: { ...cur.trip_prefs, ...next } }).eq("user_id", uid));
     return { driver: driverShape(required(await db.from("drivers").select("*").eq("user_id", uid).single())) };
   }
   if (p === "/api/drivers/me/documents") {
@@ -1808,7 +1827,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     }
     const docs = required(await db.from("driver_documents").select("*").eq("user_id", uid));
     const c = driverCompliance(docs);
-    return { documents: docs.map(docShape), compliance: { ...c, problem: complianceProblem(c) } };
+    const { documentsPage } = await import("./vtc-documents");
+    return { documents: docs.map(docShape), compliance: { ...c, problem: complianceProblem(c) }, page: documentsPage(docs) };
+  }
+  if (p === "/api/drivers/me/fleet" && method === "GET") {
+    const { fleetBadge } = await import("./fleet-documents.server");
+    return briefly(`fleetBadge:${uid}`, 15000, () => fleetBadge(admin, uid));
   }
   if (p === "/api/drivers/me/online-time") {
     if (!canDrive || method !== "POST") throw new Error("Accès refusé");

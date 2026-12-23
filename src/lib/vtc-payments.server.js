@@ -186,6 +186,7 @@ export async function handlePayments({ admin, profile, uid, role, p, q, method, 
       ...(await payoutSummary(admin, uid, profile)),
       configured: true,
       connected: Boolean(account),
+      bankLast4: account?.external_accounts?.data?.[0]?.last4 || null,
       detailsSubmitted: account?.details_submitted,
       payoutsEnabled: account?.payouts_enabled,
       canCashOut:

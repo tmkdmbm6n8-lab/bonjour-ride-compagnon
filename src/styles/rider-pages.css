@@ -136,3 +136,8 @@
 .voy-near.none i { background: #a4a9b4; }
 .voy-trip { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: #000; color: #fff; }
 @media (min-width: 901px) { .voy-trip { left: auto; right: 0; width: min(480px, 100%); border-left: 1px solid #2f2f33; } }
+.rider-badge-face { position: relative; flex: none; padding: 0; border: 0; background: none; }
+.rider-badge-face i { position: absolute; right: -9px; bottom: -7px; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid #2f2f33; border-radius: 50%; background: #000; }
+.rider-badge-info { display: flex; flex-direction: column; align-items: center; padding: 6px 10px 20px; text-align: center; }
+.rider-badge-info h2 { margin: 14px 0 6px; color: #fff; font-size: 21px; font-weight: 700; }
+.rider-badge-info p { margin: 0; color: #c9ccd4; font-size: 15px; line-height: 1.45; }

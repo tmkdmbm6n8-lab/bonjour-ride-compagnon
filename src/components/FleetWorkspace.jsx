@@ -1,4 +1,3 @@
-import DriverPageClose from "@/components/driver/DriverPageClose";
 import FleetMember from "./FleetMember";
 import FleetManager, { FleetReviews } from "./FleetManager";
 import "@/styles/fleet-desk.css";
@@ -6,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { signOut, useSession } from "@/lib/archive-auth";
 import { apiFetch } from "@/lib/archive-fetch";
-import { VehiclePhotos } from "@/components/FleetVehicles";
 import { usable } from "@/lib/vehicle-review";
 import MapView from "@/components/maps/MapView";
 import { recallRead, rememberRead } from "@/lib/offline-cache";
@@ -77,7 +75,7 @@ export default function FleetWorkspace() {
     </main></div>;
 }
 
-function FleetAccount() {
+export function FleetAccount() {
   const [fleet, setFleet] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -119,10 +117,9 @@ function FleetAccount() {
   const manager = fleet?.role === "manager";
   const vehicles = fleet?.vehicles || [];
   if (manager) return <><FleetManager notice={notice} failure={error} fleet={fleet} act={act} busy={busy} submit={submit}/></>;
-  return <>
-    <div className="driver-account-heading"><h1>{fleet?.role === "driver" ? "Gérer la flotte" : fleet?.role === "invited" ? "Invitation de flotte" : "Flotte"}</h1><DriverPageClose /></div>
-    {error && <p role="alert" className="input-error-msg">{error}</p>}
+  return <main className="rp drv-rp">
+    {error && <p role="alert" className="rp-bad">{error}</p>}
     {!fleet && !error && <p>Chargement…</p>}
     {fleet && <FleetMember fleet={{ ...fleet, vehicles }} act={act} busy={busy} />}
-  </>;
+  </main>;
 }

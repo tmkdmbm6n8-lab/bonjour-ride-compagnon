@@ -123,3 +123,36 @@ export function complianceProblem(c) {
   if (c.pending.length) return `Documents en cours de vérification : ${labels(c.pending)}`;
   return null;
 }
+
+/** Page Documents : noms courts rangés par famille, prêts à afficher (site, iPhone, Android). */
+export const DOCUMENT_GROUPS = [
+  ['Vous', [['identity', 'Pièce d’identité'], ['driving_license', 'Permis de conduire'], ['vtc_card', 'Carte VTC']]],
+  ['Entreprise', [['urssaf', 'URSSAF'], ['company', 'Entreprise'], ['vtc_register', 'Registre VTC'], ['rc_pro', 'RC Pro']]],
+  ['Voiture', [['vehicle_insurance', 'Assurance'], ['technical_inspection', 'Contrôle technique'], ['vehicle_registration', 'Carte grise'], ['vtc_sticker', 'Macaron VTC']]],
+];
+// Accords : « Assurance expirée », « Permis expiré ».
+const FEMININE = ['identity', 'vtc_card', 'urssaf', 'company', 'rc_pro', 'vehicle_insurance', 'vehicle_registration'];
+const plural = (n) => `${n} jour${n > 1 ? 's' : ''}`;
+
+/** Couleur du point : vert valide, orange bientôt fini, rouge à refaire, gris en vérification ; `text` à droite, `todo` pour « À faire ». */
+export function documentView(type, name, doc, today = todayIso()) {
+  const e = FEMININE.includes(type) ? 'e' : '';
+  const spec = documentSpec(type), state = documentState(doc, today);
+  const left = doc?.valid_until ? Math.round((parseDay(doc.valid_until) - parseDay(today)) / DAY) : null;
+  const date = doc?.valid_until ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', ...(left > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${doc.valid_until}T00:00:00Z`)) : `Validé${e}`;
+  const base = { type, name, state, required: spec.required, hint: spec.hint, dateLabel: dateLabel(spec), numberLabel: spec.numberLabel || null, number: doc?.document_number || '', reason: state === 'rejected' ? doc.rejection_reason || '' : '', left };
+  if (state === 'approved') return { ...base, tone: 'ok', text: date, todo: null };
+  if (state === 'expiring') return { ...base, tone: 'warn', text: plural(left), todo: `Expire dans ${plural(left)}`, order: 100 + left };
+  if (state === 'pending') return { ...base, tone: 'wait', text: 'En vérification', todo: null };
+  if (state === 'expired') return { ...base, tone: 'bad', text: `Expiré${e}`, todo: `Expiré${e} depuis ${plural(-left)}`, order: 0 };
+  if (state === 'rejected') return { ...base, tone: 'bad', text: `Refusé${e}`, todo: base.reason || `Refusé${e}, à renvoyer`, order: 1 };
+  if (!spec.required) return { ...base, tone: 'wait', text: 'Ajouter', todo: null };
+  return { ...base, tone: 'bad', text: `Manquant${e}`, todo: `Manquant${e}`, order: 2 };
+}
+
+export function documentsPage(docs = [], today = todayIso()) {
+  const byType = Object.fromEntries(docs.map((d) => [d.doc_type, d]));
+  const groups = DOCUMENT_GROUPS.map(([title, items]) => ({ title, items: items.map(([type, name]) => documentView(type, name, byType[type], today)) }));
+  const todo = groups.flatMap((group) => group.items).filter((item) => item.todo).sort((a, b) => a.order - b.order);
+  return { groups, todo, summary: todo.length ? `${todo.length} à faire` : groups.some((g) => g.items.some((i) => i.state === 'pending')) ? 'En vérification' : 'À jour' };
+}

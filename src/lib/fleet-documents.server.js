@@ -83,3 +83,14 @@ export async function clearDriverFleetDocuments(admin, driver) {
   const { data } = await admin.from("sd_fleet_drivers").select("fleet_id").eq("driver_id", driver).maybeSingle();
   if (data) await clearFleetDocuments(admin, data.fleet_id, driver);
 }
+
+/** Pastille du Menu : une invitation à lire, ou des documents refusés par le gérant. */
+export async function fleetBadge(admin, driver) {
+  const { data: member, error } = await admin.from("sd_fleet_drivers").select("fleet_id,accepted").eq("driver_id", driver).maybeSingle();
+  if (error || !member) return { role: "none", count: 0, name: "" };
+  const { data: fleet } = await admin.from("sd_fleets").select("name").eq("id", member.fleet_id).maybeSingle();
+  const name = fleet?.name || "";
+  if (!member.accepted) return { role: "invited", count: 1, name };
+  const seen = new Set(), latest = (await files(admin, member.fleet_id, driver).catch(() => [])).filter((f) => !seen.has(f.type) && seen.add(f.type));
+  return { role: "driver", count: latest.filter((f) => f.status === "refused").length, name };
+}

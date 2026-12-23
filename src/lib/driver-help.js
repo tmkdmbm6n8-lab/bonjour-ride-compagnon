@@ -1,3 +1,26 @@
+/** Questions rangées par sujet (page Assistance) ; les quatre premières servent aussi à la fenêtre « ? ». */
+export const DRIVER_TOPICS = [
+  ["Mes gains", "wallet", [
+    ["Quand sont versés mes gains ?", "Chaque lundi, automatiquement et gratuitement, sur votre compte bancaire."],
+    ["Puis-je être payé avant lundi ?", "Oui, à partir de 10 € : Menu, Portefeuille & Virements, « Sans attendre lundi ». Les frais s’affichent avant d’envoyer, et l’équipe valide la demande."],
+    ["Où voir le détail d’une course ?", "Dans Revenus, touchez « Dernière course » : prix, commission et gain de chaque course."],
+  ]],
+  ["Les courses", "route", [
+    ["Comment sont attribuées les courses ?", "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Refuser ne vous pénalise jamais. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Si une attribution vous semble injuste, écrivez-nous : une personne la réexamine."],
+    ["Où est ma feuille de route ?", "Dès qu’une course est acceptée et jusqu’à sa fin, touchez le bouton blanc avec un document, à gauche de la carte."],
+    ["À quoi sert le Mode Destination ?", "Deux fois par jour, vous recevez les courses qui vont vers votre maison ou l’endroit choisi. Touchez l’épingle en haut à droite de l’accueil."],
+  ]],
+  ["Les espèces", "cash", [
+    ["Puis-je refuser les espèces ?", "Oui, à tout moment : touchez le billet en haut à droite de l’accueil, ou Menu, Préférences de course."],
+    ["Comment est prise la commission ?", "Le client vous paie toute la course. La commission est retirée de votre solde, puis reprise sur vos courses payées par carte."],
+  ]],
+  ["Mes documents", "documents", [
+    ["Combien de temps prend la vérification ?", "L’équipe vérifie chaque document à la main. Le point passe du gris au vert dès qu’il est validé."],
+    ["Un document expire, que faire ?", "Il remonte dans « À faire » en haut de la page Documents, un mois avant la date. Touchez « Renouveler » et envoyez le nouveau."],
+    ["Je change de voiture, que faire ?", "Menu, Véhicules, « Ajouter un véhicule ». Vous gardez l’actuelle pendant la vérification."],
+  ]],
+];
+
 // Mêmes textes que les apps iPhone et Android (NativeExtraViews.swift, Menu.kt).
 export const DRIVER_FAQ = [
   ["Comment fonctionne l'attribution des courses ?", "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Vous pouvez accepter depuis la notification, ou refuser sans aucune pénalité. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Votre position doit être à jour pour recevoir des courses. Si une attribution vous semble injuste, demandez à l'assistance : une personne la réexamine."],

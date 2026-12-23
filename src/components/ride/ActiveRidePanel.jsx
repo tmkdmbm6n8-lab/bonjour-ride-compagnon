@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Clock, MessageCircle, Phone, Route as RouteIcon, X } from "lucide-react";
+import DriverBadge from "@/components/driver/DriverBadge";
+import Modal from "@/components/ui/Modal";
 import RideSafety from "@/components/ride/RideSafety";
 import ReportDriverButton from "@/components/ride/ReportDriverButton";
 import { Avatar, money } from "@/components/ui/bits";
@@ -15,6 +17,7 @@ const STEPS = { queued: 0, accepted: 1, arrived: 2, in_progress: 3 };
 export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, cancelling, onChat, onCall, onCancel }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
+  const [badge, setBadge] = useState(false);
   const { status, driver, route = {} } = ride;
   const step = STEPS[status] ?? 0;
   const wait = status === "queued" ? ride.chaining?.estimatedPickupWaitSeconds : null;
@@ -36,10 +39,10 @@ export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, ca
       {status === "queued" && <p className="rider-live-note">Il termine une course à proximité, puis il vient vers vous.</p>}
       {driver && (
         <div className="rider-live-driver">
-          <Avatar name={driver.name} src={driver.avatar} size="lg" />
+          {driver.badge ? <button type="button" className="rider-badge-face" aria-label={`Distinction ${driver.badge.name}`} onClick={() => setBadge(true)}><Avatar name={driver.name} src={driver.avatar} size="lg" /><i><DriverBadge badge={driver.badge} size={26} /></i></button> : <Avatar name={driver.name} src={driver.avatar} size="lg" />}
           <div>
             <strong>{driver.name}</strong>
-            <span>★ {Number(driver.rating || 5).toFixed(2).replace(".", ",")}{driver.ratingCount === 0 ? " · Nouveau" : ""}</span>
+            <span>★ {Number(driver.rating || 5).toFixed(2).replace(".", ",")}{driver.ratingCount === 0 ? " · Nouveau" : driver.badge ? ` · ${driver.badge.name}` : ""}</span>
           </div>
           <div className="rider-live-car">
             {vehicle.plate && <b className="rider-plate">{vehicle.plate}</b>}
@@ -47,6 +50,7 @@ export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, ca
           </div>
         </div>
       )}
+      <Modal open={badge && Boolean(driver?.badge)} onClose={() => setBadge(false)} title="" portal>{driver?.badge && <div className="rider-badge-info"><DriverBadge badge={driver.badge} size={110} /><h2>{driver.badge.name}</h2><p>{driver.name} a reçu plus de {driver.badge.threshold.toLocaleString("fr-FR")} notes de 5 étoiles de ses passagers.</p></div>}</Modal>
       <div className="rider-live-price"><span>Prix de la course · {paymentMethodLabel(ride.payment?.method)}</span><strong className="mono-nums">{money(ride.fare?.total)}</strong></div>
       <div className="rider-live-actions">
         {hasPin ? (

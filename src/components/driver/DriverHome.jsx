@@ -24,7 +24,7 @@ import { DriverFaq, DriverSupport } from "@/components/driver/DriverHelp";
 import { money } from "@/components/ui/bits";
 import useGeolocation from "@/hooks/useGeolocation";
 import DriverFeedback from "./DriverFeedback";
-import DriverDestination from "./DriverDestination";
+import DriverDestination, { DestinationBar, useDestinationLine } from "./DriverDestination";
 import { KovaIcon } from "@/components/brand/KovaLogo";
 
 export default function DriverHome({
@@ -122,6 +122,7 @@ export default function DriverHome({
   const sos = useSosSettings(sosOpen);
   const { position: localPosition } = useGeolocation({ watch: online, maxAge: online ? 0 : undefined });
   const mapCenter = position || localPosition || center;
+  const destinationLine = useDestinationLine(destination, position || localPosition);
 
 
   return (
@@ -213,6 +214,7 @@ export default function DriverHome({
         <MapView
           viewCacheKey="driver-home"
           destination={destination?.target}
+          routeGeometry={destinationLine}
           center={mapCenter}
           zoom={online ? 14 : 13}
           homeZoomTransition
@@ -321,6 +323,8 @@ export default function DriverHome({
 
       </div>
 
+      {destination?.active && destination.target && <div className="ds-bar-place"><DestinationBar target={destination.target} reload={reloadDestination} /></div>}
+
       {/* ── Bouton GO compact flottant en bas ── */}
       <div className={`drv-cockpit-bottom-bar ${statusOpen && online && waiting && !loading && !needsVehicle ? "sd-availability-open" : ""}`}>
         <div className="drv-go-side-stack">
@@ -340,7 +344,7 @@ export default function DriverHome({
         {loading ? (
           <div className="drv-status-loading" role="status">Vérification du statut…</div>
         ) : needsVehicle ? (
-          <Link href="/driver/profile" className="drv-go-btn vehicle-needed">
+          <Link href="/driver/vehicles" className="drv-go-btn vehicle-needed">
             <span>Véhicule requis</span>
           </Link>
         ) : online ? (
@@ -440,11 +444,11 @@ export default function DriverHome({
       </Modal>
 
       {/* ── Modal Aide & Questions/Réponses ── */}
-      <Modal open={helpOpen} onClose={() => setHelpOpen(false)} title="Assistance & FAQ" portal sheetOnMobile={false}>
+      <Modal open={helpOpen} onClose={() => setHelpOpen(false)} title="Questions fréquentes" portal>
         <DriverFaq onSupport={() => { setHelpOpen(false); setSupportOpen(true); }} />
       </Modal>
-      <Modal open={supportOpen} onClose={() => setSupportOpen(false)} title="Assistance" portal sheetOnMobile={false} maxWidth={620}>
-        <DriverSupport />
+      <Modal open={supportOpen} onClose={() => setSupportOpen(false)} title="" className="dp-full" portal maxWidth={620}>
+        <DriverSupport onBack={() => setSupportOpen(false)} />
       </Modal>
     </div>
   );

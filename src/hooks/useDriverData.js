@@ -9,7 +9,7 @@ export default function useDriverData(path, interval = 60000) {
   useEffect(() => {
     setData(cached(path)); setError('');
     // Traffic and historical earnings retain their existing cost-aware intervals.
-    const delay = /\/(discover|earnings)(?:\?|$)/.test(path) ? interval : interval ? Math.min(interval, 5000) : 0;
+    const delay = /\/(discover|earnings|me\/fleet)(?:\?|$)/.test(path) ? interval : interval ? Math.min(interval, 5000) : 0;
     return watchRefresh(async (active, signal) => {
       try {
         const response = await apiFetch(path, { signal });

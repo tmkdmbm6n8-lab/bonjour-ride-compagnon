@@ -46,7 +46,9 @@ import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminVehiclesRouteImport } from './routes/_authenticated.admin.vehicles'
 import { Route as AuthenticatedDriverDashboardRouteImport } from './routes/_authenticated.driver.dashboard'
 import { Route as AuthenticatedDriverDiscoverRouteImport } from './routes/_authenticated.driver.discover'
+import { Route as AuthenticatedDriverDocumentsRouteImport } from './routes/_authenticated.driver.documents'
 import { Route as AuthenticatedDriverEarningsRouteImport } from './routes/_authenticated.driver.earnings'
+import { Route as AuthenticatedDriverFleetRouteImport } from './routes/_authenticated.driver.fleet'
 import { Route as AuthenticatedDriverInboxRouteImport } from './routes/_authenticated.driver.inbox'
 import { Route as AuthenticatedDriverMenuRouteImport } from './routes/_authenticated.driver.menu'
 import { Route as AuthenticatedDriverPreferencesRouteImport } from './routes/_authenticated.driver.preferences'
@@ -54,6 +56,7 @@ import { Route as AuthenticatedDriverPrivateClientsRouteImport } from './routes/
 import { Route as AuthenticatedDriverProfileRouteImport } from './routes/_authenticated.driver.profile'
 import { Route as AuthenticatedDriverReservationsRouteImport } from './routes/_authenticated.driver.reservations'
 import { Route as AuthenticatedDriverTripsRouteImport } from './routes/_authenticated.driver.trips'
+import { Route as AuthenticatedDriverVehiclesRouteImport } from './routes/_authenticated.driver.vehicles'
 import { Route as AuthenticatedDriverWalletRouteImport } from './routes/_authenticated.driver.wallet'
 import { Route as AuthenticatedRidesIdRouteImport } from './routes/_authenticated.rides.$id'
 import { Route as ApiPublicJobsCancellationReconciliationRouteImport } from './routes/api/public/jobs/cancellation-reconciliation'
@@ -269,10 +272,22 @@ const AuthenticatedDriverDiscoverRoute =
     path: '/driver/discover',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedDriverDocumentsRoute =
+  AuthenticatedDriverDocumentsRouteImport.update({
+    id: '/driver/documents',
+    path: '/driver/documents',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDriverEarningsRoute =
   AuthenticatedDriverEarningsRouteImport.update({
     id: '/driver/earnings',
     path: '/driver/earnings',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedDriverFleetRoute =
+  AuthenticatedDriverFleetRouteImport.update({
+    id: '/driver/fleet',
+    path: '/driver/fleet',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedDriverInboxRoute =
@@ -314,6 +329,12 @@ const AuthenticatedDriverTripsRoute =
   AuthenticatedDriverTripsRouteImport.update({
     id: '/driver/trips',
     path: '/driver/trips',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedDriverVehiclesRoute =
+  AuthenticatedDriverVehiclesRouteImport.update({
+    id: '/driver/vehicles',
+    path: '/driver/vehicles',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedDriverWalletRoute =
@@ -436,7 +457,9 @@ export interface FileRoutesByFullPath {
   '/admin/vehicles': typeof AuthenticatedAdminVehiclesRoute
   '/driver/dashboard': typeof AuthenticatedDriverDashboardRoute
   '/driver/discover': typeof AuthenticatedDriverDiscoverRoute
+  '/driver/documents': typeof AuthenticatedDriverDocumentsRoute
   '/driver/earnings': typeof AuthenticatedDriverEarningsRoute
+  '/driver/fleet': typeof AuthenticatedDriverFleetRoute
   '/driver/inbox': typeof AuthenticatedDriverInboxRoute
   '/driver/menu': typeof AuthenticatedDriverMenuRoute
   '/driver/preferences': typeof AuthenticatedDriverPreferencesRoute
@@ -444,6 +467,7 @@ export interface FileRoutesByFullPath {
   '/driver/profile': typeof AuthenticatedDriverProfileRoute
   '/driver/reservations': typeof AuthenticatedDriverReservationsRoute
   '/driver/trips': typeof AuthenticatedDriverTripsRoute
+  '/driver/vehicles': typeof AuthenticatedDriverVehiclesRoute
   '/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
@@ -496,7 +520,9 @@ export interface FileRoutesByTo {
   '/admin/vehicles': typeof AuthenticatedAdminVehiclesRoute
   '/driver/dashboard': typeof AuthenticatedDriverDashboardRoute
   '/driver/discover': typeof AuthenticatedDriverDiscoverRoute
+  '/driver/documents': typeof AuthenticatedDriverDocumentsRoute
   '/driver/earnings': typeof AuthenticatedDriverEarningsRoute
+  '/driver/fleet': typeof AuthenticatedDriverFleetRoute
   '/driver/inbox': typeof AuthenticatedDriverInboxRoute
   '/driver/menu': typeof AuthenticatedDriverMenuRoute
   '/driver/preferences': typeof AuthenticatedDriverPreferencesRoute
@@ -504,6 +530,7 @@ export interface FileRoutesByTo {
   '/driver/profile': typeof AuthenticatedDriverProfileRoute
   '/driver/reservations': typeof AuthenticatedDriverReservationsRoute
   '/driver/trips': typeof AuthenticatedDriverTripsRoute
+  '/driver/vehicles': typeof AuthenticatedDriverVehiclesRoute
   '/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
@@ -558,7 +585,9 @@ export interface FileRoutesById {
   '/_authenticated/admin/vehicles': typeof AuthenticatedAdminVehiclesRoute
   '/_authenticated/driver/dashboard': typeof AuthenticatedDriverDashboardRoute
   '/_authenticated/driver/discover': typeof AuthenticatedDriverDiscoverRoute
+  '/_authenticated/driver/documents': typeof AuthenticatedDriverDocumentsRoute
   '/_authenticated/driver/earnings': typeof AuthenticatedDriverEarningsRoute
+  '/_authenticated/driver/fleet': typeof AuthenticatedDriverFleetRoute
   '/_authenticated/driver/inbox': typeof AuthenticatedDriverInboxRoute
   '/_authenticated/driver/menu': typeof AuthenticatedDriverMenuRoute
   '/_authenticated/driver/preferences': typeof AuthenticatedDriverPreferencesRoute
@@ -566,6 +595,7 @@ export interface FileRoutesById {
   '/_authenticated/driver/profile': typeof AuthenticatedDriverProfileRoute
   '/_authenticated/driver/reservations': typeof AuthenticatedDriverReservationsRoute
   '/_authenticated/driver/trips': typeof AuthenticatedDriverTripsRoute
+  '/_authenticated/driver/vehicles': typeof AuthenticatedDriverVehiclesRoute
   '/_authenticated/driver/wallet': typeof AuthenticatedDriverWalletRoute
   '/_authenticated/rides/$id': typeof AuthenticatedRidesIdRoute
   '/api/public/jobs/cancellation-reconciliation': typeof ApiPublicJobsCancellationReconciliationRoute
@@ -620,7 +650,9 @@ export interface FileRouteTypes {
     | '/admin/vehicles'
     | '/driver/dashboard'
     | '/driver/discover'
+    | '/driver/documents'
     | '/driver/earnings'
+    | '/driver/fleet'
     | '/driver/inbox'
     | '/driver/menu'
     | '/driver/preferences'
@@ -628,6 +660,7 @@ export interface FileRouteTypes {
     | '/driver/profile'
     | '/driver/reservations'
     | '/driver/trips'
+    | '/driver/vehicles'
     | '/driver/wallet'
     | '/rides/$id'
     | '/api/public/jobs/cancellation-reconciliation'
@@ -680,7 +713,9 @@ export interface FileRouteTypes {
     | '/admin/vehicles'
     | '/driver/dashboard'
     | '/driver/discover'
+    | '/driver/documents'
     | '/driver/earnings'
+    | '/driver/fleet'
     | '/driver/inbox'
     | '/driver/menu'
     | '/driver/preferences'
@@ -688,6 +723,7 @@ export interface FileRouteTypes {
     | '/driver/profile'
     | '/driver/reservations'
     | '/driver/trips'
+    | '/driver/vehicles'
     | '/driver/wallet'
     | '/rides/$id'
     | '/api/public/jobs/cancellation-reconciliation'
@@ -741,7 +777,9 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/vehicles'
     | '/_authenticated/driver/dashboard'
     | '/_authenticated/driver/discover'
+    | '/_authenticated/driver/documents'
     | '/_authenticated/driver/earnings'
+    | '/_authenticated/driver/fleet'
     | '/_authenticated/driver/inbox'
     | '/_authenticated/driver/menu'
     | '/_authenticated/driver/preferences'
@@ -749,6 +787,7 @@ export interface FileRouteTypes {
     | '/_authenticated/driver/profile'
     | '/_authenticated/driver/reservations'
     | '/_authenticated/driver/trips'
+    | '/_authenticated/driver/vehicles'
     | '/_authenticated/driver/wallet'
     | '/_authenticated/rides/$id'
     | '/api/public/jobs/cancellation-reconciliation'
@@ -1051,11 +1090,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDriverDiscoverRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/driver/documents': {
+      id: '/_authenticated/driver/documents'
+      path: '/driver/documents'
+      fullPath: '/driver/documents'
+      preLoaderRoute: typeof AuthenticatedDriverDocumentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/driver/earnings': {
       id: '/_authenticated/driver/earnings'
       path: '/driver/earnings'
       fullPath: '/driver/earnings'
       preLoaderRoute: typeof AuthenticatedDriverEarningsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/driver/fleet': {
+      id: '/_authenticated/driver/fleet'
+      path: '/driver/fleet'
+      fullPath: '/driver/fleet'
+      preLoaderRoute: typeof AuthenticatedDriverFleetRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/driver/inbox': {
@@ -1105,6 +1158,13 @@ declare module '@tanstack/react-router' {
       path: '/driver/trips'
       fullPath: '/driver/trips'
       preLoaderRoute: typeof AuthenticatedDriverTripsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/driver/vehicles': {
+      id: '/_authenticated/driver/vehicles'
+      path: '/driver/vehicles'
+      fullPath: '/driver/vehicles'
+      preLoaderRoute: typeof AuthenticatedDriverVehiclesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/driver/wallet': {
@@ -1247,7 +1307,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminVehiclesRoute: typeof AuthenticatedAdminVehiclesRoute
   AuthenticatedDriverDashboardRoute: typeof AuthenticatedDriverDashboardRoute
   AuthenticatedDriverDiscoverRoute: typeof AuthenticatedDriverDiscoverRoute
+  AuthenticatedDriverDocumentsRoute: typeof AuthenticatedDriverDocumentsRoute
   AuthenticatedDriverEarningsRoute: typeof AuthenticatedDriverEarningsRoute
+  AuthenticatedDriverFleetRoute: typeof AuthenticatedDriverFleetRoute
   AuthenticatedDriverInboxRoute: typeof AuthenticatedDriverInboxRoute
   AuthenticatedDriverMenuRoute: typeof AuthenticatedDriverMenuRoute
   AuthenticatedDriverPreferencesRoute: typeof AuthenticatedDriverPreferencesRoute
@@ -1255,6 +1317,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDriverProfileRoute: typeof AuthenticatedDriverProfileRoute
   AuthenticatedDriverReservationsRoute: typeof AuthenticatedDriverReservationsRoute
   AuthenticatedDriverTripsRoute: typeof AuthenticatedDriverTripsRoute
+  AuthenticatedDriverVehiclesRoute: typeof AuthenticatedDriverVehiclesRoute
   AuthenticatedDriverWalletRoute: typeof AuthenticatedDriverWalletRoute
 }
 
@@ -1286,7 +1349,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminVehiclesRoute: AuthenticatedAdminVehiclesRoute,
   AuthenticatedDriverDashboardRoute: AuthenticatedDriverDashboardRoute,
   AuthenticatedDriverDiscoverRoute: AuthenticatedDriverDiscoverRoute,
+  AuthenticatedDriverDocumentsRoute: AuthenticatedDriverDocumentsRoute,
   AuthenticatedDriverEarningsRoute: AuthenticatedDriverEarningsRoute,
+  AuthenticatedDriverFleetRoute: AuthenticatedDriverFleetRoute,
   AuthenticatedDriverInboxRoute: AuthenticatedDriverInboxRoute,
   AuthenticatedDriverMenuRoute: AuthenticatedDriverMenuRoute,
   AuthenticatedDriverPreferencesRoute: AuthenticatedDriverPreferencesRoute,
@@ -1295,6 +1360,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDriverProfileRoute: AuthenticatedDriverProfileRoute,
   AuthenticatedDriverReservationsRoute: AuthenticatedDriverReservationsRoute,
   AuthenticatedDriverTripsRoute: AuthenticatedDriverTripsRoute,
+  AuthenticatedDriverVehiclesRoute: AuthenticatedDriverVehiclesRoute,
   AuthenticatedDriverWalletRoute: AuthenticatedDriverWalletRoute,
 }
 

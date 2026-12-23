@@ -1,18 +1,17 @@
 import MenuCard from "@/components/shell/MenuCard";
 import GoldAccount from "@/components/driver/GoldAccount";
 import { DriverSafety, DriverSupport } from "@/components/driver/DriverHelp";
-import { supabase } from "@/integrations/supabase/client";
+import useFleetBadge from "@/hooks/useFleetBadge";
 import DriverProfileOverview from "@/components/driver/DriverProfileOverview";
 import AccountModeSwitch from '@/components/shell/AccountModeSwitch';
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Car, CreditCard, Crown, HelpCircle, LogOut, Mail, ShieldCheck, SlidersHorizontal, Star, Users } from "lucide-react";
+import { useState } from "react";
+import { Car, CreditCard, Crown, FileCheck, HelpCircle, LogOut, ShieldCheck, SlidersHorizontal, Star, Users } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
-import Link, { useSearchParams } from "@/lib/archive-navigation";
+import { useSearchParams } from "@/lib/archive-navigation";
 import { signOut, useSession } from "@/lib/archive-auth";
 import useDriverData from "@/hooks/useDriverData";
 import { Avatar } from "@/components/ui/bits";
-import Modal from "@/components/ui/Modal";
 
 function DriverMenuPage() {
   const { data: session } = useSession();
@@ -21,29 +20,23 @@ function DriverMenuPage() {
   const goldReturn = useSearchParams().get("gold");
   // Ancien retour de Stripe (?gold=…) : l'abonnement s'ouvre directement.
   const [panel, setPanel] = useState(goldReturn ? "gold" : null);
-  const [fleetRole, setFleetRole] = useState("");
-  // Le bouton flotte n'existe que pour un chauffeur invité ou déjà membre.
-  useEffect(() => {
-    let live = true;
-    const load = async () => {
-      try {
-        const { data: view, error } = await supabase.rpc("sd_fleet", { action: "view", payload: {} });
-        if (live && !error) setFleetRole(view?.role || "");
-      } catch { /* Hors réseau : le dernier état connu reste affiché. */ }
-    };
-    void load();
-    const timer = setInterval(load, 20000);
-    return () => { live = false; clearInterval(timer); };
-  }, []);
-  const [overviewOpen, setOverviewOpen] = useState(false);
+  // La ligne Flotte n'existe que pour un chauffeur invité ou déjà membre.
+  const fleet = useFleetBadge(), fleetRole = fleet.role;
+  const { data: papers } = useDriverData("/api/drivers/me/documents", 0);
 
   const user = data?.user || session?.user || {};
   const driver = driverData?.driver;
 
+  const back = () => setPanel(null);
+  if (panel === "gold") return <GoldAccount name={user.name || ""} onBack={back} />;
+  if (panel === "support") return <DriverSupport onBack={back} />;
+  if (panel === "safety") return <DriverSafety onBack={back} />;
+  if (panel === "profile") return <DriverProfileOverview onBack={back} />;
+
   return (
     <div className="driver-tab-page drv-cockpit-page">
       {/* ── Carte Chauffeur Pro ── */}
-      <button type="button" className="drv-hero-card driver-profile-open" onClick={() => setOverviewOpen(true)} aria-label="Ouvrir mon profil chauffeur et mes distinctions">
+      <button type="button" className="drv-hero-card driver-profile-open" onClick={() => setPanel("profile")} aria-label="Ouvrir mon profil chauffeur et mes distinctions">
         <Avatar name={user.name || ""} src={user.avatar || ""} size="lg" />
         <div className="drv-hero-info">
           <h1>{user.name || "Chauffeur StrasDrive"}</h1>
@@ -63,12 +56,14 @@ function DriverMenuPage() {
 
       {/* Une option par ligne, comme dans les apps. */}
       <nav className="drv-menu-cards" aria-label="Menu chauffeur">
-        {fleetRole === "invited" && <MenuCard icon={Mail} title="Vous avez reçu une invitation de flotte" text="Appuyez pour rejoindre ou refuser" href="/contact?topic=fleet" highlighted />}
         <MenuCard icon={Crown} title="StrasDrive Gold" text="Gérer mon abonnement" onClick={() => setPanel("gold")} />
         <MenuCard icon={CreditCard} title="Portefeuille & Virements" text="Solde et retraits automatiques" href="/driver/wallet" />
-        <MenuCard icon={SlidersHorizontal} title="Préférences de course" text="Espèces, note min, GPS" href="/driver/preferences" />
-        <MenuCard icon={Car} title="Véhicule & Documents" text="Agrément et assurance" href="/driver/profile" />
-        {fleetRole === "driver" && <MenuCard icon={Users} title="Gérer la flotte" text="Véhicules, documents et gérant" href="/contact?topic=fleet" />}
+        <MenuCard icon={SlidersHorizontal} title="Préférences de course" text="Espèces, note minimum" href="/driver/preferences" />
+        {["invited", "driver"].includes(fleetRole) && <MenuCard icon={Users} title="Flotte" text={fleetRole === "invited" ? `${fleet.name} vous invite` : "Véhicules, documents et gérant"} href="/driver/fleet" count={fleet.count} />}
+        {fleetRole !== "driver" && <>
+          <MenuCard icon={Car} title="Véhicules" text={driver?.vehicle?.model ? `${driver.vehicle.make || ""} ${driver.vehicle.model}`.trim() : "Votre voiture"} href="/driver/vehicles" />
+          <MenuCard icon={FileCheck} title="Documents" text={papers?.page?.summary || "Vos papiers et leurs dates"} href="/driver/documents" />
+        </>}
         <MenuCard icon={HelpCircle} title="Assistance StrasDrive" text="Questions fréquentes et messages" onClick={() => setPanel("support")} />
         <MenuCard icon={ShieldCheck} title="Sécurité & Charte" text="Urgences, conseils et règles VTC" onClick={() => setPanel("safety")} />
       </nav>
@@ -80,12 +75,6 @@ function DriverMenuPage() {
         </button>
       </div>
 
-      <DriverProfileOverview open={overviewOpen} onClose={() => setOverviewOpen(false)} />
-      <Modal open={panel !== null} onClose={() => setPanel(null)} title={{ gold: "StrasDrive Gold", support: "Assistance", safety: "Sécurité & Charte" }[panel]} portal sheetOnMobile={false} maxWidth={620}>
-        {panel === "gold" && <GoldAccount />}
-        {panel === "support" && <DriverSupport />}
-        {panel === "safety" && <DriverSafety onReport={() => setPanel("support")} />}
-      </Modal>
     </div>
   );
 }

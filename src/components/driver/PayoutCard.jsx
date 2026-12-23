@@ -1,394 +1,108 @@
+import { useCallback, useEffect, useState } from "react";
+import { ChevronRight, CircleCheck, Landmark, ListOrdered, Zap } from "lucide-react";
 import { apiFetch as fetch } from "@/lib/archive-fetch";
-("use client");
-
-import { useCallback, useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "@/lib/archive-navigation";
-import { Banknote, ShieldCheck, Clock, CalendarClock, AlertTriangle } from "lucide-react";
 import Modal from "@/components/ui/Modal";
-import { useToast } from "@/components/ui/Toast";
 import { withdrawalQuote } from "@/lib/withdrawals";
-import { money } from "@/components/ui/bits";
+import { parisDay, shiftDay } from "@/lib/vtc-dates";
+import PageHead from "@/components/driver/PageHead";
 
-const STATUS_LABEL = { pending: "À valider", paid: "Versé", failed: "Refusé — recrédité" };
-const KIND_LABEL = { weekly: "Virement automatique", early: "Retrait anticipé" };
-const BANK_STATUS = {
-  prepared: "Préparé",
-  transferred: "Fonds transférés à Stripe",
-  pending: "En attente bancaire",
-  in_transit: "En transit",
-  paid: "Versement confirmé",
-  failed: "Échec bancaire — vérification en cours",
-  canceled: "Annulé — vérification en cours",
-  manual_review: "Vérification bancaire requise",
-  reversed: "Recrédit confirmé",
-};
+const euro = (value) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(Number(value) || 0);
+const text = (day, options) => new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+const upper = (value) => value.charAt(0).toUpperCase() + value.slice(1);
+const MOVES = { topup: "Recharge", ride_payment: "Paiement de course", ride_earning: "Gain de course", refund: "Remboursement", cancellation_fee: "Frais d’annulation", payout: "Virement vers votre banque", payout_fee: "Frais de retrait", payout_reversal: "Virement refusé, recrédité", cash_commission: "Commission, course en espèces" };
 
-function formatNextPayout(iso) {
-  if (!iso) return "";
-  return new Intl.DateTimeFormat("fr-FR", {
-    timeZone: "Europe/Paris",
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(new Date(iso));
-}
-function formatDate(iso) {
-  return new Intl.DateTimeFormat("fr-FR", {
-    timeZone: "Europe/Paris",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(iso));
+function state(payout) {
+  const bank = payout.bank?.bank_status;
+  if (["failed", "canceled", "reversed"].includes(bank) || payout.status === "failed") return ["Refusé, recrédité", "rp-bad"];
+  if (bank === "manual_review") return ["Vérification en cours", "rp-warn"];
+  if (bank ? bank === "paid" : payout.status === "paid") return ["Reçu", ""];
+  return ["En route", "rp-warn"];
 }
 
-function PayoutCardInner() {
-  const toast = useToast();
+export default function Payouts() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [status, setStatus] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [sentOpen, setSentOpen] = useState(false);
-  const [amount, setAmount] = useState("");
-  const [loadError, setLoadError] = useState("");
+  const back = useSearchParams().get("payout");
+  const [status, setStatus] = useState(null), [error, setError] = useState(""), [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false), [asking, setAsking] = useState(false), [amount, setAmount] = useState("");
+  const [all, setAll] = useState(false), [moves, setMoves] = useState(null);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/drivers/me/payouts");
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.error || "Chargement impossible");
-      setStatus(result);
-      setLoadError("");
-    } catch {
-      setLoadError("Impossible de charger les versements. Réessayez.");
-    }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setStatus(data); setError("");
+    } catch { setError("Impossible de charger vos virements."); }
   }, []);
-
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    load();
-  }, [load]);
-
-  // Returning from Stripe's hosted onboarding
-  useEffect(() => {
-    const p = searchParams.get("payout");
-    if (!p) return;
-    if (p === "done")
-      toast(
-        "Informations de versement envoyées — vérification en cours par Stripe",
-        "success",
-        6000,
-      );
-    if (p === "refresh")
-      toast(
-        "La configuration a été interrompue — vous pouvez la reprendre à tout moment",
-        "info",
-        5000,
-      );
-    router.replace("/driver/earnings");
-    load();
-  }, [searchParams, router, toast, load]);
+    if (!back) return;
+    setNote(back === "done" ? "Coordonnées envoyées. La banque les vérifie." : "Ajout du compte interrompu. Vous pouvez reprendre quand vous voulez.");
+    router.replace("/driver/wallet");
+  }, [back, router]);
 
   async function act(action) {
     if (busy) return;
-    setBusy(true);
+    setBusy(true); setError(""); setNote("");
     try {
-      const res = await fetch("/api/drivers/me/payouts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, amount }),
-      });
+      const res = await fetch("/api/drivers/me/payouts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, amount }) });
       const data = await res.json();
-      if (!res.ok) {
-        toast(data.error || "Une erreur est survenue", "error", 6000);
-      } else if (action === "onboard") {
-        window.location.href = data.url; // hand off to Stripe
-        return;
-      } else {
-        setSentOpen(true);
-        setAmount("");
-      }
-      load();
-    } catch {
-      toast("Erreur réseau — veuillez réessayer", "error");
-    } finally {
-      setBusy(false);
-    }
+      if (!res.ok) throw new Error(data.error || "Une erreur est survenue");
+      if (action === "onboard") { window.location.href = data.url; return; }
+      setAsking(false); setAmount(""); setNote("Demande envoyée. L’équipe la valide avant l’envoi.");
+      void load();
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  async function showMoves() {
+    setMoves([]);
+    try { const res = await fetch("/api/wallet"); const data = await res.json(); if (res.ok) setMoves(data.transactions || []); } catch { /* La liste reste vide hors réseau. */ }
   }
 
-  if (!status)
-    return (
-      <div className="payout-card card card-pad">
-        <p>{loadError || "Chargement des versements…"}</p>
-        {loadError && (
-          <button className="btn btn-secondary" onClick={load}>
-            Réessayer
-          </button>
-        )}
-      </div>
-    );
+  if (!status) return <main className="rp drv-rp"><PageHead title="Virements" /><p className={error ? "rp-bad" : "rp-note"} role="status">{error || "Chargement…"}</p>{error && <button type="button" className="rp-btn" onClick={load}>Réessayer</button>}</main>;
 
-  const bankReady =
-    status.configured && status.connected && status.detailsSubmitted && status.payoutsEnabled;
-  const owed = status.balance < 0 ? -status.balance : 0;
-  const pendingRequest = status.withdrawals?.requests?.find((row) =>
-    ["pending", "processing"].includes(row.status),
-  );
-  let quote = null,
-    validation = "";
-  try {
-    quote = withdrawalQuote(amount, status.balance);
-  } catch (error) {
-    validation = amount ? error.message : "";
-  }
-
-  return (
-    <div className="card card-pad mb-4 payout-card">
-      {/* Balance + next automatic transfer */}
-      <div className="flex items-center justify-between wrap gap-3">
-        <div>
-          <div className="tiny muted">Solde de vos gains</div>
-          <div className="stat-value mono-nums" style={{ fontSize: "1.9rem" }}>
-            {money(status.balance)}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex gap-3 mt-3 payout-info">
-        <CalendarClock
-          size={20}
-          style={{ color: "var(--gold-700)", flexShrink: 0, marginTop: 2 }}
-        />
-        <div className="small">
-          <div style={{ fontWeight: 700 }}>
-            Prochain virement automatique : {formatNextPayout(status.nextPayoutAt)} à 00:00
-          </div>
-          <div className="tiny muted mt-1">
-            Chaque semaine, dans la nuit de dimanche à lundi, tout votre solde positif est viré sans
-            frais
-            {status.nextPayoutAmount > 0
-              ? ` — ${money(status.nextPayoutAmount)} si vous ne retirez rien d’ici là.`
-              : "."}{" "}
-            Retrait anticipé : frais Stripe justifiés + 0,50 € de service StrasDrive. La provision
-            est régularisée sans dépasser votre montant autorisé.
-          </div>
-        </div>
-      </div>
-
-      {owed > 0 && (
-        <div className="flex gap-3 mt-3 payout-info payout-warning">
-          <AlertTriangle
-            size={18}
-            style={{ color: "var(--warning)", flexShrink: 0, marginTop: 2 }}
-          />
-          <div className="tiny">
-            <strong>{money(owed)} de commissions sur vos courses en espèces.</strong> Ce montant est
-            repris automatiquement sur vos prochaines courses payées par carte bancaire, avant tout
-            virement.
-          </div>
-        </div>
-      )}
-
-      {/* Bank details */}
-      {!status.configured && (
-        <p className="tiny muted mt-3 flex gap-2 items-center">
-          <Banknote size={15} style={{ flexShrink: 0 }} /> Le virement vers votre banque sera activé
-          prochainement — vos gains restent en sécurité sur votre solde d’ici là.
-        </p>
-      )}
-      {status.configured && (!status.connected || !status.detailsSubmitted) && (
-        <div className="mt-3">
-          <p className="tiny muted mb-2">
-            {" "}
-            Ajoutez vos coordonnées bancaires une seule fois — Stripe les traite en toute sécurité
-            et StrasDrive n’a jamais accès à votre numéro de compte.{" "}
-          </p>
-          <button
-            className="btn btn-primary btn-full"
-            onClick={() => act("onboard")}
-            disabled={busy}
-          >
-            {busy ? (
-              <span className="spinner" />
-            ) : (
-              <>
-                <ShieldCheck size={17} /> Configurer les virements
-              </>
-            )}
-          </button>
-        </div>
-      )}
-      {status.configured &&
-        status.connected &&
-        status.detailsSubmitted &&
-        !status.payoutsEnabled && (
-          <div className="flex items-center gap-3 mt-3">
-            <Clock size={18} style={{ color: "var(--warning)", flexShrink: 0 }} />
-            <div className="tiny muted flex-1">
-              Stripe vérifie vos informations bancaires. Vous continuez à gagner entre-temps.
-            </div>
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => act("onboard")}
-              disabled={busy}
-            >
-              {" "}
-              Mettre à jour{" "}
-            </button>
-          </div>
-        )}
-
-      <section className="payout-request-form mt-4" aria-label="Demander un retrait">
-        <h3>Demander un retrait</h3>
-        <p className="tiny muted">
-          Minimum 10 €. Votre solde reste inchangé jusqu’à la validation de l’administration.
-        </p>
-        <label htmlFor="withdrawal-amount" className="small">
-          Montant à retirer, frais inclus (€)
-        </label>
-        <div className="flex gap-2 mt-2" style={{ alignItems: "stretch" }}>
-          <input
-            id="withdrawal-amount"
-            className="input"
-            type="text"
-            inputMode="decimal"
-            value={amount}
-            placeholder="10,00"
-            disabled={busy || Boolean(pendingRequest)}
-            onChange={(event) => setAmount(event.target.value)}
-            style={{ minWidth: 0, flex: 1 }}
-          />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={busy || Boolean(pendingRequest) || status.balance < 10}
-            onClick={() => setAmount(Number(status.balance).toFixed(2))}
-          >
-            Tout le solde
-          </button>
-        </div>
-        {validation && (
-          <p className="tiny payout-form-message" role="status">
-            {validation}
-          </p>
-        )}
-        {quote && (
-          <p className="tiny muted">
-            Provision maximale : <strong>{money(quote.fee)}</strong> (dont {money(quote.stripeFee)}{" "}
-            réservés pour la banque + {money(quote.margin)} de service) · Vous recevrez{" "}
-            <strong>{money(quote.amount)}</strong>. Seuls les frais Stripe justifiés seront facturés
-            ; la provision inutilisée sera restituée.
-          </p>
-        )}
-        {pendingRequest && (
-          <p className="payout-info tiny">
-            Demande de {money(pendingRequest.debit)}{" "}
-            {pendingRequest.status === "pending"
-              ? "en attente de validation"
-              : "validée, virement en cours"}
-            . Aucun nouveau retrait ne peut être demandé pendant son traitement.
-          </p>
-        )}
-        {!status.withdrawals?.available && (
-          <p className="tiny muted">Les demandes de retrait sont en cours d’activation.</p>
-        )}
-        {status.withdrawals?.available && !bankReady && (
-          <p className="tiny muted">
-            Configurez et faites vérifier vos coordonnées bancaires avant d’envoyer une demande.
-          </p>
-        )}
-        {bankReady && !status.canCashOut && (
-          <p role="status" className="tiny muted">
-            Les versements réels ne sont pas encore autorisés. Votre solde reste inchangé.
-          </p>
-        )}
-        <button
-          type="button"
-          className="btn btn-primary btn-full mt-3"
-          disabled={
-            busy ||
-            !quote ||
-            Boolean(pendingRequest) ||
-            !status.withdrawals?.available ||
-            !bankReady ||
-            !status.canCashOut
-          }
-          onClick={() => act("request")}
-        >
-          {busy ? "Envoi…" : "Envoyer la demande"}
-        </button>
-      </section>
-
-      {/* History */}
-      {status.payouts?.length > 0 && (
-        <div className="mt-4" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-          <div className="tiny muted mb-2" style={{ fontWeight: 600 }}>
-            Derniers virements
-          </div>
-          <div className="flex-col gap-2">
-            {status.payouts.map((p) => (
-              <div key={p.id} className="flex items-center justify-between small">
-                <div>
-                  <div>{KIND_LABEL[p.kind] || "Virement"}</div>
-                  <div className="tiny muted">
-                    {formatDate(p.created_at)} ·{" "}
-                    {p.bank
-                      ? BANK_STATUS[p.bank.bank_status] || p.bank.bank_status
-                      : STATUS_LABEL[p.status] || p.status}
-                    {p.fee > 0
-                      ? ` · ${p.bank?.charged_fee_cents == null ? "provision" : "frais"} ${money(p.fee)}`
-                      : ""}
-                  </div>
-                  {p.bank && (
-                    <div className="tiny muted">
-                      Frais Stripe constatés :{" "}
-                      {p.bank.actual_fee_cents == null
-                        ? "En attente de justificatif"
-                        : money(p.bank.actual_fee_cents / 100)}
-                    </div>
-                  )}
-                  {p.kind === "early" && p.bank?.charged_fee_cents != null && (
-                    <div className="tiny muted">
-                      Service : 0,50 € · Provision restituée :{" "}
-                      {money((p.bank.reserved_fee_cents - p.bank.charged_fee_cents) / 100)}
-                    </div>
-                  )}
-                </div>
-                <span className="mono-nums" style={{ fontWeight: 700 }}>
-                  {money(p.amount)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <Modal
-        open={sentOpen}
-        onClose={() => setSentOpen(false)}
-        title="Demande envoyée"
-        portal
-        sheetOnMobile={false}
-      >
-        <div className="payout-success-content">
-          <ShieldCheck size={64} style={{ color: "var(--gold-500)" }} />
-          <h2>Votre demande a bien été envoyée</h2>
-          <p>Elle sera traitée dans un délai de 5 minutes.</p>
-          <p className="small muted">
-            Votre solde sera débité uniquement après validation de l’administration.
-          </p>
-          <button className="btn btn-primary btn-full" onClick={() => setSentOpen(false)}>
-            Compris
-          </button>
-        </div>
-      </Modal>
+  const today = parisDay(), monday = parisDay(status.nextPayoutAt);
+  const days = Array.from({ length: 7 }, (_, i) => shiftDay(monday, i - 6));
+  const left = Math.round((Date.parse(monday) - Date.parse(today)) / 86400000);
+  const pending = status.withdrawals?.requests?.find((row) => ["pending", "processing"].includes(row.status));
+  const ready = status.configured && status.connected && status.detailsSubmitted && status.payoutsEnabled;
+  const canAsk = ready && status.canCashOut && status.withdrawals?.available && !pending && status.balance >= 10;
+  const why = !ready ? "Ajoutez d’abord votre compte bancaire" : status.balance < 10 ? "À partir de 10 € de solde" : "Bientôt disponible";
+  let quote = null, problem = "";
+  try { quote = withdrawalQuote(amount, status.balance); } catch (e) { problem = amount ? e.message : ""; }
+  let full = null;
+  try { full = withdrawalQuote(Number(status.balance).toFixed(2), status.balance); } catch { /* Solde trop bas. */ }
+  return <main className="rp drv-rp">
+    <PageHead title="Virements" />
+    <section className="rp-card po-card">
+      <small>{status.balance < 0 ? "À reprendre sur vos prochaines courses" : "Prochain virement"}</small>
+      <div className="po-amount"><b className={status.balance < 0 ? "rp-bad" : ""}>{euro(status.balance)}</b><span>{left === 1 ? "demain" : `dans ${left} jours`}</span></div>
+      <div className="po-days">{days.map((day) => <div key={day}><small>{text(day, { weekday: "narrow" })}</small><b className={day === monday ? "pay" : day === today ? "now" : ""}>{Number(day.slice(8))}</b></div>)}</div>
+      <p><CircleCheck size={18} /><b>Virement gratuit</b><small>chaque lundi</small></p>
+    </section>
+    {error && <p role="alert" className="rp-bad">{error}</p>}
+    {note && <p role="status" className="rp-ok">{note}</p>}
+    <div className="rp-box rp-row"><Zap size={20} /><span className="rp-grow"><b>Sans attendre lundi</b><small>{pending ? `${euro(pending.debit)} · frais ${euro(pending.fee)}` : canAsk && full ? `Frais ${euro(full.fee)}` : why}</small></span>
+      {pending ? <span className="po-wait">{pending.status === "pending" ? "En attente" : "En route"}</span> : <button type="button" className="rp-btn white po-ask" disabled={!canAsk || busy} onClick={() => { setAmount(Number(status.balance).toFixed(2).replace(".", ",")); setAsking(true); }}>Demander</button>}
     </div>
-  );
-}
-
-export default function PayoutCard() {
-  return (
-    <Suspense fallback={null}>
-      <PayoutCardInner />
-    </Suspense>
-  );
+    <div className="rp-box">
+      {status.configured && <button type="button" className="rp-row" disabled={busy} onClick={() => act("onboard")}><Landmark size={20} /><b className="rp-grow">Compte bancaire</b><small className={ready ? "" : "rp-warn"}>{!status.connected || !status.detailsSubmitted ? "Ajouter" : !status.payoutsEnabled ? "En vérification" : status.bankLast4 ? `•••• ${status.bankLast4}` : "Ajouté"}</small><ChevronRight size={18} /></button>}
+      <button type="button" className="rp-row" onClick={showMoves}><ListOrdered size={20} /><b className="rp-grow">Mouvements du solde</b><ChevronRight size={18} /></button>
+    </div>
+    {status.payouts?.length > 0 && <>
+      <h2 className="rp-title">Virements reçus{status.payouts.length > 3 && !all && <button type="button" className="po-all" onClick={() => setAll(true)}>Tout voir</button>}</h2>
+      <div className="rp-box">{status.payouts.slice(0, all ? 100 : 3).map((payout) => { const [name, tone] = state(payout); return <div className="rp-row" key={payout.id}><span className="rp-ic"><Landmark size={19} /></span><span className="rp-grow"><b>{upper(text(parisDay(payout.created_at), { weekday: "long", day: "numeric", month: "long" }))}</b><small className={tone}>{name}{payout.fee > 0 ? ` · frais ${euro(payout.bank?.charged_fee_cents != null ? payout.bank.charged_fee_cents / 100 : payout.fee)}` : ""}</small></span><b>{euro(payout.amount)}</b></div>; })}</div>
+    </>}
+    <Modal open={asking} onClose={() => setAsking(false)} title="Sans attendre lundi" portal keyboardSafe><div className="rp-modal rv-goals">
+      <label><span>Montant</span><input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Montant à retirer" /><b>€</b></label>
+      {quote ? <dl className="dp-list"><div><dt>Frais, au maximum</dt><dd>{euro(quote.fee)}</dd></div><div><dt>Vous recevez</dt><dd className="rp-ok">{euro(quote.amount)}</dd></div></dl> : problem && <p className="rp-warn">{problem}</p>}
+      {error && <p role="alert" className="rp-bad">{error}</p>}
+      <button type="button" className="rp-btn white" disabled={busy || !quote} onClick={() => act("request")}>{busy ? "Envoi…" : "Envoyer la demande"}</button>
+      <p className="gd-note">L’équipe valide la demande. Le virement du lundi reste gratuit.</p>
+    </div></Modal>
+    <Modal open={moves !== null} onClose={() => setMoves(null)} title="Mouvements du solde" portal><div className="rp-modal">
+      {moves?.length === 0 && <p className="rp-note">Aucun mouvement pour le moment.</p>}
+      {moves?.length > 0 && <div className="rp-box">{moves.map((move) => <div className="rp-row" key={move._id}><span className="rp-grow"><b>{MOVES[move.type] || move.type}</b><small>{new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(new Date(move.ride?.date || move.createdAt))}{move.type === "cash_commission" && move.ride?.total ? ` · course ${euro(move.ride.total)}` : ""}</small></span><b className={move.amount > 0 ? "rp-ok" : ""}>{move.amount > 0 ? "+" : "−"}{euro(Math.abs(move.amount))}</b></div>)}</div>}
+    </div></Modal>
+  </main>;
 }

@@ -34,14 +34,14 @@ export default function DriverFeedback({ kind, onClose }) {
     }
   }
 
-  return <Modal open title={idea ? "Vos idées" : "Signaler un problème"} portal keyboardSafe
+  return <Modal open title={idea ? "Vos idées" : "Signaler un problème"} portal
     onClose={() => { if (!pending.current) onClose(); }}>
-    <form className="drv-feedback-form" onSubmit={send}>
-      <label htmlFor="driver-feedback-message">{idea ? "Votre idée" : "Décrivez le problème"}</label>
-      <textarea id="driver-feedback-message" className="input" rows={5} required maxLength={2000}
+    <form className="rp-modal drv-feedback-form" onSubmit={send}>
+      <p className="dp-hint">{idea ? "Dites-nous ce qui rendrait StrasDrive meilleur." : "Expliquez ce qui ne va pas, en quelques mots."}</p>
+      <textarea id="driver-feedback-message" aria-label={idea ? "Votre idée" : "Décrivez le problème"} className="input" rows={5} required maxLength={2000}
         value={message} onChange={(event) => setMessage(event.target.value)} disabled={sending} />
       {error && <p role="alert">{error}</p>}
-      <button type="submit" className="btn btn-primary btn-full" disabled={sending || !message.trim()}>
+      <button type="submit" className="rp-btn white" disabled={sending || !message.trim()}>
         {sending ? "Envoi…" : "Envoyer"}
       </button>
     </form>
