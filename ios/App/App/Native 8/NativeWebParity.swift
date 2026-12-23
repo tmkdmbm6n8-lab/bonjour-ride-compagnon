@@ -2927,9 +2927,10 @@ struct RiderAccountView: View {
     private func load() async {
         do {
             // Le profil s'affiche même si les vérifications ne répondent pas.
-            async let identity = try? NativeAPI.shared.call("GET", "/users/me/identity")
-            user = try await NativeAPI.shared.call("GET", "/users/me?view=\(mode)").o("user"); error = ""
-            if let known = await identity { info = known; ready = true }
+            user = try await NativeAPI.shared.call("GET", "/users/me?view=\(mode)").o("user")
+            error = ""
+            let known = try? await NativeAPI.shared.call("GET", "/users/me/identity")
+            if let known = known { info = known; ready = true }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 
