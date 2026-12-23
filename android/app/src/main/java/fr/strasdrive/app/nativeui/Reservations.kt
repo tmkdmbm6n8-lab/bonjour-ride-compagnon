@@ -60,7 +60,9 @@ fun ReservationsView() {
     var error by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf("") }
     var cancelId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
+    var changes by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    OnSaved("/drivers/me/accepted-reservations", "/drivers/me/advance-reservations", "/rides/") { changes++ }
+    LaunchedEffect(changes) {
         while (true) {
             try {
                 items = NativeAPI.call("GET", "/drivers/me/accepted-reservations").a("reservations")

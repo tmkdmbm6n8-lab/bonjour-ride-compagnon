@@ -379,10 +379,15 @@ struct WebDriverMenuView: View {
         // Relu à chaque retour sur le menu : invitation, documents, voiture.
         .task(id: push) {
             guard push == nil else { return }
-            await badge.refresh()
-            if let docs = try? await NativeAPI.shared.call("GET", "/drivers/me/documents") { papers = docs.o("page").s("summary") }
-            if let res = try? await NativeAPI.shared.call("GET", "/drivers/me") { vehicle = res.o("driver").o("vehicle") }
+            await reload()
         }
+        .onSaved("/drivers/me/vehicle", "/drivers/me/documents", "/fleet") { _ in Task { await reload() } }
+    }
+
+    private func reload() async {
+        await badge.refresh()
+        if let docs = try? await NativeAPI.shared.call("GET", "/drivers/me/documents") { papers = docs.o("page").s("summary") }
+        if let res = try? await NativeAPI.shared.call("GET", "/drivers/me") { vehicle = res.o("driver").o("vehicle") }
     }
 }
 
@@ -516,6 +521,7 @@ struct WebEarningsView: View {
         .task(id: String(view.prefix(4))) {
             while !Task.isCancelled { await load(); try? await Task.sleep(nanoseconds: 30_000_000_000) }
         }
+        .onSaved("/drivers/me/payouts", "/drivers/me/preferences", "/rides/") { _ in Task { await load() } }
         .sheet(isPresented: $editing) { if let d = main { RevenueGoals(goals: d.o("goals")) { goals in main?["goals"] = goals; editing = false } } }
     }
 
@@ -1015,6 +1021,7 @@ struct WebInboxView: View {
             }
             if hasMore { WebButton(title: "Charger les échanges plus anciens") { page += 1 } }
         }
+        .onSaved("/drivers/me/inbox/support", "/drivers/me/feedback") { _ in Task { await load() } }
         .task(id: "\(page)-\(tick)") {
             read = (UserDefaults.standard.dictionary(forKey: readKey) as? [String: String]) ?? [:]
             while !Task.isCancelled {
@@ -1330,6 +1337,7 @@ struct WebDriverReservationsView: View {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }
+        .onSaved("/drivers/me/accepted-reservations", "/drivers/me/advance-reservations", "/rides/") { _ in Task { await load() } }
         .alert(isPresented: Binding(get: { cancelId != nil }, set: { if !$0 { cancelId = nil } })) {
             let id = cancelId ?? ""
             return Alert(title: Text("Annuler cette réservation ?"), message: Text("Elle sera proposée à un autre chauffeur."),
@@ -1471,6 +1479,7 @@ struct WebPrivateClientsView: View {
             }
         }
         .sheet(isPresented: Binding(get: { expanded != nil }, set: { if !$0 { expanded = nil } })) { card }
+        .onSaved("/drivers/me/gold") { _ in tick += 1 }
         .task(id: tick) {
             while !Task.isCancelled {
                 do { data = try await NativeAPI.shared.call("GET", "/drivers/me/private-clients"); error = "" } catch { self.error = error.localizedDescription }
@@ -1689,6 +1698,7 @@ struct WebTrafficView: View {
                 traffic
             }
         }
+        .onSaved("/drivers/me/gold") { _ in Task { await loadGold() } }
         .task { await loadGold(); saved = UserDefaults.standard.stringArray(forKey: savedKey) ?? [] }
         .task(id: tick) {
             while !Task.isCancelled {
@@ -1928,6 +1938,7 @@ struct WebFavoriteView: View {
         }
         .onAppear { Task { await load() } }
         .onChange(of: flow.tab) { if $0 == 1 { Task { await load() } } }
+        .onSaved("/riders/me/favorite", "/private-clients/") { _ in Task { await load() } }
         .task(id: driver?.s("id") ?? "") { await follow(driver?.s("id") ?? "") }
         .alert(isPresented: $removing) {
             Alert(title: Text("Retirer ce chauffeur de vos favoris ?"), message: Text("Il en sera informé."), primaryButton: .destructive(Text("Retirer")) { remove() }, secondaryButton: .cancel(Text("Garder")))
@@ -2168,6 +2179,7 @@ struct WebTransportView: View {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }
+        .onSaved("/riders/me/scheduled-requests") { _ in Task { await load() } }
         .onChange(of: flow.tab) { if $0 == 2 { take(); Task { await load() } } }
         .onChange(of: mode) { _ in search = "" }
         .onAppear { take() }
@@ -2381,6 +2393,7 @@ struct WebRecurringView: View {
             } else { WebTitle(text: "Trajets récurrents", rider: true); ProgressView().frame(maxWidth: .infinity) }
         }
         .task { await load() }
+        .onSaved("/riders/me/scheduled-requests") { _ in Task { await load() } }
         .onChange(of: flow.tab) { if $0 == 3 { Task { await load() } } }
         .sheet(isPresented: $adding) {
             NavigationView {
@@ -2695,6 +2708,7 @@ struct WebRiderMenuView: View {
             }.padding(.top, 18)
         }
         // Relu à chaque retour sur le menu : nom, photo et note à jour.
+        .onSaved("/users/me") { _ in Task { if let res = try? await NativeAPI.shared.call("GET", "/users/me?view=rider") { user = res.o("user") } } }
         .task(id: push) {
             guard push == nil else { return }
             if let res = try? await NativeAPI.shared.call("GET", "/riders/me/debts") { due = res.a("debts").reduce(0.0) { $0 + $1.d("dueCents") } / 100 }

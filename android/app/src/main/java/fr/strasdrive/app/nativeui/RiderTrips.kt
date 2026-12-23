@@ -196,6 +196,7 @@ fun FavoriteView(showBack: Boolean = true) {
         loading = false
     }
     LaunchedEffect(nav.entries.size, tab) { load() }
+    OnSaved("/riders/me/favorite", "/private-clients/") { load() }
     // État et position relus toutes les 5 secondes, seulement quand l'onglet est ouvert.
     val id = driver?.s("id") ?: ""
     LaunchedEffect(id) { live = Json() }
@@ -317,6 +318,7 @@ fun TransportView() {
     suspend fun load() {
         try { requests = NativeAPI.call("GET", "/riders/me/scheduled-requests").a("requests").filter { it.s("kind") == "transport" && it.s("status") != "canceled" } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
+    OnSaved("/riders/me/scheduled-requests") { load() }
     LaunchedEffect(tab) {
         while (tab == 2) {
             try { board = NativeAPI.call("GET", "/riders/me/transport-board?day=${LocalDate.now(PARIS)}"); boardError = false } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { boardError = true }
@@ -451,6 +453,7 @@ fun RecurringView() {
         try { trips = NativeAPI.call("GET", "/riders/me/scheduled-requests").a("trips"); error = "" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage(); if (trips == null) trips = emptyList() }
     }
     LaunchedEffect(tab) { if (tab == 3) load() }
+    OnSaved("/riders/me/scheduled-requests") { load() }
     fun act(group: String, action: String, occurrence: String? = null) {
         if (busy) return
         busy = true; error = ""

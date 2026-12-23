@@ -79,6 +79,7 @@ fun RiderMenuView() {
     var titleTaps by remember { mutableIntStateOf(0) }
     var logsOpen by remember { mutableStateOf(false) }
     // Relu à chaque retour sur le menu : nom, photo et note à jour.
+    OnSaved("/users/me") { try { user = NativeAPI.call("GET", "/users/me?view=rider").o("user") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } }
     LaunchedEffect(nav.entries.isEmpty(), RiderFlow.tab.intValue) {
         if (nav.entries.isNotEmpty()) return@LaunchedEffect
         launch { try { due = NativeAPI.call("GET", "/riders/me/debts").a("debts").sumOf { it.d("dueCents") } / 100 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } }

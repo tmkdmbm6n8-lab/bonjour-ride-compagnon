@@ -307,7 +307,9 @@ fun DriverIdleView(model: DriverModel) {
     var goldActive by remember { mutableStateOf(false) }
     var supportOpen by remember { mutableStateOf(false) }
     var statusOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    var goldTick by remember { mutableStateOf(0) }
+    OnSaved("/drivers/me/gold") { goldTick++ }
+    LaunchedEffect(goldTick) {
         try { goldActive = NativeAPI.call("GET", "/drivers/me/gold").o("gold").b("active") } catch (_: Exception) { }
     }
     LaunchedEffect(model.online) { statusOpen = false }

@@ -311,10 +311,16 @@ final class NativeAPI {
         if !(await refreshIfNeeded()) { expire(); throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
         let used = currentTokens()?.access
         do {
-            return try await raw(method, path, body: body, authorized: true)
+            let result = try await raw(method, path, body: body, authorized: true)
+            Saved.publish(method, path, body, result)
+            return result
         } catch let e as NativeError where e.code == "SESSION_EXPIRED" {
             if await refreshIfNeeded(rejected: used ?? "") {
-                do { return try await raw(method, path, body: body, authorized: true) }
+                do {
+                    let result = try await raw(method, path, body: body, authorized: true)
+                    Saved.publish(method, path, body, result)
+                    return result
+                }
                 catch let e2 as NativeError where e2.code == "SESSION_EXPIRED" {
                     // Le renouvellement n'a pas été refusé : panne passagère, on reste connecté.
                     throw NativeError(message: "Connexion indisponible. Réessayez.", code: "OFFLINE")
@@ -378,8 +384,15 @@ final class Session: ObservableObject {
     var name: String { user.s("name") }
     var balance: Double { user.o("wallet").d("balance") }
 
+    private var savedObserver: NSObjectProtocol?
+
     init() {
         AppLog.shared.start()
+        // Nom, téléphone ou photo changés : visibles partout tout de suite.
+        savedObserver = NotificationCenter.default.addObserver(forName: .strasDriveSaved, object: nil, queue: .main) { [weak self] note in
+            guard let saved = note.object as? Saved, saved.touches(["/users/me/avatar", "/users/me?"]) || saved.path == "/users/me" else { return }
+            Task { @MainActor in await self?.refreshUser() }
+        }
         VolumeCombo.shared.start()
         NativeAPI.shared.onSessionExpired = { [weak self] in
             Task { @MainActor in self?.phase = .signedOut; self?.user = [:] }
@@ -1123,8 +1136,38 @@ final class AppLog {
     }
 }
 
+/// Un changement enregistré sur un écran est annoncé à tous les autres : les onglets restent ouverts en mémoire,
+/// ils ne se relisent donc pas tout seuls (même règle que publishRefresh sur le site).
+struct Saved {
+    let path: String
+    let result: JSON
+
+    private static let fleetReads: Set<String> = ["view", "member", "docs", "owner", "report", ""]
+    static func publish(_ method: String, _ path: String, _ body: JSON?, _ result: JSON) {
+        guard method != "GET" else { return }
+        // L'espace flotte lit aussi avec POST : seules ses vraies actions comptent.
+        if path == "/fleet", fleetReads.contains(body?.s("action") ?? "") { return }
+        if path == "/drivers/me/gold/account", body?.s("action") == "refresh" { return }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .strasDriveSaved, object: Saved(path: path, result: result)) }
+    }
+    /// « /rides/ » ne compte que pour une course acceptée, terminée ou annulée, pas pour chaque message ou refus.
+    func touches(_ prefixes: [String]) -> Bool {
+        prefixes.contains { path.hasPrefix($0) && ($0 != "/rides/" || ["/accept", "/complete", "/cancel"].contains { path.hasSuffix($0) }) }
+    }
+}
+
+extension View {
+    /// Relit l'écran quand un autre écran vient d'enregistrer un changement qui le concerne.
+    func onSaved(_ prefixes: String..., perform action: @escaping (Saved) -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: .strasDriveSaved)) { note in
+            if let saved = note.object as? Saved, saved.touches(prefixes) { action(saved) }
+        }
+    }
+}
+
 extension Notification.Name {
     static let strasDriveRideEnded = Notification.Name("strasDriveRideEnded")
+    static let strasDriveSaved = Notification.Name("strasDriveSaved")
 }
 
 // MARK: - Combinaison secrète des boutons de volume → journal de l'app

@@ -398,11 +398,11 @@ object NativeAPI {
         if (!refreshIfNeeded()) { expire(); throw NativeError("Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED") }
         val used = current()?.access.orEmpty()
         return try {
-            raw(method, path, body, authorized = true)
+            raw(method, path, body, authorized = true).also { Saved.publish(method, path, body, it) }
         } catch (e: NativeError) {
             if (e.code != "SESSION_EXPIRED") throw e
             if (refreshIfNeeded(used)) {
-                try { return raw(method, path, body, authorized = true) } catch (e2: NativeError) {
+                try { return raw(method, path, body, authorized = true).also { Saved.publish(method, path, body, it) } } catch (e2: NativeError) {
                     // Le renouvellement n'a pas été refusé : panne passagère, on reste connecté.
                     throw if (e2.code == "SESSION_EXPIRED") NativeError("Connexion indisponible. Réessayez.", "OFFLINE") else e2
                 }

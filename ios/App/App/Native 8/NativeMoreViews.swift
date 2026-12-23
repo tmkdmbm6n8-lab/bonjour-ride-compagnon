@@ -289,6 +289,8 @@ struct DriverPrefsView: View {
             do { driver = try await NativeAPI.shared.call("GET", "/drivers/me").o("driver") }
             catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
+        // Pet et Espèces se changent aussi depuis l'accueil.
+        .onSaved("/drivers/me/classes", "/drivers/me/preferences") { if $0.result.has("driver") { driver = $0.result.o("driver") } }
         .sheet(item: $picking) { choices($0) }
     }
 

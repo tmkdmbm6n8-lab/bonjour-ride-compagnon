@@ -182,6 +182,8 @@ object Session {
         started = true
         driverMode = Prefs.bool("sd-native-driver-mode")
         AppLog.start()
+        // Nom, téléphone ou photo changés : visibles partout tout de suite.
+        AppScope.launch { Saved.flow.collect { if (it.path == "/users/me" || it.touches("/users/me?", "/users/me/avatar")) refreshUser() } }
         NativeAPI.onSessionExpired = { phase = Phase.SIGNED_OUT; user = Json() }
     }
 

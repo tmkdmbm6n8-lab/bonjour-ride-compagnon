@@ -79,6 +79,7 @@ fun EarningsView() {
     var years by remember { mutableStateOf(mapOf<Int, Json>()) }
     var error by remember { mutableStateOf("") }
     var reload by remember { mutableIntStateOf(0) }
+    OnSaved("/drivers/me/payouts", "/drivers/me/preferences", "/rides/") { reload++ }
     LaunchedEffect(view.year, day.year, reload) {
         while (true) {
             try {

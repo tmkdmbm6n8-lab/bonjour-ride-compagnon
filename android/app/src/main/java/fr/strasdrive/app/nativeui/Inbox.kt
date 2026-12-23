@@ -104,6 +104,7 @@ fun InboxView() {
         try { warnings = NativeAPI.call("GET", "/drivers/me/warnings").a("warnings") } catch (_: Exception) { }
     }
     // Actualisation toutes les 15 s, comme le site.
+    OnSaved("/drivers/me/inbox/support", "/drivers/me/feedback") { load() }
     LaunchedEffect(page, tick) { while (true) { load(); delay(15_000) } }
 
     fun open(t: Json) {

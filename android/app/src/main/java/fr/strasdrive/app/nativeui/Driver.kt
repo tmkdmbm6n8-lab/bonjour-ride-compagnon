@@ -131,6 +131,9 @@ class DriverModel {
     private val handledReservations = Prefs.stringList(handledKey).toMutableList()
     /** Change à chaque passage en ligne / hors ligne : une lecture du profil partie avant ne doit pas écraser le nouvel état. */
     private var statusVersion = 0
+    /** Change à chaque réglage enregistré (espèces, Pet, destination, véhicule), depuis n'importe quel écran. */
+    private var savedVersion = 0
+    private var savedJob: Job? = null
 
     fun start() {
         loop?.cancel()
@@ -138,6 +141,8 @@ class DriverModel {
         NativeGuidance.onRideEnded = { ride = null; nextRide = null; AppScope.launch { refreshRide() } }
         NativeLocation.onFix = { loc -> sendLocation(loc) }
         NativeLive.start()
+        savedJob?.cancel()
+        savedJob = AppScope.launch { Saved.flow.collect { changed(it) } }
         loop = AppScope.launch {
             var tick = 0
             var profileAt = 0L
@@ -163,13 +168,16 @@ class DriverModel {
 
     fun stop() {
         loop?.cancel()
+        savedJob?.cancel()
         NativeLocation.onFix = null
     }
 
     private suspend fun refreshProfile() {
-        val version = statusVersion
+        val version = statusVersion; val saves = savedVersion
         try {
             val res = NativeAPI.call("GET", "/drivers/me")
+            // Un réglage vient d'être enregistré pendant cette lecture : la réponse est déjà ancienne, on relit.
+            if (saves != savedVersion) { refreshProfile(); return }
             val fresh = res.o("driver")
             // Réponse partie avant un changement d'état : on garde l'état que l'on vient d'enregistrer.
             if (version != statusVersion || busy) fresh.put("isOnline", online)
@@ -192,6 +200,21 @@ class DriverModel {
 
     fun reloadProfile() { AppScope.launch { refreshProfile() } }
 
+    /** Réglage enregistré sur un autre écran (Préférences, Véhicules, Flotte, Virements) : les boutons de l'accueil suivent tout de suite. */
+    private fun changed(saved: Saved) {
+        if (saved.touches("/drivers/me/classes", "/drivers/me/preferences") && saved.result.present("driver")) {
+            savedVersion++
+            // La réponse est plus courte que le profil complet (ni destination ni avertissements) : on garde le reste.
+            val fresh = Json(driver.toString())
+            saved.result.o("driver").let { next -> for (key in next.keys()) fresh.put(key, next.get(key)) }
+            fresh.put("isOnline", online)
+            driver = fresh
+        } else if (saved.touches("/drivers/me/classes", "/drivers/me/preferences", "/drivers/me/destination", "/drivers/me/vehicle", "/drivers/me/documents", "/drivers/me/payouts", "/fleet")) {
+            savedVersion++
+            reloadProfile()
+        }
+    }
+
     /** StrasDrive Pet : ajoute ou retire la gamme « pet » des gammes acceptées. */
     fun togglePet() {
         if (toggling != null) return
@@ -213,8 +236,7 @@ class DriverModel {
         toggling = key; error = ""
         AppScope.launch {
             try {
-                val res = NativeAPI.call("PATCH", path, body)
-                if (res.present("driver")) driver = res.o("driver")
+                NativeAPI.call("PATCH", path, body)
             } catch (e: Exception) { error = e.userMessage() }
             toggling = null
         }
@@ -799,13 +821,15 @@ fun DriverMenuView() {
     var logsOpen by remember { mutableStateOf(false) }
     var papers by remember { mutableStateOf("") }
     // Relu à chaque retour sur le menu.
-    LaunchedEffect(nav.entries.isEmpty()) {
+    var changes by remember { mutableIntStateOf(0) }
+    OnSaved("/drivers/me/vehicle", "/drivers/me/documents", "/fleet") { changes++ }
+    LaunchedEffect(nav.entries.isEmpty(), changes) {
         if (nav.entries.isNotEmpty()) return@LaunchedEffect
         MenuBadge.refresh()
         try { papers = NativeAPI.call("GET", "/drivers/me/documents").o("page").s("summary") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
     var vehicle by remember { mutableStateOf<Json?>(null) }
-    LaunchedEffect(nav.entries.isEmpty()) { if (nav.entries.isEmpty()) vehicle = try { NativeAPI.call("GET", "/drivers/me").o("driver").o("vehicle") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { vehicle } }
+    LaunchedEffect(nav.entries.isEmpty(), changes) { if (nav.entries.isEmpty()) vehicle = try { NativeAPI.call("GET", "/drivers/me").o("driver").o("vehicle") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { vehicle } }
     val tileGold = rgb(0xFFFFFF); val grey = rgb(0xA4A9B4)
 
     Column(

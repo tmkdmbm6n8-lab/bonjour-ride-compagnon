@@ -426,6 +426,10 @@ private struct BookingPanel: View {
         }
         .onAppear { if draft.pickup == nil { locate() } }
         .task { await loadCard(); await loadPlaces() }
+        .onSaved("/rider/cards") { if $0.path != "/rider/cards/setup" { Task { await loadCard() } } }
+        .onSaved("/riders/me/places") { _ in Task { await loadPlaces() } }
+        // Chauffeur favori ajouté ou retiré ailleurs : la liste des véhicules se recalcule.
+        .onSaved("/riders/me/favorite", "/private-clients/") { _ in if draft.estimate != nil && !booking { estimate() } }
         .task(id: draft.estimate?.o("favorite").s("id") ?? "") { await followFavorite(draft.estimate?.o("favorite").s("id") ?? "") }
         .onChange(of: flow.tab) { if $0 == 0 { arrive() } }
         .fullScreenCover(isPresented: $planning) { TripPage(draft: draft, places: $places, setting: setting) { estimate() } }

@@ -687,6 +687,7 @@ struct DriverIdleView: View {
         .sheet(isPresented: $supportOpen) { NavigationView { DriverSupportView(onClose: { supportOpen = false }) }.accentColor(Theme.accent) }
         .onAppear { loadGold(); statusOpen = false }
         .task(id: destinationKey) { await loadLine() }
+        .onSaved("/drivers/me/gold") { _ in loadGold() }
         .onChange(of: model.online) { on in
             if on { statusOpen = false; return }
             // Le volet descend entier, puis se referme une fois hors de l'écran.

@@ -44,6 +44,9 @@ final class DriverModel: ObservableObject {
     private var handledReservations: [String] = (UserDefaults.standard.array(forKey: DriverModel.handledKey) as? [String]) ?? []
     /// Change à chaque passage en ligne / hors ligne : une lecture du profil partie avant ne doit pas écraser le nouvel état.
     private var statusVersion = 0
+    /// Change à chaque réglage enregistré (espèces, Pet, destination, véhicule), depuis n'importe quel écran.
+    private var savedVersion = 0
+    private var savedObserver: NSObjectProtocol?
 
     private var endObserver: NSObjectProtocol?
 
@@ -57,6 +60,12 @@ final class DriverModel: ObservableObject {
                     self?.nextRide = nil
                     await self?.refreshRide()
                 }
+            }
+        }
+        if savedObserver == nil {
+            savedObserver = NotificationCenter.default.addObserver(forName: .strasDriveSaved, object: nil, queue: .main) { [weak self] note in
+                guard let saved = note.object as? Saved else { return }
+                Task { @MainActor in self?.changed(saved) }
             }
         }
         NativeLocation.shared.onFix = { [weak self] loc in
@@ -98,8 +107,10 @@ final class DriverModel: ObservableObject {
     }
 
     private func refreshProfile() async {
-        let version = statusVersion
+        let version = statusVersion, saves = savedVersion
         if let res = try? await NativeAPI.shared.call("GET", "/drivers/me") {
+            // Un réglage vient d'être enregistré pendant cette lecture : la réponse est déjà ancienne, on relit.
+            if saves != savedVersion { await refreshProfile(); return }
             var fresh = res.o("driver")
             // Réponse partie avant un changement d'état : on garde l'état que l'on vient d'enregistrer.
             if version != statusVersion || busy { fresh["isOnline"] = online }
@@ -118,6 +129,20 @@ final class DriverModel: ObservableObject {
     }
 
     func reloadProfile() { Task { await refreshProfile() } }
+
+    /// Réglage enregistré sur un autre écran (Préférences, Véhicules, Flotte, Virements) : les boutons de l'accueil suivent tout de suite.
+    private func changed(_ saved: Saved) {
+        if saved.touches(["/drivers/me/classes", "/drivers/me/preferences"]), saved.result.has("driver") {
+            savedVersion += 1
+            // La réponse est plus courte que le profil complet (ni destination ni avertissements) : on garde le reste.
+            var fresh = driver.merging(saved.result.o("driver")) { $1 }
+            fresh["isOnline"] = online
+            driver = fresh
+        } else if saved.touches(["/drivers/me/classes", "/drivers/me/preferences", "/drivers/me/destination", "/drivers/me/vehicle", "/drivers/me/documents", "/drivers/me/payouts", "/fleet"]) {
+            savedVersion += 1
+            reloadProfile()
+        }
+    }
 
     /// StrasDrive Pet : ajoute ou retire la gamme « pet » des gammes acceptées.
     func togglePet() {
@@ -139,8 +164,7 @@ final class DriverModel: ObservableObject {
         toggling = key; error = ""
         Task {
             do {
-                let res = try await NativeAPI.shared.call("PATCH", path, body: body)
-                if res.has("driver") { driver = res.o("driver") }
+                _ = try await NativeAPI.shared.call("PATCH", path, body: body)
             } catch { self.error = error.localizedDescription }
             toggling = nil
         }

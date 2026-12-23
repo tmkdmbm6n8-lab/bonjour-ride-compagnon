@@ -134,6 +134,7 @@ fun PrivateClientsView() {
     var actionError by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Pair<Json, String>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    OnSaved("/drivers/me/gold") { reload++ }
     LaunchedEffect(reload) {
         while (true) {
             try { data = NativeAPI.call("GET", "/drivers/me/private-clients"); error = "" } catch (e: Exception) { error = e.userMessage() }
@@ -259,6 +260,7 @@ fun DiscoverView() {
     var gold by remember { mutableStateOf<Boolean?>(null) }
     var goldError by remember { mutableStateOf("") }
     var goldTry by remember { mutableIntStateOf(0) }
+    OnSaved("/drivers/me/gold") { goldTry++ }
     LaunchedEffect(goldTry) {
         goldError = ""
         try { gold = NativeAPI.call("GET", "/drivers/me/gold").o("gold").b("active") } catch (e: Exception) { goldError = e.userMessage() }

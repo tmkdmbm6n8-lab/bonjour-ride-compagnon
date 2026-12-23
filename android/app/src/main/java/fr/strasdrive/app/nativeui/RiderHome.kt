@@ -326,6 +326,9 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
     var card by remember { mutableStateOf<String?>(null) }
     var cardForm by remember { mutableStateOf<PayForm?>(null) }
     LaunchedEffect(Unit) { try { card = RiderCards.current() } catch (_: Exception) { } }
+    OnSaved("/rider/cards") { if (it.path != "/rider/cards/setup") try { card = RiderCards.current() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } }
+    // Chauffeur favori ajouté ou retiré ailleurs : la liste des véhicules se recalcule.
+    OnSaved("/riders/me/favorite", "/private-clients/") { if (b.estimate != null) estimate() }
 
     val est = b.estimate
     val favorite = est?.o("favorite") ?: Json()

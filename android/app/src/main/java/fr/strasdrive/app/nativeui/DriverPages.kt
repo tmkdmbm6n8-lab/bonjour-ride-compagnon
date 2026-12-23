@@ -274,6 +274,8 @@ fun DriverPrefsView() {
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<Limit?>(null) }
+    // Pet et Espèces se changent aussi depuis l'accueil.
+    OnSaved("/drivers/me/classes", "/drivers/me/preferences") { if (it.result.present("driver")) driver = it.result.o("driver") }
     LaunchedEffect(Unit) { try { driver = NativeAPI.call("GET", "/drivers/me").o("driver") } catch (e: CancellationException) { throw e } catch (_: Exception) { error = "Impossible de charger vos préférences." } }
     fun save(path: String, body: Json) {
         if (busy) return
