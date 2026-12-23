@@ -614,6 +614,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const debts = await import("./rider-debts.server");
     if (await debts.debtEnabled(admin)) await debts.assertNoUnpaidBalance(admin, uid, body.deviceKey);
   };
+  if (p === "/api/app-logs") {
+    if (method !== "POST") throw new Error("Méthode non autorisée");
+    const { recordAppErrors } = await import("./app-errors.server");
+    return recordAppErrors(admin, { uid, role: role === "admin" ? "admin" : canDrive ? "chauffeur" : "client", body });
+  }
   if (p === "/api/riders/me/debts" && method === "GET") {
     const { riderDebtView } = await import("./rider-debts.server");
     return riderDebtView(admin, uid);

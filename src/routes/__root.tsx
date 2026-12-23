@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import fontCss from "../fonts.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import Providers from '@/components/providers';
+import { recordClientError, startErrorLog } from '@/lib/app-errors';
 import { registerOfflineShell } from '@/lib/offline-shell';
 import PaymentTestModeBanner from '@/components/payments/PaymentTestModeBanner';
 
@@ -44,6 +45,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    recordClientError(error, "crash");
   }, [error]);
 
   return (
@@ -129,7 +131,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  useEffect(() => { registerOfflineShell(); }, []);
+  useEffect(() => { registerOfflineShell(); startErrorLog(); }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

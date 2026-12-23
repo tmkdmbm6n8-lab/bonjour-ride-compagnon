@@ -240,7 +240,13 @@ object AppLog {
     private val recent = mutableListOf<JSONObject>()
     private var started = false
     private var sending = false
-    private const val MAX_LINES = 3000
+    /** Seules les erreurs et les crashs partent au serveur : au plus 200 problèmes différents, chacun avec son compteur. */
+    private const val MAX_LINES = 200
+    private var nextSend = Long.MAX_VALUE
+    private var lastSent = 0L
+    private var failures = 0
+    private var inFlight = 0
+    private fun sendable(level: String) = level == "error" || level == "crash"
     private val session = UUID.randomUUID().toString()
     private val crashFile get() = File(Host.app.filesDir, "strasdrive-crash.txt")
     private val pendingFile get() = File(Host.app.filesDir, "strasdrive-logs.json")
@@ -260,7 +266,7 @@ object AppLog {
             try {
                 if (pendingFile.exists()) {
                     val arr = JSONArray(pendingFile.readText())
-                    val old = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                    val old = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { sendable(it.s("level")) }
                     buffer.addAll(0, old)
                 }
             } catch (_: Exception) { }
@@ -274,28 +280,39 @@ object AppLog {
                     crashFile.delete()
                 }
             } catch (_: Exception) { }
-            buffer.add(entry("info", "Ouverture de l'app ($appVersion, Android ${Build.VERSION.RELEASE}, $model)", "AppLog"))
+            recent.add(entry("info", "Ouverture de l'app ($appVersion, Android ${Build.VERSION.RELEASE}, $model)", "AppLog"))
+            persist(); plan()
         }
         installCrashHandler()
         AppScope.launch {
             while (true) {
-                delay(5000)
-                flush()
+                delay(15_000)
+                if (synchronized(lock) { System.currentTimeMillis() >= nextSend }) flush()
             }
         }
     }
 
     private fun entry(level: String, message: String, origin: String) =
-        json("at" to isoNow(), "level" to level, "message" to message.take(4000), "origin" to origin)
+        json("at" to isoNow(), "level" to level, "message" to message.take(4000), "origin" to origin, "count" to 1)
 
     private fun add(level: String, message: String, origin: String) {
         synchronized(lock) {
             val e = entry(level, message, origin)
-            buffer.add(e); recent.add(e)
+            recent.add(e)
             if (recent.size > 1500) recent.subList(0, recent.size - 1500).clear()
-            if (buffer.size > MAX_LINES) buffer.subList(0, buffer.size - MAX_LINES).clear()
-            persist()
+            if (!sendable(level)) return
+            // La même erreur au même endroit : on augmente son compteur (sauf dans le paquet en cours d'envoi).
+            val known = buffer.drop(inFlight).firstOrNull { it.s("message") == e.s("message") && it.s("origin") == origin }
+            if (known != null) known.put("count", known.optInt("count", 1) + 1) else if (buffer.size < MAX_LINES) buffer.add(e)
+            persist(); plan()
         }
+    }
+
+    /** Premier envoi entre 10 et 90 s, puis au plus un tous les quarts d'heure ; moment tiré au hasard pour ne pas saturer le site. */
+    private fun plan(after: Long = 0) {
+        if (buffer.isEmpty() || nextSend != Long.MAX_VALUE) return
+        val now = System.currentTimeMillis()
+        nextSend = now + maxOf(after, lastSent + 900_000 - now) + (10_000L..90_000L).random()
     }
 
     private fun persist() {
@@ -306,14 +323,16 @@ object AppLog {
         val batch: List<JSONObject>
         synchronized(lock) {
             if (sending || buffer.isEmpty() || !NativeAPI.hasSession) return
-            sending = true
-            batch = buffer.take(200)
+            sending = true; nextSend = Long.MAX_VALUE; lastSent = System.currentTimeMillis()
+            batch = buffer.take(40); inFlight = batch.size
         }
-        val body = json("session" to session, "app" to appVersion, "device" to model, "os" to Build.VERSION.RELEASE, "entries" to JSONArray(batch))
+        val body = json("source" to "android", "session" to session, "app" to appVersion, "device" to model, "os" to Build.VERSION.RELEASE, "entries" to JSONArray(batch))
         val ok = try { NativeAPI.call("POST", "/app-logs", body); true } catch (_: Exception) { false }
         synchronized(lock) {
             if (ok) { repeat(minOf(batch.size, buffer.size)) { buffer.removeAt(0) }; persist() }
-            sending = false
+            failures = if (ok) 0 else failures + 1
+            inFlight = 0; sending = false
+            plan(if (ok) 0 else 900_000L shl (minOf(failures, 5) - 1))
         }
     }
 

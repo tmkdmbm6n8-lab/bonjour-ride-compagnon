@@ -5,7 +5,8 @@ import {DEFAULT_PRICING,calculateFare} from './vtc-pricing';
 
 export const vtcRequest=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(input=>input).handler(async({data,context})=>{
  const {handleVtc}=await import('./vtc.server');
- return handleVtc(data,context);
+ try{return await handleVtc(data,context);}
+ catch(error){const {recordServerError}=await import('./app-errors.server');await recordServerError(error,data);throw error;}
 });
 export const contactRequest=createServerFn({method:'POST'}).inputValidator(input=>input).handler(async({data})=>{
  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');

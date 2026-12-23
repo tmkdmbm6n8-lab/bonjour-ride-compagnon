@@ -6,6 +6,8 @@ const NATIVE_API_PREFIX = "/api/public/native";
 const MAX_BODY_LENGTH = 100_000;
 // Un PDF de flotte de 2 Mo, encodé en base64.
 const MAX_FLEET_BODY_LENGTH = 2_900_000;
+// Les premières versions des apps envoient jusqu’à 200 lignes à la fois.
+const MAX_LOGS_BODY_LENGTH = 1_000_000;
 const tokenSchema = z
   .string()
   .min(3)
@@ -334,7 +336,7 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
       throw new NativeApiError(403, "L’administration est accessible uniquement depuis un navigateur.", "ADMIN_WEB_ONLY");
     }
     const context = await authenticate(request);
-    const body = await jsonBody(request, pathname === "/api/fleet" ? MAX_FLEET_BODY_LENGTH : MAX_BODY_LENGTH);
+    const body = await jsonBody(request, pathname === "/api/fleet" ? MAX_FLEET_BODY_LENGTH : pathname === "/api/app-logs" ? MAX_LOGS_BODY_LENGTH : MAX_BODY_LENGTH);
     // Scanning a driver's QR code uses the same public exchange as the web page.
     if (pathname === "/api/private-clients/scan" && request.method === "POST") {
       const { publicVtc } = await import("./vtc.server");
@@ -351,7 +353,11 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
       }
     }
     const { handleVtc } = await import("./vtc.server");
-    const result = await handleVtc({ path, method: request.method, body }, context);
+    const result = await handleVtc({ path, method: request.method, body }, context).catch(async (error: unknown) => {
+      const { recordServerError } = await import("./app-errors.server");
+      await recordServerError(error, { path, method: request.method });
+      throw error;
+    });
     return jsonResponse(result);
   } catch (error) {
     if (error instanceof NativeApiError) {

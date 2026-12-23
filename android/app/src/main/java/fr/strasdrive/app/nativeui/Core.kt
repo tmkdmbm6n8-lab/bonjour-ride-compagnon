@@ -437,6 +437,8 @@ object NativeAPI {
                 }
             } catch (_: Exception) { JSONObject() }
             if (r.isSuccessful) return@withContext parsed
+            // Panne du serveur (et non un refus normal).
+            if (r.code >= 500 && !path.startsWith("/app-logs")) AppLog.log("serveur ${r.code} : $method ${path.substringBefore('?')}", "error")
             throw NativeError(parsed.s("error", "Une erreur est survenue"), if (parsed.present("code")) parsed.s("code") else null)
         }
     }

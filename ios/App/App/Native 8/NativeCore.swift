@@ -356,6 +356,8 @@ final class NativeAPI {
             if let d = obj as? JSON { parsed = d } else if let arr = obj as? [Any] { parsed = ["items": arr] }
         }
         if status >= 200 && status < 300 { return parsed }
+        // Panne du serveur (et non un refus normal).
+        if status >= 500, !path.hasPrefix("/app-logs") { AppLog.log("serveur \(status) : \(method) \(path.split(separator: "?").first ?? "")", level: "error") }
         throw NativeError(message: parsed.s("error", "Une erreur est survenue"), code: parsed.has("code") ? parsed.s("code") : nil)
     }
 }
@@ -960,7 +962,7 @@ struct SheetID: Identifiable { let id: String }
 // MARK: - Journal de l'app (comportement + crashs), envoyé au serveur toutes les 5 s
 
 /// Toutes les étapes importantes de l'app sont notées ici. Les lignes sont gardées dans un fichier
-/// (elles survivent à un crash) et envoyées au serveur par paquets toutes les 5 secondes (POST /app-logs).
+/// (elles survivent à un crash) et envoyées au serveur par petits paquets espacés, erreurs et crashs seulement (POST /app-logs).
 /// Un crash est noté au moment où il arrive, puis envoyé au redémarrage suivant.
 final class AppLog {
     static let shared = AppLog()
@@ -971,7 +973,13 @@ final class AppLog {
     private var recent: [[String: Any]] = []
     private var started = false
     private var sending = false
-    private let maxLines = 3000
+    private var inFlight = 0
+    private var lastSent = Date.distantPast
+    /// Seules les erreurs et les crashs partent au serveur : au plus 200 problèmes différents, chacun avec son compteur.
+    private let maxLines = 200
+    private var nextSend = Date.distantFuture
+    private var failures = 0
+    static let sendable: Set<String> = ["error", "crash"]
     private let session = UUID().uuidString
     private static let crashFile: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -999,7 +1007,7 @@ final class AppLog {
             // Lignes pas encore envoyées lors de la dernière ouverture.
             if let data = try? Data(contentsOf: Self.pendingFile),
                let old = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
-                self.buffer = old + self.buffer
+                self.buffer = old.filter { Self.sendable.contains($0["level"] as? String ?? "") } + self.buffer
             }
             // Crash de la dernière ouverture.
             if let crash = try? String(contentsOf: Self.crashFile, encoding: .utf8), !crash.isEmpty {
@@ -1008,7 +1016,8 @@ final class AppLog {
                 self.recent.append(e)
                 try? FileManager.default.removeItem(at: Self.crashFile)
             }
-            self.buffer.append(self.entry(level: "info", message: "Ouverture de l'app (\(Self.appVersion), iOS \(UIDevice.current.systemVersion), \(Self.model))", origin: "AppLog"))
+            self.recent.append(self.entry(level: "info", message: "Ouverture de l'app (\(Self.appVersion), iOS \(UIDevice.current.systemVersion), \(Self.model))", origin: "AppLog"))
+            self.persist(); self.plan()
             DispatchQueue.main.async { Self.installCrashHandlers() }
             self.scheduleFlush()
         }
@@ -1017,17 +1026,21 @@ final class AppLog {
     private func entry(level: String, message: String, origin: String) -> [String: Any] {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return ["at": f.string(from: Date()), "level": level, "message": String(message.prefix(4000)), "origin": origin]
+        return ["at": f.string(from: Date()), "level": level, "message": String(message.prefix(4000)), "origin": origin, "count": 1]
     }
 
     private func add(level: String, message: String, origin: String) {
         queue.async {
             let e = self.entry(level: level, message: message, origin: origin)
-            self.buffer.append(e)
             self.recent.append(e)
             if self.recent.count > 1500 { self.recent.removeFirst(self.recent.count - 1500) }
-            if self.buffer.count > self.maxLines { self.buffer.removeFirst(self.buffer.count - self.maxLines) }
-            self.persist()
+            guard Self.sendable.contains(level) else { return }
+            // La même erreur au même endroit : on augmente son compteur (sauf dans le paquet en cours d'envoi).
+            let from = self.inFlight
+            if let i = self.buffer.indices.first(where: { $0 >= from && self.buffer[$0]["message"] as? String == e["message"] as? String && self.buffer[$0]["origin"] as? String == origin }) {
+                self.buffer[i]["count"] = ((self.buffer[i]["count"] as? Int) ?? 1) + 1
+            } else if self.buffer.count < self.maxLines { self.buffer.append(e) }
+            self.persist(); self.plan()
         }
     }
 
@@ -1036,17 +1049,25 @@ final class AppLog {
     }
 
     private func scheduleFlush() {
-        queue.asyncAfter(deadline: .now() + 5) { [weak self] in
-            self?.flush()
-            self?.scheduleFlush()
+        queue.asyncAfter(deadline: .now() + 15) { [weak self] in
+            guard let self = self else { return }
+            if Date() >= self.nextSend { self.flush() }
+            self.scheduleFlush()
         }
     }
 
+    /// Premier envoi entre 10 et 90 s, puis au plus un tous les quarts d'heure ; moment tiré au hasard pour ne pas saturer le site.
+    private func plan(after: TimeInterval = 0) {
+        guard !buffer.isEmpty, nextSend == .distantFuture else { return }
+        nextSend = Date().addingTimeInterval(max(after, lastSent.addingTimeInterval(900).timeIntervalSinceNow) + Double.random(in: 10...90))
+    }
+
     private func flush() {
-        guard !sending, !buffer.isEmpty else { return }
-        sending = true
-        let batch = Array(buffer.prefix(200))
-        let body: JSON = ["session": session, "app": Self.appVersion, "device": Self.model,
+        guard !sending, !buffer.isEmpty, NativeAPI.shared.hasSession else { return }
+        sending = true; nextSend = .distantFuture; lastSent = Date()
+        let batch = Array(buffer.prefix(40))
+        inFlight = batch.count
+        let body: JSON = ["source": "iphone", "session": session, "app": Self.appVersion, "device": Self.model,
                           "os": UIDevice.current.systemVersion, "entries": batch]
         Task {
             let ok = (try? await NativeAPI.shared.call("POST", "/app-logs", body: body)) != nil
@@ -1055,7 +1076,9 @@ final class AppLog {
                     self.buffer.removeFirst(min(batch.count, self.buffer.count))
                     self.persist()
                 }
-                self.sending = false
+                self.failures = ok ? 0 : self.failures + 1
+                self.inFlight = 0; self.sending = false
+                self.plan(after: ok ? 0 : 900 * pow(2, Double(min(self.failures, 5) - 1)))
             }
         }
     }
