@@ -162,6 +162,9 @@
 
 ## Vérification téléphone par SMS
 - [x] Relier la connexion GatewayAPI existante à StrasDrive.
-- [ ] Codes temporaires, validation et protection des modifications de numéro.
-- [ ] Inscription et profil web et parcours mobile.
-- [ ] Tests, confidentialité et vérification du parcours.
+- [x] Codes temporaires, validation et protection des modifications de numéro.
+- [x] Inscription et profil web et écrans natifs iPhone/Android.
+- [ ] Compilation et essais sur appareils iPhone/Android — nécessitent les outils Apple et Android.
+- [x] 56 tests ciblés, essais SQL annulés, confidentialité et parcours web vérifiés ; examen de sécurité sans défaut critique.
+- [x] Une seule demande SMS réelle acceptée par GatewayAPI depuis StrasDrive.
+- [ ] Résoudre la non-réception : le prestataire accepte la demande, mais ses consultations solde/statut répondent introuvable via la connexion. Attend la capture du Traffic log demandée à l’utilisateur ; aucun nouvel envoi.

@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const fake = vi.hoisted(() => ({
   role: "rider",
+  phoneRequired: false,
   ride: null as Record<string, unknown> | null,
   online: false,
   location: null as { lat: number; lng: number } | null,
@@ -16,7 +17,7 @@ function query(table: string, admin = false) {
     table === "user_roles"
       ? [{ role: fake.role }]
       : table === "profiles"
-        ? { id: "self", name: "Self", balance: 100 }
+        ? { id: "self", name: "Self", balance: 100, phone_verification_required: fake.phoneRequired }
         : table === "drivers"
           ? { user_id: "self", is_online: fake.online, location: fake.location }
           : table === "rides"
@@ -76,6 +77,8 @@ function query(table: string, admin = false) {
   };
   return q;
 }
+vi.mock('@/lib/payment-mode.server',()=>({paymentEnvironment:async()=> 'live',withPaymentLease:async(run:()=>Promise<unknown>)=>run()}));
+vi.mock('@/lib/support-bot.server',()=>({answerSupport:async()=>null,withBotAnswer:async(_admin:unknown,sent:unknown)=>sent,tellAdminsDirectly:async()=>undefined}));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: (table: string) => query(table, true),
@@ -93,6 +96,7 @@ const context = () => ({
 });
 beforeEach(() => {
   fake.role = "rider";
+  fake.phoneRequired = false;
   fake.ride = { id: "private", rider_id: "other", driver_id: "different", status: "accepted" };
   fake.online = false;
   fake.location = null;
@@ -103,6 +107,15 @@ beforeEach(() => {
   fake.rpc = [];
 });
 describe("autorisations réelles du gestionnaire serveur", () => {
+  it('bloque une réservation et la flotte avant vérification du nouveau compte',async()=>{
+    fake.phoneRequired=true;
+    for(const path of ['/api/rides','/api/fleet']) await expect(handleVtc({path,method:'POST',body:{}},context())).rejects.toThrow('Vérifiez votre téléphone');
+    expect(fake.writes).toEqual([]);
+  });
+  it('refuse de remplacer le téléphone sans preuve SMS',async()=>{
+    await expect(handleVtc({path:'/api/users/me',method:'PATCH',body:{phone:'0671234567'}},context())).rejects.toThrow('Vérifiez le nouveau numéro');
+    expect(fake.writes).toEqual([]);
+  });
   it("renvoie à nouveau le profil chauffeur et son compteur d’avertissements", async () => {
     fake.role = "driver";
     const result = await handleVtc({ path: "/api/drivers/me", method: "GET" }, context());
@@ -119,7 +132,7 @@ describe("autorisations réelles du gestionnaire serveur", () => {
     await expect(handleVtc({ path, method: "POST", body: { ...body, kind: "safety" } }, context())).rejects.toThrow(/invalide/);
     await handleVtc({ path, method: "POST", body }, context());
     await handleVtc({ path, method: "POST", body: { kind: "report", message: "Un problème" } }, context());
-    expect(fake.messages).toEqual([
+    expect(fake.messages.map((row:any)=>({...row,message:JSON.parse(row.message).messages[0].text}))).toEqual([
       { name: "Self", email: "self@example.test", topic: "driver_feedback_idea", message: "Une idée" },
       { name: "Self", email: "self@example.test", topic: "driver_feedback_report", message: "Un problème" },
     ]);

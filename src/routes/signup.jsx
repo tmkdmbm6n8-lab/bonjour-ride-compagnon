@@ -38,6 +38,7 @@ function SignupForm() {
   const searchParams = useSearchParams();
   const [form, setForm] = useState({
     name: "",
+    username: "",
     email: "",
     phone: "",
     password: "",

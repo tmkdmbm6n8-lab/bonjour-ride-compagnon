@@ -363,6 +363,8 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
     // Fleet space of the apps: the same SQL functions as the web fleet desk, run with the user's own session,
     // so every permission check stays in the database. Activating a fleet stays an admin action on the web.
     if (pathname === "/api/fleet" && request.method === "POST") {
+      const account = await context.supabase.from('profiles').select('phone_verification_required').eq('id', context.userId).single();
+      if (account.error || account.data.phone_verification_required) throw new NativeApiError(403, 'Vérifiez votre téléphone pour terminer votre inscription.');
       const { fleetRequest } = await import("./fleet.server");
       try {
         return jsonResponse({ result: await fleetRequest(context, body) });
