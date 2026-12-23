@@ -1,9 +1,11 @@
+import { driverFeedbackLabel } from "./driver-feedback";
+
 const FORMAT = "strasdrive_support_v1";
 export function parseSupportThread(row) {
   try {
     const value = JSON.parse(row.message);
     if (
-      row.topic === "driver_conversation" &&
+      (row.topic === "driver_conversation" || driverFeedbackLabel(row.topic)) &&
       value.format === FORMAT &&
       Array.isArray(value.messages)
     )
@@ -20,7 +22,7 @@ export function parseSupportThread(row) {
   return {
     format: FORMAT,
     userId: null,
-    subject: row.topic || "Assistance",
+    subject: driverFeedbackLabel(row.topic) || row.topic || "Assistance",
     messages: [{ id: row.id, from: "driver", text: row.message || "", createdAt: row.created_at }],
   };
 }

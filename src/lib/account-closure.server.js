@@ -37,7 +37,7 @@ export async function anonymizeAccount(admin, { uid, email, driver, files, bucke
     required(await admin.from("drivers").update({ is_approved: false, is_online: false, location: null, documents_override: false }).eq("user_id", uid));
   }
   required(await admin.from("push_tokens").delete().eq("user_id", uid));
-  required(await admin.from("contact_messages").delete().eq("topic", "driver_conversation").like("message", `%"userId":"${uid}"%`));
+  required(await admin.from("contact_messages").delete().in("topic", ["driver_conversation", "driver_feedback_idea", "driver_feedback_report"]).like("message", `%"userId":"${uid}"%`));
   if (email) required(await admin.from("contact_messages").delete().eq("email", email.toLowerCase()));
   if (files.length) required(await admin.storage.from(bucket).remove(files.map((file) => `${uid}/${file.name}`)));
   required(await admin.from("profiles").update({ name: "Compte supprimé", username: "", phone: "", avatar: "" }).eq("id", uid));

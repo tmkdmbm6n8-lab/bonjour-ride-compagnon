@@ -5,6 +5,7 @@ import useDriverData from "@/hooks/useDriverData";
 import { useSearchParams } from "@/lib/archive-navigation";
 import { Lightbulb, Flag, RefreshCw, MessageSquare, CalendarDays } from "lucide-react";
 import AdminPage, { num } from "@/components/admin/AdminPage";
+import SupportConversation from "@/components/admin/SupportConversation";
 import { Avatar } from "@/components/ui/bits";
 
 function FeedbackList({ kind }) {
@@ -30,8 +31,9 @@ function FeedbackList({ kind }) {
         <Avatar name={entry.name} size="sm" />
         <div className="flex-1" style={{ minWidth: 0 }}><strong>{entry.name}</strong>
           <p className="tiny muted">{entry.email} · {new Date(entry.created_at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "medium", timeStyle: "short" })}</p></div>
+        {entry.status === "resolved" && <span className="badge badge-success">Répondu</span>}
       </div>
-      <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.message}</p>
+      <SupportConversation row={entry} onSent={reload} />
     </article>)}
     <div className="flex gap-2 justify-center">
       {page > 1 && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPage(page - 1)}>Précédent</button>}

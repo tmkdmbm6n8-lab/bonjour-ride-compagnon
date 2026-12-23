@@ -1,6 +1,10 @@
 import { moderateMessageText } from "./message-moderation.server";
 import { rejectInappropriateMessage } from "./message-moderation";
+import { DRIVER_FEEDBACK_TOPICS, driverFeedbackLabel } from "./driver-feedback";
 import { newSupportThread, parseSupportThread, supportOwnedBy, supportShape, supportHiddenForOwner } from "./vtc-support";
+// Une idée ou un signalement garde son rangement dans l’admin, même après une réponse.
+const THREADS = ["driver_conversation", ...Object.values(DRIVER_FEEDBACK_TOPICS)];
+const topicOf = (row) => (driverFeedbackLabel(row.topic) ? row.topic : "driver_conversation");
 function required(result) {
   if (result.error) throw new Error(result.error.message);
   return result.data;
@@ -20,7 +24,7 @@ export async function inboxForDriver(admin, uid, email, page = 1) {
     admin
       .from("contact_messages")
       .select("*")
-      .eq("topic", "driver_conversation")
+      .in("topic", THREADS)
       .like("message", '%"userId":"' + uid + '"%')
       .order("created_at", { ascending: false })
       .range(start, start + 49),
@@ -36,12 +40,22 @@ export async function inboxForDriver(admin, uid, email, page = 1) {
       (owned.data?.length || 0) === 50,
   };
 }
+async function notifyOwner(admin, thread) {
+  if (!thread.userId) return;
+  const driver = thread.messages.some((message) => message.from === "driver");
+  const { pushUsers } = await import("./vtc-push.server");
+  await pushUsers(admin, [thread.userId], {
+    notification: { title: "L’équipe StrasDrive vous a répondu", body: "Votre réponse est dans vos messages." },
+    data: { type: "support_reply", path: driver ? "/driver/inbox" : "/dashboard" },
+  }).catch((e) => console.error("Réponse, notification :", e?.message || e));
+}
 export async function sendSupportMessage(admin, { uid, email, name, role, body }) {
   if (!["driver", "rider", "admin"].includes(role)) throw new Error("Accès refusé");
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text || text.length > 4000)
     throw new Error("Le message doit contenir entre 1 et 4 000 caractères");
   rejectInappropriateMessage(text);
+  const closing = role === "admin" && body.closing === true;
   if (!body.id) {
     if (typeof body.subject === "string") rejectInappropriateMessage(body.subject.slice(0, 160));
     if (!["driver", "rider"].includes(role) || !email)
@@ -83,16 +97,20 @@ export async function sendSupportMessage(admin, { uid, email, name, role, body }
       await admin
         .from("contact_messages")
         .update({
-          topic: "driver_conversation",
+          topic: topicOf(row),
           message: JSON.stringify(thread),
-          status: "open",
-          resolved_at: null,
+          // Réponse de clôture (« corrigé », « c’est normal ») : la personne est prévenue et le dossier est rangé.
+          status: closing ? "resolved" : "open",
+          resolved_at: closing ? new Date().toISOString() : null,
         })
         .eq("id", row.id)
         .eq("message", row.message)
         .select("*"),
     );
-    if (updated.length) return { thread: supportShape(updated[0]) };
+    if (updated.length) {
+      if (closing) await notifyOwner(admin, thread);
+      return { thread: supportShape(updated[0]), notified: closing ? Boolean(thread.userId) : undefined };
+    }
   }
   throw new Error("Un autre message vient d’arriver. Réessayez l’envoi.");
 }
@@ -114,7 +132,7 @@ export async function personalSupportRequests(admin, uid, email, page = 0) {
     admin
       .from("contact_messages")
       .select(fields)
-      .eq("topic", "driver_conversation")
+      .in("topic", THREADS)
       .like("message", '%"userId":"' + uid + '"%')
       .order("created_at", { ascending: false })
       .range(start, start + 24),
@@ -140,7 +158,7 @@ export async function hideDriverSupportThread(admin, { uid, email, id, expectedU
     const thread=parseSupportThread(row);
     if(!thread.messages.length)throw new Error('Conversation vide');
     const value={...thread,userId:thread.userId || uid,hiddenThroughMessageId:thread.messages.at(-1).id};
-    const result=required(await admin.from('contact_messages').update({topic:'driver_conversation',message:JSON.stringify(value)}).eq('id',id).eq('message',row.message).select('id'));
+    const result=required(await admin.from('contact_messages').update({topic:topicOf(row),message:JSON.stringify(value)}).eq('id',id).eq('message',row.message).select('id'));
     if(result.length)return {ok:true};
   }
   throw new Error('La conversation a changé. Réessayez.');

@@ -21,7 +21,8 @@ import {
   stationaryBeforePickup,
   warnCashDebt,
 } from "./security.server";
-import { DRIVER_FEEDBACK_TOPICS, driverFeedbackTopic } from "./driver-feedback";
+import { DRIVER_FEEDBACK_TOPICS, driverFeedbackLabel, driverFeedbackTopic } from "./driver-feedback";
+import { newSupportThread } from "./vtc-support";
 import { addPickupWaiting, waitingRate } from "./ride-waiting";
 import { goldDispatchPool, loadDriverGold } from "./driver-gold.server";
 import { restoreGoldCommission } from "./driver-gold-fare";
@@ -1607,9 +1608,9 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     required(
       await admin.from("contact_messages").insert({
         name: profile.name || "Chauffeur",
-        email,
+        email: email.toLowerCase(),
         topic,
-        message,
+        message: JSON.stringify(newSupportThread(uid, driverFeedbackLabel(topic), message)),
       }),
     );
     return { ok: true };
@@ -3419,7 +3420,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       await admin
         .from("contact_messages")
         .delete()
-        .eq("topic", "driver_conversation")
+        .in("topic", ["driver_conversation", ...Object.values(DRIVER_FEEDBACK_TOPICS)])
         .like("message", '%"userId":"' + target + '"%'),
     );
     if (files?.length)
@@ -3485,7 +3486,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const rows = required(
       await admin
         .from("contact_messages")
-        .select("id,name,email,message,created_at")
+        .select("id,name,email,topic,status,message,created_at")
         .eq("topic", topic)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
