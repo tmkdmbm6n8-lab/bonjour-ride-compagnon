@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/archive-fetch';
 
 /** Proof is bound to the number AND signup email; editing either discards it. */
 export default function PhoneVerification({ phone, email = '', signup = false, onVerified, onReset }) {
+  const identity = useRef(''); identity.current = phone + '|' + email;
   const [challenge, setChallenge] = useState(null), [code, setCode] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [verified, setVerified] = useState(false), [until, setUntil] = useState(0);
   const [now, setNow] = useState(0);
@@ -15,7 +16,7 @@ export default function PhoneVerification({ phone, email = '', signup = false, o
       const res = await apiFetch(signup ? `/api/auth/phone/${check ? 'verify' : 'send'}` : `/api/users/me/phone/${check ? 'verify' : 'send'}`, { method: 'POST', body: JSON.stringify(check ? { id: challenge.id, code, ...(signup ? { email } : {}) } : { phone, ...(signup ? { email } : {}) }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'La vérification a échoué.');
-      if (submittedPhone !== phone || submittedEmail !== email) return;
+      if (identity.current !== submittedPhone + '|' + submittedEmail) return;
       if (check) { setVerified(true); onVerified({ id: data.id, phone: data.phone, originalPhone: submittedPhone }); }
       else { setChallenge(data); setCode(''); const time = Date.now(); setNow(time); setUntil(time + data.retryAfter * 1000); }
     } catch (e) { setError(e.message); } finally { setBusy(false); }

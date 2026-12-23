@@ -235,6 +235,10 @@ final class NativeAPI {
         try store(res)
     }
 
+    func signupPhone(_ action: String, body: JSON) async throws -> JSON {
+        try await raw("POST", "/auth/phone/" + action, body: body, authorized: false)
+    }
+
     func signup(_ body: JSON) async throws -> JSON {
         try await raw("POST", "/auth/signup", body: body, authorized: false)
     }

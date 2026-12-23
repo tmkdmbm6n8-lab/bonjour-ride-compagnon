@@ -229,6 +229,7 @@ fun ProfileView(showBack: Boolean = true) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(Session.name) }
     var phone by remember { mutableStateOf(Session.user.s("phone")) }
+    var phoneProof by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -240,12 +241,13 @@ fun ProfileView(showBack: Boolean = true) {
         }
         Field("Nom", name, { name = it })
         Field("Téléphone", phone, { phone = it }, keyboard = KeyboardType.Phone)
+        if (phone != Session.user.s("phone") || Session.user.b("phone_verification_required")) PhoneCodeView(phone) { phoneProof = it }
         OkText(message)
         GoldButton("Enregistrer", loading = saving) {
             saving = true; message = ""
             scope.launch {
                 try {
-                    NativeAPI.call("PATCH", "/users/me", json("name" to name, "phone" to phone))
+                    NativeAPI.call("PATCH", "/users/me", json("name" to name, "phone" to phone, "phoneVerificationId" to phoneProof))
                     Session.refreshUser()
                     message = "Profil enregistré."
                 } catch (e: Exception) { message = e.userMessage() }

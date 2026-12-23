@@ -13,7 +13,7 @@ function identity(scope, email, uid) {
   if (!/^\S+@\S+\.\S+$/.test(address) || address.length > 254) throw new Error('Indiquez une adresse e-mail valide.');
   return address;
 }
-export async function sendPhoneCode(admin, { scope, email, phone, uid, requester }) {
+export async function sendPhoneCode(admin, { scope, email, phone, uid = null, requester }) {
   const subject = identity(scope, email, uid), normalized = normalizePhone(phone);
   const key = process.env['GATEWAYAPI_API_KEY'], lovable = process.env['LOVABLE_API_KEY'];
   if (!key || !lovable) throw new Error('Le service SMS n’est pas encore disponible.');
@@ -29,7 +29,7 @@ export async function sendPhoneCode(admin, { scope, email, phone, uid, requester
   try {
     const response = await fetch('https://connector-gateway.lovable.dev/gatewayapi/mobile/single', {
       method: 'POST', headers: { Authorization: `Bearer ${lovable}`, 'X-Connection-Api-Key': key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sender: 'StrasDrive', recipient: Number(normalized.slice(1)), message: `StrasDrive : votre code de sécurité est ${code}. Valable 10 minutes. Ne le communiquez à personne.`, reference: id }),
+      body: JSON.stringify({ sender: 'StrasDrive', recipient: Number(normalized.slice(1)), message: `StrasDrive : votre code de sécurité est ${code}. Valable 10 minutes. Ne le communiquez à personne.`, reference: id, expiration: 'PT10M' }),
     });
     const text = await response.text();
     if (!response.ok) { console.error('GatewayAPI SMS failure', response.status); throw new Error('Le SMS n’a pas pu être envoyé. Réessayez dans une minute.'); }
@@ -43,7 +43,7 @@ export async function sendPhoneCode(admin, { scope, email, phone, uid, requester
     throw error instanceof Error && error.message.startsWith('Le SMS') ? error : new Error('Le service SMS est momentanément indisponible. Réessayez dans une minute.');
   }
 }
-export async function verifyPhoneCode(admin, { scope, email, uid, id, code }) {
+export async function verifyPhoneCode(admin, { scope, email, uid = null, id, code }) {
   if (!uuid.test(String(id)) || !/^\d{6}$/.test(String(code))) throw new Error('Saisissez les six chiffres du code SMS.');
   const checked = result(await admin.rpc('check_phone_sms', { p_id: id, p_scope: scope, p_subject: identity(scope, email, uid), p_code_hash: await smsHash(id + ':' + code) }));
   if (checked.error) throw new Error(checked.error);

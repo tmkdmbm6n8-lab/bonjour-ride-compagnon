@@ -221,6 +221,8 @@ const signupSchema = z.object({
   name: z.string().trim().min(1).max(100),
   username: z.string().trim().max(100).optional(),
   role: z.enum(["rider", "driver"]).default("rider"),
+  phone: z.string().max(40),
+  phoneVerificationId: z.string().uuid(),
 }).strict();
 const recoverSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
 
@@ -257,12 +259,16 @@ async function nativePublicAuth(request: Request, pathname: string): Promise<Res
     return jsonResponse({ error: "Les adresses e-mail jetables ne sont pas autorisées.", field: "email" }, 400, "EMAIL_NOT_ALLOWED");
   }
   const { LEGAL_VERSION } = await import("./legal");
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { signupPhoneProof } = await import('./phone-verification.server');
+  const phoneProof = await signupPhoneProof(supabaseAdmin, parsed.data);
   const { data, error } = await client.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
       emailRedirectTo: `${origin}/login`,
       data: {
+        ...phoneProof,
         name: parsed.data.name,
         username: parsed.data.username || parsed.data.name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20) || "user",
         role: parsed.data.role,
@@ -325,6 +331,18 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
     const pathname = path.split("?", 1)[0] ?? path;
     if (pathname === "/api/auth/login" || pathname === "/api/auth/refresh") {
       return await nativeAuth(request, pathname);
+    }
+    if (pathname === '/api/auth/phone/send' || pathname === '/api/auth/phone/verify') {
+      if (request.method !== 'POST') throw new NativeApiError(405, 'Méthode non autorisée');
+      const body = await jsonBody(request);
+      const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+      const { sendPhoneCode, verifyPhoneCode } = await import('./phone-verification.server');
+      if (pathname.endsWith('/send')) {
+        const input = z.object({ email: z.string().trim().email().max(254), phone: z.string().max(40) }).strict().parse(body);
+        return jsonResponse(await sendPhoneCode(supabaseAdmin, { ...input, scope: 'signup', requester: request.headers.get('cf-connecting-ip') || 'unknown' }));
+      }
+      const input = z.object({ email: z.string().trim().email().max(254), id: z.string().uuid(), code: z.string().regex(/^\d{6}$/) }).strict().parse(body);
+      return jsonResponse(await verifyPhoneCode(supabaseAdmin, { ...input, scope: 'signup' }));
     }
     if (pathname === "/api/auth/app-code") return await appLoginCode(request);
     if (pathname === "/api/auth/app-login") return await appLogin(request);

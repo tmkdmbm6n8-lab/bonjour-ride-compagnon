@@ -19,7 +19,9 @@ struct NativeRootView: View {
             case .signedOut:
                 AuthRootView()
             case .signedIn:
-                if session.driverMode && session.canDrive {
+                if session.user.b("phone_verification_required") {
+                    ProfileView()
+                } else if session.driverMode && session.canDrive {
                     DriverRootView()
                 } else {
                     RiderRootView()

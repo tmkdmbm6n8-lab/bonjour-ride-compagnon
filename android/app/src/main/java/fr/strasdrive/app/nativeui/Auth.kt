@@ -91,6 +91,8 @@ fun SignupView() {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var phoneProof by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var driver by remember { mutableStateOf(false) }
@@ -114,6 +116,8 @@ fun SignupView() {
             }
             Field("Nom complet", name, { name = it })
             Field("Adresse e-mail", email, { email = it }, keyboard = KeyboardType.Email)
+            Field("Téléphone mobile", phone, { phone = it }, keyboard = KeyboardType.Phone)
+            PhoneCodeView(phone, email, signup = true) { phoneProof = it }
             Field("Mot de passe (8 caractères minimum)", password, { password = it }, secure = true)
             Field("Confirmer le mot de passe", confirm, { confirm = it }, secure = true)
             SdSwitchRow("J’accepte les conditions d’utilisation et la politique de confidentialité", accepted, { accepted = it }, 14f, Theme.muted)
@@ -129,12 +133,13 @@ fun SignupView() {
                     !email.contains("@") -> error = "Indiquez une adresse e-mail valide."
                     password.length < 8 -> error = "Le mot de passe doit contenir au moins 8 caractères."
                     password != confirm -> error = "Les mots de passe ne correspondent pas."
+                    phoneProof.isEmpty() -> error = "Validez votre numéro par SMS."
                     !accepted -> error = "Vous devez accepter les conditions d’utilisation."
                     else -> {
                         loading = true
                         scope.launch {
                             try {
-                                NativeAPI.signup(json("name" to name.trim(), "email" to email.trim(), "password" to password, "role" to if (driver) "driver" else "rider"))
+                                NativeAPI.signup(json("phone" to phone, "phoneVerificationId" to phoneProof, "name" to name.trim(), "email" to email.trim(), "password" to password, "role" to if (driver) "driver" else "rider"))
                                 sent = true
                             } catch (e: Exception) { error = e.userMessage() }
                             loading = false
@@ -176,5 +181,43 @@ fun RecoverView() {
                 }
             }
         }
+    }
+}
+
+
+/** Vérification SMS commune à l'inscription et au profil. */
+@Composable
+fun PhoneCodeView(phone: String, email: String = "", signup: Boolean = false, onProof: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var id by remember(phone, email) { mutableStateOf("") }
+    var code by remember(phone, email) { mutableStateOf("") }
+    var message by remember(phone, email) { mutableStateOf("") }
+    var verified by remember(phone, email) { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(phone, email) { onProof("") }
+    fun action(check: Boolean) {
+        busy = true; message = ""
+        scope.launch {
+            try {
+                val body = if (check) json("id" to id, "code" to code) else json("phone" to phone)
+                if (signup) body.put("email", email)
+                val res = if (signup) NativeAPI.signupPhone(if (check) "verify" else "send", body)
+                    else NativeAPI.call("POST", "/users/me/phone/${if (check) "verify" else "send"}", body)
+                if (check) { verified = true; onProof(res.s("id")) }
+                else { id = res.s("id"); code = ""; message = "Code envoyé. Valable 10 minutes, renvoi après une minute." }
+            } catch (e: Exception) { message = e.userMessage() }
+            busy = false
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (verified) OkText("Numéro vérifié par SMS.")
+        else {
+            GoldButton(if (id.isEmpty()) "Envoyer le code SMS" else "Renvoyer le code SMS", filled = false, loading = busy, enabled = phone.isNotEmpty() && (!signup || email.isNotEmpty())) { action(false) }
+            if (id.isNotEmpty()) {
+                Field("Code de sécurité SMS", code, { code = it.filter { c -> c.isDigit() }.take(6) }, keyboard = KeyboardType.Number)
+                GoldButton("Valider le numéro", loading = busy, enabled = code.length == 6) { action(true) }
+            }
+        }
+        ErrorText(message)
     }
 }

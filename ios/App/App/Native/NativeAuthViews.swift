@@ -79,6 +79,8 @@ struct LoginView: View {
 struct SignupView: View {
     @State private var name = ""
     @State private var email = ""
+    @State private var phone = ""
+    @State private var phoneProof = ""
     @State private var password = ""
     @State private var confirm = ""
     @State private var driver = false
@@ -105,6 +107,8 @@ struct SignupView: View {
                 }
                 Field(title: "Nom complet", text: $name)
                 Field(title: "Adresse e-mail", text: $email, keyboard: .emailAddress)
+                Field(title: "Téléphone mobile", text: $phone, keyboard: .phonePad)
+                PhoneCodeView(phone: phone, email: email, signup: true) { phoneProof = $0 }
                 Field(title: "Mot de passe (8 caractères minimum)", text: $password, secure: true)
                 Field(title: "Confirmer le mot de passe", text: $confirm, secure: true)
                 Toggle(isOn: $accepted) {
@@ -140,10 +144,13 @@ struct SignupView: View {
         if password.count < 8 { error = "Le mot de passe doit contenir au moins 8 caractères."; return }
         if password != confirm { error = "Les mots de passe ne correspondent pas."; return }
         if !accepted { error = "Vous devez accepter les conditions d’utilisation."; return }
+        if phoneProof.isEmpty { error = "Validez votre numéro par SMS."; return }
         loading = true
         Task {
             do {
                 let res = try await NativeAPI.shared.signup([
+                    "phone": phone,
+                    "phoneVerificationId": phoneProof,
                     "name": name.trimmingCharacters(in: .whitespaces),
                     "email": email.trimmingCharacters(in: .whitespaces),
                     "password": password,
@@ -181,6 +188,51 @@ struct RecoverView: View {
                 } label: { if loading { ProgressView() } else { Text("Envoyer le lien") } }
                 .buttonStyle(GoldButtonStyle()).disabled(loading || email.isEmpty)
             }
+        }
+    }
+}
+
+// Code temporaire partagé entre inscription et changement de téléphone.
+struct PhoneCodeView: View {
+    let phone: String
+    var email: String = ""
+    var signup = false
+    let onProof: (String) -> Void
+    @State private var challenge = ""
+    @State private var code = ""
+    @State private var message = ""
+    @State private var busy = false
+    @State private var verified = false
+    var body: some View {
+        VStack(spacing: 12) {
+            if verified { Text("Numéro vérifié par SMS.").foregroundColor(Theme.ok) }
+            else {
+                Button(challenge.isEmpty ? "Envoyer le code SMS" : "Renvoyer le code SMS") { action(false) }
+                    .buttonStyle(GoldButtonStyle(filled: false)).disabled(busy || phone.isEmpty || (signup && email.isEmpty))
+                if !challenge.isEmpty {
+                    Field(title: "Code de sécurité SMS", text: $code, keyboard: .numberPad)
+                    Button("Valider le numéro") { action(true) }.buttonStyle(GoldButtonStyle()).disabled(busy || code.count != 6)
+                }
+            }
+            Text(message).font(.system(size: 14)).foregroundColor(Theme.muted)
+        }
+        .onChange(of: phone) { _ in reset() }
+        .onChange(of: email) { _ in reset() }
+    }
+    private func reset() { challenge = ""; code = ""; verified = false; message = ""; onProof("") }
+    private func action(_ check: Bool) {
+        busy = true; message = ""
+        let submittedPhone = phone, submittedEmail = email
+        Task {
+            do {
+                var body: JSON = check ? ["id": challenge, "code": code] : ["phone": submittedPhone]
+                if signup { body["email"] = submittedEmail }
+                let res = signup ? try await NativeAPI.shared.signupPhone(check ? "verify" : "send", body: body)
+                    : try await NativeAPI.shared.call("POST", "/users/me/phone/" + (check ? "verify" : "send"), body: body)
+                if check { verified = true; onProof(res.s("id")) }
+                else { challenge = res.s("id"); code = ""; message = "Code envoyé. Valable 10 minutes, renvoi après une minute." }
+            } catch { message = error.localizedDescription }
+            busy = false
         }
     }
 }

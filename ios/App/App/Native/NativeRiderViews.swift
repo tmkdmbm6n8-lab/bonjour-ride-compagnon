@@ -752,6 +752,7 @@ struct ProfileView: View {
     @EnvironmentObject var session: Session
     @State private var name = ""
     @State private var phone = ""
+    @State private var phoneProof = ""
     @State private var message = ""
     @State private var saving = false
     @State private var legal: WebPage?
@@ -768,6 +769,9 @@ struct ProfileView: View {
             }
             Field(title: "Nom", text: $name)
             Field(title: "Téléphone", text: $phone, keyboard: .phonePad)
+            if phone != session.user.s("phone") || session.user.b("phone_verification_required") {
+                PhoneCodeView(phone: phone) { phoneProof = $0 }
+            }
             Text(message).foregroundColor(Theme.ok).font(.system(size: 14))
             Button { save() } label: { if saving { ProgressView() } else { Text("Enregistrer") } }
                 .buttonStyle(GoldButtonStyle()).disabled(saving)
@@ -813,7 +817,7 @@ struct ProfileView: View {
         saving = true; message = ""
         Task {
             do {
-                _ = try await NativeAPI.shared.call("PATCH", "/users/me", body: ["name": name, "phone": phone])
+                _ = try await NativeAPI.shared.call("PATCH", "/users/me", body: ["name": name, "phone": phone, "phoneVerificationId": phoneProof])
                 await session.refreshUser()
                 message = "Profil enregistré."
             } catch { message = error.localizedDescription }

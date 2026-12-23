@@ -144,6 +144,7 @@ fun RiderAccountView() {
     var editing by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var phoneProof by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
@@ -191,7 +192,7 @@ fun RiderAccountView() {
                         saving = true; error = ""
                         scope.launch {
                             try {
-                                val res = NativeAPI.call("PATCH", "/users/me?view=rider", json("name" to name, "phone" to phone, "email" to email))
+                                val res = NativeAPI.call("PATCH", "/users/me?view=rider", json("name" to name, "phone" to phone, "phoneVerificationId" to phoneProof, "email" to email))
                                 user = if (res.present("user")) res.o("user") else Json(u.toString()).apply { put("name", name); put("phone", phone); put("email", email) }
                                 Session.refreshUser(); editing = false
                             } catch (e: Exception) { error = e.userMessage() }
@@ -210,7 +211,9 @@ fun RiderAccountView() {
                     }
                 }
                 row("Nom complet", u.s("name")) { Field("Nom complet", name, { name = it }) }
-                row("Téléphone", u.s("phone")) { Field("+33 6 12 34 56 78", phone, { phone = it }, keyboard = KeyboardType.Phone) }
+                row("Téléphone", u.s("phone")) { Field("+33 6 12 34 56 78", phone, { phone = it }, keyboard = KeyboardType.Phone)
+                    if (phone != u.s("phone")) PhoneCodeView(phone) { phoneProof = it }
+                }
                 row("E-mail", u.s("email")) { Field("you@example.com", email, { email = it }, keyboard = KeyboardType.Email) }
                 row("Membre depuis", parseIso(u.s("createdAt"))?.let { formatDate(it, "MMMM yyyy") }, null)
             }

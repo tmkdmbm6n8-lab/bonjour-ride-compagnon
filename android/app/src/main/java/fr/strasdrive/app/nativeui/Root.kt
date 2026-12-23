@@ -33,7 +33,7 @@ fun NativeRootView() {
         StartupCover.advance(0.35f)
         Session.bootstrap()
         // Les espaces client et chauffeur terminent le chargement eux-mêmes, une fois la course connue.
-        if (Session.phase != Session.Phase.SIGNED_IN || (Session.user.b("fleetManager") && !(Session.driverMode && Session.canDrive))) StartupCover.finish()
+        if (Session.phase != Session.Phase.SIGNED_IN || Session.user.b("phone_verification_required") || (Session.user.b("fleetManager") && !(Session.driverMode && Session.canDrive))) StartupCover.finish()
         else StartupCover.advance(0.55f)
     }
     // Espace chauffeur (palette chaude) ou espace client (palette bleu nuit), comme sur le site.
@@ -42,7 +42,9 @@ fun NativeRootView() {
         when (Session.phase) {
             Session.Phase.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
             Session.Phase.SIGNED_OUT -> Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) { AuthRootView() }
-            Session.Phase.SIGNED_IN -> SignedInView()
+            Session.Phase.SIGNED_IN -> if (Session.user.b("phone_verification_required")) {
+                NavHost(remember { NavStack() }) { ProfileView(showBack = false) }
+            } else SignedInView()
         }
         if (VolumeCombo.openLogs) AppLogSheet { VolumeCombo.openLogs = false }
         StartupOverlay()

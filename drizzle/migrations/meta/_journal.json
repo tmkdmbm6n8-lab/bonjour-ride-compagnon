@@ -407,6 +407,13 @@
       "when": 1798063966303,
       "tag": "0057_phone_sms_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798064121301,
+      "tag": "0058_phone_verification_retention",
+      "breakpoints": true
     }
   ]
 }
