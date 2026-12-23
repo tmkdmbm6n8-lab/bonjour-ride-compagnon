@@ -1,5 +1,14 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -163,7 +172,7 @@ fun InboxView() {
     }
     val selected = threads?.firstOrNull { it.s("id") == selectedId }
     if (selected != null) {
-        ConversationSheet(selected, false, onClose = { selectedId = null }) { thread ->
+        ConversationSheet(selected, null, onClose = { selectedId = null }) { thread ->
             if (thread != null) {
                 threads = listOf(thread) + (threads ?: emptyList()).filter { it.s("id") != thread.s("id") }
                 selectedId = thread.s("id")
@@ -267,8 +276,42 @@ private fun SwipeDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
     }
 }
 
+/** Bulle « en train d'écrire » : trois points qui montent l'un après l'autre. */
 @Composable
-fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSent: (Json?) -> Unit) {
+fun TypingDots(modifier: Modifier = Modifier) {
+    val move = rememberInfiniteTransition(label = "écrit")
+    val t by move.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "points")
+    Row(modifier.height(18.dp).semantics { contentDescription = "L’assistant automatique écrit" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        for (i in 0 until 3) Box(Modifier.size(7.dp).graphicsLayer {
+            val wave = maxOf(0f, kotlin.math.sin(t - i * 0.75f))
+            alpha = 0.35f + 0.65f * wave; translationY = -4.dp.toPx() * wave
+        }.clip(CircleShape).background(Color.White))
+    }
+}
+
+/** Un responsable suit déjà cette demande : l'assistant automatique n'écrira pas. */
+fun humanFollows(thread: Json): Boolean {
+    val last = thread.a("messages").lastOrNull { it.s("from") == "admin" } ?: return false
+    return !last.b("bot") && thread.s("status") != "resolved"
+}
+
+@Composable
+private fun SupportBubble(who: String, time: String, mine: Boolean, content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+    Column(
+        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(if (mine) rgb(0xFFFFFF, 0.16f) else rgb(0x1A1A1D))
+            .border(1.dp, if (mine) rgb(0xFFFFFF, 0.35f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (who.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(who, style = txt(11.5f, FontWeight.SemiBold, if (mine) rgb(0xFFFFFF) else rgb(0xA4A9B4)))
+            if (time.isNotEmpty()) Text(time, style = txt(11.5f, color = rgb(0xA4A9B4)))
+        }
+        content()
+    }
+}
+
+/** Conversation avec l'assistance. Sans `thread` : nouvelle demande, objet donné par `note` ou à choisir. */
+@Composable
+fun ConversationSheet(thread: Json?, note: TeamNote?, onClose: () -> Unit, onSent: (Json?) -> Unit) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
@@ -276,12 +319,29 @@ fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSe
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var pickOpen by remember { mutableStateOf(false) }
-    val subject = if (category == "other") other.trim() else category
+    val subject = note?.subject ?: if (category == "other") other.trim() else category
+    // Conversation à jour après l'envoi, et message parti mais pas encore enregistré.
+    var current by remember { mutableStateOf<Json?>(null) }
+    var pending by remember { mutableStateOf("") }
+    val shown = current?.let { mine -> if (thread != null && thread.s("id") == mine.s("id") && thread.s("updatedAt") > mine.s("updatedAt")) thread else mine } ?: thread
+    val compose = shown == null
+    val picking = compose && note == null && pending.isEmpty()
+    val messages = shown?.a("messages") ?: emptyList()
     val scroll = rememberScrollState()
-    LaunchedEffect(thread?.a("messages")?.size) { scroll.scrollTo(scroll.maxValue) }
-    FullSheet(onClose, title = if (compose) "Nouvel échange avec l'administration" else thread?.s("subject")) {
+    LaunchedEffect(messages.size, pending) { withFrameNanos { }; if (pending.isEmpty() && current == null) scroll.scrollTo(scroll.maxValue) else scroll.animateScrollTo(scroll.maxValue) }
+    // La réponse d'un responsable apparaît sans fermer la conversation.
+    LaunchedEffect(shown?.s("id")) {
+        val id = shown?.s("id") ?: return@LaunchedEffect
+        while (id.isNotEmpty()) {
+            delay(15_000)
+            if (sending) continue
+            val next = try { NativeAPI.call("GET", "/drivers/me/inbox?page=1").a("threads").firstOrNull { it.s("id") == id } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            if (next != null && !sending) current = next
+        }
+    }
+    FullSheet(onClose, title = shown?.s("subject") ?: note?.title ?: if (pending.isEmpty()) "Écrire à l’équipe" else subject) {
         Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
-            if (compose) {
+            if (picking) {
                 Text("Objet de la demande", style = txt(13f, FontWeight.SemiBold), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                 Row(
                     Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(rgb(0x1A1A1D))
@@ -301,20 +361,16 @@ fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSe
                 Spacer(Modifier.weight(1f))
             } else {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    thread?.a("messages")?.forEach { m ->
+                    if (compose && note != null) SupportBubble("Assistant automatique", "", false) {
+                        Text(if (note.hint.startsWith("Expliquez en")) "Expliquez-nous ce qui se passe. Je vous réponds tout de suite, et un responsable reprend si besoin." else note.hint, style = txt(14.5f, color = Color.White))
+                    }
+                    messages.forEach { m ->
                         val mine = m.s("from") == "driver"
-                        Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-                            Column(
-                                Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(if (mine) rgb(0xFFFFFF, 0.16f) else rgb(0x1A1A1D))
-                                    .border(1.dp, if (mine) rgb(0xFFFFFF, 0.35f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(12.dp),
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(if (m.b("bot")) "Assistant automatique" else when (m.s("from")) { "admin" -> "Responsable StrasDrive"; "driver" -> "Vous"; else -> "Passager" }, style = txt(11.5f, FontWeight.SemiBold, if (mine) rgb(0xFFFFFF) else rgb(0xA4A9B4)))
-                                    Text(inboxTime(m.s("createdAt"), "HH:mm"), style = txt(11.5f, color = rgb(0xA4A9B4)))
-                                }
-                                Text(m.s("text"), style = txt(14.5f, color = Color.White), modifier = Modifier.padding(top = 4.dp))
-                            }
-                        }
+                        SupportBubble(if (m.b("bot")) "Assistant automatique" else when (m.s("from")) { "admin" -> "Responsable StrasDrive"; "driver" -> "Vous"; else -> "Passager" }, inboxTime(m.s("createdAt"), "HH:mm"), mine) { Text(m.s("text"), style = txt(14.5f, color = Color.White)) }
+                    }
+                    if (pending.isNotEmpty()) {
+                        SupportBubble("Vous", "", true) { Text(pending, style = txt(14.5f, color = Color.White)) }
+                        if (shown == null || !humanFollows(shown)) SupportBubble("", "", false) { TypingDots() }
                     }
                 }
             }
@@ -330,25 +386,26 @@ fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSe
                 Row(
                     Modifier.height(52.dp).alpha(if (canSend) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(rgb(0xFFFFFF))
                         .clickable(enabled = canSend) {
-                            sending = true; error = ""
+                            // Le message s'affiche et le champ se vide tout de suite ; l'envoi continue derrière.
+                            val message = text.trim().take(if (note?.feedback == null) 3800 else 2000)
+                            sending = true; error = ""; pending = message; text = ""
                             scope.launch {
                                 try {
-                                    val body = json("text" to text)
-                                    if (compose) body.put("subject", subject) else body.put("id", thread?.s("id"))
-                                    val res = NativeAPI.call("POST", "/drivers/me/inbox/support", body)
-                                    text = ""
+                                    val res = if (shown == null && note?.feedback != null) NativeAPI.call("POST", "/drivers/me/feedback", json("kind" to note.feedback, "message" to message, "chat" to true))
+                                    else NativeAPI.call("POST", "/drivers/me/inbox/support", if (shown != null) json("text" to message, "id" to shown.s("id")) else json("subject" to subject, "text" to (if (note?.intro.isNullOrEmpty()) message else note?.intro + "\n" + message)))
+                                    if (res.present("thread")) current = res.o("thread")
                                     onSent(if (res.present("thread")) res.o("thread") else null)
-                                } catch (e: Exception) { error = e.userMessage() }
-                                sending = false
+                                } catch (e: Exception) { error = e.userMessage(); if (text.isEmpty()) text = message }
+                                pending = ""; sending = false
                             }
                         }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(Lucide.Send, null, tint = rgb(0x000000), modifier = Modifier.size(16.dp))
-                    Text(if (sending) "Envoi…" else "Envoyer", style = txt(14.5f, FontWeight.Bold, rgb(0x000000)))
+                    Text("Envoyer", style = txt(14.5f, FontWeight.Bold, rgb(0x000000)))
                 }
             }
-            if (compose && category.isEmpty() && error.isEmpty()) Text("Choisissez un objet ou précisez votre demande dans Autre.", style = txt(12f, color = Theme.muted), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            if (picking && category.isEmpty() && error.isEmpty()) Text("Choisissez un objet ou précisez votre demande dans Autre.", style = txt(12f, color = Theme.muted), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
         }
     }
 }

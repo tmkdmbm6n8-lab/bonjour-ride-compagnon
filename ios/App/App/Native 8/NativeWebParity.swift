@@ -915,49 +915,39 @@ struct TeamNote: Identifiable {
     let subject: String, title: String
     var intro = ""
     var hint = "Expliquez en quelques mots…"
+    /// « idea » ou « report » : part dans les idées et signalements.
+    var feedback: String?
 }
 
+/// Ouvre directement la conversation : le message part tout de suite et la réponse arrive au même endroit.
 struct WriteTeam: View {
     let note: TeamNote
     var onSent: () -> Void = {}
-    @Environment(\.presentationMode) private var presentation
-    @State private var text = ""
-    @State private var busy = false
-    @State private var sent = false
-    @State private var error = ""
+    var close: (() -> Void)?
+    var body: some View { WebConversationView(thread: nil, note: note, close: close, onSent: { _ in onSent() }) }
+}
+
+/// Bulle « en train d'écrire » : trois points qui montent l'un après l'autre.
+struct TypingDots: View {
     var body: some View {
-        ZStack {
-            Theme.card.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 14) {
-                HStack { Text(note.title).font(.system(size: 21, weight: .bold)).foregroundColor(.white); Spacer(); CloseX { presentation.wrappedValue.dismiss() } }
-                if sent {
-                    Text("Message envoyé. L’assistant automatique a répondu dans Inbox ; un responsable reprend si besoin.").font(.system(size: 15.5)).foregroundColor(.white)
-                    RPButton(title: "Fermer") { presentation.wrappedValue.dismiss() }
-                } else {
-                    ZStack(alignment: .topLeading) {
-                        TextEditor(text: $text).foregroundColor(.white).font(.system(size: 16)).frame(height: 150).padding(8)
-                        if text.isEmpty { Text(note.hint).font(.system(size: 16)).foregroundColor(Theme.muted).padding(.horizontal, 14).padding(.vertical, 16).allowsHitTesting(false) }
-                    }.background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
-                    ErrorText(message: error)
-                    RPButton(title: "Envoyer", busy: busy, action: send).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).opacity(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { i in
+                    let wave = max(0, sin(t * 5.2 - Double(i) * 0.75))
+                    Circle().fill(Color.white).frame(width: 7, height: 7).opacity(0.35 + 0.65 * wave).offset(y: -4 * wave)
                 }
-                Spacer()
-            }.padding(18)
+            }
         }
-        .preferredColorScheme(.dark)
-        .onAppear { UITextView.appearance().backgroundColor = .clear }
+        .frame(width: 34, height: 18)
+        .accessibilityElement(children: .ignore).accessibilityLabel("L’assistant automatique écrit")
     }
-    private func send() {
-        busy = true; error = ""
-        let message = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(3800)
-        Task {
-            do {
-                _ = try await NativeAPI.shared.call("POST", "/drivers/me/inbox/support", body: ["subject": note.subject, "text": note.intro.isEmpty ? String(message) : note.intro + "\n" + message])
-                sent = true; onSent()
-            } catch { self.error = error.localizedDescription }
-            busy = false
-        }
-    }
+}
+
+/// Un responsable suit déjà cette demande : l'assistant automatique n'écrira pas.
+func humanFollows(_ thread: JSON) -> Bool {
+    guard let last = thread.a("messages").last(where: { $0.s("from") == "admin" }) else { return false }
+    return !last.b("bot") && thread.s("status") != "resolved"
 }
 
 struct WebDotBadge: View {
@@ -1035,15 +1025,15 @@ struct WebInboxView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { write = note }
             }
         })
-        .background(Color.clear.sheet(item: $write) { WriteTeam(note: $0) { tick += 1 } })
+        .background(Color.clear.sheet(item: $write) { WriteTeam(note: $0, onSent: { tick += 1 }) })
         .sheet(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
-            WebConversationView(thread: selected) { thread in
+            WebConversationView(thread: threads?.first { $0.s("id") == selected?.s("id") } ?? selected, onSent: { thread in
                 if let thread = thread {
                     threads = [thread] + (threads ?? []).filter { $0.s("id") != thread.s("id") }
                     markRead(thread)
                 }
-                selected = nil; tick += 1
-            }
+                tick += 1
+            })
         }
         .alert(isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } })) {
             let target = deleteTarget ?? [:]
@@ -1210,6 +1200,8 @@ struct WarningsSheet: View {
 
 struct WebConversationView: View {
     let thread: JSON?
+    var note: TeamNote?
+    var close: (() -> Void)?
     let onSent: (JSON?) -> Void
     @Environment(\.presentationMode) private var presentation
     @State private var text = ""
@@ -1217,18 +1209,30 @@ struct WebConversationView: View {
     @State private var other = ""
     @State private var sending = false
     @State private var error = ""
+    /// Conversation à jour après l'envoi, et message parti mais pas encore enregistré.
+    @State private var current: JSON?
+    @State private var pending = ""
     private let subjects = ["Course et prise en charge", "Annulation de course", "Paiement d’une course", "Portefeuille et virement",
                             "Documents professionnels", "Véhicule et gamme", "Comportement d’un passager", "Objet oublié",
                             "Problème de GPS ou d’application", "Compte et accès"]
-    private var compose: Bool { thread == nil }
-    private var subject: String { category == "other" ? other.trimmingCharacters(in: .whitespaces) : category }
+    private var shown: JSON? {
+        guard let mine = current else { return thread }
+        guard let given = thread, given.s("id") == mine.s("id"), given.s("updatedAt") > mine.s("updatedAt") else { return mine }
+        return given
+    }
+    private var messages: [JSON] { shown?.a("messages") ?? [] }
+    private var compose: Bool { shown == nil }
+    private var picking: Bool { compose && note == nil && pending.isEmpty }
+    private var subject: String { note?.subject ?? (category == "other" ? other.trimmingCharacters(in: .whitespaces) : category) }
+    private var title: String { shown?.s("subject") ?? note?.title ?? (pending.isEmpty ? "Écrire à l’équipe" : subject) }
+    private var typing: Bool { !pending.isEmpty && !(shown.map(humanFollows) ?? false) }
 
     var body: some View {
         NavigationView {
             ZStack {
                 WebTheme.page.ignoresSafeArea()
                 VStack(spacing: 0) {
-                    if compose {
+                    if picking {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Objet de la demande").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
                             WebSelect(options: [("", "Choisissez un objet")] + subjects.map { ($0, $0) } + [("other", "Autre")], value: $category)
@@ -1239,26 +1243,27 @@ struct WebConversationView: View {
                         ScrollViewReader { proxy in
                             ScrollView {
                                 VStack(spacing: 10) {
-                                    ForEach(Array((thread?.a("messages") ?? []).enumerated()), id: \.offset) { i, m in
+                                    if compose, let note = note { bubble("Assistant automatique", "", note.hint.hasPrefix("Expliquez en") ? "Expliquez-nous ce qui se passe. Je vous réponds tout de suite, et un responsable reprend si besoin." : note.hint, mine: false) }
+                                    ForEach(Array(messages.enumerated()), id: \.offset) { _, m in
                                         let mine = m.s("from") == "driver"
-                                        HStack {
-                                            if mine { Spacer(minLength: 40) }
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                HStack(spacing: 8) {
-                                                    Text(m.b("bot") ? "Assistant automatique" : m.s("from") == "admin" ? "Responsable StrasDrive" : (mine ? "Vous" : "Passager")).font(.system(size: 11.5, weight: .semibold)).foregroundColor(mine ? WebTheme.accent : WebTheme.grey)
-                                                    Text(webFormatIso(m.s("createdAt"), "HH:mm")).font(.system(size: 11.5)).foregroundColor(WebTheme.grey)
-                                                }
-                                                Text(m.s("text")).font(.system(size: 14.5)).foregroundColor(.white)
-                                            }
-                                            .padding(12)
-                                            .background(RoundedRectangle(cornerRadius: 16).fill(mine ? Color(sd: 0xFFFFFF, alpha: 0.16) : WebTheme.stone))
-                                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(mine ? Color(sd: 0xFFFFFF, alpha: 0.35) : Color.white.opacity(0.08), lineWidth: 1))
-                                            if !mine { Spacer(minLength: 40) }
-                                        }.id(i)
+                                        bubble(m.b("bot") ? "Assistant automatique" : m.s("from") == "admin" ? "Responsable StrasDrive" : (mine ? "Vous" : "Passager"), webFormatIso(m.s("createdAt"), "HH:mm"), m.s("text"), mine: mine)
                                     }
+                                    if !pending.isEmpty { bubble("Vous", "", pending, mine: true) }
+                                    if typing {
+                                        HStack {
+                                            TypingDots().padding(.horizontal, 14).padding(.vertical, 12)
+                                                .background(RoundedRectangle(cornerRadius: 16).fill(WebTheme.stone))
+                                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                                            Spacer(minLength: 40)
+                                        }
+                                    }
+                                    Color.clear.frame(height: 1).id("end")
                                 }.padding(16)
                             }
-                            .onAppear { proxy.scrollTo(max(0, (thread?.a("messages").count ?? 1) - 1), anchor: .bottom) }
+                            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+                            .onChange(of: "\(messages.count)-\(pending)") { _ in
+                                DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) } }
+                            }
                         }
                     }
                     ErrorText(message: error).padding(.horizontal, 16)
@@ -1270,7 +1275,7 @@ struct WebConversationView: View {
                         Button { send() } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "paperplane.fill").font(.system(size: 14))
-                                Text(sending ? "Envoi…" : "Envoyer").font(.system(size: 14.5, weight: .bold))
+                                Text("Envoyer").font(.system(size: 14.5, weight: .bold))
                             }
                             .foregroundColor(WebTheme.page).padding(.horizontal, 16).frame(height: 52)
                             .background(RoundedRectangle(cornerRadius: 14).fill(WebTheme.accent))
@@ -1281,21 +1286,60 @@ struct WebConversationView: View {
                     }.padding(16)
                 }
             }
-            .sheetBar(compose ? "Nouvel échange avec l'administration" : (thread?.s("subject") ?? "")) { presentation.wrappedValue.dismiss() }
+            .sheetBar(title) { if let close = close { close() } else { presentation.wrappedValue.dismiss() } }
+        }
+        .preferredColorScheme(.dark)
+        // La réponse d'un responsable apparaît sans fermer la conversation.
+        .task(id: shown?.s("id") ?? "") {
+            guard let id = shown?.s("id"), !id.isEmpty else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard !Task.isCancelled, !sending, let res = try? await NativeAPI.shared.call("GET", "/drivers/me/inbox?page=1"), !sending else { continue }
+                if let next = res.a("threads").first(where: { $0.s("id") == id }) { current = next }
+            }
+        }
+    }
+
+    private func bubble(_ who: String, _ time: String, _ message: String, mine: Bool) -> some View {
+        HStack {
+            if mine { Spacer(minLength: 40) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(who).font(.system(size: 11.5, weight: .semibold)).foregroundColor(mine ? WebTheme.accent : WebTheme.grey)
+                    if !time.isEmpty { Text(time).font(.system(size: 11.5)).foregroundColor(WebTheme.grey) }
+                }
+                Text(message).font(.system(size: 14.5)).foregroundColor(.white)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 16).fill(mine ? Color(sd: 0xFFFFFF, alpha: 0.16) : WebTheme.stone))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(mine ? Color(sd: 0xFFFFFF, alpha: 0.35) : Color.white.opacity(0.08), lineWidth: 1))
+            if !mine { Spacer(minLength: 40) }
         }
     }
 
     private func send() {
-        sending = true; error = ""
-        var body: JSON = ["text": text]
-        if compose { body["subject"] = subject } else { body["id"] = thread?.s("id") ?? "" }
+        let message = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(note?.feedback == nil ? 3800 : 2000))
+        guard !message.isEmpty, !sending else { return }
+        // Le message s'affiche et le champ se vide tout de suite ; l'envoi continue derrière.
+        sending = true; error = ""; pending = message; text = ""
+        var path = "/drivers/me/inbox/support"
+        var body: JSON = ["text": message]
+        if let open = shown { body["id"] = open.s("id") }
+        else if let kind = note?.feedback { path = "/drivers/me/feedback"; body = ["kind": kind, "message": message, "chat": true] }
+        else {
+            body["subject"] = subject
+            if let intro = note?.intro, !intro.isEmpty { body["text"] = intro + "\n" + message }
+        }
         Task {
             do {
-                let res = try await NativeAPI.shared.call("POST", "/drivers/me/inbox/support", body: body)
-                text = ""
+                let res = try await NativeAPI.shared.call("POST", path, body: body)
+                if res.has("thread") { current = res.o("thread") }
                 onSent(res.has("thread") ? res.o("thread") : nil)
-            } catch { self.error = error.localizedDescription }
-            sending = false
+            } catch {
+                self.error = error.localizedDescription
+                if text.isEmpty { text = message }
+            }
+            pending = ""; sending = false
         }
     }
 }

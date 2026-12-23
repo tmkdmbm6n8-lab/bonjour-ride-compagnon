@@ -35,6 +35,9 @@ final class GuidanceModel: ObservableObject {
     @Published var remainingMeters: Double = 0
     /// Emplacement libre sous le bouton du son de la navigation (coordonnées écran), donné par le plugin.
     @Published var slot: CGRect = .zero
+    /// Limitation de vitesse de la route (0 : inconnue ou sans limite) et vitesse actuelle, en km/h.
+    @Published var speedLimit = 0
+    @Published var tooFast = false
     var onStatusChange: ((String) -> Void)?
     var onEnd: (() -> Void)?
     private var loop: Task<Void, Never>?
@@ -98,10 +101,13 @@ final class GuidanceModel: ObservableObject {
     func apply(progress data: [String: Any]) {
         if let s = (data["durationRemaining"] as? NSNumber)?.doubleValue { remainingSeconds = max(0, s) }
         if let m = (data["distanceRemaining"] as? NSNumber)?.doubleValue { remainingMeters = max(0, m) }
+        speedLimit = Int(((data["limit"] as? NSNumber)?.doubleValue ?? 0).rounded())
+        // 3 km/h de marge : la vitesse du GPS varie un peu.
+        tooFast = speedLimit > 0 && ((data["speed"] as? NSNumber)?.doubleValue ?? 0) > Double(speedLimit) + 3
     }
 
     func apply(banner data: [String: Any]) {
-        street = (data["street"] as? String) ?? ""
+        street = frenchInstruction((data["street"] as? String) ?? "")
         distance = (data["distance"] as? String) ?? ""
         if let s = data["arrow"] as? String, let comma = s.firstIndex(of: ","),
            let raw = Data(base64Encoded: String(s[s.index(after: comma)...])), let img = UIImage(data: raw) {
@@ -139,6 +145,42 @@ private struct TopRounded: Shape {
 }
 
 /// Coins arrondis seulement en bas (bandeau collé en haut du téléphone).
+/// Le module GPS répond parfois en anglais, et ses phrases d'arrivée sont trop longues pour le bandeau.
+func frenchInstruction(_ text: String) -> String {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let arrival = t.contains("destination") && (t.hasPrefix("your destination") || t.hasPrefix("you ") || t.hasPrefix("votre destination") || t.hasPrefix("vous "))
+    guard arrival || t.hasPrefix("you have arrived") || t.hasPrefix("you will arrive") else { return text }
+    if t.contains("left") || t.contains("gauche") { return "Destination à gauche" }
+    if t.contains("right") || t.contains("droite") { return "Destination à droite" }
+    return t.contains("will") || t.contains("arriverez") ? "Arrivée à destination" : "Vous êtes arrivé"
+}
+
+/// Limitation de vitesse : languette noire collée au bord gauche, rouge quand on roule trop vite.
+private struct SpeedLimitTab: View {
+    let limit: Int
+    let tooFast: Bool
+    var body: some View {
+        let shape = RightRounded(radius: 24)
+        VStack(spacing: -1) {
+            Text("\(limit)").font(.system(size: 23, weight: .heavy)).foregroundColor(.white).monospacedDigit()
+            Text("km/h").font(.system(size: 10.5, weight: .semibold)).foregroundColor(tooFast ? .white : GuidanceOverlayView.rgb(0xA4A9B4))
+        }
+        .padding(.leading, 9).padding(.trailing, 13).frame(minWidth: 58, minHeight: 48)
+        .background(shape.fill(tooFast ? GuidanceOverlayView.rgb(0xFF5C5C) : Color.black))
+        .overlay(shape.stroke(tooFast ? Color.clear : GuidanceOverlayView.rgb(0x2F2F33), lineWidth: 1.5))
+        .offset(x: -1.5)
+        .animation(.easeInOut(duration: 0.25), value: tooFast)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Limitation \(limit) kilomètres heure\(tooFast ? ", vous roulez trop vite" : "")")
+    }
+}
+
+private struct RightRounded: Shape {
+    var radius: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(UIBezierPath(roundedRect: rect, byRoundingCorners: [.topRight, .bottomRight], cornerRadii: CGSize(width: radius, height: radius)).cgPath)
+    }
+}
+
 private struct BottomRounded: Shape {
     var radius: CGFloat
     func path(in rect: CGRect) -> Path {
@@ -196,6 +238,9 @@ struct GuidanceOverlayView: View {
     var body: some View {
         VStack(spacing: 0) {
             banner.reportsOverlayRect()
+            if model.speedLimit > 0 {
+                HStack { SpeedLimitTab(limit: model.speedLimit, tooFast: model.tooFast); Spacer(minLength: 0) }.padding(.top, 36).allowsHitTesting(false)
+            }
             Spacer(minLength: 0)
             // Boutons son + recentrer dessinés ici, juste au-dessus du volet : ils montent et descendent avec lui,
             // exactement en même temps (le bouton du son du module de navigation est masqué et piloté par celui-ci).
@@ -301,7 +346,7 @@ struct GuidanceOverlayView: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.street.isEmpty ? stage : model.street).font(.system(size: 20, weight: .heavy)).foregroundColor(.white)
-                    .lineLimit(1).truncationMode(.tail)
+                    .lineLimit(2).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true)
                 if !model.distance.isEmpty {
                     Text(model.distance).font(.system(size: 17, weight: .heavy)).foregroundColor(priceColor)
                 }
@@ -550,7 +595,7 @@ struct GuidanceOverlayView: View {
         .sheet(isPresented: Binding(get: { shareText != nil }, set: { if !$0 { shareText = nil } })) {
             ShareSheet(items: [shareText ?? ""])
         }
-        .sheet(isPresented: $reporting) { WebConversationView(thread: nil) { _ in reporting = false } }
+        .sheet(isPresented: $reporting) { WebConversationView(thread: nil, onSent: { _ in }) }
     }
 
     private var rideSummary: String {

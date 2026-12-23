@@ -445,6 +445,7 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
     var openId by remember { mutableStateOf("") }
     var text by remember { mutableStateOf(draft) }
     var sending by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     suspend fun load() {
         try { val res = NativeAPI.call("GET", "/users/me/support?page=0"); rows = res.a("requests").ifEmpty { res.a("threads") } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
@@ -467,19 +468,33 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
             Text(note, style = txt(11.5f, color = if (mine) rgb(0x55585F) else Theme.muted), modifier = Modifier.padding(top = 3.dp))
         }
     }
+    // Message parti mais pas encore enregistré, puis les trois points pendant que l'assistant écrit.
+    @Composable
+    fun waiting() {
+        if (pending.isEmpty()) return
+        bubble(pending, "Envoi", true)
+        if (step == "write" || !humanFollows(rows.firstOrNull { it.s("id") == openId } ?: Json()))
+            TypingDots(Modifier.clip(RoundedCornerShape(20.dp)).background(rgb(0x1F1F23)).padding(horizontal = 15.dp, vertical = 13.dp))
+    }
     @Composable
     fun composer() = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Theme.card).border(1.dp, frameLine, RoundedCornerShape(26.dp)).padding(6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         BasicTextField(text, { text = it.take(4000) }, Modifier.weight(1f).heightIn(min = 44.dp, max = 130.dp).padding(horizontal = 12.dp, vertical = 11.dp), textStyle = txt(16f), cursorBrush = SolidColor(Color.White),
             decorationBox = { inner -> if (text.isEmpty()) Text("Votre message", style = txt(16f, color = Theme.muted)); inner() })
         RpRound(Lucide.Send, "Envoyer", white = true, enabled = text.isNotBlank() && !sending) {
-            sending = true; error = ""
+            // Le message s'affiche et le champ se vide tout de suite ; l'envoi continue derrière.
+            val message = text.trim(); val from = step; val opened = openId
+            val body = if (step == "thread") json("id" to openId, "text" to message) else json("subject" to if (rideText.isEmpty()) subject else "$subject — $rideText", "text" to message)
+            sending = true; error = ""; pending = message; text = ""
             scope.launch {
                 try {
-                    val res = NativeAPI.call("POST", "/users/me/support", if (step == "thread") json("id" to openId, "text" to text.trim()) else json("subject" to if (rideText.isEmpty()) subject else "$subject — $rideText", "text" to text.trim()))
-                    text = ""; load()
-                    res.o("thread").s("id").let { if (it.isNotEmpty()) { openId = it; step = "thread" } }
-                } catch (e: Exception) { error = e.userMessage() }
-                sending = false
+                    val row = NativeAPI.call("POST", "/users/me/support", body).o("thread")
+                    if (row.s("id").isNotEmpty()) {
+                        rows = listOf(row) + rows.filter { it.s("id") != row.s("id") }
+                        if (step == from && openId == opened) { openId = row.s("id"); step = "thread" }
+                    }
+                } catch (e: Exception) { error = e.userMessage(); if (text.isEmpty()) text = message }
+                pending = ""; sending = false
+                load()
             }
         }
     }
@@ -530,13 +545,15 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
             }
             "write" -> {
                 if (rideText.isNotEmpty()) RpNote(rideText, Lucide.Car)
-                bubble(if (subject == "Objet oublié") "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." else "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin.", "Assistant automatique (robot)", false)
+                bubble(if (subject == "Objet oublié") "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." else "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin.", "Assistant automatique", false)
+                waiting()
                 composer()
             }
             else -> {
                 val row = rows.firstOrNull { it.s("id") == openId } ?: Json()
                 Text(row.s("subject"), style = txt(15f, FontWeight.SemiBold, Theme.muted))
                 for (m in row.a("messages")) { val admin = m.s("from") == "admin"; bubble(m.s("text"), (if (m.b("bot")) "Assistant automatique · " else if (admin) "Responsable StrasDrive · " else "") + isoFormat(m.s("createdAt"), "d MMM, HH:mm"), !admin) }
+                waiting()
                 composer()
             }
         }

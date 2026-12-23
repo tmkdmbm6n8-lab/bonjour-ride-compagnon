@@ -1616,8 +1616,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         message: JSON.stringify(newSupportThread(uid, driverFeedbackLabel(topic), message)),
       }).select("id").single(),
     );
-    await (await import("./support-bot.server")).answerSupport(admin, saved.id, { uid, role: "driver", push: true });
-    return { ok: true };
+    const answered = await (await import("./support-bot.server")).answerSupport(admin, saved.id, { uid, role: "driver", push: !body.chat });
+    return { ok: true, thread: answered ? (await import("./vtc-support")).supportShape(answered) : undefined };
   }
   if (p === "/api/drivers/me/destination") {
     const action = method === "GET" ? "status" : method === "POST" ? body.action : null;

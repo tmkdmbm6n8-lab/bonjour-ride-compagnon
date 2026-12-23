@@ -1610,7 +1610,7 @@ struct StopCheckView: View {
         }
         .sheet(isPresented: $share) { ShareSheet(items: [tripSummary(ride)]) }
         .background(Color.clear.sheet(isPresented: $report) {
-            if me == "driver" { WebConversationView(thread: nil) { _ in report = false } } else { RiderReportView(ride: ride) }
+            if me == "driver" { WebConversationView(thread: nil, onSent: { _ in }) } else { RiderReportView(ride: ride) }
         })
     }
 

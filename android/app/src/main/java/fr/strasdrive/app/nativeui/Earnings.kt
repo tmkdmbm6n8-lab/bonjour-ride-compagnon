@@ -387,34 +387,9 @@ fun DpTile(icon: ImageVector, title: String, modifier: Modifier, onClick: () -> 
     modifier.heightIn(min = 84.dp).clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
 ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(21.dp)); Text(title, style = txt(14.5f, FontWeight.Bold)) }
 
-/** Écrire à l'équipe : l'objet est déjà choisi, il ne reste que le message. */
-class TeamNote(val subject: String, val title: String, val intro: String = "", val hint: String = "Expliquez en quelques mots…")
+/** Écrire à l'équipe : l'objet est déjà choisi. `feedback` (« idea » ou « report ») part dans les idées et signalements. */
+class TeamNote(val subject: String, val title: String, val intro: String = "", val hint: String = "Expliquez en quelques mots…", val feedback: String? = null)
 
+/** Ouvre directement la conversation : le message part tout de suite et la réponse arrive au même endroit. */
 @Composable
-fun WriteTeam(note: TeamNote, onDismiss: () -> Unit, onSent: () -> Unit = {}) {
-    val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var sent by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    RpSheet(note.title, onDismiss) {
-        if (sent) {
-            Text("Message envoyé. L’assistant automatique a répondu dans Inbox ; un responsable reprend si besoin.", style = txt(15.5f))
-            RpButton("Fermer") { onDismiss() }
-        } else {
-            BasicTextField(text, { text = it.take(3800) }, textStyle = txt(16f), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp).clip(RoundedCornerShape(16.dp)).background(Theme.raised).padding(16.dp),
-                decorationBox = { inner -> Box { if (text.isEmpty()) Text(note.hint, style = txt(16f, color = Theme.muted)); inner() } })
-            ErrorText(error)
-            RpButton("Envoyer", busy = busy, enabled = text.isNotBlank()) {
-                busy = true; error = ""
-                scope.launch {
-                    try {
-                        NativeAPI.call("POST", "/drivers/me/inbox/support", json("subject" to note.subject, "text" to (if (note.intro.isEmpty()) text.trim() else note.intro + "\n" + text.trim())))
-                        sent = true; onSent()
-                    } catch (e: Exception) { error = e.userMessage() }
-                    busy = false
-                }
-            }
-        }
-    }
-}
+fun WriteTeam(note: TeamNote, onDismiss: () -> Unit, onSent: () -> Unit = {}) = ConversationSheet(null, note, onDismiss) { onSent() }

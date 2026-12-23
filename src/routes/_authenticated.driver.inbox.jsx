@@ -1,14 +1,14 @@
 import SwipeInboxItem from "@/components/driver/SwipeInboxItem";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Car, ChevronLeft, ChevronRight, FileText, MapPin, MessagesSquare, Plus, Route as RouteIcon, Send, Shield, ShieldAlert, ShieldCheck, UserRound, Wallet } from "lucide-react";
+import { Car, ChevronLeft, ChevronRight, FileText, MapPin, MessagesSquare, Plus, Route as RouteIcon, Shield, ShieldAlert, ShieldCheck, UserRound, Wallet } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import useDriverData from "@/hooks/useDriverData";
 import { apiFetch } from "@/lib/archive-fetch";
 import { useSession } from "@/lib/archive-auth";
 import Modal from "@/components/ui/Modal";
 import { Loading } from "@/components/ui/bits";
-import WriteTeam from "@/components/driver/WriteTeam";
+import WriteTeam, { TeamConversation } from "@/components/driver/WriteTeam";
 import "@/styles/rider-pages.css";
 import "@/styles/driver-pages.css";
 
@@ -56,9 +56,6 @@ function InboxPage() {
   const [page, setPage] = useState(1);
   const [entries, setEntries] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState("");
   const [read, setRead] = useState({});
   const [warningOpen, setWarningOpen] = useState(false);
 
@@ -101,19 +98,8 @@ function InboxPage() {
   }, [data, page]);
 
   const selected = entries.find((entry) => entry.id === selectedId);
-  const historyRef = useRef(null), followTail = useRef(true), openedThread = useRef(null);
-  useEffect(() => {
-    const isNewThread = openedThread.current !== selectedId;
-    openedThread.current = selectedId;
-    if (!selectedId) return;
-    if (isNewThread) followTail.current = true;
-    if (followTail.current && historyRef.current) historyRef.current.scrollTop = historyRef.current.scrollHeight;
-  }, [selectedId, selected?.messages?.length]);
-
   function open(entry) {
     setSelectedId(entry.id);
-    setText("");
-    setSendError("");
     const next = { ...read, [entry.id]: entry.updatedAt };
     setRead(next);
     try {
@@ -121,43 +107,16 @@ function InboxPage() {
     } catch {}
   }
 
-  async function send(event) {
-    event.preventDefault();
-    if (!text.trim() || sending) return;
-    setSending(true);
-    setSendError("");
-    try {
-      const path = "/api/drivers/me/inbox/support";
-      const response = await apiFetch(path, {
-        method: "POST",
-        body: JSON.stringify({ text, id: selected.targetId }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Envoi impossible");
-
-      if (payload.thread) {
-        const thread = payload.thread;
-        const entry = {
-          id: `support:${thread.id}`,
-          targetId: thread.id,
-          kind: "support",
-          category: "support",
-          subject: thread.subject,
-          messages: thread.messages,
-          status: thread.status,
-          updatedAt: thread.updatedAt,
-        };
-        setEntries((old) => [entry, ...old.filter((item) => item.id !== entry.id)]);
-        setSelectedId(entry.id);
-      }
-      followTail.current = true;
-      setText("");
-      reload();
-    } catch (e) {
-      setSendError(e.message);
-    } finally {
-      setSending(false);
-    }
+  function received(thread) {
+    if (!thread) return;
+    const entry = { id: `support:${thread.id}`, targetId: thread.id, kind: "support", category: "support", subject: thread.subject, messages: thread.messages, status: thread.status, updatedAt: thread.updatedAt };
+    setEntries((old) => [entry, ...old.filter((item) => item.id !== entry.id)]);
+    setRead((old) => {
+      const next = { ...old, [entry.id]: entry.updatedAt };
+      try { localStorage.setItem(readKey, JSON.stringify(next)); } catch { /* stockage indisponible */ }
+      return next;
+    });
+    reload();
   }
 
   const visible = entries;
@@ -200,7 +159,7 @@ function InboxPage() {
       </>}
       {data?.hasMore && <button type="button" className="rp-btn" onClick={() => setPage((n) => n + 1)}>Voir les échanges plus anciens</button>}
       <Warnings open={warningOpen} warnings={warnings} onClose={() => setWarningOpen(false)} onContest={(item) => { setWarningOpen(false); setWrite({ subject: "Contester un avertissement", title: "Contester", intro: `Avertissement « ${item.reason} » (${item.label}) reçu le ${day(item.receivedAt)}.`, placeholder: "Expliquez pourquoi…" }); }} />
-      <WriteTeam {...(write || {})} onClose={() => setWrite(null)} onSent={reload} />
+      <WriteTeam {...(write || {})} onClose={() => setWrite(null)} onSent={received} />
 
       <Modal open={Boolean(deleteTarget)} onClose={() => { if (!deleting) setDeleteTarget(null); }} title="Supprimer cette conversation ?" portal keyboardSafe sheetOnMobile={false} closable={!deleting}>
         <p>Êtes-vous sûr de vouloir retirer cette conversation de votre Inbox ?</p>
@@ -222,60 +181,7 @@ function InboxPage() {
         portal
         keyboardSafe
       >
-        <div
-          className="inbox-conversation admin-inbox-conversation"
-        >
-          <div className="inbox-messages drv-chat-box" ref={historyRef} onScroll={event => { const list = event.currentTarget; followTail.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48; }} tabIndex={0} aria-label="Messages de la conversation">
-            {selected?.messages.map((message) => (
-              <div key={message.id} className={`drv-chat-bubble ${message.from === "driver" ? "mine" : "theirs"}`}>
-                <div className="drv-chat-meta">
-                  <span>
-                    {message.bot
-                      ? "Assistant automatique"
-                      : message.from === "admin"
-                      ? "Responsable StrasDrive"
-                      : message.from === "driver"
-                        ? "Vous"
-                        : "Passager"}
-                  </span>
-                  {message.createdAt && (
-                    <time>
-                      {new Intl.DateTimeFormat("fr-FR", {
-                        timeZone: "Europe/Paris",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      }).format(new Date(message.createdAt))}
-                    </time>
-                  )}
-                </div>
-                <p>{message.text}</p>
-              </div>
-            ))}
-          </div>
-
-          {sendError && (
-            <p role="alert" className="driver-notice">
-              {sendError}
-            </p>
-          )}
-
-            <form className="inbox-compose drv-chat-compose" onSubmit={send}>
-              <textarea
-                className="input drv-textarea"
-                aria-label="Votre message"
-                placeholder="Écrivez votre message…"
-                rows={2}
-                required
-                maxLength={4000}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <button className="drv-cta-btn" aria-label={sending ? "Envoi en cours" : "Envoyer"} disabled={sending || !text.trim()}>
-                <Send size={16} />
-                <span>{sending ? "Envoi…" : "Envoyer"}</span>
-              </button>
-            </form>
-        </div>
+        {selected && <TeamConversation key={selected.id} thread={{ ...selected, id: selected.targetId }} onThread={received} />}
       </Modal>
     </main>
   );

@@ -567,5 +567,5 @@ fun StopCheckHost() {
             GoldButton("Signaler un problème", filled = false, danger = true) { StopCheck.reporting = true; answer("help") }
         }
     }
-    if (StopCheck.reporting) { if (me == "driver") ConversationSheet(null, true, onClose = { StopCheck.reporting = false }) { StopCheck.reporting = false } else RiderReportSheet(ride) { StopCheck.reporting = false } }
+    if (StopCheck.reporting) { if (me == "driver") ConversationSheet(null, null, onClose = { StopCheck.reporting = false }) { } else RiderReportSheet(ride) { StopCheck.reporting = false } }
 }

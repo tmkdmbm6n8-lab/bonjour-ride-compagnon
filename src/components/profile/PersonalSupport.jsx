@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import TypingDots, { humanFollows } from "@/components/ui/TypingDots";
 import { apiFetch } from "@/lib/archive-fetch";
 
 export default function PersonalSupport({ alwaysOpen = false }) {
@@ -10,7 +11,8 @@ export default function PersonalSupport({ alwaysOpen = false }) {
     [error, setError] = useState(""),
     [subject, setSubject] = useState(""),
     [text, setText] = useState(""),
-    [selected, setSelected] = useState("");
+    [selected, setSelected] = useState(""),
+    [pending, setPending] = useState("");
   async function load(next = 0) {
     setBusy(true);
     setError("");
@@ -34,22 +36,29 @@ export default function PersonalSupport({ alwaysOpen = false }) {
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
+    const message = text.trim();
+    if (!message) return;
     setBusy(true);
     setError("");
+    setPending(message);
+    setText("");
     try {
       const res = await apiFetch("/api/users/me/support", {
         method: "POST",
-        body: JSON.stringify({ id: selected || undefined, subject, text }),
+        body: JSON.stringify({ id: selected || undefined, subject, text: message }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Envoi impossible");
-      setText("");
       setSubject("");
-      setSelected("");
-      await load(0);
+      if (data.thread?.id) {
+        setRows((old) => [data.thread, ...old.filter((row) => row.id !== data.thread.id)]);
+        setSelected(data.thread.id);
+      }
     } catch (err) {
       setError(err.message);
+      setText((typed) => typed || message);
     } finally {
+      setPending("");
       setBusy(false);
     }
   }
@@ -74,7 +83,7 @@ export default function PersonalSupport({ alwaysOpen = false }) {
             secours.
           </p>
           {rows.map((row) => (
-            <details key={row.id} className="mb-3">
+            <details key={`${row.id}${selected === row.id}`} open={selected === row.id} className="mb-3">
               <summary style={{ cursor: "pointer" }}>
                 {row.subject} · {row.status === "resolved" ? "Clôturée" : "En cours"}
               </summary>
@@ -110,6 +119,7 @@ export default function PersonalSupport({ alwaysOpen = false }) {
             </button>
           )}
           <form onSubmit={submit} className="flex-col gap-3 mt-3">
+            {pending && <><p className="small" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}><strong>Vous : </strong>{pending}</p>{!humanFollows(rows.find((row) => row.id === selected)) && <TypingDots />}</>}
             {selected ? (
               <div className="small">
                 Répondre à la demande {selected}

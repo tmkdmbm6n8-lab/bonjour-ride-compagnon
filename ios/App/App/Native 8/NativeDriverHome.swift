@@ -434,38 +434,9 @@ private struct ModalPill: ButtonStyle {
 struct FeedbackModal: View {
     let kind: String // "idea" | "report"
     let onClose: () -> Void
-    @State private var message = ""
-    @State private var sending = false
-    @State private var error = ""
-    @State private var sent = false
-
     var body: some View {
-        WebModal(title: kind == "idea" ? "Vos idées" : "Signaler un problème", onClose: onClose) {
-            Text(kind == "idea" ? "Dites-nous ce qui rendrait StrasDrive meilleur." : "Expliquez ce qui ne va pas, en quelques mots.").font(.system(size: 14.5)).foregroundColor(modalLabel)
-            TextEditor(text: $message)
-                .frame(height: 150).padding(8).foregroundColor(.white)
-                .background(modalField).clipShape(RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.14), lineWidth: 1.5))
-            if !error.isEmpty { Text(error).foregroundColor(Theme.danger).font(.system(size: 14)) }
-            if sent { Text(kind == "idea" ? "Idée envoyée" : "Signalement envoyé").foregroundColor(Theme.ok) }
-            Button(action: send) { Text(sending ? "Envoi…" : "Envoyer") }
-                .buttonStyle(ModalPill(enabled: !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending))
-                .disabled(sending || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .onAppear { UITextView.appearance().backgroundColor = .clear }
-    }
-
-    private func send() {
-        sending = true; error = ""
-        Task {
-            do {
-                _ = try await NativeAPI.shared.call("POST", "/drivers/me/feedback", body: ["kind": kind, "message": message.trimmingCharacters(in: .whitespacesAndNewlines)])
-                sent = true
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                onClose()
-            } catch { self.error = error.localizedDescription }
-            sending = false
-        }
+        WriteTeam(note: TeamNote(subject: kind, title: kind == "idea" ? "Vos idées" : "Signaler un problème",
+                                 hint: kind == "idea" ? "Dites-nous ce qui rendrait StrasDrive meilleur." : "Expliquez ce qui ne va pas, en quelques mots.", feedback: kind), close: onClose)
     }
 }
 

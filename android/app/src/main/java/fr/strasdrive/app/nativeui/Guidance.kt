@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -155,6 +157,9 @@ class GuidanceModel(ride: Json) {
     /** Temps / distance restants donnés par le SDK de navigation. */
     var remainingSeconds by mutableStateOf(0.0)
     var remainingMeters by mutableStateOf(0.0)
+    /** Limitation de vitesse de la route (0 : inconnue ou sans limite) et vitesse actuelle, en km/h. */
+    var speedLimit by mutableStateOf(0)
+    var tooFast by mutableStateOf(false)
     var muted by mutableStateOf(Prefs.bool("sd-native-guidance-muted"))
     var onStatusChange: ((String) -> Unit)? = null
     var onEnd: (() -> Unit)? = null
@@ -354,7 +359,7 @@ class NavEngine(private val context: Context) {
         m.remainingSeconds = max(0.0, progress.durationRemaining)
         m.remainingMeters = max(0.0, progress.distanceRemaining.toDouble())
         maneuverApi.getManeuvers(progress).value?.firstOrNull()?.let { maneuver ->
-            m.street = maneuver.primary.text
+            m.street = frenchInstruction(maneuver.primary.text)
             m.distance = maneuver.stepDistance.distanceRemaining?.let { distanceFormatter.formatDistance(it).toString() } ?: ""
             val icon = turnIcons.generateTurnIcon(maneuver.primary.type, maneuver.primary.degrees?.toFloat(), maneuver.primary.modifier, maneuver.primary.drivingSide).value
             m.turnIcon = icon?.icon
@@ -369,6 +374,13 @@ class NavEngine(private val context: Context) {
             locationProvider.changePosition(loc, locationMatcherResult.keyPoints)
             lastFix = loc
             lastFixAt = System.nanoTime()
+            val info = locationMatcherResult.speedLimitInfo
+            val limit = info.speed?.let { if (info.unit == com.mapbox.navigation.base.speed.model.SpeedUnit.MILES_PER_HOUR) (it * 1.609).roundToInt() else it } ?: 0
+            model?.let {
+                it.speedLimit = max(0, limit)
+                // 3 km/h de marge : la vitesse du GPS varie un peu.
+                it.tooFast = limit > 0 && (loc.speed ?: 0.0) * 3.6 > limit + 3
+            }
         }
     }
 
@@ -677,6 +689,7 @@ fun GuidanceScreen(model: GuidanceModel) {
         }
         Column(Modifier.fillMaxSize()) {
             GuidanceBanner(model, Modifier.onGloballyPositioned { engine.bannerBottom = it.positionInRoot().y + it.size.height }, onChat = { showChat = true }, onProfile = { profileOpen = true })
+            if (model.speedLimit > 0) SpeedLimitTab(model.speedLimit, model.tooFast)
             Spacer(Modifier.weight(1f))
             // Boutons son + recentrer juste au-dessus du volet : ils montent et descendent avec lui.
             Column(Modifier.padding(start = 12.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -726,6 +739,34 @@ fun GuidanceScreen(model: GuidanceModel) {
     )
 }
 
+/** Le module GPS répond parfois en anglais, et ses phrases d'arrivée sont trop longues pour le bandeau. */
+fun frenchInstruction(text: String): String {
+    val t = text.trim().lowercase()
+    val arrival = t.contains("destination") && listOf("your destination", "you ", "votre destination", "vous ").any { t.startsWith(it) }
+    if (!arrival && !t.startsWith("you have arrived") && !t.startsWith("you will arrive")) return text
+    return when {
+        t.contains("left") || t.contains("gauche") -> "Destination à gauche"
+        t.contains("right") || t.contains("droite") -> "Destination à droite"
+        t.contains("will") || t.contains("arriverez") -> "Arrivée à destination"
+        else -> "Vous êtes arrivé"
+    }
+}
+
+/** Limitation de vitesse : languette noire collée au bord gauche, rouge quand on roule trop vite. */
+@Composable
+private fun SpeedLimitTab(limit: Int, tooFast: Boolean) {
+    val shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
+    val color by androidx.compose.animation.animateColorAsState(if (tooFast) rgb(0xFF5C5C) else Color.Black, label = "limitation")
+    Column(
+        Modifier.padding(top = 36.dp).offset(x = (-2).dp).clip(shape).background(color).border(1.5.dp, if (tooFast) color else rgb(0x2F2F33), shape)
+            .widthIn(min = 58.dp).height(48.dp).padding(start = 9.dp, end = 13.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Text("$limit", style = txt(23f, FontWeight.Black, Color.White).copy(lineHeight = 24.sp))
+        Text("km/h", style = txt(10.5f, FontWeight.SemiBold, if (tooFast) Color.White else rgb(0xA4A9B4)).copy(lineHeight = 12.sp))
+    }
+}
+
 @Composable
 private fun RoundNavButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, highlight: Boolean = false, onClick: () -> Unit) {
     Box(
@@ -765,7 +806,7 @@ private fun GuidanceBanner(model: GuidanceModel, modifier: Modifier, onChat: () 
             Icon(Icons.Filled.Navigation, null, tint = Color.White, modifier = Modifier.size(34.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(model.street.ifEmpty { stageOf(model.status) }, style = txt(20f, FontWeight.Black, Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(model.street.ifEmpty { stageOf(model.status) }, style = txt(20f, FontWeight.Black, Color.White).copy(lineHeight = 23.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (model.distance.isNotEmpty()) Text(model.distance, style = txt(17f, FontWeight.Black, priceColor))
         }
         Box(Modifier.size(46.dp).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.5.dp, rgb(0x2F2F33), CircleShape).clickable(onClick = onChat), contentAlignment = Alignment.Center) {
@@ -1022,7 +1063,7 @@ private fun InfoBlock(title: String, value: String) {
 @Composable
 private fun SafetySheet(model: GuidanceModel, onDismiss: () -> Unit) {
     var reporting by remember { mutableStateOf(false) }
-    if (reporting) ConversationSheet(null, true, onClose = { reporting = false }) { reporting = false }
+    if (reporting) ConversationSheet(null, null, onClose = { reporting = false }) { }
     val r = model.ride
     val summary = listOf(
         "Mon trajet StrasDrive", "Référence : ${r.s("id")}",

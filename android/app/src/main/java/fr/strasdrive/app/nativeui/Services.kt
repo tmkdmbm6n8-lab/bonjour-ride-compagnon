@@ -155,12 +155,6 @@ object Browser {
     }
 }
 
-/** Utilisé par les écrans natifs pour ouvrir une page du site (paiement, documents, administration). */
-object WebFallback {
-    var opener: ((String) -> Unit)? = null
-    fun open(path: String) { opener?.invoke(path) }
-}
-
 // MARK: Session
 
 object Session {

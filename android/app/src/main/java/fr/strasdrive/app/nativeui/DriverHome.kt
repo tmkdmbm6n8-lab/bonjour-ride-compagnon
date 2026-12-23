@@ -141,35 +141,9 @@ fun BottomModal(title: String, onClose: () -> Unit, subtitle: String = "", conte
 
 /** « Vos idées » et « Signaler un problème » (POST /drivers/me/feedback). */
 @Composable
-fun FeedbackModal(kind: String, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    var sent by remember { mutableStateOf(false) }
-    BottomModal(if (kind == "idea") "Vos idées" else "Signaler un problème", onClose) {
-        Text(if (kind == "idea") "Dites-nous ce qui rendrait StrasDrive meilleur." else "Expliquez ce qui ne va pas, en quelques mots.", style = txt(14f, color = Theme.muted))
-        BasicTextField(
-            message, { message = it.take(2000) }, textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.accent),
-            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(modalField)
-                .border(1.dp, frameLine, RoundedCornerShape(16.dp)).padding(14.dp),
-        )
-        ErrorText(error)
-        if (sent) Text(if (kind == "idea") "Idée envoyée" else "Signalement envoyé", style = txt(15f, color = Theme.ok))
-        RpButton("Envoyer", busy = sending, enabled = message.trim().isNotEmpty() && !sent) {
-            sending = true; error = ""
-            scope.launch {
-                try {
-                    NativeAPI.call("POST", "/drivers/me/feedback", json("kind" to kind, "message" to message.trim()))
-                    sent = true
-                    delay(700)
-                    onClose()
-                } catch (e: Exception) { error = e.userMessage() }
-                sending = false
-            }
-        }
-    }
-}
+fun FeedbackModal(kind: String, onClose: () -> Unit) = WriteTeam(
+    TeamNote(kind, if (kind == "idea") "Vos idées" else "Signaler un problème", hint = if (kind == "idea") "Dites-nous ce qui rendrait StrasDrive meilleur." else "Expliquez ce qui ne va pas, en quelques mots.", feedback = kind), onClose,
+)
 
 /** Bouton « ? » : les questions les plus posées, puis l'assistance. */
 @Composable

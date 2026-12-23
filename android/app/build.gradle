@@ -77,6 +77,8 @@ dependencies {
     implementation 'com.mapbox.navigationcore:ui-components:3.10.0'
     // Notifications (jeton FCM pour l'interface native).
     implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    // Appels vocaux natifs (même moteur WebRTC que l'iPhone).
+    implementation 'org.jitsi:webrtc:155.0.1'
     // QR codes : création (invitation) et lecture (chauffeur favori).
     implementation 'com.google.zxing:core:3.5.3'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'

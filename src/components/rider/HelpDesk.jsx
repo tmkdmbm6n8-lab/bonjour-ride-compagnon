@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, Car, ChevronRight, CreditCard, MessageCircle, ShoppingBag, UserRound } from "lucide-react";
 import { money } from "@/components/ui/bits";
+import TypingDots, { humanFollows } from "@/components/ui/TypingDots";
 import { apiFetch } from "@/lib/archive-fetch";
 import "@/styles/rider-pages.css";
 
@@ -22,7 +23,7 @@ export default function HelpDesk({ start = null }) {
   const [step, setStep] = useState(start ? { topic: start.topic, about: start.about, text: start.text } : null); // {topic, needsRide} puis {topic, about}
   const [openId, setOpenId] = useState("");
   const [text, setText] = useState(start?.text || "");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const end = useRef(null);
   const load = useCallback(async () => {
@@ -35,28 +36,37 @@ export default function HelpDesk({ start = null }) {
   }, [load]);
   useEffect(() => { if (!openId) return undefined; const timer = setInterval(load, 15000); return () => clearInterval(timer); }, [openId, load]);
   const open = rows?.find((row) => row.id === openId);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [openId, open?.messages?.length]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [openId, open?.messages?.length, pending]);
+  // Écran affiché : une réponse tardive ne ramène pas sur une conversation que l’on a quittée.
+  const shown = useRef(null);
+  shown.current = openId || step;
   async function send(event) {
     event.preventDefault();
-    if (busy || !text.trim()) return;
-    setBusy(true); setError("");
+    const message = text.trim();
+    if (pending || !message) return;
+    // Le message s’affiche et le champ se vide tout de suite ; l’envoi continue derrière.
+    setPending(message); setText(""); setError("");
     try {
-      const res = await apiFetch("/api/users/me/support", { method: "POST", body: JSON.stringify(open ? { id: open.id, text } : { subject: step.about ? `${step.topic} — ${step.about}` : step.topic, text }) });
+      const res = await apiFetch("/api/users/me/support", { method: "POST", body: JSON.stringify(open ? { id: open.id, text: message } : { subject: step.about ? `${step.topic} — ${step.about}` : step.topic, text: message }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Envoi impossible. Réessayez.");
-      setText(""); setStep(null); await load();
-      if (data.thread?.id) setOpenId(data.thread.id);
-    } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
+      if (data.thread?.id) {
+        setRows((old) => [data.thread, ...(old || []).filter((row) => row.id !== data.thread.id)]);
+        if (shown.current === (open?.id || step)) { setStep(null); setOpenId(data.thread.id); }
+      }
+      load();
+    } catch (e) { setError(e.message); setText((typed) => typed || message); }
+    finally { setPending(""); }
   }
   const back = () => { setStep(null); setOpenId(""); setText(""); setError(""); };
   const title = (name) => <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}><button type="button" className="rp-round" onClick={back} aria-label="Retour"><ArrowLeft size={20} /></button><b style={{ fontSize: 17 }}>{name}</b></div>;
-  const write = <form className="rp-write" onSubmit={send}><textarea rows={1} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Votre message" aria-label="Votre message" /><button type="submit" className="rp-round white" disabled={busy || !text.trim()} aria-label="Envoyer"><ArrowUp size={20} /></button></form>;
+  const write = <form className="rp-write" onSubmit={send}><textarea rows={1} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Votre message" aria-label="Votre message" /><button type="submit" className="rp-round white" disabled={Boolean(pending) || !text.trim()} aria-label="Envoyer"><ArrowUp size={20} /></button></form>;
+  const waiting = <>{pending && <div className="rp-bubble me">{pending}<small>Envoi</small></div>}{pending && !humanFollows(open) && <div className="rp-bubble"><TypingDots /></div>}<span ref={end} /></>;
   if (open) return <div className="rp-modal">{title(open.subject)}
     {(open.messages || []).map((m, i) => <div key={m.id || i} className={`rp-bubble ${m.from === "admin" ? "" : "me"}`}>{m.text}<small>{m.bot ? "Assistant automatique · " : m.from === "admin" ? "Responsable StrasDrive · " : ""}{stamp(m.createdAt)}</small></div>)}
-    {busy && <p className="rp-note">L’assistant automatique répond…</p>}<span ref={end} />{error && <p role="alert" className="rp-error">{error}</p>}{write}</div>;
+    {waiting}{error && <p role="alert" className="rp-error">{error}</p>}{write}</div>;
   if (step?.needsRide) return <div className="rp-modal">{title(step.topic)}<h2 className="rp-title">Quelle course ?</h2><div className="rp-box">{rides.map((ride) => <RideLine key={ride.id} ride={ride} onClick={() => setStep({ topic: step.topic, about: rideText(ride) })} />)}<button type="button" className="rp-row" onClick={() => setStep({ topic: step.topic })}><span className="rp-grow"><b>Une autre course, ou aucune</b></span><ChevronRight size={18} /></button></div></div>;
-  if (step) return <div className="rp-modal">{title(step.topic)}{step.about && <p className="rp-note" style={{ margin: "0 4px 8px" }}><Car size={18} />{step.about}</p>}<div className="rp-bubble">{step.topic === "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." : "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin."}<small>Assistance StrasDrive</small></div>{error && <p role="alert" className="rp-error">{error}</p>}{write}</div>;
+  if (step) return <div className="rp-modal">{title(step.topic)}{step.about && <p className="rp-note" style={{ margin: "0 4px 8px" }}><Car size={18} />{step.about}</p>}<div className="rp-bubble">{step.topic === "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." : "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin."}<small>Assistant automatique</small></div>{waiting}{error && <p role="alert" className="rp-error">{error}</p>}{write}</div>;
   return <div className="rp-modal">
     {rides[0] && <div className="rp-box"><RideLine ride={rides[0]} hint="Un souci avec cette course ?" onClick={() => setStep({ topic: "Une course", about: rideText(rides[0]) })} /></div>}
     <h2 className="rp-title">Comment peut-on vous aider ?</h2>

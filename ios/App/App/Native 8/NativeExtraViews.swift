@@ -2136,6 +2136,7 @@ struct HelpDeskView: View {
     @State private var openId = ""
     @State private var text = ""
     @State private var sending = false
+    @State private var pending = ""
     @State private var error = ""
     @State private var ready = false
     private enum Step { case home, ride, write, thread }
@@ -2254,7 +2255,8 @@ struct HelpDeskView: View {
 
     @ViewBuilder private var write: some View {
         if !rideText.isEmpty { Label(rideText, systemImage: "car").font(.system(size: 14)).foregroundColor(Theme.muted) }
-        bubble(subject == "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." : "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin.", "Assistant automatique (robot)", mine: false)
+        bubble(subject == "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." : "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin.", "Assistant automatique", mine: false)
+        waiting
         composer
     }
 
@@ -2265,7 +2267,21 @@ struct HelpDeskView: View {
             let admin = m.s("from") == "admin"
             bubble(m.s("text"), (m.b("bot") ? "Assistant automatique · " : admin ? "Responsable StrasDrive · " : "") + webFormatIso(m.s("createdAt"), "d MMM, HH:mm"), mine: !admin)
         }
+        waiting
         composer
+    }
+
+    /// Message parti mais pas encore enregistré, puis les trois points pendant que l'assistant écrit.
+    @ViewBuilder private var waiting: some View {
+        if !pending.isEmpty {
+            bubble(pending, "Envoi", mine: true)
+            if step == .write || !humanFollows(rows.first { $0.s("id") == openId } ?? [:]) {
+                HStack {
+                    TypingDots().padding(.horizontal, 15).padding(.vertical, 13).background(RoundedRectangle(cornerRadius: 20).fill(Color(sd: 0x1F1F23)))
+                    Spacer(minLength: 50)
+                }
+            }
+        }
     }
 
     private func bubble(_ text: String, _ note: String, mine: Bool) -> some View {
@@ -2308,15 +2324,23 @@ struct HelpDeskView: View {
         guard !message.isEmpty, !sending else { return }
         var body: JSON = ["text": message]
         if step == .thread { body["id"] = openId } else { body["subject"] = rideText.isEmpty ? subject : "\(subject) — \(rideText)" }
-        sending = true; error = ""
+        // Le message s'affiche et le champ se vide tout de suite ; l'envoi continue derrière.
+        sending = true; error = ""; pending = message; text = ""
+        let from = step, opened = openId
         Task {
             do {
                 let res = try await NativeAPI.shared.call("POST", "/users/me/support", body: body)
-                text = ""
-                await load()
-                if !res.o("thread").s("id").isEmpty { openId = res.o("thread").s("id"); step = .thread }
-            } catch { self.error = error.localizedDescription }
-            sending = false
+                let row = res.o("thread")
+                if !row.s("id").isEmpty {
+                    rows = [row] + rows.filter { $0.s("id") != row.s("id") }
+                    if step == from && openId == opened { openId = row.s("id"); step = .thread }
+                }
+            } catch {
+                self.error = error.localizedDescription
+                if text.isEmpty { text = message }
+            }
+            pending = ""; sending = false
+            await load()
         }
     }
 }

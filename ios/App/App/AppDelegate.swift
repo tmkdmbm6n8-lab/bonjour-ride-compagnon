@@ -74,9 +74,19 @@ class StrasDriveBridgeViewController: CAPBridgeViewController {
         try? session.setActive(true)
     }
 
+    /// L'app est entièrement native : le conteneur ouvre une page vide et transparente rangée dans l'app, jamais le site.
+    /// Il reste seulement comme support de la carte du guidage.
+    override func instanceDescriptor() -> InstanceDescriptor {
+        let descriptor = super.instanceDescriptor()
+        descriptor.serverURL = nil
+        descriptor.errorPath = nil
+        descriptor.limitsNavigationsToAppBoundDomains = false
+        return descriptor
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // Interface native : présentée au-dessus du conteneur web (qui reste utilisé pour paiement, documents, admin).
+        // Interface native : seul contenu visible de l'app.
         NativeHost.presentIfNeeded(from: self)
     }
 
@@ -1107,7 +1117,10 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             let now = CACurrentMediaTime()
             if now - self.lastProgressEmit >= 1 {
                 self.lastProgressEmit = now
-                self.emit("progress", data: ["durationRemaining": remainingSeconds, "distanceRemaining": remainingMeters])
+                var data: [String: Any] = ["durationRemaining": remainingSeconds, "distanceRemaining": remainingMeters, "speed": max(0, location.speed) * 3.6]
+                if let limit = self.navigationController?.navigationView.speedLimitView.speedLimit?.converted(to: .kilometersPerHour).value,
+                   limit.isFinite, limit > 0 { data["limit"] = limit }
+                self.emit("progress", data: data)
             }
         }
     }
@@ -1377,7 +1390,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.generation = id
             // Un seul MapboxNavigationProvider pour toute la vie de l'app : le SDK plante (checkInstanceIsUnique)
             // si on en crée un deuxième pendant que l'ancien existe encore (ex. passage au guidage vers la destination après le PIN).
-            let provider = sharedNavProvider ?? MapboxNavigationProvider(coreConfig: .init(locationSource: .live, ttsConfig: .localOnly))
+            let provider = sharedNavProvider ?? MapboxNavigationProvider(coreConfig: .init(locationSource: .live, locale: Locale(identifier: "fr_FR"), ttsConfig: .localOnly))
             sharedNavProvider = provider
             self.provider = provider
             let navigation = provider.mapboxNavigation
@@ -1412,6 +1425,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 controller.routeLineTracksTraversal = true
                 // Pas de notifications du guidage (manœuvres) quand l'app passe en arrière-plan.
                 controller.sendsNotifications = false
+                // Le panneau du module reste caché : la limitation est dessinée par l'app (voir SpeedLimitTab).
+                controller.showsSpeedLimits = false
                 self.navigationController = controller
                 if wantsEmbedded, let web = self.bridge?.webView {
                     // Guidage derrière la page web (rendue transparente) : la fiche passager,

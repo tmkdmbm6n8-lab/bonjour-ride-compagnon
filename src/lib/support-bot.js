@@ -1,7 +1,7 @@
 import { DRIVER_FAQ, DRIVER_SAFETY, DRIVER_TOPICS } from "./driver-help";
 
 // Règles de l’assistant automatique (le bot) : ce qu’il sait, ce qu’il n’a pas le droit de faire, et quand il passe la main.
-export const BOT_INTRO = "Bonjour, je suis l’assistant automatique de StrasDrive (un robot).";
+export const BOT_INTRO = "Bonjour, je suis l’assistant automatique de StrasDrive.";
 export const HANDOFF = "Je transmets votre demande à un responsable de StrasDrive. Il vous répondra ici.";
 /** Au-delà, un humain reprend : le bot ne tourne pas en rond. */
 export const MAX_BOT_REPLIES = 6;
