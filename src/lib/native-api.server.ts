@@ -31,8 +31,12 @@ export class NativeApiError extends Error {
   }
 }
 
+/** Change à chaque ajout côté serveur : permet de savoir quelle version répond vraiment en ligne. */
+const API_VERSION = "2026-12-24.1";
+
 function nativeHeaders(): Headers {
   return new Headers({
+    "X-StrasDrive-Api": API_VERSION,
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Accept, Authorization, Content-Type",
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
@@ -384,6 +388,9 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
       return jsonResponse({ error: error.message }, error.status, error.code);
     }
     if (new URL(request.url).pathname.startsWith(`${NATIVE_API_PREFIX}/auth/`)) {
+      // Refus normaux du code SMS (numéro invalide, code faux, attente d’une minute) : la personne doit les voir.
+      if (error instanceof z.ZodError) return jsonResponse({ error: "Vérifiez votre adresse e-mail et votre numéro." }, 400, "INVALID_BODY");
+      if (error instanceof Error && /SMS|code|numéro|minute|heure/i.test(error.message)) return jsonResponse({ error: error.message }, 400);
       return jsonResponse({ error: "Le service de connexion est momentanément indisponible" }, 503, "AUTH_UNAVAILABLE");
     }
     return businessFailure(error);
