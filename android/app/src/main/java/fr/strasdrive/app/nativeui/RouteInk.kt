@@ -59,6 +59,47 @@ object RouteInk {
         return if (best < 40) listOf(point) + p.drop(index + 1) else p
     }
 
+    private class Place(val index: Int, val t: Double, val away: Double)
+    private fun place(p: List<Point>, c: Point): Place? {
+        if (p.size < 2) return null
+        val kx = 111_320 * cos(c.latitude() * PI / 180); val ky = 110_540.0
+        var best = Place(0, 0.0, Double.MAX_VALUE)
+        for (i in 0 until p.size - 1) {
+            val ax = (p[i].longitude() - c.longitude()) * kx; val ay = (p[i].latitude() - c.latitude()) * ky
+            val dx = (p[i + 1].longitude() - p[i].longitude()) * kx; val dy = (p[i + 1].latitude() - p[i].latitude()) * ky
+            val len = dx * dx + dy * dy
+            val t = if (len > 0) (-(ax * dx + ay * dy) / len).coerceIn(0.0, 1.0) else 0.0
+            val away = hypot(ax + t * dx, ay + t * dy)
+            if (away < best.away) best = Place(i, t, away)
+        }
+        return best
+    }
+
+    private fun length(p: List<Point>) = (1 until p.size).sumOf { meters(p[it - 1], p[it]) }
+
+    /** Chemin de la voiture entre deux positions : le long du trajet, pour suivre les virages. null si elle roule ailleurs. */
+    fun between(p: List<Point>, from: Point, to: Point): List<Point>? {
+        val a = place(p, from) ?: return null; val b = place(p, to) ?: return null
+        if (a.away >= 30 || b.away >= 30 || b.index < a.index || (b.index == a.index && b.t < a.t)) return null
+        val path = listOf(from) + p.subList(a.index + 1, b.index + 1) + to
+        return if (length(path) <= meters(from, to) * 1.8 + 40) path else null
+    }
+
+    /** Ce qui reste du chemin quand la voiture en a fait la part `t` : le premier point est la voiture. */
+    fun walk(p: List<Point>, t: Double): List<Point> {
+        if (p.size < 2 || t >= 1) return p.takeLast(1)
+        var left = length(p) * max(0.0, t)
+        for (i in 1 until p.size) {
+            val step = meters(p[i - 1], p[i])
+            if (left < step) return listOf(mix(p[i - 1], p[i], left / step)) + p.drop(i)
+            left -= step
+        }
+        return p.takeLast(1)
+    }
+
+    /** Le trajet à partir de `car`, ou null si elle roule ailleurs. */
+    fun tail(p: List<Point>, car: Point): List<Point>? = place(p, car)?.takeIf { it.away < 40 }?.let { ahead(p, car) }
+
     /** Le tracé découpé en petits morceaux de plus en plus doux, sur un fin contour noir. */
     fun lines(p: List<Point>, width: Double, opacity: Double = 1.0): List<PolylineAnnotationOptions> {
         if (p.size < 2) return emptyList()

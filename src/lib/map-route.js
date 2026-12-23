@@ -1,3 +1,4 @@
+import { projectRoute } from "./navigation-progress";
 const rendered = new WeakMap();
 const drawing = new WeakSet();
 const WIDTH = ['interpolate', ['exponential', 1.5], ['zoom'], 10, 1.5, 13, 2.5, 15, 4, 16, 6, 17, 9, 18, 14, 19, 22, 20, 32, 22, 60];
@@ -99,4 +100,34 @@ export function drawRoute(map, geometry) {
   } finally {
     drawing.delete(map);
   }
+}
+
+const meters = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180), (b[1] - a[1]) * 110540);
+const length = (path) => path.slice(1).reduce((sum, point, i) => sum + meters(path[i], point), 0);
+
+/** Chemin de la voiture entre deux positions : le long du trajet, pour suivre les virages ; tout droit si elle roule ailleurs. */
+export function glidePath(routes, from, to) {
+  const start = [from.lng, from.lat], end = [to.lng, to.lat];
+  for (const route of routes) {
+    const a = projectRoute(route, from), b = projectRoute(route, to);
+    if (!a || !b || a.distance >= 30 || b.distance >= 30 || b.index < a.index || (b.index === a.index && b.t < a.t)) continue;
+    const path = [start, ...route.slice(a.index + 1, b.index + 1), end];
+    if (length(path) <= meters(start, end) * 1.8 + 40) return path;
+  }
+  return [start, end];
+}
+
+/** Ce qui reste du chemin quand la voiture en a fait la part `t` : le premier point est la voiture. */
+export function glideLeft(path, t) {
+  if (path.length < 2 || t >= 1) return path.slice(-1);
+  let left = length(path) * Math.max(0, t);
+  for (let i = 1; i < path.length; i++) {
+    const step = meters(path[i - 1], path[i]);
+    if (left < step) {
+      const [a, b] = [path[i - 1], path[i]], f = left / step;
+      return [[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], ...path.slice(i)];
+    }
+    left -= step;
+  }
+  return path.slice(-1);
 }

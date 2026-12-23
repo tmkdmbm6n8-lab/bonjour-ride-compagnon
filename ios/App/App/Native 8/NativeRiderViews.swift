@@ -23,6 +23,8 @@ final class RiderModel: ObservableObject {
     var chatOpen = false
     private var seenDriverMessages = -1
     private var task: Task<Void, Never>?
+    /// Dernière position de la voiture reçue en direct.
+    private var carAt = Date.distantPast
     /// Prochaine étape du dispatch pendant la recherche : l'appli revient à cette heure-là.
     private var nextAt: Date?
 
@@ -36,6 +38,7 @@ final class RiderModel: ObservableObject {
             if let heading { location["heading"] = heading }
             driver["location"] = location
             current["driver"] = driver
+            self.carAt = Date()
             self.ride = current
         }
         task = Task {
@@ -51,9 +54,16 @@ final class RiderModel: ObservableObject {
 
     func refresh() async {
         do {
+            let asked = Date()
             let res = try await NativeAPI.shared.call("GET", "/rides/active?view=rider")
             nextAt = isoDate(res.s("nextAt"))
-            if let next = res["ride"] as? JSON {
+            if var next = res["ride"] as? JSON {
+                // Une position reçue en direct pendant cette lecture est plus récente : la voiture ne recule pas.
+                if carAt > asked, let ride = ride, ride.s("id") == next.s("id"), next.o("driver").o("location").has("lat") {
+                    var driver = next.o("driver")
+                    driver["location"] = ride.o("driver").o("location")
+                    next["driver"] = driver
+                }
                 let before = ride?.s("status") ?? ""
                 let after = next.s("status")
                 if !before.isEmpty, before != after {

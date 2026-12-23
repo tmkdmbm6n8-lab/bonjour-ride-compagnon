@@ -75,6 +75,7 @@ class RiderModel {
                 val next = current.copy()
                 val driver = next.optJSONObject("driver") ?: Json().also { next.put("driver", it) }
                 driver.put("location", Json().put("lat", lat).put("lng", lng).put("heading", heading ?: JSONObject.NULL))
+                carAt = System.currentTimeMillis()
                 ride = next
             }
         }
@@ -88,12 +89,19 @@ class RiderModel {
 
     fun stop() { job?.cancel() }
 
+    /** Dernière position de la voiture reçue en direct. */
+    private var carAt = 0L
+
     suspend fun refresh() {
         try {
+            val asked = System.currentTimeMillis()
             val res = NativeAPI.call("GET", "/rides/active?view=rider")
             nextAt = isoMillis(res.s("nextAt"))
             val next = if (res.present("ride")) res.o("ride") else null
             if (next != null) {
+                // Une position reçue en direct pendant cette lecture est plus récente : la voiture ne recule pas.
+                if (carAt > asked && ride?.s("id") == next.s("id") && next.o("driver").o("location").present("lat"))
+                    next.optJSONObject("driver")?.put("location", ride!!.o("driver").o("location"))
                 val before = ride?.s("status") ?: ""
                 val after = next.s("status")
                 if (before.isNotEmpty() && before != after) {

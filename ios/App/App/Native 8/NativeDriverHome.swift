@@ -242,6 +242,55 @@ enum RouteInk {
         return best < 40 ? [point] + Array(p[(index + 1)...]) : p
     }
 
+    private static func place(_ p: [CLLocationCoordinate2D], _ c: CLLocationCoordinate2D) -> (index: Int, t: Double, away: Double)? {
+        guard p.count > 1 else { return nil }
+        var best = (index: 0, t: 0.0, away: Double.infinity)
+        for i in 0..<(p.count - 1) {
+            let kx = k * cos(c.latitude * .pi / 180), ky = 110_540.0
+            let ax = (p[i].longitude - c.longitude) * kx, ay = (p[i].latitude - c.latitude) * ky
+            let dx = (p[i + 1].longitude - p[i].longitude) * kx, dy = (p[i + 1].latitude - p[i].latitude) * ky
+            let len = dx * dx + dy * dy
+            let t = len > 0 ? max(0, min(1, -(ax * dx + ay * dy) / len)) : 0
+            let x = ax + t * dx, y = ay + t * dy
+            let away = (x * x + y * y).squareRoot()
+            if away < best.away { best = (index: i, t: t, away: away) }
+        }
+        return best
+    }
+
+    /// Chemin de la voiture entre deux positions : le long du trajet, pour suivre les virages. nil si elle roule ailleurs.
+    static func between(_ p: [CLLocationCoordinate2D], _ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> [CLLocationCoordinate2D]? {
+        guard let a = place(p, from), let b = place(p, to), a.away < 30, b.away < 30,
+              b.index > a.index || (b.index == a.index && b.t >= a.t) else { return nil }
+        let inside = b.index > a.index ? Array(p[(a.index + 1)...b.index]) : []
+        let path = [from] + inside + [to]
+        return length(path) <= meters(from, to) * 1.8 + 40 ? path : nil
+    }
+
+    private static func length(_ p: [CLLocationCoordinate2D]) -> Double {
+        var total = 0.0
+        for i in 1..<max(1, p.count) { total += meters(p[i - 1], p[i]) }
+        return total
+    }
+
+    /// Ce qui reste du chemin quand la voiture en a fait la part `t` : le premier point est la voiture.
+    static func walk(_ p: [CLLocationCoordinate2D], _ t: Double) -> [CLLocationCoordinate2D] {
+        guard p.count > 1, t < 1 else { return p.last.map { [$0] } ?? [] }
+        var left = length(p) * max(0, t)
+        for i in 1..<p.count {
+            let step = meters(p[i - 1], p[i])
+            if left < step { return [mix(p[i - 1], p[i], left / step)] + Array(p[i...]) }
+            left -= step
+        }
+        return [p[p.count - 1]]
+    }
+
+    /// Le trajet à partir de `car`, ou nil si elle roule ailleurs.
+    static func tail(_ p: [CLLocationCoordinate2D], from car: CLLocationCoordinate2D) -> [CLLocationCoordinate2D]? {
+        guard let at = place(p, car), at.away < 40 else { return nil }
+        return ahead(p, from: car)
+    }
+
     /// Le tracé découpé en petits morceaux de plus en plus doux, sur un fin contour noir.
     static func lines(_ p: [CLLocationCoordinate2D], width: Double, opacity: Double = 1) -> [PolylineAnnotation] {
         guard p.count > 1 else { return [] }

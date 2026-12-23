@@ -23,6 +23,7 @@ export function SocketProvider({ children }) {
       offerMetadata = null,
       // Ride named by the last "offer" wake-up: the next read asks only for that ride (one row).
       hintedRide = null,
+      carAt = 0,
       stopped = false,
       inFlight = false;
     const fire = (event, data) => {
@@ -77,6 +78,7 @@ export function SocketProvider({ children }) {
           fire("ride:updated", {});
           return;
         }
+        const asked = Date.now();
         const res = await apiFetch(
           `/api/rides/active?view=${view === "driver" ? "driver" : "rider"}`, { signal },
         );
@@ -99,7 +101,8 @@ export function SocketProvider({ children }) {
               fire("ride:driver-cancelled", { rideId: ride.id });
             }
           }
-          if (ride.driver?.location) fire("driver:location", { location: ride.driver.location });
+          // Une position reçue en direct pendant cette lecture est plus récente : la voiture ne recule pas.
+          if (ride.driver?.location && carAt <= asked) fire("driver:location", { location: ride.driver.location });
           const oldCount =
             previous?.id === ride.id ? previous.messages?.length || 0 : ride.messages?.length || 0;
           for (const m of (ride.messages || []).slice(oldCount))
@@ -136,8 +139,10 @@ export function SocketProvider({ children }) {
             // The car's position comes with the message: move it on the map without asking the server.
             const p = message?.payload || {};
             if (message?.event === "loc") {
-              if (Number.isFinite(p.lat) && Number.isFinite(p.lng))
+              if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
+                carAt = Date.now();
                 fire("driver:location", { location: { lat: p.lat, lng: p.lng, heading: p.heading ?? null } });
+              }
               return;
             }
             if (message?.event === "offer" && typeof p.rideId === "string") hintedRide = p.rideId;

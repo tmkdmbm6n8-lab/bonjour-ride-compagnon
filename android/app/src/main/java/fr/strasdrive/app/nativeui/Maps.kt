@@ -237,6 +237,14 @@ private class TripDrawing {
     private var pins: List<MapPin> = emptyList()
     private var route: List<Point> = emptyList()
     private var car: Point? = null
+    private var carMark: com.mapbox.maps.plugin.annotation.generated.PointAnnotation? = null
+    private var before: List<Point> = emptyList()
+    private var goal: Point? = null
+    private var goalAt = 0L
+    private var path: List<Point> = emptyList()
+    private var started = 0L
+    private var lasts = 1.8
+    private var lineAt = 0L
     private var opacity = 1.0
     private var drawn = ""
     private var step: Runnable? = null
@@ -244,39 +252,59 @@ private class TripDrawing {
 
     fun attach(m: MapView, p: PointAnnotationManager?, l: PolylineAnnotationManager?) { map = m; points = p; lines = l }
     fun stop() { step?.let { map?.removeCallbacks(it) }; step = null }
-    fun clear() { stop(); pins = emptyList(); route = emptyList(); car = null; drawn = ""; points?.deleteAll(); lines?.deleteAll() }
+    fun clear() { stop(); pins = emptyList(); route = emptyList(); before = emptyList(); car = null; carMark = null; goal = null; path = emptyList(); drawn = ""; points?.deleteAll(); lines?.deleteAll() }
 
     fun show(all: List<MapPin>, next: List<Point>) {
         pins = all.filter { it.kind != PinKind.CAR }
+        drawn = ""
         val smooth = RouteInk.rounded(next)
         // Nouveau chemin : la ligne apparaît en douceur au lieu de sauter.
         if (route.isNotEmpty() && RouteInk.changed(route, smooth)) opacity = 0.0
+        before = route
         route = smooth
         val target = all.firstOrNull { it.kind == PinKind.CAR }?.let { Point.fromLngLat(it.lng, it.lat) }
-        val from = car ?: target
-        val gap = if (from != null && target != null) kotlin.math.abs(from.latitude() - target.latitude()) + kotlin.math.abs(from.longitude() - target.longitude()) else 0.0
-        val still = gap == 0.0 || gap > 0.02
+        val now = System.nanoTime()
+        lineAt = 0L
+        if (target == null) { car = null; goal = null; path = emptyList(); started = now; lasts = 0.0 }
+        else if (goal?.latitude() != target.latitude() || goal?.longitude() != target.longitude()) {
+            val from = car ?: target
+            val gap = kotlin.math.abs(from.latitude() - target.latitude()) + kotlin.math.abs(from.longitude() - target.longitude())
+            val every = if (goal == null) 1.8 else (now - goalAt) / 1e9
+            goal = target; goalAt = now
+            path = if (gap > 0.02) listOf(target) else RouteInk.between(route, from, target) ?: RouteInk.between(before, from, target) ?: listOf(from, target)
+            started = now
+            // Un peu plus long que l'intervalle : la position suivante arrive avant l'arrêt.
+            lasts = if (every > 8) 5.5 else maxOf(1.0, every * 1.1)
+        }
         stop()
-        if (still && opacity >= 1) { car = target; draw(); return }
-        val start = System.nanoTime()
         val run = object : Runnable {
             override fun run() {
-                val t = minOf(1.0, (System.nanoTime() - start) / 1.8e9)
-                car = if (still || from == null || target == null) target
-                    else Point.fromLngLat(from.longitude() + (target.longitude() - from.longitude()) * t, from.latitude() + (target.latitude() - from.latitude()) * t)
-                opacity = minOf(1.0, opacity + 0.2)
-                draw()
-                if (t < 1 && step === this) map?.postDelayed(this, 66)
+                if (step !== this) return
+                val at = System.nanoTime()
+                val over = at - started >= lasts * 1e9 && opacity >= 1
+                if (over) lineAt = 0L
+                draw(at)
+                opacity = minOf(1.0, opacity + 0.1)
+                if (over) step = null else map?.postDelayed(this, 33)
             }
         }
         step = run
         run.run()
     }
 
-    private fun draw() {
-        lines?.deleteAll()
-        RouteInk.lines(car?.let { RouteInk.ahead(route, it) } ?: route, 4.5, opacity).let { if (it.isNotEmpty()) lines?.create(it) }
-        drawn = ""
+    /** La voiture roule sans s'arrêter d'une position à l'autre, le long du trajet, et la ligne raccourcit derrière elle. */
+    private fun draw(now: Long) {
+        val left = if (path.isEmpty()) emptyList() else RouteInk.walk(path, if (lasts > 0) (now - started) / 1e9 / lasts else 1.0)
+        car = left.firstOrNull()
+        // La ligne est plus lourde à dessiner que la voiture : cinq fois par seconde suffisent, son bout est sous la voiture.
+        if (now - lineAt >= 200_000_000L || opacity < 1) {
+            lineAt = now
+            val line = goal?.let { g -> RouteInk.tail(route, g)?.let { left.dropLast(1) + it } } ?: route
+            lines?.deleteAll()
+            RouteInk.lines(line, 4.5, opacity).let { if (it.isNotEmpty()) lines?.create(it) }
+        }
+        val mark = carMark; val here = car
+        if (mark != null && here != null) { mark.point = here; points?.update(mark) }
         keepApart()
     }
 
@@ -291,7 +319,7 @@ private class TripDrawing {
             val a = m.mapboxMap.pixelForCoordinate(me); val b = m.mapboxMap.pixelForCoordinate(c)
             if (kotlin.math.abs(a.x - b.x) < near && kotlin.math.abs(a.y - b.y) < near) side = if (b.x > a.x) "left" else "right"
         }
-        val now = "$side|${me?.latitude()},${me?.longitude()}"
+        val now = "$side|${me?.latitude()},${me?.longitude()}|${c != null}"
         if (now == drawn) return
         drawn = now
         val marks = pins.map {
@@ -299,9 +327,9 @@ private class TripDrawing {
             PointAnnotationOptions().withPoint(Point.fromLngLat(it.lng, it.lat)).withIconImage(icon)
         }.toMutableList()
         if (me != null) marks.add(PointAnnotationOptions().withPoint(me).withIconImage(when (side) { "left" -> MapImages.personLeft; "right" -> MapImages.personRight; else -> MapImages.person }))
-        if (c != null) marks.add(PointAnnotationOptions().withPoint(c).withIconImage(MapImages.car))
         points?.deleteAll()
         points?.create(marks)
+        carMark = if (c != null) points?.create(PointAnnotationOptions().withPoint(c).withIconImage(MapImages.car)) else null
     }
 }
 

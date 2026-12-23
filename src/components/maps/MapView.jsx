@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { projectRoute, predictPosition } from "@/lib/navigation-progress";
-import { drawRoute, fadeRoute, roundRoute, routeChanged } from "@/lib/map-route";
+import { drawRoute, fadeRoute, glideLeft, glidePath, roundRoute, routeChanged } from "@/lib/map-route";
 
 const { Map: MLMap, Marker, LngLatBounds } = mapboxgl;
 const MAPBOX_PUBLIC_TOKEN =
@@ -65,6 +65,7 @@ export default function MapView({
   const navFixRef = useRef(userPosition);
   navFixRef.current = valid(followPosition) ? followPosition : userPosition;
   const carRef = useRef(null);
+  const glideRef = useRef(null);
   const lastUserMoveRef = useRef(0);
   const zoomAnimUntilRef = useRef(0);
   const initialUserCenterRef = useRef(false);
@@ -212,28 +213,42 @@ export default function MapView({
     if (previous && routeChanged(previous, routeGeometry)) fadeRoute(map);
   }, [routeGeometry, navigationMode]);
 
-  // La voiture glisse d’une position à l’autre et la ligne raccourcit derrière elle.
+  // La voiture roule sans s’arrêter d’une position à l’autre, le long du trajet : le glissement dure le temps qui
+  // sépare deux positions (environ 5 s), et la ligne raccourcit derrière elle.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || navigationMode || !valid(driverPosition)) {
       carRef.current = null;
+      glideRef.current = null;
       return undefined;
     }
     const to = { lat: driverPosition.lat, lng: driverPosition.lng };
-    const from = carRef.current || to;
-    const far = Math.hypot((to.lng - from.lng) * 74000, (to.lat - from.lat) * 110540) > 1500;
-    const start = performance.now();
+    const old = glideRef.current;
+    if (!old || old.to.lat !== to.lat || old.to.lng !== to.lng) {
+      const from = carRef.current || to, now = performance.now();
+      const far = Math.hypot((to.lng - from.lng) * 74000, (to.lat - from.lat) * 110540) > 1500;
+      const every = old ? now - old.start : 1800;
+      glideRef.current = {
+        to,
+        start: now,
+        // Un peu plus long que l’intervalle : la position suivante arrive avant l’arrêt.
+        lasts: every > 8000 ? 5500 : Math.max(1000, every * 1.1),
+        path: far || from === to ? [[to.lng, to.lat]] : glidePath([routeRef.current, old?.route], from, to),
+      };
+    }
+    const glide = glideRef.current;
+    glide.route = routeRef.current;
+    const end = projectRoute(routeRef.current, to);
+    const tail = end && end.distance < 40 ? [[end.lng, end.lat], ...routeRef.current.slice(end.index + 1)] : null;
     let frame, lastDraw = 0;
     const step = (now) => {
-      const t = far || from === to ? 1 : Math.max(0, Math.min(1, (now - start) / 1800));
-      const pos = { lat: from.lat + (to.lat - from.lat) * t, lng: from.lng + (to.lng - from.lng) * t };
-      carRef.current = pos;
-      markersRef.current.get("driver")?.setLngLat([pos.lng, pos.lat]);
-      if (t === 1 || now - lastDraw >= 65) {
+      const t = (now - glide.start) / glide.lasts;
+      const left = glideLeft(glide.path, t);
+      carRef.current = { lng: left[0][0], lat: left[0][1] };
+      markersRef.current.get("driver")?.setLngLat(left[0]);
+      if (t >= 1 || now - lastDraw >= 65) {
         lastDraw = now;
-        const route = routeRef.current;
-        const snap = projectRoute(route, pos);
-        drawRoute(map, snap && snap.distance < 40 ? [[snap.lng, snap.lat], ...route.slice(snap.index + 1)] : route);
+        drawRoute(map, tail ? [...left.slice(0, -1), ...tail] : routeRef.current);
         keepApart(map, markersRef.current);
       }
       if (t < 1) frame = requestAnimationFrame(step);

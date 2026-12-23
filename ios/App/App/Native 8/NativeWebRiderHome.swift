@@ -87,35 +87,65 @@ struct WebRideMap: UIViewRepresentable {
             let smooth = RouteInk.rounded(next)
             // Nouveau chemin : la ligne apparaît en douceur au lieu de sauter.
             if !route.isEmpty, RouteInk.changed(route, smooth) { opacity = 0 }
+            before = route
             route = smooth
         }
 
-        /// La voiture glisse d'une position à l'autre et la ligne raccourcit derrière elle.
+        private var before: [CLLocationCoordinate2D] = []
+        private var goal: CLLocationCoordinate2D?
+        private var goalAt = 0.0
+        private var path: [CLLocationCoordinate2D] = []
+        private var started = 0.0
+        private var lasts = 1.8
+        private var lineAt = 0.0
+
+        /// La voiture roule sans s'arrêter d'une position à l'autre, le long du trajet : le glissement dure le temps
+        /// qui sépare deux positions (environ 5 s), et la ligne raccourcit derrière elle.
         func move(to target: CLLocationCoordinate2D?) {
-            timer?.invalidate(); timer = nil
-            let from = car ?? target
-            let start = CACurrentMediaTime()
-            var still = true
-            if let a = from, let b = target {
-                let gap = abs(a.latitude - b.latitude) + abs(a.longitude - b.longitude)
-                still = gap == 0 || gap > 0.02
+            let now = CACurrentMediaTime()
+            lineAt = 0
+            guard let target = target else {
+                timer?.invalidate(); timer = nil
+                car = nil; goal = nil; path = []; opacity = 1
+                draw(now); return
             }
-            if still && opacity >= 1 { car = target; draw(); return }
-            timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] timer in
+            if goal?.latitude != target.latitude || goal?.longitude != target.longitude {
+                let from = car ?? target
+                let gap = abs(from.latitude - target.latitude) + abs(from.longitude - target.longitude)
+                let every = goal == nil ? 1.8 : now - goalAt
+                goal = target; goalAt = now
+                path = gap > 0.02 ? [target] : (RouteInk.between(route, from, target) ?? RouteInk.between(before, from, target) ?? [from, target])
+                started = now
+                // Un peu plus long que l'intervalle : la position suivante arrive avant l'arrêt.
+                lasts = every > 8 ? 5.5 : max(1, every * 1.1)
+            }
+            draw(now)
+            guard timer == nil else { return }
+            let next = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
                 guard let self = self else { timer.invalidate(); return }
-                let t = min(1, (CACurrentMediaTime() - start) / 1.8)
-                if let a = from, let b = target, !still {
-                    self.car = CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t)
-                } else { self.car = target }
-                self.opacity = min(1, self.opacity + 0.2)
-                self.draw()
-                if t >= 1 { timer.invalidate(); self.timer = nil }
+                let now = CACurrentMediaTime()
+                self.opacity = min(1, self.opacity + 0.1)
+                self.draw(now)
+                if now - self.started >= self.lasts, self.opacity >= 1 {
+                    self.lineAt = 0; self.draw(now)
+                    timer.invalidate(); self.timer = nil
+                }
             }
+            timer = next
+            // La voiture avance aussi pendant que le doigt déplace la carte ou le volet.
+            RunLoop.main.add(next, forMode: .common)
         }
 
-        private func draw() {
-            let left = car.map { RouteInk.ahead(route, from: $0) } ?? route
-            lines?.annotations = RouteInk.lines(left, width: 4.5, opacity: opacity)
+        private func draw(_ now: Double) {
+            let left = path.isEmpty ? [] : RouteInk.walk(path, (now - started) / lasts)
+            car = left.first
+            // La ligne est plus lourde à dessiner que la voiture : cinq fois par seconde suffisent, son bout est sous la voiture.
+            if now - lineAt >= 0.2 || opacity < 1 {
+                lineAt = now
+                var line = route
+                if let goal = goal { line = RouteInk.tail(route, from: goal).map { left.dropLast() + $0 } ?? route }
+                lines?.annotations = RouteInk.lines(line, width: 4.5, opacity: opacity)
+            }
             drawn = ""
             keepApart()
         }
