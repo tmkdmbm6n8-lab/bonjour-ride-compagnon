@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.material3.Icon
@@ -341,54 +343,68 @@ fun PrivateClientsView() {
     }
     val qrImage = remember(qrLink) { if (qrLink.isEmpty()) null else qrBitmap(qrLink) }
     val canPreview = goldActive && qrImage != null
-    Column(
-        Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Text("Votre clientèle privée", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f).padding(top = 4.dp))
-            Box(
-                Modifier.size(44.dp).alpha(if (canPreview) 1f else 0.5f).clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, CircleShape)
-                    .clickable(enabled = canPreview) { preview = true },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Lucide.QrCode, "Afficher mon QR code", tint = rgb(0xFFFFFF), modifier = Modifier.size(22.dp)) }
-        }
-        if (error.isEmpty()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.card).border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).padding(20.dp)) {
-                Text("VOS CLIENTS PRIVÉS", style = txt(13f, FontWeight.SemiBold, Color.White).copy(letterSpacing = 1.3.sp), modifier = Modifier.padding(top = 10.dp, start = 4.dp))
-                ErrorText(actionError)
-                val clients = data?.a("clients")
-                when {
-                    clients == null -> Text("Chargement…", style = txt(13.6f, color = Theme.muted), modifier = Modifier.padding(top = 12.dp))
-                    clients.isEmpty() -> Text("Vous n’avez pas encore de client privé.", style = txt(13.6f, color = rgb(0xA4A9B4)), modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
-                    else -> Column(Modifier.padding(top = 16.dp).alpha(if (goldActive) 1f else 0.55f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for (c in clients) {
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.03f)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Avatar(c.s("name"), c.s("avatar"), 36)
-                                    Text("${c.s("name").ifEmpty { "Client StrasDrive" }}${if (c.b("blocked")) " · Bloqué" else ""}", style = txt(14.5f, FontWeight.Bold), modifier = Modifier.weight(1f))
-                                    GoldButton("Infos", filled = false, fill = false) { expanded = if (expanded == c.s("id")) null else c.s("id") }
-                                }
-                                if (expanded == c.s("id")) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Client privé depuis : ${parseIso(c.s("since"))?.let { formatDate(it, "dd/MM/yyyy") } ?: "Date inconnue"}", style = txt(13.6f))
-                                    Text("Courses terminées ensemble : ${c.i("completedTogether")}", style = txt(13.6f))
-                                    Text("Les coordonnées personnelles du passager ne sont pas divulguées depuis cette liste.", style = txt(13.6f, color = Theme.muted))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        GoldButton(if (c.b("blocked")) "Débloquer" else "Bloquer", filled = false, fill = false, enabled = busy != c.s("id")) { confirm = c to "block" }
-                                        GoldButton("Supprimer", filled = false, fill = false, enabled = busy != c.s("id")) { confirm = c to "remove" }
-                                    }
+    DriverTab("Clients") {
+        ErrorText(actionError)
+        val clients = data?.a("clients")
+        if (error.isNotEmpty()) { ErrorText(error); RpSmall("Réessayer") { reload++ } }
+        else if (clients == null) LoadingBox()
+        else {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                if (goldActive) Column(Modifier.width(62.dp).alpha(if (canPreview) 1f else 0.5f).clickable(enabled = canPreview) { preview = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(62.dp).clip(CircleShape).background(Theme.raised), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            drawCircle(rgb(0x6F737C), size.minDimension / 2 - 1.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
+                        }
+                        Icon(Lucide.QrCode, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
+                    Text("Inviter", style = txt(12f))
+                }
+                for (c in clients) Column(Modifier.width(62.dp).alpha(if (c.b("blocked")) 0.5f else 1f).clickable { expanded = c.s("id") }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(62.dp).border(2.dp, if (c.b("blocked")) rgb(0x3A3A40) else Color.White, CircleShape), contentAlignment = Alignment.Center) { Avatar(c.s("name"), c.s("avatar"), 52) }
+                    Text(c.s("name", "Client").substringBefore(" "), style = txt(12f), maxLines = 1)
+                }
+            }
+            if (clients.isEmpty()) RpHero(Lucide.Users, "Aucun client pour le moment", if (goldActive) "Faites scanner votre QR code : le client vous retrouve en favori." else "Vos clients favoris arrivent ici.") {}
+            val activity = data?.a("activity") ?: emptyList()
+            for ((title, items) in listOf("Aujourd’hui" to activity.filter { it.b("today") }, "Cette semaine" to activity.filter { !it.b("today") })) if (items.isNotEmpty()) {
+                RpTitle(title)
+                RpBox {
+                    items.forEachIndexed { i, item ->
+                        if (i > 0) RpLine()
+                        Row(Modifier.fillMaxWidth().clickable { expanded = item.s("clientId") }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box {
+                                Avatar(item.s("name"), item.s("avatar"), 44)
+                                Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 3.dp).size(21.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                                    Icon(when (item.s("kind")) { "favorite" -> Lucide.Heart; "booking" -> Lucide.CalendarDays; else -> Lucide.Car }, null, tint = Color.Black, modifier = Modifier.size(12.dp))
                                 }
                             }
+                            RpText(item.s("name") + " " + item.s("title"), item.s("detail"), Modifier.weight(1f))
+                            Text(item.s("when"), style = txt(13f, color = Theme.muted))
                         }
                     }
                 }
             }
-        } else {
-            ErrorText(error); GoldButton("Réessayer", filled = false, fill = false) { reload++ }
+            if (activity.isEmpty() && clients.isNotEmpty()) RpNote("Rien de nouveau cette semaine.")
         }
-        if (qrError.isNotEmpty()) { ErrorText(qrError); GoldButton("Réessayer", filled = false, fill = false) { qrAttempt++ } }
-        if (error.isEmpty() && data?.present("gold") == true && !goldActive) Text("Le QR code est disponible avec StrasDrive Gold.", style = txt(13.6f, color = Theme.muted))
+        ErrorText(qrError)
+        if (error.isEmpty() && data?.present("gold") == true && !goldActive) RpNote("Le QR code pour inviter vos clients est disponible avec StrasDrive Gold.")
+    }
+    data?.a("clients")?.firstOrNull { it.s("id") == expanded }?.let { c ->
+        RpSheet(c.s("name", "Client"), { expanded = null }) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Avatar(c.s("name"), c.s("avatar"), 84)
+                Text("Client depuis le ${isoFormat(c.s("since"), "d MMMM yyyy")}" + if (c.b("blocked")) " · Bloqué" else "", style = txt(14f, color = Theme.muted))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val together = c.i("completedTogether")
+                for ((value, label) in listOf("$together" to (if (together > 1) "courses ensemble" else "course ensemble"), isoFormat(c.s("lastRideAt"), "d MMM").ifEmpty { "—" } to "dernière course"))
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Theme.raised).padding(vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(value, style = txt(21f, FontWeight.Bold)); Text(label, style = txt(13f, color = Theme.muted))
+                    }
+            }
+            RpButton(if (c.b("blocked")) "Débloquer" else "Bloquer", white = false, busy = busy == c.s("id")) { confirm = c to "block" }
+            RpButton("Retirer de mes clients", white = false, tint = Theme.danger, busy = busy == c.s("id")) { confirm = c to "remove" }
+        }
     }
     confirm?.let { (c, action) ->
         val label = if (action == "remove") "retirer de vos clients privés" else if (c.b("blocked")) "débloquer" else "bloquer"

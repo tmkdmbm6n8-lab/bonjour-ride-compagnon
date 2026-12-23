@@ -7,6 +7,12 @@ let memoryNavApp = null;
 
 /** Deep link that opens the chosen GPS app in driving navigation to `dest` ({lat,lng}). */
 export function navigationUrl(app, dest) {
+  if (dest?.lat == null && dest?.address) {
+    const place = encodeURIComponent(dest.address);
+    if (app === "apple") return `https://maps.apple.com/?daddr=${place}&dirflg=d`;
+    if (app === "waze") return `https://waze.com/ul?q=${place}&navigate=yes`;
+    return `https://www.google.com/maps/dir/?api=1&destination=${place}&travelmode=driving&dir_action=navigate`;
+  }
   const lat = Number(dest?.lat),
     lng = Number(dest?.lng);
   if (

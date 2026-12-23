@@ -1,14 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Plane, TrainFront, MapPin, Flag, CalendarDays, Clock, AlertCircle, Info, CheckCircle2 } from "lucide-react";
+import { CalendarDays, Clock, Navigation } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import { apiFetch } from "@/lib/archive-fetch";
 import { scheduleReminders } from "@/lib/native-device";
+import MapView from "@/components/maps/MapView";
+import Modal from "@/components/ui/Modal";
+import { NAV_APPS, getNavApp, openNavigation, setNavApp } from "@/lib/navigation";
+import "@/styles/rider-pages.css";
+import "@/styles/driver-pages.css";
 
 function DriverReservations() {
   const [items, setItems] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [picked, setPicked] = useState("");
+  const [choosing, setChoosing] = useState(false);
   async function cancel(id) {
     if (!window.confirm("Annuler cette réservation ? Elle sera proposée à un autre chauffeur.")) return;
     const response = await apiFetch("/api/drivers/me/accepted-reservations/cancel", {
@@ -70,242 +77,94 @@ function DriverReservations() {
     };
   }, []);
   const sorted = [...items].sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at));
-  const pending = items.filter((item) => item.status === "modified_pending").length;
-  const next = sorted[0];
-  const [filter, setFilter] = useState("all");
-  const visible = filter === "changes" ? sorted.filter((item) => item.status === "modified_pending") : sorted;
+  const next = sorted.find((item) => item.id === picked) || sorted[0];
+  const later = sorted.filter((item) => item !== next);
+  const toConfirm = next?.status === "modified_pending";
+  function openRoute() {
+    const target = next.pickup || { address: next.pickup_address };
+    const app = getNavApp();
+    if (app && next.pickup) openNavigation(app, target);
+    else setChoosing(true);
+  }
   return (
     <DriverLayout>
-      <main className="driver-tab-page drv-cockpit-page drv-res-theme">
-        <header className="driver-account-heading">
-          <div>
-            <h1>Réservations</h1>
-            <p className="small muted" style={{ marginTop: 6 }}>
-              Organisez vos prochaines courses à l’avance.
-            </p>
+      <main className="rp drv-rp">
+        <h1>Réservations</h1>
+        {loading && <p className="rp-note" role="status">Chargement…</p>}
+        {error && <p className="rp-bad" role="alert">{error}</p>}
+        {!loading && !error && !next && (
+          <div className="rp-hero" style={{ marginTop: 16 }}>
+            <span className="rp-ring"><CalendarDays size={32} /></span>
+            <h2>Aucune réservation</h2>
+            <p>Vos courses acceptées à l’avance arrivent ici.</p>
           </div>
-        </header>
-        <section
-          className="card card-pad"
-          style={{
-            background: "linear-gradient(145deg,#1a1a1d,#141416)",
-            border: "1px solid #ffffff40",
-            padding: 18,
-            marginBottom: 18,
-          }}
-          aria-label="Résumé des réservations"
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#ffffff" }}>
-            <CalendarDays size={20} />
-            <strong>Votre planning</strong>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 16 }}>
-            {[
-              ["À venir", items.length, CalendarDays],
-              ["À confirmer", pending, AlertCircle],
-            ].map(([label, count, Icon]) => (
-              <div
-                key={label}
-                style={{ padding: 12, borderRadius: 14, background: "#ffffff06", border: "1px solid #ffffff12" }}
-              >
-                <Icon size={18} color="#ffffff" />
-                <div style={{ fontSize: 28, fontWeight: 750, margin: "6px 0" }}>{loading || error ? "—" : count}</div>
-                <span className="small muted">{label}</span>
-              </div>
-            ))}
-          </div>
-          <div
-            style={{
-              display: "flex",
-              gap: 10,
-              alignItems: "center",
-              marginTop: 16,
-              paddingTop: 14,
-              borderTop: "1px solid #ffffff12",
-            }}
-          >
-            <Clock size={19} color="#ffffff" style={{ flexShrink: 0 }} />
-            <div>
-              <div className="small muted">Prochaine prise en charge</div>
-              <strong style={{ fontSize: 14 }}>
-                {loading || error
-                  ? "—"
-                  : next
-                    ? new Date(next.scheduled_at).toLocaleString("fr-FR", {
-                        weekday: "long",
-                        day: "numeric",
-                        month: "long",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        timeZone: "Europe/Paris",
-                      })
-                    : "Aucune course programmée"}
-              </strong>
+        )}
+        {next && (
+          <article className="rp-card resa-next">
+            <div className="resa-map">
+              {next.pickup && <MapView compact fit center={next.pickup} pickup={next.pickup} dropoff={next.dropoff || undefined} routeGeometry={next.routeGeometry || undefined} />}
+              <span className="resa-in"><Clock size={16} />{untilText(next.scheduled_at)}</span>
             </div>
-          </div>
-        </section>
-        <section aria-labelledby="driver-reservations-title">
-          <div style={{ display: "flex", gap: 8, margin: "12px 0" }}>
-            {[
-              ["all", "Toutes"],
-              ["changes", "À confirmer"],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
-                style={{
-                  flex: 1,
-                  padding: "10px 8px",
-                  borderRadius: 12,
-                  border: "1px solid " + (filter === value ? "#ffffff" : "#ffffff20"),
-                  background: filter === value ? "#ffffff18" : "#141416",
-                  color: filter === value ? "#ffffff" : "#e4e6ea",
-                  fontWeight: 600,
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <h2 id="driver-reservations-title" style={{ fontSize: 17 }}>
-            Vos prochaines courses
-          </h2>
-          {loading && (
-            <p className="small muted mt-3" role="status">
-              Chargement des réservations…
-            </p>
-          )}
-          {error && (
-            <p role="alert" style={{ color: "#ff5c5c" }}>
-              {error}
-            </p>
-          )}
-          {!loading && !error && !visible.length && (
-            <div className="card card-pad" style={{ textAlign: "center", padding: "26px 18px", marginTop: 12 }}>
-              <div
-                style={{
-                  display: "grid",
-                  placeItems: "center",
-                  width: 56,
-                  height: 56,
-                  borderRadius: 18,
-                  background: "#ffffff12",
-                  color: "#ffffff",
-                  margin: "0 auto 14px",
-                }}
-              >
-                <CalendarDays size={28} />
-              </div>
-              <strong>{filter === "changes" ? "Aucune modification à confirmer" : "Aucune réservation à venir"}</strong>
-              <p className="small muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
-                {filter === "changes"
-                  ? "Les changements demandés par vos clients apparaîtront ici."
-                  : "Vos réservations acceptées apparaîtront ici, dans l’ordre des prises en charge."}
-              </p>
-            </div>
-          )}
-          <div className="flex-col gap-3 mt-4">
-            {visible.map((item) => (
-              <article key={item.id} className="card card-pad">
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#ffffff", fontWeight: 700 }}>
-                  {item.transport_type === "flight" ? <Plane size={19} /> : <TrainFront size={19} />} Réservation{" "}
-                  <span style={{ marginLeft: "auto", fontSize: 12, color: "#a4a9b4" }}>{item.transport_number}</span>
+            <div className="resa-body">
+              <div className="resa-line">
+                <div className="rp-grow">
+                  <small>{next === sorted[0] ? "Prochaine · " : ""}{dateText(next.scheduled_at, { weekday: "long", day: "numeric", month: "long" })}</small>
+                  <b className="resa-hour">{dateText(next.scheduled_at, { hour: "2-digit", minute: "2-digit" })}</b>
                 </div>
-                <p style={{ fontWeight: 700, margin: "12px 0" }}>
-                  {new Date(item.scheduled_at).toLocaleString("fr-FR", {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    timeZone: "Europe/Paris",
-                  })}
-                </p>
-                <p style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                  <MapPin size={17} color="#3fbf87" />
-                  {item.pickup_address}
-                </p>
-                <p style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8 }}>
-                  <Flag size={17} color="#ff5c5c" />
-                  {item.dropoff_address}
-                </p>
-                {item.status === "modified_pending" ? (
-                  <div
-                    style={{
-                      background: "rgba(255, 255, 255, 0.12)",
-                      border: "1px solid #ffffff",
-                      borderRadius: 12,
-                      padding: 12,
-                      margin: "12px 0",
-                    }}
-                  >
-                    <p style={{ color: "#ffffff", fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
-                      ⚠️ Le client a modifié les horaires ou adresses
-                    </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                      <button type="button" className="btn btn-primary" onClick={() => acceptChange(item.id)}>
-                        Confirmer
-                      </button>
-                      <button type="button" className="btn btn-secondary" onClick={() => cancel(item.id)}>
-                        Refuser
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <p style={{ fontSize: 12, color: "#3fbf87", margin: "12px 0" }}>
-                    Acceptée
-                    {item.estimated_price != null
-                      ? " · " + Number(item.estimated_price).toFixed(2).replace(".", ",") + " €"
-                      : ""}
-                  </p>
-                )}
-                {item.status !== "modified_pending" && (
-                  <button type="button" className="btn btn-secondary" onClick={() => cancel(item.id)}>
-                    Annuler la réservation
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
-        </section>
-        <section className="card card-pad" style={{ padding: 16, marginTop: 18 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 14 }}>
-            <Info size={19} color="#ffffff" />
-            <strong>Bien préparer vos réservations</strong>
-          </div>
-          {[
-            [
-              Clock,
-              "Anticipez votre départ",
-              "Prévoyez suffisamment de temps pour rejoindre le lieu de prise en charge.",
-            ],
-            [
-              MapPin,
-              "Vérifiez votre trajet",
-              "Consultez les adresses et les références de train ou de vol disponibles.",
-            ],
-            [
-              CheckCircle2,
-              "Restez attentif aux changements",
-              "Confirmez les modifications du client depuis cette page.",
-            ],
-          ].map(([Icon, title, description]) => (
-            <div key={title} style={{ display: "flex", gap: 12, alignItems: "flex-start", marginTop: 14 }}>
-              <Icon size={18} color="#ffffff" style={{ flexShrink: 0, marginTop: 2 }} />
-              <div>
-                <strong style={{ fontSize: 13 }}>{title}</strong>
-                <p className="small muted" style={{ marginTop: 4, lineHeight: 1.5 }}>
-                  {description}
-                </p>
+                {next.estimated_price != null && <b className="resa-price">{money(next.estimated_price)}</b>}
+              </div>
+              <div className="resa-line">
+                <div className="resa-dots"><i /><u /><s /></div>
+                <div className="rp-grow resa-places"><span>{next.pickup_address}</span><span>{next.dropoff_address}</span></div>
+                {next.transport_number && <small>{next.transport_number}</small>}
+              </div>
+              {toConfirm && <p className="rp-warn resa-changed">Le client a changé l’heure ou l’adresse.</p>}
+              <div className="resa-actions">
+                {toConfirm
+                  ? <button type="button" className="rp-btn white" onClick={() => acceptChange(next.id)}>Confirmer</button>
+                  : <button type="button" className="rp-btn white" onClick={openRoute}><Navigation size={18} />Itinéraire</button>}
+                <button type="button" className="rp-btn" onClick={() => cancel(next.id)}>{toConfirm ? "Refuser" : "Annuler"}</button>
               </div>
             </div>
-          ))}
-        </section>
+          </article>
+        )}
+        {later.length > 0 && (
+          <>
+            <h2 className="rp-title">Ensuite<span>{later.length} course{later.length > 1 ? "s" : ""} · {money(later.reduce((sum, item) => sum + Number(item.estimated_price || 0), 0))}</span></h2>
+            <div className="rp-box">
+              {later.map((item) => (
+                <button type="button" key={item.id} className="rp-row" onClick={() => { setPicked(item.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                  <span className="rp-date"><b>{dateText(item.scheduled_at, { day: "numeric" })}</b><span>{dateText(item.scheduled_at, { month: "short" })}</span></span>
+                  <span className="rp-grow">
+                    <b className="resa-title">{dateText(item.scheduled_at, { hour: "2-digit", minute: "2-digit" })} · {String(item.dropoff_address || "").split(",")[0]}</b>
+                    <small className={item.status === "modified_pending" ? "rp-warn" : "rp-ok"}>{item.status === "modified_pending" ? "À confirmer" : "Acceptée"}</small>
+                  </span>
+                  {item.estimated_price != null && <b>{money(item.estimated_price)}</b>}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <Modal open={choosing} onClose={() => setChoosing(false)} title="Ouvrir l’itinéraire dans" portal>
+          <div className="rp-modal">
+            {Object.entries(NAV_APPS).map(([id, label]) => (
+              <button type="button" key={id} className="rp-btn" onClick={() => { setNavApp(id); openNavigation(id, next.pickup || { address: next.pickup_address }); setChoosing(false); }}><Navigation size={18} />{label}</button>
+            ))}
+          </div>
+        </Modal>
       </main>
     </DriverLayout>
   );
+}
+
+const money = (value) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(Number(value) || 0);
+const dateText = (iso, options) => new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "Europe/Paris" }).format(new Date(iso));
+function untilText(iso) {
+  const minutes = Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000));
+  if (minutes < 60) return `Dans ${minutes} min`;
+  if (minutes < 1440) return `Dans ${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, "0")}` : ""}`;
+  const days = Math.floor(minutes / 1440);
+  return `Dans ${days} jour${days > 1 ? "s" : ""}`;
 }
 export const Route = createFileRoute("/_authenticated/driver/reservations")({
   head: () => ({

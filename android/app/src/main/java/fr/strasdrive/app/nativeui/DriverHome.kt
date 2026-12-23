@@ -458,7 +458,7 @@ private fun OnlineStrip(model: DriverModel, open: Boolean, toggle: () -> Unit) {
     val screenH = LocalConfiguration.current.screenHeightDp
     val panelH = maxOf(210f, screenH * 0.5f - 150f).dp
     Column(
-        Modifier.fillMaxWidth().background(rgb(0x141416)).pointerInput(open) {
+        Modifier.fillMaxWidth().background(Color.Black).pointerInput(open) {
             var total = 0f
             detectVerticalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
                 if (total < -45 && !open) toggle() else if (total > 45 && open) toggle()

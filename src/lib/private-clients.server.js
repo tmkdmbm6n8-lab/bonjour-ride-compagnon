@@ -212,6 +212,10 @@ export async function createInvitation(admin, driverId) {
   return { token, permanent: true };
 }
 
+const DAY = { year: "numeric", month: "2-digit", day: "2-digit" };
+const parisText = (value, options) => new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "Europe/Paris" }).format(new Date(value));
+const euroText = (value) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(Number(value));
+
 /** Driver: his private clients, with only a display name and avatar. */
 export async function privateClients(admin, driverId) {
   const links = required(
@@ -223,7 +227,7 @@ export async function privateClients(admin, driverId) {
       .limit(200),
   );
   const gold = await loadDriverGold(admin, driverId);
-  if (!links.length) return { clients: [], gold };
+  if (!links.length) return { clients: [], gold, activity: [] };
   const profiles = required(
     await admin
       .from("profiles")
@@ -234,22 +238,46 @@ export async function privateClients(admin, driverId) {
       ),
   );
   const byId = new Map(profiles.map((p) => [p.id, p]));
-  const rideRows = required(await admin.from("rides").select("rider_id")
+  const rideRows = required(await admin.from("rides").select("id,rider_id,completed_at,fare")
     .eq("driver_id", driverId).eq("status", "completed").eq("is_test", false)
-    .in("rider_id", links.map((l) => l.rider_id)).limit(1000));
-  const counts = new Map();
-  for (const ride of rideRows) counts.set(ride.rider_id, (counts.get(ride.rider_id) || 0) + 1);
+    .in("rider_id", links.map((l) => l.rider_id)).order("completed_at", { ascending: false }).limit(1000));
+  const counts = new Map(), lastRide = new Map();
+  for (const ride of rideRows) {
+    counts.set(ride.rider_id, (counts.get(ride.rider_id) || 0) + 1);
+    if (!lastRide.has(ride.rider_id)) lastRide.set(ride.rider_id, ride.completed_at);
+  }
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+  const bookings = await admin.from("rider_scheduled_requests").select("id,rider_id,scheduled_at,created_at")
+    .eq("favorite_driver_id", driverId).eq("status", "confirmed").gte("created_at", weekAgo).limit(30);
   const blocksResult = await admin.from("user_blocks").select("blocked_id").eq("blocker_id", driverId);
   if (blocksResult.error && !["42P01", "PGRST205"].includes(blocksResult.error.code)) throw new Error(blocksResult.error.message);
   const blockedIds = new Set((blocksResult.data || []).map((b) => b.blocked_id));
+  const who = (id) => ({ clientId: id, name: shortName(byId.get(id)?.name, "Un client"), avatar: byId.get(id)?.avatar || "" });
+  const activity = [
+    ...rideRows.filter((ride) => ride.completed_at >= weekAgo).map((ride) => ({
+      id: `ride-${ride.id}`, kind: "ride", at: ride.completed_at, ...who(ride.rider_id),
+      title: "a roulé avec vous", detail: Number(ride.fare?.driverEarnings) > 0 ? `Votre gain : ${euroText(ride.fare.driverEarnings)}` : "Course terminée",
+    })),
+    ...links.filter((l) => l.created_at >= weekAgo).map((l) => ({
+      id: `new-${l.rider_id}`, kind: "favorite", at: l.created_at, ...who(l.rider_id), title: "vous a ajouté en favori", detail: "Nouveau client",
+    })),
+    ...(bookings.data || []).filter((row) => byId.has(row.rider_id)).map((row) => ({
+      id: `resa-${row.id}`, kind: "booking", at: row.created_at, ...who(row.rider_id), title: "a réservé", detail: parisText(row.scheduled_at, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }),
+    })),
+  ].filter((item) => item.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map((item) => {
+    const today = parisText(item.at, DAY) === parisText(new Date(), DAY);
+    return { ...item, today, when: today ? parisText(item.at, { hour: "2-digit", minute: "2-digit" }) : parisText(item.at, { weekday: "short" }) };
+  });
   return {
     gold,
+    activity,
     clients: links.map((l) => ({
       id: l.rider_id,
       name: shortName(byId.get(l.rider_id)?.name, "Client StrasDrive"),
       avatar: byId.get(l.rider_id)?.avatar || "",
       since: l.created_at,
       completedTogether: counts.get(l.rider_id) || 0,
+      lastRideAt: lastRide.get(l.rider_id) || null,
       blocked: blockedIds.has(l.rider_id),
     })),
   };

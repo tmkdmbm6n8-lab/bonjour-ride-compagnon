@@ -850,96 +850,29 @@ struct WebDriverReservationsView: View {
     @State private var items: [JSON] = []
     @State private var loading = true
     @State private var error = ""
-    @State private var filter = "all"
+    @State private var picked = ""
     @State private var cancelId: String?
 
     var body: some View {
         let sorted = items.sorted { (webParseIso($0.s("scheduled_at")) ?? .distantFuture) < (webParseIso($1.s("scheduled_at")) ?? .distantFuture) }
-        let pending = items.filter { $0.s("status") == "modified_pending" }.count
-        let visible = filter == "changes" ? sorted.filter { $0.s("status") == "modified_pending" } : sorted
-        let plain = WebTheme.accent
+        let next = sorted.first { $0.s("id") == picked } ?? sorted.first
+        let later = sorted.filter { $0.s("id") != next?.s("id") }
         return WebScreen {
-            VStack(alignment: .leading, spacing: 4) {
-                WebTitle(text: "Réservations")
-                Text("Organisez vos prochaines courses à l’avance.").font(.system(size: 15)).foregroundColor(WebTheme.slate)
-            }
-            WebCard {
-                HStack(spacing: 10) {
-                    Image(systemName: "calendar").foregroundColor(plain)
-                    Text("Votre planning").font(.system(size: 16, weight: .bold)).foregroundColor(plain)
-                }
-                HStack(spacing: 10) {
-                    plan("calendar", "\(items.count)", "À venir")
-                    plan("exclamationmark.circle", "\(pending)", "À confirmer")
-                }.padding(.top, 16)
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, 16)
-                HStack(spacing: 12) {
-                    Image(systemName: "clock").foregroundColor(plain)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Prochaine prise en charge").font(.system(size: 13)).foregroundColor(WebTheme.soft)
-                        Text(sorted.first.map { longDate($0.s("scheduled_at")) } ?? "Aucune réservation planifiée").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
-                    }
-                }
-            }
-            HStack(spacing: 10) {
-                ForEach([("all", "Toutes"), ("changes", "À confirmer")], id: \.0) { key, label in
-                    let on = filter == key
-                    Button { filter = key } label: {
-                        Text(label).font(.system(size: 15, weight: .semibold)).foregroundColor(on ? plain : .white)
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color(sd: 0x242428) : WebTheme.stone))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? plain : Color.white.opacity(0.12), lineWidth: 1))
-                    }.buttonStyle(TapStyle())
-                }
-            }
-            Text("VOS PROCHAINES COURSES").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 6)
+            WebTitle(text: "Réservations")
             ErrorText(message: error)
             if loading { ProgressView().frame(maxWidth: .infinity) }
-            if !loading && visible.isEmpty {
-                WebCard {
-                    VStack(spacing: 8) {
-                        Image(systemName: "calendar").font(.system(size: 26)).foregroundColor(plain).frame(width: 56, height: 56).background(Circle().fill(plain.opacity(0.12)))
-                        Text(filter == "changes" ? "Aucune modification à confirmer" : "Aucune réservation à venir").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                        Text(filter == "changes" ? "Les changements demandés par vos clients apparaîtront ici." : "Vos réservations acceptées apparaîtront ici, dans l’ordre des prises en charge.")
-                            .font(.system(size: 13.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center)
-                    }.frame(maxWidth: .infinity)
-                }
+            if !loading && error.isEmpty && next == nil {
+                RPHero(icon: "calendar", title: "Aucune réservation", text: "Vos courses acceptées à l’avance arrivent ici.") { EmptyView() }
             }
-            ForEach(Array(visible.enumerated()), id: \.offset) { _, item in
-                WebCard {
-                    HStack(spacing: 8) {
-                        Image(systemName: item.s("transport_type") == "flight" ? "airplane" : "tram.fill").foregroundColor(plain)
-                        Text("Réservation").font(.system(size: 15, weight: .bold)).foregroundColor(plain)
-                        Spacer()
-                        Text(item.s("transport_number")).font(.system(size: 12)).foregroundColor(WebTheme.soft)
-                    }
-                    Text(longDate(item.s("scheduled_at"))).font(.system(size: 15, weight: .bold)).foregroundColor(.white).padding(.vertical, 12)
-                    address("mappin.and.ellipse", WebTheme.green, item.s("pickup_address"))
-                    address("flag", WebTheme.red, item.s("dropoff_address")).padding(.top, 8)
-                    if item.s("status") == "modified_pending" {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("⚠️ Le client a modifié les horaires ou adresses").font(.system(size: 13, weight: .bold)).foregroundColor(plain)
-                            HStack(spacing: 8) {
-                                WebButton(title: "Confirmer", primary: true) { confirmChange(item.s("id")) }
-                                WebButton(title: "Refuser") { cancelId = item.s("id") }
-                            }
-                        }
-                        .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(plain.opacity(0.12)))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(plain, lineWidth: 1)).padding(.vertical, 12)
-                    } else {
-                        Text("Acceptée" + (item.has("estimated_price") ? " · \(euro(item.d("estimated_price")))" : "")).font(.system(size: 12)).foregroundColor(WebTheme.green).padding(.vertical, 12)
-                        WebButton(title: "Annuler la réservation", full: false) { cancelId = item.s("id") }
+            if let next = next { big(next, first: next.s("id") == sorted.first?.s("id")) }
+            if !later.isEmpty {
+                RPTitle(text: "Ensuite", side: "\(later.count) course\(later.count > 1 ? "s" : "") · \(euro(later.reduce(0) { $0 + $1.d("estimated_price") }))")
+                RPBox {
+                    ForEach(Array(later.enumerated()), id: \.offset) { i, item in
+                        if i > 0 { RPLine() }
+                        small(item)
                     }
                 }
-            }
-            WebCard {
-                HStack(spacing: 9) {
-                    Image(systemName: "info.circle").foregroundColor(plain)
-                    Text("Bien préparer vos réservations").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                }
-                tip("clock", "Anticipez votre départ", "Prévoyez suffisamment de temps pour rejoindre le lieu de prise en charge.")
-                tip("mappin.and.ellipse", "Vérifiez votre trajet", "Consultez les adresses et les références de train ou de vol disponibles.")
-                tip("checkmark.circle", "Restez attentif aux changements", "Confirmez les modifications du client depuis cette page.")
             }
         }
         .task {
@@ -979,34 +912,74 @@ struct WebDriverReservationsView: View {
         }
     }
 
-    private func longDate(_ iso: String) -> String { let s = webFormatIso(iso, "EEEE d MMMM 'à' HH:mm"); return s.isEmpty ? "—" : s }
-
-    private func plan(_ icon: String, _ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(WebTheme.accent)
-            Text(value).font(.system(size: 28, weight: .bold)).foregroundColor(.white).padding(.top, 8)
-            Text(label).font(.system(size: 13)).foregroundColor(WebTheme.soft).padding(.top, 4)
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x1A1A1D)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.07), lineWidth: 1))
+    private func until(_ iso: String) -> String {
+        let minutes = max(0, Int(((webParseIso(iso) ?? Date()).timeIntervalSinceNow / 60).rounded()))
+        if minutes < 60 { return "Dans \(minutes) min" }
+        if minutes < 1440 { return "Dans \(minutes / 60) h" + (minutes % 60 > 0 ? String(format: " %02d", minutes % 60) : "") }
+        return "Dans \(minutes / 1440) jour" + (minutes >= 2880 ? "s" : "")
     }
 
-    private func address(_ icon: String, _ color: Color, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: icon).font(.system(size: 15)).foregroundColor(color)
-            Text(text).font(.system(size: 15)).foregroundColor(.white)
+    /// La prochaine course en grand : carte, heure, prix, trajet.
+    private func big(_ item: JSON, first: Bool) -> some View {
+        let changed = item.s("status") == "modified_pending"
+        var offer: JSON = ["rideId": item.s("id") + item.o("pickup").s("lat"), "pickup": item.o("pickup"), "dropoff": item.o("dropoff")]
+        if let line = item["routeGeometry"] { offer["routeGeometry"] = line }
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                if item.o("pickup").has("lat") { OfferMiniMap(offer: offer).allowsHitTesting(false).id(item.s("id")) } else { Theme.raised }
+                HStack(spacing: 6) { Image(systemName: "clock").font(.system(size: 13, weight: .bold)); Text(until(item.s("scheduled_at"))).font(.system(size: 13.5, weight: .bold)) }
+                    .foregroundColor(.black).padding(.horizontal, 13).padding(.vertical, 7).background(Capsule().fill(Color.white)).padding(12)
+            }.frame(height: 150).clipped()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text((first ? "Prochaine · " : "") + webFormatIso(item.s("scheduled_at"), "EEEE d MMMM")).font(.system(size: 13)).foregroundColor(Theme.muted)
+                        Text(webFormatIso(item.s("scheduled_at"), "HH:mm")).font(.system(size: 29, weight: .bold)).foregroundColor(.white)
+                    }
+                    Spacer()
+                    if item.has("estimated_price") { Text(euro(item.d("estimated_price"))).font(.system(size: 21, weight: .bold)).foregroundColor(.white) }
+                }
+                HStack(spacing: 12) {
+                    VStack(spacing: 3) {
+                        Circle().fill(Color.white).frame(width: 8, height: 8)
+                        Rectangle().fill(Color(sd: 0x3A3A40)).frame(width: 2, height: 14)
+                        RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 8, height: 8)
+                    }
+                    VStack(alignment: .leading, spacing: 7) { Text(item.s("pickup_address")).lineLimit(1); Text(item.s("dropoff_address")).lineLimit(1) }.font(.system(size: 15)).foregroundColor(.white)
+                    Spacer(minLength: 0)
+                    Text(item.s("transport_number")).font(.system(size: 13)).foregroundColor(Theme.muted)
+                }
+                if changed { Text("Le client a changé l’heure ou l’adresse.").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.warning) }
+                HStack(spacing: 10) {
+                    if changed { RPButton(title: "Confirmer") { confirmChange(item.s("id")) } }
+                    else { RPButton(title: "Itinéraire", icon: "location.north") { openRoute(item) } }
+                    RPButton(title: changed ? "Refuser" : "Annuler", white: false) { cancelId = item.s("id") }.frame(width: 130)
+                }
+            }.padding(16)
         }
+        .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 
-    private func tip(_ icon: String, _ title: String, _ body: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(WebTheme.accent)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 13, weight: .bold)).foregroundColor(.white)
-                Text(body).font(.system(size: 13.5)).foregroundColor(Theme.muted)
-            }
-        }.padding(.top, 14)
+    private func small(_ item: JSON) -> some View {
+        let changed = item.s("status") == "modified_pending"
+        let place = item.s("dropoff_address").components(separatedBy: ",").first ?? ""
+        return Button { withAnimation { picked = item.s("id") } } label: {
+            HStack(spacing: 12) {
+                RPDate(iso: item.s("scheduled_at"))
+                RPText(title: webFormatIso(item.s("scheduled_at"), "HH:mm") + " · " + place, detail: changed ? "À confirmer" : "Acceptée", tint: changed ? Theme.warning : Theme.ok)
+                if item.has("estimated_price") { Text(euro(item.d("estimated_price"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white) }
+            }.padding(.vertical, 9).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+    }
+
+    /// L'app Plans du téléphone, jamais une page web.
+    private func openRoute(_ item: JSON) {
+        let p = item.o("pickup")
+        if p.has("lat") {
+            let target = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: p.d("lat"), longitude: p.d("lng"))))
+            target.name = item.s("pickup_address")
+            target.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
+        } else if let q = item.s("pickup_address").addingPercentEncoding(withAllowedCharacters: .alphanumerics), let url = URL(string: "maps://?dirflg=d&daddr=\(q)") { UIApplication.shared.open(url) }
     }
 }
 
@@ -1027,36 +1000,28 @@ struct WebPrivateClientsView: View {
 
     var body: some View {
         WebScreen {
-            HStack(alignment: .top) {
-                WebTitle(text: "Votre clientèle privée")
-                Spacer()
-                WebSquareIcon(icon: "qrcode", circle: true, tint: Color(sd: 0xFFFFFF)) { preview = true }
-                    .disabled(!(goldActive && qrImage != nil)).opacity(goldActive && qrImage != nil ? 1 : 0.5)
-            }
+            WebTitle(text: "Clients")
             if error.isEmpty {
-                WebCard {
-                    Text("VOS CLIENTS PRIVÉS").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 10).padding(.leading, 4)
-                    if let clients = data.map({ $0.a("clients") }) {
-                        if clients.isEmpty {
-                            Text("Vous n’avez pas encore de client privé.").font(.system(size: 13.6)).foregroundColor(WebTheme.slate).padding(.vertical, 12)
-                        } else {
-                            VStack(spacing: 12) {
-                                ForEach(Array(clients.enumerated()), id: \.offset) { _, c in clientRow(c) }
-                            }.padding(.top, 16).opacity(goldActive ? 1 : 0.55)
-                        }
-                    } else {
-                        Text("Chargement…").font(.system(size: 13.6)).foregroundColor(Theme.muted).padding(.top, 12)
+                if let clients = data.map({ $0.a("clients") }) {
+                    people(clients)
+                    if clients.isEmpty {
+                        RPHero(icon: "person.2", title: "Aucun client pour le moment", text: goldActive ? "Faites scanner votre QR code : le client vous retrouve en favori." : "Vos clients favoris arrivent ici.") { EmptyView() }
                     }
-                }
+                    let activity = data?.a("activity") ?? []
+                    feed("Aujourd’hui", activity.filter { $0.b("today") })
+                    feed("Cette semaine", activity.filter { !$0.b("today") })
+                    if activity.isEmpty && !clients.isEmpty { Text("Rien de nouveau cette semaine.").font(.system(size: 14)).foregroundColor(Theme.muted) }
+                } else { ProgressView().frame(maxWidth: .infinity) }
             } else {
                 ErrorText(message: error)
                 WebButton(title: "Réessayer", full: false) { tick += 1 }
             }
             if !qrError.isEmpty { ErrorText(message: qrError) }
             if error.isEmpty && data?.has("gold") == true && !goldActive {
-                Text("Le QR code est disponible avec StrasDrive Gold.").font(.system(size: 13.6)).foregroundColor(Theme.muted)
+                Text("Le QR code pour inviter vos clients est disponible avec StrasDrive Gold.").font(.system(size: 14)).foregroundColor(Theme.muted)
             }
         }
+        .sheet(isPresented: Binding(get: { expanded != nil }, set: { if !$0 { expanded = nil } })) { card }
         .task(id: tick) {
             while !Task.isCancelled {
                 do { data = try await NativeAPI.shared.call("GET", "/drivers/me/private-clients"); error = "" } catch { self.error = error.localizedDescription }
@@ -1116,27 +1081,84 @@ struct WebPrivateClientsView: View {
         return UIImage(cgImage: cg)
     }
 
-    private func clientRow(_ c: JSON) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                WebAvatar(name: c.s("name"), url: c.s("avatar"), size: 36)
-                Text("\(c.s("name").isEmpty ? "Client StrasDrive" : c.s("name"))\(c.b("blocked") ? " · Bloqué" : "")").font(.system(size: 14.5, weight: .bold)).foregroundColor(.white)
-                Spacer()
-                WebButton(title: "Infos", full: false) { expanded = expanded == c.s("id") ? nil : c.s("id") }
-            }
-            if expanded == c.s("id") {
-                Text("Client privé depuis : \(webFormatIso(c.s("since"), "dd/MM/yyyy").isEmpty ? "Date inconnue" : webFormatIso(c.s("since"), "dd/MM/yyyy"))").font(.system(size: 13.6)).foregroundColor(.white)
-                Text("Courses terminées ensemble : \(c.i("completedTogether"))").font(.system(size: 13.6)).foregroundColor(.white)
-                Text("Les coordonnées personnelles du passager ne sont pas divulguées depuis cette liste.").font(.system(size: 13.6)).foregroundColor(Theme.muted)
-                HStack(spacing: 8) {
-                    WebButton(title: c.b("blocked") ? "Débloquer" : "Bloquer", full: false, busy: busy == c.s("id")) { confirm = (c, "block") }
-                    WebButton(title: "Supprimer", full: false, busy: busy == c.s("id")) { confirm = (c, "remove") }
+    /// Ronds des clients ; « Inviter » montre le QR code.
+    private func people(_ clients: [JSON]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 13) {
+                if goldActive {
+                    Button { preview = true } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "qrcode").font(.system(size: 21)).foregroundColor(.white).frame(width: 62, height: 62)
+                                .background(Circle().fill(Theme.raised)).overlay(Circle().strokeBorder(Color(sd: 0x6F737C), style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
+                            Text("Inviter").font(.system(size: 12)).foregroundColor(.white)
+                        }
+                    }.buttonStyle(TapStyle()).disabled(qrImage == nil).opacity(qrImage == nil ? 0.5 : 1)
+                }
+                ForEach(Array(clients.enumerated()), id: \.offset) { _, c in
+                    Button { expanded = c.s("id") } label: {
+                        VStack(spacing: 6) {
+                            WebAvatar(name: c.s("name"), url: c.s("avatar"), size: 52).padding(5).overlay(Circle().strokeBorder(c.b("blocked") ? Color(sd: 0x3A3A40) : Color.white, lineWidth: 2))
+                            Text(c.s("name", "Client").components(separatedBy: " ").first ?? "").font(.system(size: 12)).foregroundColor(.white).lineLimit(1)
+                        }.frame(width: 62).opacity(c.b("blocked") ? 0.5 : 1)
+                    }.buttonStyle(TapStyle())
+                }
+            }.padding(.vertical, 2)
+        }
+    }
+
+    @ViewBuilder private func feed(_ title: String, _ items: [JSON]) -> some View {
+        if !items.isEmpty {
+            RPTitle(text: title)
+            RPBox {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                    if i > 0 { RPLine() }
+                    Button { expanded = item.s("clientId") } label: {
+                        HStack(spacing: 12) {
+                            WebAvatar(name: item.s("name"), url: item.s("avatar"), size: 44).overlay(
+                                Image(systemName: ["favorite": "heart.fill", "booking": "calendar"][item.s("kind")] ?? "car.fill").font(.system(size: 10, weight: .bold)).foregroundColor(.black)
+                                    .frame(width: 21, height: 21).background(Circle().fill(Color.white)).offset(x: 4, y: 3), alignment: .bottomTrailing)
+                            RPText(title: item.s("name") + " " + item.s("title"), detail: item.s("detail"))
+                            Text(item.s("when")).font(.system(size: 13)).foregroundColor(Theme.muted)
+                        }.padding(.vertical, 10).contentShape(Rectangle())
+                    }.buttonStyle(TapStyle())
                 }
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.03)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    /// Fiche d'un client : courses ensemble, dernière course, bloquer, retirer.
+    private var card: some View {
+        let c = data?.a("clients").first { $0.s("id") == expanded } ?? [:]
+        let last = webFormatIso(c.s("lastRideAt"), "d MMM")
+        return ZStack {
+            Theme.card.ignoresSafeArea()
+            VStack(spacing: 14) {
+                HStack { Spacer(); CloseX { expanded = nil } }
+                WebAvatar(name: c.s("name"), url: c.s("avatar"), size: 84)
+                Text(c.s("name", "Client")).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                Text("Client depuis le \(webFormatIso(c.s("since"), "d MMMM yyyy"))" + (c.b("blocked") ? " · Bloqué" : "")).font(.system(size: 14)).foregroundColor(Theme.muted)
+                HStack(spacing: 10) {
+                    number("\(c.i("completedTogether"))", c.i("completedTogether") > 1 ? "courses ensemble" : "course ensemble")
+                    number(last.isEmpty ? "—" : last, "dernière course")
+                }
+                RPButton(title: c.b("blocked") ? "Débloquer" : "Bloquer", white: false, busy: busy != nil) { ask(c, "block") }
+                RPButton(title: "Retirer de mes clients", white: false, tint: Theme.danger, busy: busy != nil) { ask(c, "remove") }
+                Spacer()
+            }.padding(18)
+        }.preferredColorScheme(.dark)
+    }
+
+    /// La question s'affiche sur l'onglet, une fois la fiche refermée.
+    private func ask(_ c: JSON, _ action: String) {
+        expanded = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { confirm = (c, action) }
+    }
+
+    private func number(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.system(size: 21, weight: .bold)).foregroundColor(.white)
+            Text(label).font(.system(size: 13)).foregroundColor(Theme.muted)
+        }.frame(maxWidth: .infinity).padding(.vertical, 13).background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
     }
 }
 

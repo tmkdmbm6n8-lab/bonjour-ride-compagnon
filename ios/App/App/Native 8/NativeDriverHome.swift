@@ -795,7 +795,7 @@ struct DriverIdleView: View {
         }.buttonStyle(PlainButtonStyle()).disabled(model.busy)
     }
 
-    private var stripColor: Color { Color(sd: 0x141416) }
+    private var stripColor: Color { .black }
 
     private var onlineStrip: some View {
         let panelH = max(210, UIScreen.main.bounds.height * 0.5 - 150)

@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { QrCode } from "lucide-react";
 import QRCode from "qrcode";
 import DriverLayout from "@/components/DriverLayout";
 import useDriverData from "@/hooks/useDriverData";
@@ -98,25 +97,15 @@ function PrivateClientsPage() {
   }
 
   return (
-    <div className="driver-tab-page drv-cockpit-page">
-      <header className="driver-account-heading">
-        <div>
-          <h1>Votre clientèle privée</h1>
-        </div>
-        <button
-          type="button"
-          className="sd-close-control private-qr-launch"
-          aria-label="Afficher mon QR code"
-          disabled={!canPreview}
-          onClick={() => setPreview(true)}
-        >
-          <QrCode size={22} aria-hidden="true" />
-        </button>
-      </header>
+    <main className="rp drv-rp">
+      <h1>Clients</h1>
       {!error && (
         <PrivateClientsPanel
           clients={data?.clients ?? null}
+          activity={data?.activity || []}
           goldActive={goldActive}
+          canInvite={canPreview}
+          onInvite={() => setPreview(true)}
           onRemove={(id) => changeClient(id, "remove")}
           onBlock={(id, blocked) => changeClient(id, "block", blocked)}
         />
@@ -129,9 +118,9 @@ function PrivateClientsPage() {
         </p>
       )}
       {!error && data?.gold && !goldActive && (
-        <p className="small muted">Le QR code est disponible avec StrasDrive Gold.</p>
+        <p className="rp-note">Le QR code pour inviter vos clients est disponible avec StrasDrive Gold.</p>
       )}
-    </div>
+    </main>
   );
 }
 

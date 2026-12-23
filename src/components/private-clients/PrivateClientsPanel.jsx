@@ -1,74 +1,60 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { CalendarDays, Car, Heart, QrCode, Users } from 'lucide-react';
 import { Avatar } from '@/components/ui/bits';
+import Modal from '@/components/ui/Modal';
+import '@/styles/rider-pages.css';
+import '@/styles/driver-pages.css';
 
-// The QR token is stable for each driver and never refreshes on a timer.
-function PrivateClientsQr({ loadQr, onQrChange }) {
-  const [qr, setQr] = useState(null);
+const ICONS = { ride: Car, favorite: Heart, booking: CalendarDays };
+const day = (iso) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' }).format(new Date(iso));
+
+/** Ronds des clients, puis ce qu’ils ont fait. Une note n’est jamais montrée. */
+export default function PrivateClientsPanel({ clients, activity = [], goldActive, canInvite, onInvite, onRemove, onBlock }) {
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setQr(null);
-    setError('');
-    loadQr().then((result) => {
-      if (!cancelled) {
-        if (!result?.image) setError('Impossible de charger le QR code.');
-        else if (result.expiresAt && result.expiresAt <= Date.now()) setError('Le QR code a expiré.');
-        else setQr(result);
-      }
-    }).catch((err) => { if (!cancelled) setError(err?.message || 'Impossible de charger le QR code.'); });
-    return () => { cancelled = true; };
-  }, [loadQr, retry]);
-
-  useEffect(() => {
-    onQrChange?.(qr);
-    return () => onQrChange?.(null);
-  }, [qr, onQrChange]);
-
-  return <section className="card card-pad" aria-labelledby="private-clients-qr-title">
-    <h2 id="private-clients-qr-title">Votre QR code permanent</h2>
-    <p className="small muted mt-2">Ce QR code personnel ne change pas et n'expire pas. Vous pouvez l'imprimer ou le partager pour inviter vos clients à vous choisir comme chauffeur favori.</p>
-    {qr ? <div className="mt-4" aria-label="QR code permanent">{qr.image}</div> : error ? <div role="alert" className="mt-4"><p>{error}</p><button className="btn btn-secondary mt-2" onClick={() => setRetry((value) => value + 1)}>Réessayer</button></div> : <p className="small muted mt-4" role="status">Chargement du QR code…</p>}
-  </section>;
-}
-
-export default function PrivateClientsPanel({ clients, loadQr, goldActive, onRemove, onBlock, onQrChange }) {
-  const [expanded, setExpanded] = useState(null);
-  const [busy, setBusy] = useState(null);
-  const [error, setError] = useState('');
-  async function perform(client, action) {
-    const label = action === 'remove' ? 'retirer de vos clients privés' : client.blocked ? 'débloquer' : 'bloquer';
+  const client = clients?.find((item) => item.id === open);
+  async function perform(action) {
+    const label = action === 'remove' ? 'retirer de vos clients' : client.blocked ? 'débloquer' : 'bloquer';
     if (!window.confirm(`Voulez-vous ${label} ${client.name || 'ce client'} ?`)) return;
-    setBusy(client.id);
+    setBusy(true);
     setError('');
     try {
-      if (action === 'remove') await onRemove(client.id);
+      if (action === 'remove') { await onRemove(client.id); setOpen(null); }
       else await onBlock(client.id, !client.blocked);
     } catch (e) { setError(e.message || 'Action impossible'); }
-    finally { setBusy(null); }
+    finally { setBusy(false); }
   }
-  return <div className="flex-col gap-4">
-    {goldActive && loadQr && <PrivateClientsQr loadQr={loadQr} onQrChange={onQrChange} />}
-    <section className="card card-pad" aria-labelledby="private-clients-list-title">
-      <h2 id="private-clients-list-title">Vos clients privés</h2>
-      {error && <p role="alert" className="small" style={{ color: 'var(--danger)' }}>{error}</p>}
-      {clients === null ? <p className="small muted mt-3">Chargement…</p> : clients.length === 0 ? <p className="small muted mt-3">Vous n’avez pas encore de client privé.</p> : <ul className={`flex-col gap-3 mt-4${goldActive ? "" : " private-clients-list-inactive"}`}>{clients.map((client) => <li className="card card-pad" key={client.id}>
-        <div className="flex items-center gap-3">
-          <Avatar name={client.name || ''} src={client.avatar || ''} size="sm" />
-          <strong style={{ flex: 1 }}>{client.name || 'Client StrasDrive'} {client.blocked ? '· Bloqué' : ''}</strong>
-          <button type="button" className="btn btn-secondary" onClick={() => setExpanded(expanded === client.id ? null : client.id)} aria-expanded={expanded === client.id}>Infos</button>
-        </div>
-        {expanded === client.id && <div className="mt-3 flex-col gap-2">
-          <p className="small">Client privé depuis : {client.since ? new Date(client.since).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
-          <p className="small">Courses terminées ensemble : {client.completedTogether ?? 0}</p>
-          <p className="small muted">Les coordonnées personnelles du passager ne sont pas divulguées depuis cette liste.</p>
-          <div className="flex gap-2 flex-wrap">
-            <button type="button" className="btn btn-secondary" disabled={busy === client.id} onClick={() => perform(client, 'block')}>{client.blocked ? 'Débloquer' : 'Bloquer'}</button>
-            <button type="button" className="btn btn-secondary" disabled={busy === client.id} onClick={() => perform(client, 'remove')}>Supprimer</button>
-          </div>
-        </div>}
-      </li>)}</ul>}
-    </section>
-  </div>;
+  if (clients === null) return <p className="rp-note" role="status">Chargement…</p>;
+  const groups = [['Aujourd’hui', activity.filter((item) => item.today)], ['Cette semaine', activity.filter((item) => !item.today)]];
+  return <>
+    <div className="cl-people">
+      {goldActive && <button type="button" disabled={!canInvite} onClick={onInvite}><span className="cl-ring add"><QrCode size={22} /></span>Inviter</button>}
+      {clients.map((item) => <button type="button" key={item.id} onClick={() => { setError(''); setOpen(item.id); }}>
+        <span className={`cl-ring${item.blocked ? ' off' : ''}`}><Avatar name={item.name || ''} src={item.avatar || ''} size="md" /></span>{(item.name || 'Client').split(' ')[0]}
+      </button>)}
+    </div>
+    {!clients.length && <div className="rp-hero"><span className="rp-ring"><Users size={32} /></span><h2>Aucun client pour le moment</h2><p>{goldActive ? 'Faites scanner votre QR code : le client vous retrouve en favori.' : 'Vos clients favoris arrivent ici.'}</p></div>}
+    {groups.map(([title, items]) => items.length > 0 && <div key={title}>
+      <h2 className="rp-title">{title}</h2>
+      <div className="rp-box">{items.map((item) => {
+        const Icon = ICONS[item.kind] || Car;
+        return <button type="button" className="rp-row" key={item.id} onClick={() => setOpen(item.clientId)}>
+          <span className="cl-face"><Avatar name={item.name} src={item.avatar} size="md" /><i><Icon size={12} /></i></span>
+          <span className="rp-grow"><b>{item.name} {item.title}</b><small>{item.detail}</small></span>
+          <small>{item.when}</small>
+        </button>;
+      })}</div>
+    </div>)}
+    {clients.length > 0 && !activity.length && <p className="rp-note">Rien de nouveau cette semaine.</p>}
+    <Modal open={Boolean(client)} onClose={() => setOpen(null)} title={client?.name || 'Client'} portal>
+      {client && <div className="rp-modal">
+        <div className="cl-card"><Avatar name={client.name || ''} src={client.avatar || ''} size="lg" /><small>Client depuis le {client.since ? day(client.since) : '—'}{client.blocked ? ' · Bloqué' : ''}</small></div>
+        <div className="rp-nums"><div><b>{client.completedTogether ?? 0}</b><small>course{client.completedTogether > 1 ? 's' : ''} ensemble</small></div><div><b>{client.lastRideAt ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' }).format(new Date(client.lastRideAt)) : '—'}</b><small>dernière course</small></div></div>
+        {error && <p className="rp-bad" role="alert">{error}</p>}
+        <button type="button" className="rp-btn" disabled={busy} onClick={() => perform('block')}>{client.blocked ? 'Débloquer' : 'Bloquer'}</button>
+        <button type="button" className="rp-btn danger" disabled={busy} onClick={() => perform('remove')}>Retirer de mes clients</button>
+      </div>}
+    </Modal>
+  </>;
 }
