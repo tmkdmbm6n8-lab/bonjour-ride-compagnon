@@ -70,7 +70,7 @@ function BecomeDriverPage() {
           <div className="sd-become-driver-status">
             <strong>Candidature acceptée !</strong>
             <p>Complétez votre véhicule et transmettez vos documents. Vous ne pourrez effectuer des courses qu'après leur validation.</p>
-            <Link className="sd-become-driver-submit" href="/driver/profile">Compléter mon dossier <ArrowRight size={20} /></Link>
+            <Link className="sd-become-driver-submit" href="/driver/documents">Compléter mon dossier <ArrowRight size={20} /></Link>
           </div>
         ) : application?.status === "pending" ? (
           <div className="sd-become-driver-status" role="status">

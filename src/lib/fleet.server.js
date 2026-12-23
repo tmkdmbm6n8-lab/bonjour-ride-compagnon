@@ -171,7 +171,7 @@ export async function fleetRequest(context, body = {}) {
       const verdict = payload.approve === true ? `${label} : document validé par ${fleet.name}.` : `${label} : refusé par ${fleet.name}. ${String(payload.reason || "").trim().slice(0, 150)}`;
       await tell(admin, driver, {
         type: "fleet_document", title: payload.approve === true ? "Document validé" : "Document refusé", body: verdict, subject: `StrasDrive — ${label}`,
-        text: `Bonjour,\n\n${verdict}\n\nOuvrez l’application StrasDrive, puis Menu > Gérer la flotte.\n\nStrasDrive`,
+        text: `Bonjour,\n\n${verdict}\n\nOuvrez l’application StrasDrive, puis Menu > Flotte.\n\nStrasDrive`,
         key: `fleet-review-${fleet.id}-${driver}-${payload.type}-${Date.now()}`,
       });
     }
