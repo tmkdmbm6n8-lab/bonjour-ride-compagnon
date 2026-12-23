@@ -29,7 +29,7 @@ export async function sendPhoneCode(admin, { scope, email, phone, uid = null, re
   try {
     const response = await fetch('https://connector-gateway.lovable.dev/gatewayapi/mobile/single', {
       method: 'POST', headers: { Authorization: `Bearer ${lovable}`, 'X-Connection-Api-Key': key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sender: 'StrasDrive', recipient: Number(normalized.slice(1)), message: `StrasDrive : votre code de sécurité est ${code}. Valable 10 minutes. Ne le communiquez à personne.`, reference: id, expiration: 'PT10M' }),
+      body: JSON.stringify({ sender: 'StrasDrive', recipient: Number(normalized.slice(1)), message: `StrasDrive - Code de confirmation : ${code}`, reference: id, expiration: 'PT10M' }),
     });
     const text = await response.text();
     if (!response.ok) { console.error('GatewayAPI SMS failure', response.status); throw new Error('Le SMS n’a pas pu être envoyé. Réessayez dans une minute.'); }
