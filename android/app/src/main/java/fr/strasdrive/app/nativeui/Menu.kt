@@ -137,7 +137,7 @@ fun OutsideToggle(on: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Une option par ligne : icône, titre, explication. */
 @Composable
-fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
+fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Boolean = false, danger: Boolean = false, count: Int = 0, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(shape).background(Theme.card).border(1.dp, if (highlighted) Color.White.copy(alpha = 0.6f) else Theme.cardLine, shape)
@@ -151,122 +151,184 @@ fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Bo
             Text(title, style = txt(16f, FontWeight.SemiBold))
             Text(subtitle, style = if (danger) txt(13f, FontWeight.SemiBold, Theme.danger) else txt(13f, color = Theme.muted))
         }
+        if (count > 0) Box(Modifier.size(23.dp).clip(androidx.compose.foundation.shape.CircleShape).background(rgb(0xFF3B30)), contentAlignment = Alignment.Center) { Text("$count", style = txt(13f, FontWeight.Bold, Color.White)) }
         Icon(Lucide.ChevronRight, null, tint = if (highlighted) Color.White else Theme.muted, modifier = Modifier.size(18.dp))
     }
 }
 
 // MARK: Assistance et sécurité
 
-/** Questions fréquentes du chauffeur : bouton « ? » de l'accueil et page Assistance. */
-val driverFaq = listOf(
-    "Comment fonctionne l'attribution des courses ?" to "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Vous pouvez accepter depuis la notification, ou refuser sans aucune pénalité. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Votre position doit être à jour pour recevoir des courses. Si une attribution vous semble injuste, demandez à l'assistance : une personne la réexamine.",
-    "Puis-je refuser les paiements en espèces ?" to "Oui, utilisez le bouton Billet en haut à droite pour désactiver ou réactiver les courses en espèces à tout moment.",
-    "Où trouver ma feuille de route ?" to "Dès qu'une course est acceptée et jusqu'à sa fin, touchez le bouton blanc avec un document, à gauche de la carte.",
-    "Quand sont versés mes gains ?" to "Les virements automatiques sont émis chaque lundi à minuit directement sur votre compte bancaire.",
+/** Questions fréquentes du chauffeur, fenêtre « ? » de l'accueil (mêmes textes que src/lib/driver-help.js). */
+val driverFaq: List<Pair<String, String>> get() = listOf(driverTopics[1].items[0], driverTopics[2].items[0], driverTopics[1].items[1], driverTopics[0].items[0])
+
+private class HelpTopic(val title: String, val icon: ImageVector, val items: List<Pair<String, String>>)
+
+private val driverTopics = listOf(
+    HelpTopic("Mes gains", Lucide.Wallet, listOf(
+        "Quand sont versés mes gains ?" to "Chaque lundi, automatiquement et gratuitement, sur votre compte bancaire.",
+        "Puis-je être payé avant lundi ?" to "Oui, à partir de 10 € : Menu, Portefeuille & Virements, « Sans attendre lundi ». Les frais s’affichent avant d’envoyer, et l’équipe valide la demande.",
+        "Où voir le détail d’une course ?" to "Dans Revenus, touchez « Dernière course » : prix, commission et gain de chaque course.",
+    )),
+    HelpTopic("Les courses", Lucide.Route, listOf(
+        "Comment sont attribuées les courses ?" to "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Refuser ne vous pénalise jamais. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Si une attribution vous semble injuste, écrivez-nous : une personne la réexamine.",
+        "Où est ma feuille de route ?" to "Dès qu’une course est acceptée et jusqu’à sa fin, touchez le bouton blanc avec un document, à gauche de la carte.",
+        "À quoi sert le Mode Destination ?" to "Deux fois par jour, vous recevez les courses qui vont vers votre maison ou l’endroit choisi. Touchez l’épingle en haut à droite de l’accueil.",
+    )),
+    HelpTopic("Les espèces", Lucide.Banknote, listOf(
+        "Puis-je refuser les espèces ?" to "Oui, à tout moment : touchez le billet en haut à droite de l’accueil, ou Menu, Préférences de course.",
+        "Comment est prise la commission ?" to "Le client vous paie toute la course. La commission est retirée de votre solde, puis reprise sur vos courses payées par carte.",
+    )),
+    HelpTopic("Mes documents", Lucide.FileText, listOf(
+        "Combien de temps prend la vérification ?" to "L’équipe vérifie chaque document à la main. Le point passe du gris au vert dès qu’il est validé.",
+        "Un document expire, que faire ?" to "Il remonte dans « À faire » en haut de la page Documents, un mois avant la date. Touchez « Renouveler » et envoyez le nouveau.",
+        "Je change de voiture, que faire ?" to "Menu, Véhicules, « Ajouter un véhicule ». Vous gardez l’actuelle pendant la vérification.",
+    )),
 )
 
-private class Fold(val title: String, val text: String, val icon: ImageVector? = null)
-
-@Composable
-private fun Block(title: String, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = txt(18f, FontWeight.Bold))
-        Column(Modifier.fillMaxWidth().clip(shape).background(Theme.card).border(1.dp, Theme.line, shape)) { content() }
-    }
-}
-
-@Composable
-private fun Line() = Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
+private val MoonIcon = lucide("Moon", "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401")
+private val PackageIcon = lucide("Package", "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z", "M12 22V12", "M3.29 7L12 12L20.71 7", "m7.5 4.27 9 5.15")
+private val ScaleIcon = lucide("Scale", "M12 3v18", "m19 8 3 8a5 5 0 0 1-6 0zV7", "M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1", "m5 8 3 8a5 5 0 0 1-6 0zV7", "M7 21h10")
 
 /** Blocs repliables : titre toujours visible, texte au toucher. */
 @Composable
-private fun FoldGroup(title: String, items: List<Fold>) = Block(title) {
+fun DpFolds(items: List<Pair<String, String>>) = RpBox {
     items.forEachIndexed { index, item ->
-        var open by remember { mutableStateOf(false) }
-        if (index > 0) Line()
-        Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                item.icon?.let { Icon(it, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
-                Text(item.title, style = txt(15.5f, FontWeight.SemiBold), modifier = Modifier.weight(1f))
-                Icon(Lucide.ChevronDown, null, tint = Theme.muted, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
+        androidx.compose.runtime.key(item.first) {
+            var open by remember { mutableStateOf(false) }
+            if (index > 0) RpLine()
+            Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 15.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(item.first, style = txt(15.5f, FontWeight.Bold), modifier = Modifier.weight(1f))
+                    Icon(Lucide.ChevronDown, null, tint = Theme.muted, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
+                }
+                AnimatedVisibility(open) { Text(item.second, style = txt(14.5f, color = rgb(0xC9CCD4)).copy(lineHeight = 21.sp), modifier = Modifier.padding(top = 10.dp)) }
             }
-            AnimatedVisibility(open) { Text(item.text, style = txt(14.5f, color = Theme.muted).copy(lineHeight = 21.sp), modifier = Modifier.padding(top = 10.dp)) }
         }
     }
 }
 
-/** « Assistance StrasDrive » : réponses immédiates, puis discussion avec l'équipe, sans passer par l'Inbox. */
+/** « Assistance » : chercher ou toucher un sujet, sinon écrire à l'équipe. */
 @Composable
 fun DriverSupportView(onClose: (() -> Unit)? = null) {
-    var threads by remember { mutableStateOf(listOf<Json>()) }
-    var error by remember { mutableStateOf("") }
-    var tick by remember { mutableIntStateOf(0) }
-    var compose by remember { mutableStateOf(false) }
-    var opened by remember { mutableStateOf<Json?>(null) }
-    LaunchedEffect(tick) {
-        try { threads = NativeAPI.call("GET", "/drivers/me/inbox?page=1").a("threads"); error = "" } catch (e: Exception) { error = e.userMessage() }
-    }
-    Screen("Assistance", onClose = onClose) {
-        GoldButton("Écrire à l’équipe", icon = Lucide.MessagesSquare) { compose = true }
-        ErrorText(error)
-        if (threads.isNotEmpty()) Block("Vos discussions") {
-            threads.take(5).forEachIndexed { index, t ->
-                if (index > 0) Line()
-                Row(Modifier.fillMaxWidth().clickable { opened = t }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(t.s("subject", "Demande"), style = txt(15.5f, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(t.a("messages").lastOrNull()?.s("text").orEmpty(), style = txt(13.5f, color = Theme.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(parseIso(t.s("updatedAt"))?.let { formatDate(it, "d MMM") }.orEmpty(), style = txt(12.5f, color = Theme.muted), modifier = Modifier.padding(start = 8.dp))
-                }
-            }
+    var query by remember { mutableStateOf("") }
+    var topic by remember { mutableStateOf<HelpTopic?>(null) }
+    var write by remember { mutableStateOf<TeamNote?>(null) }
+    var idea by remember { mutableStateOf(false) }
+    fun plain(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase(Locale.FRANCE)
+    val words = plain(query).split(Regex("\\s+")).filter { it.length > 1 }
+    val found = if (words.isEmpty()) null else driverTopics.flatMap { it.items }.filter { item -> val text = plain(item.first + " " + item.second); words.all { text.contains(it) } }
+    val team: @Composable () -> Unit = {
+        RpTitle("Pas trouvé ?")
+        RpBox {
+            DpLink(Lucide.MessageSquare, "Écrire à l’équipe") { write = TeamNote("Autre demande", "Écrire à l’équipe") }
+            RpLine()
+            DpLink(Lucide.Lightbulb, "Proposer une idée") { idea = true }
+            RpLine()
+            DpLink(Lucide.Flag, "Signaler un problème") { write = TeamNote("Problème de GPS ou d’application", "Signaler un problème") }
         }
-        FoldGroup("Questions fréquentes", driverFaq.map { Fold(it.first, it.second) })
     }
-    if (compose || opened != null) ConversationSheet(opened, compose, onClose = { compose = false; opened = null }) { compose = false; opened = null; tick++ }
+    Box(Modifier.fillMaxSize()) {
+        val opened = topic
+        if (opened != null) {
+            androidx.activity.compose.BackHandler(enabled = LocalTabActive.current) { topic = null }
+            Screen(opened.title, onClose = { topic = null }) { DpFolds(opened.items); team() }
+        } else Screen("Assistance", onClose = onClose) {
+            Text("Comment vous aider ?", style = txt(21f, FontWeight.Bold))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Theme.card).border(1.dp, frameLine, androidx.compose.foundation.shape.CircleShape).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                Icon(Lucide.Search, null, tint = Theme.muted, modifier = Modifier.size(19.dp))
+                androidx.compose.foundation.text.BasicTextField(
+                    query, { query = it }, singleLine = true, textStyle = txt(16f), cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White), modifier = Modifier.weight(1f),
+                    decorationBox = { inner -> Box { if (query.isEmpty()) Text("Chercher une réponse", style = txt(16f, color = Theme.muted)); inner() } },
+                )
+            }
+            if (found != null) {
+                if (found.isEmpty()) RpEmpty("Rien trouvé. Écrivez-nous, on vous répond dans Inbox.") else DpFolds(found)
+            } else for (pair in driverTopics.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (item in pair) DpTile(item.icon, item.title, Modifier.weight(1f)) { topic = item }
+            }
+            team()
+        }
+        if (idea) FeedbackModal("idea") { idea = false }
+    }
+    write?.let { WriteTeam(it, { write = null }) }
 }
 
-/** « Sécurité & Charte » : agir vite, savoir quoi faire, connaître les règles. */
+private class SafetyPage(val title: String, val steps: List<Pair<String, String>> = emptyList(), val folds: List<Pair<String, String>> = emptyList(), val text: String = "", val report: String = "Signaler un problème", val subject: String = "Course et prise en charge")
+
+private object SafetyPages {
+    val accident = SafetyPage("Accident", steps = listOf("Arrêtez-vous" to "Feux de détresse, tout le monde à l’abri.", "Un blessé ? Appelez le 112" to "Ne le déplacez pas.", "Remplissez un constat" to "Prenez aussi des photos.", "Prévenez votre assureur" to "Puis signalez-nous l’accident."))
+    val angry = SafetyPage("Client agressif", text = "Ne répondez pas à la provocation. Arrêtez-vous dans un endroit éclairé et fréquenté, puis demandez-lui de descendre. En cas de menace, sortez du véhicule si vous le pouvez et appelez le 17. Signalez-nous ensuite la course.")
+    val lost = SafetyPage("Objet oublié", text = "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous ferons le lien avec le client. N’utilisez jamais le téléphone ou les papiers trouvés.", report = "Signaler l’objet", subject = "Objet oublié")
+    val tired = SafetyPage("Fatigue", text = "Passez hors ligne et faites une pause. Sur un long trajet, arrêtez-vous au moins toutes les 2 heures. Une course refusée ne vous pénalise pas.")
+    val habits = SafetyPage("Les bons réflexes", folds = listOf(
+        "Avant la course" to "Vérifiez le prénom du client avant qu’il monte. Contrôlez les ceintures, les pneus et la propreté du véhicule. Réglez le GPS à l’arrêt.",
+        "Pendant la course" to "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière, si possible dans un siège adapté à leur taille.",
+        "Après la course" to "Déposez le client dans un endroit sûr, côté trottoir. Regardez la banquette arrière avant de repartir et terminez la course dans l’app.",
+    ))
+    val charter = SafetyPage("Charte du chauffeur", folds = listOf(
+        "Respect et accueil" to "Aucune discrimination : origine, religion, handicap, genre ou destination. Un chien guide ou d’assistance est toujours accepté. Le numéro et l’adresse d’un client ne servent qu’à la course.",
+        "Tolérance zéro" to "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : votre compte peut être suspendu.",
+        "Règles VTC" to "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Pendant la course, votre feuille de route s'ouvre avec le bouton blanc sur la carte.",
+    ))
+}
+
+@Composable
+private fun EmergencyCall() = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0xC93A3A)).clickable { Browser.dial("112") }.padding(18.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+) {
+    Icon(Lucide.Phone, null, tint = Color.White, modifier = Modifier.size(23.dp))
+    Column {
+        Text("Appeler les secours", style = txt(18f, FontWeight.Bold))
+        Text("112 · gratuit, 24 h/24", style = txt(13.5f, color = Color.White.copy(alpha = 0.85f)))
+    }
+}
+
+/** « Sécurité » : on touche ce qui arrive ; les secours restent à un geste. */
 @Composable
 fun SafetyView() {
-    var sos by remember { mutableStateOf(false) }
-    var report by remember { mutableStateOf(false) }
-    Screen("Sécurité & Charte") {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0xC93A3A)).clickable { Browser.dial("112") }.padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Icon(Lucide.Phone, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            Column {
-                Text("Appeler les secours", style = txt(17f, FontWeight.Bold))
-                Text("112 · gratuit, 24 h/24", style = txt(13.5f, color = Color.White.copy(alpha = 0.85f)))
-            }
+    var page by remember { mutableStateOf<SafetyPage?>(null) }
+    var write by remember { mutableStateOf<TeamNote?>(null) }
+    fun report(p: SafetyPage) { write = TeamNote(p.subject, p.report) }
+    val p = page
+    if (p != null) {
+        androidx.activity.compose.BackHandler(enabled = LocalTabActive.current) { page = null }
+        Screen(p.title, onClose = { page = null }) {
+            if (p.steps.isNotEmpty()) RpBox { p.steps.forEachIndexed { i, step -> if (i > 0) RpLine(); RpStep("${i + 1}", step.first, step.second) } }
+            else if (p.folds.isNotEmpty()) DpFolds(p.folds)
+            else RpPanel { Text(p.text, style = txt(15.5f).copy(lineHeight = 23.sp)) }
+            if (p.folds.isEmpty()) { EmergencyCall(); RpButton(p.report, icon = Lucide.Flag, white = false) { report(p) } }
+        }
+    } else Screen("Sécurité") {
+        RpTitle("Que se passe-t-il ?")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DpTile(Lucide.CarFront, "J’ai un accident", Modifier.weight(1f)) { page = SafetyPages.accident }
+            DpTile(Lucide.ShieldAlert, "Un client est agressif", Modifier.weight(1f)) { page = SafetyPages.angry }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GoldButton("Autres numéros", Modifier.weight(1f), filled = false) { sos = true }
-            GoldButton("Signaler", Modifier.weight(1f), filled = false) { report = true }
+            DpTile(PackageIcon, "Un objet a été oublié", Modifier.weight(1f)) { page = SafetyPages.lost }
+            DpTile(MoonIcon, "Je me sens fatigué", Modifier.weight(1f)) { page = SafetyPages.tired }
         }
-        FoldGroup("Que faire si…", listOf(
-            Fold("J’ai un accident", "1. Arrêtez-vous, allumez les feux de détresse et mettez tout le monde à l’abri.\n2. S’il y a un blessé, appelez le 112 et ne le déplacez pas.\n3. Remplissez un constat et prenez des photos.\n4. Prévenez votre assureur, puis écrivez-nous avec « Signaler ».", Lucide.Car),
-            Fold("Un client est agressif", "Ne répondez pas à la provocation. Arrêtez-vous dans un endroit éclairé et fréquenté, puis demandez-lui de descendre. En cas de menace, sortez du véhicule si vous le pouvez et appelez le 17. Signalez-nous ensuite la course.", Lucide.TriangleAlert),
-            Fold("Un objet a été oublié", "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous ferons le lien avec le client. N’utilisez jamais le téléphone ou les papiers trouvés.", Lucide.Tag),
-            Fold("Je me sens fatigué", "Passez hors ligne et faites une pause. Sur un long trajet, arrêtez-vous au moins toutes les 2 heures. Une course refusée ne vous pénalise pas.", Lucide.Clock),
-        ))
-        FoldGroup("Les bons réflexes", listOf(
-            Fold("Avant la course", "Vérifiez le prénom du client avant qu’il monte. Contrôlez les ceintures, les pneus et la propreté du véhicule. Réglez le GPS à l’arrêt.", Lucide.ShieldCheck),
-            Fold("Pendant la course", "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière, si possible dans un siège adapté à leur taille.", Lucide.Navigation),
-            Fold("Après la course", "Déposez le client dans un endroit sûr, côté trottoir. Regardez la banquette arrière avant de repartir et terminez la course dans l’app.", Lucide.CircleCheck),
-        ))
-        FoldGroup("Charte du chauffeur", listOf(
-            Fold("Respect et accueil", "Aucune discrimination : origine, religion, handicap, genre ou destination. Un chien guide ou d’assistance est toujours accepté. Le numéro et l’adresse d’un client ne servent qu’à la course.", Lucide.Users),
-            Fold("Tolérance zéro", "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : votre compte peut être suspendu.", Lucide.Ban),
-            Fold("Règles VTC", "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Pendant la course, votre feuille de route s'ouvre avec le bouton blanc sur la carte.", Lucide.FileText),
-        ))
-        Text("Lire les conditions d’utilisation", style = txt(14.5f, FontWeight.SemiBold, Theme.muted), modifier = Modifier.align(Alignment.CenterHorizontally).clickable { Browser.open("https://strasdrive.fr/terms") }.padding(8.dp))
+        EmergencyCall()
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            for ((number, name) in listOf("15" to "SAMU", "17" to "Police", "18" to "Pompiers", "114" to "Par SMS")) Column(
+                Modifier.weight(1f).heightIn(min = 62.dp).clip(RoundedCornerShape(16.dp)).background(Theme.card).border(1.dp, frameLine, RoundedCornerShape(16.dp))
+                    .clickable { if (number == "114") Browser.sms(number) else Browser.dial(number) }.padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { Text(number, style = txt(18f, FontWeight.Bold)); Text(name, style = txt(12.5f, color = Theme.muted), maxLines = 1) }
+        }
+        RpBox {
+            DpLink(Lucide.Flag, "Signaler un problème") { report(SafetyPages.accident) }
+            RpLine()
+            DpLink(Lucide.CircleCheck, "Les bons réflexes") { page = SafetyPages.habits }
+            RpLine()
+            DpLink(ScaleIcon, "Charte du chauffeur") { page = SafetyPages.charter }
+        }
     }
-    if (sos) FullSheet({ sos = false }) { SOSView { sos = false } }
-    if (report) ConversationSheet(null, true, onClose = { report = false }) { report = false }
+    write?.let { WriteTeam(it, { write = null }) }
 }
 
 /** Conditions, confidentialité, mentions : dans une fenêtre de l'app (titre et X), jamais dans le navigateur. */

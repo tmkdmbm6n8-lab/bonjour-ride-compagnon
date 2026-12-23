@@ -365,6 +365,7 @@ struct DriverRootView: View {
         )
         .accentColor(Theme.accent)
         .onAppear { model.start() }
+        .task { while !Task.isCancelled { await MenuBadge.shared.refresh(); try? await Task.sleep(nanoseconds: 60_000_000_000) } }
         .alert("Localisation « Toujours » requise", isPresented: $model.needsAlwaysLocation) {
             Button("Ouvrir les réglages") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -1288,109 +1289,6 @@ struct EarningsView: View {
         }
     }
 }
-
-// MARK: - Menu chauffeur
-
-struct DriverMenuView: View {
-    @EnvironmentObject var session: Session
-    @State private var legal: WebPage?
-    @State private var confirmSignOut = false
-    @State private var titleTaps = 0
-    @State private var lastTitleTap = Date.distantPast
-    @State private var logsOpen = false
-
-    var body: some View {
-        ZStack {
-            Theme.bg.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    // 5 appuis rapides sur « Menu » : journal de l'app (diagnostic).
-                    Text("Menu").font(.system(size: 30, weight: .bold)).foregroundColor(Theme.text).padding(.top, 6)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            let now = Date()
-                            titleTaps = now.timeIntervalSince(lastTitleTap) < 1.2 ? titleTaps + 1 : 1
-                            lastTitleTap = now
-                            if titleTaps >= 5 { titleTaps = 0; logsOpen = true }
-                        }
-                        .sheet(isPresented: $logsOpen) { AppLogView() }
-                    Card {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(session.name.isEmpty ? "Chauffeur" : session.name).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
-                            Text(session.user.s("email")).foregroundColor(Theme.muted)
-                            Text("★ \(String(format: "%.1f", session.user.o("rating").d("average", 5)))").foregroundColor(Theme.accent)
-                        }
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        tile(WalletView(), "creditcard", "Portefeuille & Virements", "Solde et retraits automatiques")
-                        tile(DriverPrefsView(), "slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS")
-                        tile(GoldView(), "crown", "StrasDrive Gold", "Gérer mon abonnement")
-                        tile(DocumentsView(), "doc.text", "Véhicule & Documents", "Gérer l’agrément et l’assurance")
-                        tile(ProfileView(), "person", "Mon profil", "Informations du compte")
-                        tile(RatingsView(), "star", "Mes notes", "Avis des passagers")
-                        tile(RoadAlertsView(), "exclamationmark.triangle", "Alertes routières", "Police et radars")
-                        tile(DestinationModeView(), "location", "Mode destination", "Courses vers ma direction")
-                        tile(VehicleView(), "car", "Mon véhicule", "Plaque, fiche et photos")
-                    }
-                    Text("ASSISTANCE & LÉGAL").font(.system(size: 13, weight: .bold)).tracking(1).foregroundColor(Theme.text).padding(.top, 14)
-                    VStack(spacing: 0) {
-                        NavigationLink(destination: SupportView()) { listRow("questionmark.circle", "Assistance StrasDrive", "Discuter avec l’équipe de régulation") }
-                        Divider().background(Theme.line)
-                        Button { legal = WebPage(url: URL(string: "https://strasdrive.fr/terms")!) } label: {
-                            listRow("checkmark.shield", "Sécurité & Charte", "Conseils et respect de la législation")
-                        }
-                    }
-                    .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
-            // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
-                    Button { session.setDriverMode(false) } label: { Text("Passer en mode passager") }
-                        .buttonStyle(GoldButtonStyle(filled: false))
-                    Button { confirmSignOut = true } label: { Label("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right") }
-                        .buttonStyle(GoldButtonStyle(filled: false, danger: true)).padding(.top, 6)
-                }
-                .padding(.horizontal, 16).padding(.bottom, 24)
-            }
-        }
-        .navigationBarHidden(true)
-        .sheet(item: $legal) { page in SafariView(url: page.url) }
-        .alert(isPresented: $confirmSignOut) {
-            Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
-        }
-    }
-
-    private func tile<D: View>(_ destination: D, _ icon: String, _ title: String, _ subtitle: String) -> some View {
-        NavigationLink(destination: destination) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    Image(systemName: icon).font(.system(size: 20)).foregroundColor(Theme.accent)
-                        .frame(width: 46, height: 46).background(Theme.accent.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 12))
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 12)).foregroundColor(Theme.muted)
-                }
-                Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(Theme.text).multilineTextAlignment(.leading)
-                Text(subtitle).font(.system(size: 12.5)).foregroundColor(Theme.muted).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-            .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
-        }
-    }
-
-    private func listRow(_ icon: String, _ title: String, _ subtitle: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundColor(Theme.accent).frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(Theme.text)
-                Text(subtitle).font(.system(size: 12.5)).foregroundColor(Theme.muted)
-            }
-            Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 12)).foregroundColor(Theme.muted)
-        }.padding(14)
-    }
-}
-
 
 struct InboxView: View {
     @State private var items: [JSON] = []

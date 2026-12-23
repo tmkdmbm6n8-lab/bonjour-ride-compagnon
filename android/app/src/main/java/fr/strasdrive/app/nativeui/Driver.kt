@@ -412,12 +412,14 @@ class DriverModel {
 @Composable
 fun DriverRootView(model: DriverModel) {
     val tab = remember { mutableIntStateOf(0) }
+    // Invitation de flotte ou document refusé : pastille rouge sur Menu, visible de tous les onglets.
+    LaunchedEffect(Unit) { while (true) { MenuBadge.refresh(); kotlinx.coroutines.delay(60_000) } }
     WebTabHost(
         tabs = listOf(
             WebTab("Accueil", Lucide.Gauge), WebTab("Réserv", Lucide.CalendarDays),
             WebTab("Clients", Lucide.QrCode), WebTab("Trafic", Lucide.Route),
             WebTab("Revenus", Lucide.Wallet), WebTab("Inbox", Lucide.MessagesSquare),
-            WebTab("Menu", Lucide.Menu),
+            WebTab("Menu", Lucide.Menu) { MenuBadge.count },
         ),
         pages = listOf(
             { val n = remember { NavStack() }; NavHost(n) { DriverHomeView(model) } },
@@ -795,16 +797,15 @@ fun DriverMenuView() {
     var titleTaps by remember { mutableIntStateOf(0) }
     var lastTitleTap by remember { mutableLongStateOf(0L) }
     var logsOpen by remember { mutableStateOf(false) }
-    var fleetRole by remember { mutableStateOf("") }
-    // Relu à chaque retour sur le menu, puis toutes les 20 s.
+    var papers by remember { mutableStateOf("") }
+    // Relu à chaque retour sur le menu.
     LaunchedEffect(nav.entries.isEmpty()) {
-        while (nav.entries.isEmpty()) {
-            try { fleetRole = FleetAPI.fleet("view").s("role") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
-            kotlinx.coroutines.delay(20_000)
-        }
+        if (nav.entries.isNotEmpty()) return@LaunchedEffect
+        MenuBadge.refresh()
+        try { papers = NativeAPI.call("GET", "/drivers/me/documents").o("page").s("summary") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
     var vehicle by remember { mutableStateOf<Json?>(null) }
-    LaunchedEffect(Unit) { vehicle = try { NativeAPI.call("GET", "/drivers/me").o("driver").o("vehicle") } catch (_: Exception) { null } }
+    LaunchedEffect(nav.entries.isEmpty()) { if (nav.entries.isEmpty()) vehicle = try { NativeAPI.call("GET", "/drivers/me").o("driver").o("vehicle") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { vehicle } }
     val tileGold = rgb(0xFFFFFF); val grey = rgb(0xA4A9B4)
 
     Column(
@@ -815,7 +816,7 @@ fun DriverMenuView() {
         // Carte chauffeur (.drv-hero-card) : ouvre le profil et les distinctions.
         Row(
             Modifier.fillMaxWidth().heightIn(min = 94.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416, 0.7f))
-                .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { RatingsView() } }.padding(horizontal = 16.dp, vertical = 16.dp),
+                .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { DriverProfileView() } }.padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Avatar(Session.name, Session.user.s("avatar"), 56)
@@ -843,13 +844,17 @@ fun DriverMenuView() {
         }
         GoldButton("Passer en mode Passager", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(false) }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Le bouton flotte n'existe que pour un chauffeur invité ou déjà membre.
-            if (fleetRole == "invited") MenuCard(Lucide.Mail, "Vous avez reçu une invitation de flotte", "Appuyez pour rejoindre ou refuser", highlighted = true) { nav.push { FleetMemberView() } }
             MenuCard(Lucide.Crown, "StrasDrive Gold", "Gérer mon abonnement") { nav.push { GoldView() } }
-            MenuCard(Lucide.CreditCard, "Portefeuille & Virements", "Solde et retraits automatiques") { nav.push { WalletView() } }
-            MenuCard(Lucide.SlidersHorizontal, "Préférences de course", "Espèces, note min, GPS") { nav.push { DriverPrefsView() } }
-            MenuCard(Lucide.Car, "Véhicule & Documents", "Agrément et assurance") { nav.push { DocumentsView() } }
-            if (fleetRole == "driver") MenuCard(Lucide.Users, "Gérer la flotte", "Véhicules, documents et gérant") { nav.push { FleetMemberView() } }
+            MenuCard(Lucide.CreditCard, "Portefeuille & Virements", "Solde et retraits automatiques") { nav.push { PayoutsView() } }
+            MenuCard(Lucide.SlidersHorizontal, "Préférences de course", "Espèces, note minimum") { nav.push { DriverPrefsView() } }
+            // La ligne Flotte n'existe que pour un chauffeur invité ou déjà membre.
+            val role = MenuBadge.role
+            if (role == "invited" || role == "driver") MenuCard(Lucide.Users, "Flotte", if (role == "invited") "${MenuBadge.name} vous invite" else "Véhicules, documents et gérant", count = MenuBadge.count) { nav.push { FleetMemberView() } }
+            if (role != "driver") {
+                val car = "${vehicle?.s("make").orEmpty()} ${vehicle?.s("model").orEmpty()}".trim()
+                MenuCard(Lucide.Car, "Véhicules", car.ifEmpty { "Votre voiture" }) { nav.push { VehiclesView() } }
+                MenuCard(Lucide.FileCheck, "Documents", papers.ifEmpty { "Vos papiers et leurs dates" }) { nav.push { DriverDocumentsView() } }
+            }
             MenuCard(Lucide.CircleHelp, "Assistance StrasDrive", "Questions fréquentes et messages") { nav.push { DriverSupportView() } }
             MenuCard(Lucide.ShieldCheck, "Sécurité & Charte", "Urgences, conseils et règles VTC") { nav.push { SafetyView() } }
         }

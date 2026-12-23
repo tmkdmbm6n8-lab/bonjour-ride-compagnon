@@ -1,4 +1,6 @@
 import SwiftUI
+import AuthenticationServices
+import CryptoKit
 
 struct AuthRootView: View {
     @State private var showSignup = false
@@ -39,6 +41,12 @@ struct LoginView: View {
                     .font(.system(size: 38, weight: .bold)).foregroundColor(Theme.accent)
                 Text("Votre chauffeur à Strasbourg")
                     .foregroundColor(Theme.muted).padding(.bottom, 12)
+                SocialLogin()
+                HStack(spacing: 12) {
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                    Text("ou avec e-mail").font(.system(size: 13)).foregroundColor(Theme.muted).fixedSize()
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                }
                 Group {
                     Field(title: "Adresse e-mail", text: $email, keyboard: .emailAddress)
                     Field(title: "Mot de passe", text: $password, secure: true)
@@ -99,6 +107,7 @@ struct SignupView: View {
                     }
                 }
             } else {
+                SocialLogin()
                 HStack(spacing: 10) {
                     roleButton("Voyager", selected: !driver) { driver = false }
                     roleButton("Conduire", selected: driver) { driver = true }
@@ -182,5 +191,96 @@ struct RecoverView: View {
                 .buttonStyle(GoldButtonStyle()).disabled(loading || email.isEmpty)
             }
         }
+    }
+}
+
+// MARK: - Google et Apple
+
+/// Fenêtre de connexion d'Apple par-dessus l'app : Google refuse de se connecter dans une page intégrée ordinaire.
+@MainActor final class SocialAuth: NSObject, ASWebAuthenticationPresentationContextProviding {
+    static let shared = SocialAuth()
+    private static let scheme = "fr.strasdrive.app"
+    private var running: ASWebAuthenticationSession?
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? ASPresentationAnchor()
+    }
+
+    private static func base64(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    /// Code du site et secret de l'app ; nil si la personne a fermé la fenêtre.
+    func start(_ provider: String) async throws -> (code: String, verifier: String)? {
+        let verifier = Self.base64(SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
+        let challenge = Self.base64(Data(SHA256.hash(data: Data(verifier.utf8))))
+        guard let url = URL(string: "https://strasdrive.fr/app-login?provider=\(provider)&challenge=\(challenge)") else { return nil }
+        let back: URL? = try await withCheckedThrowingContinuation { next in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: Self.scheme) { link, error in
+                if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin { next.resume(returning: nil) }
+                else if let error = error { next.resume(throwing: error) }
+                else { next.resume(returning: link) }
+            }
+            session.presentationContextProvider = self
+            running = session
+            if !session.start() { session.cancel() }
+        }
+        running = nil
+        guard let link = back else { return nil }
+        guard let code = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value else {
+            throw NativeError(message: "Connexion impossible, réessayez.")
+        }
+        return (code, verifier)
+    }
+}
+
+/// « Continuer avec Google » et « Continuer avec Apple ». Un nouveau compte est créé tout seul.
+struct SocialLogin: View {
+    @EnvironmentObject var session: Session
+    @State private var busy = ""
+    @State private var error = ""
+    var body: some View {
+        VStack(spacing: 12) {
+            button("google", "Continuer avec Google", white: false) { GoogleMark().frame(width: 19, height: 19) }
+            button("apple", "Continuer avec Apple", white: true) { Image(systemName: "applelogo").font(.system(size: 18)).foregroundColor(.black) }
+            ErrorText(message: error)
+        }.disabled(!busy.isEmpty)
+    }
+    private func button<Mark: View>(_ provider: String, _ title: String, white: Bool, @ViewBuilder mark: () -> Mark) -> some View {
+        let icon = mark()
+        return Button { go(provider) } label: {
+            HStack(spacing: 11) {
+                if busy == provider { ProgressView().tint(white ? .black : .white) } else { icon; Text(title).font(.system(size: 16, weight: .semibold)).foregroundColor(white ? .black : .white) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 50).background(Capsule().fill(white ? Color.white : Theme.raised)).overlay(Capsule().stroke(white ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
+        }.buttonStyle(TapStyle())
+    }
+    private func go(_ provider: String) {
+        busy = provider; error = ""
+        Task {
+            do { if let result = try await SocialAuth.shared.start(provider) { try await session.login(code: result.code, verifier: result.verifier) } }
+            catch { self.error = error.localizedDescription }
+            busy = ""
+        }
+    }
+}
+
+/// Le G de Google, en quatre couleurs.
+private struct GoogleMark: View {
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height), line = side * 0.2
+            ZStack {
+                arc(-45, -160, Color(sd: 0xEA4335), side, line)
+                arc(-160, -210, Color(sd: 0xFBBC05), side, line)
+                arc(-210, -315, Color(sd: 0x34A853), side, line)
+                arc(-315, -360, Color(sd: 0x4285F4), side, line)
+                Rectangle().fill(Color(sd: 0x4285F4)).frame(width: side * 0.5, height: line).position(x: side * 0.75, y: side * 0.5)
+            }
+        }
+    }
+    private func arc(_ from: Double, _ to: Double, _ color: Color, _ side: CGFloat, _ line: CGFloat) -> some View {
+        Path { $0.addArc(center: CGPoint(x: side / 2, y: side / 2), radius: (side - line) / 2, startAngle: .degrees(from), endAngle: .degrees(to), clockwise: true) }.stroke(color, lineWidth: line)
     }
 }

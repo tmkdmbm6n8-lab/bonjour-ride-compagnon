@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -681,12 +683,16 @@ fun FleetMemberView() {
     var target by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf<Json?>(null) }
+    var papers by remember { mutableStateOf<Json?>(null) }
+    val nav = LocalNav.current
     LaunchedEffect(Unit) {
         while (true) {
             try {
                 val latest = FleetAPI.fleet("view")
                 if (!busy) fleet = latest
-                if (latest.s("role") == "driver") { val details = FleetAPI.fleet("member"); if (sending.isEmpty()) member = details }
+                if (latest.s("role") == "driver") { val details = FleetAPI.fleet("member"); if (sending.isEmpty()) member = details
+                    try { papers = NativeAPI.call("GET", "/drivers/me/documents").o("page") } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { if (fleet == null) error = e.userMessage() }
             delay(15_000)
         }
@@ -698,6 +704,7 @@ fun FleetMemberView() {
             try {
                 fleet = FleetAPI.fleet(action, payload)
                 if (action == "accept") member = FleetAPI.fleet("member")
+                MenuBadge.refresh()
             } catch (e: Exception) { error = e.userMessage() }
             busy = false
         }
@@ -716,7 +723,7 @@ fun FleetMemberView() {
                     val ext = mapOf("application/pdf" to "pdf", "image/png" to "png", "image/webp" to "webp", "image/heic" to "heic", "image/jpeg" to "jpg")[mime] ?: throw NativeError("Choisissez un PDF ou une photo.")
                     val file = "$user/flotte-$type-${System.currentTimeMillis()}.$ext"
                     StorageUpload.put("driver-documents", file, data, mime); path = file
-                    member = FleetAPI.fleet("doc_send", json("type" to type, "path" to path))
+                    member = FleetAPI.fleet("doc_send", json("type" to type, "path" to path)); open = null; MenuBadge.refresh()
                 } catch (e: Exception) {
                     error = e.userMessage()
                     if (path.isNotEmpty()) StorageUpload.remove("driver-documents", path)
@@ -726,78 +733,94 @@ fun FleetMemberView() {
         }
     }
     val role = fleet?.s("role").orEmpty()
-    Screen(if (role == "driver") "Gérer la flotte" else if (role == "invited") "Invitation de flotte" else "Flotte") {
-        ErrorText(error)
+    fun initials(name: String) = name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase()
+    @Composable
+    fun face(name: String, size: Int) = Box(Modifier.size(size.dp).clip(CircleShape).background(rgb(0x2B3F4E)), contentAlignment = Alignment.Center) { Text(initials(name), style = txt(size * 0.33f, FontWeight.Bold)) }
+    fun photo(v: Json) = if (v.s("status") == "approved") v.strings("photos").firstOrNull().orEmpty() else ""
+    Screen(if (role == "invited") "Invitation" else "Flotte") {
+        if (open == null) ErrorText(error)
         val f = fleet
         if (f == null) { if (error.isEmpty()) Loading() } else when (role) {
-            "invited" -> SdCard {
-                Text("${f.s("name", "Une flotte")} vous invite à la rejoindre", style = txt(20f, FontWeight.Bold)); Gap(8)
-                Note("Vous pourrez utiliser ses véhicules. Le gérant verra vos courses, et votre position quand vous êtes en ligne. Vous pourrez partir quand vous voulez."); Gap(12)
-                GoldButton("Rejoindre la flotte", loading = busy) { act("accept") }; Gap(8)
-                GoldButton("Refuser", filled = false, enabled = !busy) { act("decline") }
+            "invited" -> {
+                Column(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    face(f.s("name"), 84)
+                    Text("${f.s("name", "Une flotte")}\nvous invite", style = txt(24f, FontWeight.Bold), textAlign = TextAlign.Center)
+                }
+                RpBox {
+                    val points = listOf(Triple(Lucide.Car, "Vous roulez avec ses véhicules", ""), Triple(Lucide.MapPin, "Le gérant voit votre position", "Quand vous êtes en ligne"), Triple(Lucide.Route, "Il voit aussi vos courses", ""), Triple(Lucide.LogOut, "Vous partez quand vous voulez", ""))
+                    points.forEachIndexed { i, (icon, title, text) ->
+                        if (i > 0) RpLine()
+                        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)); RpText(title, text, Modifier.weight(1f)) }
+                    }
+                }
+                RpButton("Rejoindre la flotte", busy = busy) { act("accept") }
+                RpButton("Refuser", white = false, enabled = !busy) { act("decline") }
             }
             "driver" -> {
                 val manager = member.o("manager")
-                SdCard {
-                    Text(f.s("name"), style = txt(20f, FontWeight.Bold))
-                    if (manager.s("name").isNotEmpty()) Note("Gérant : ${manager.s("name")}")
-                    Gap(12)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (manager.s("phone").isNotEmpty()) GoldButton("Appeler", Modifier.weight(1f), filled = false, icon = Lucide.Phone) { Browser.dial(manager.s("phone")) }
-                        if (manager.s("email").isNotEmpty()) GoldButton("E-mail", Modifier.weight(1f), filled = false, icon = Lucide.Mail) {
+                RpBox {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        face(manager.s("name").ifEmpty { f.s("name") }, 44)
+                        RpText(f.s("name"), if (manager.s("name").isEmpty()) "" else "Gérant : ${manager.s("name")}", Modifier.weight(1f))
+                        if (manager.s("phone").isNotEmpty()) RpRound(Lucide.Phone, "Appeler le gérant") { Browser.dial(manager.s("phone")) }
+                        if (manager.s("email").isNotEmpty()) RpRound(Lucide.Mail, "Écrire au gérant") {
                             try { Host.activity?.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, Uri.parse("mailto:${manager.s("email")}"))) } catch (_: Exception) { }
                         }
                     }
                 }
                 val me = f.s("me"); val mine = f.a("vehicles").firstOrNull { it.s("driver") == me }; val others = f.a("vehicles").filter { it.s("driver") != me }
-                Heading("Mon véhicule")
-                if (mine != null) MemberVehicle(mine, "Votre véhicule", Theme.ok) {
-                    GoldButton("Libérer le véhicule", filled = false, enabled = !busy) { act("release", json("id" to mine.s("id"), "driver" to me)) }
-                } else Note(if (others.isEmpty()) "Aucun véhicule enregistré par le gérant." else "Choisissez un véhicule disponible ci-dessous.")
-                if (others.isNotEmpty()) {
-                    Heading(if (mine == null) "Véhicules de la flotte" else "Changer de véhicule")
-                    for (v in others) key(v.s("id")) {
-                        val free = !v.b("taken") && usable(v)
-                        MemberVehicle(v, if (v.b("taken")) "Occupé" else if (free) "Disponible" else "En vérification", if (free) Theme.ok else Theme.muted) {
-                            if (free) GoldButton(if (mine == null) "Choisir" else "Prendre celui-ci", enabled = !busy) { act(if (mine == null) "claim" else "switch", json("id" to v.s("id"))) }
-                        }
+                if (mine != null) DrivenCar(photo(mine), mine.o("specs").s("color")) {
+                    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) { Text(mine.s("model").ifEmpty { mine.s("plate") }, style = txt(20f, FontWeight.Bold), maxLines = 1); Text(plateText(mine.s("plate")), style = txt(13f, color = Theme.muted)) }
+                        RpSmall("Libérer", enabled = !busy) { act("release", json("id" to mine.s("id"), "driver" to me)) }
                     }
-                }
+                } else RpNote(if (others.isNotEmpty()) "Prenez un véhicule en bas de la page." else "Le gérant n’a pas encore ajouté de véhicule.")
                 val documents = member.a("documents")
                 if (documents.isNotEmpty()) {
-                    Heading("Documents pour le gérant")
-                    Note("PDF ou photo, 10 Mo maximum. Seul votre gérant les voit.")
-                    for (d in documents) SdCard {
-                        val (label, color) = docState(d.s("status")); val todo = d.s("status") in listOf("missing", "refused")
-                        Row(verticalAlignment = Alignment.CenterVertically) { Text(d.s("label"), style = txt(16f, FontWeight.SemiBold), modifier = Modifier.weight(1f)); Pill(label, color) }
-                        if (d.s("reason").isNotEmpty()) Text(d.s("reason"), style = txt(14f, color = Theme.danger))
-                        Gap(10)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (d.s("url").isNotEmpty()) GoldButton("Voir", Modifier.weight(1f), filled = false) { Browser.open(d.s("url")) }
-                            GoldButton(if (d.s("status") == "missing") "Envoyer" else "Remplacer", Modifier.weight(1f), filled = todo, loading = sending == d.s("type"), enabled = sending.isEmpty()) {
-                                target = d.s("type"); picker.launch(arrayOf("application/pdf", "image/*"))
+                    RpTitle("Documents")
+                    RpBox {
+                        for (d in documents) key(d.s("type")) {
+                            val (text, dot) = when (d.s("status")) { "approved" -> "Validé" to "ok"; "pending" -> "En vérification" to "wait"; "refused" -> "Refusé" to "bad"; else -> "Ajouter" to null }
+                            DpLink(if (d.s("type") == "other" && d.s("status") == "missing") Lucide.Plus else documentIcon(d.s("type")), memberDocName(d), if (sending == d.s("type")) "Envoi…" else text, if (dot == "bad") Theme.danger else Theme.muted, dot) { error = ""; open = d }
+                            RpLine()
+                        }
+                        val todo = papers?.a("todo").orEmpty(); val summary = papers?.s("summary").orEmpty()
+                        DpLink(DriverIcons.Folder, "Documents StrasDrive", summary, dot = if (papers == null) null else if (todo.any { it.s("tone") == "bad" }) "bad" else if (todo.isNotEmpty()) "warn" else if (summary == "À jour") "ok" else "wait") { nav.push { DriverDocumentsView() } }
+                    }
+                }
+                if (others.isNotEmpty()) {
+                    RpTitle(if (mine != null) "Changer de véhicule" else "Prendre un véhicule")
+                    RpBox {
+                        others.forEachIndexed { i, v ->
+                            if (i > 0) RpLine()
+                            val free = !v.b("taken") && usable(v)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                                CarPicture(photo(v), v.o("specs").s("color"), small = true)
+                                RpText(v.s("model").ifEmpty { v.s("plate") }, plateText(v.s("plate")), Modifier.weight(1f))
+                                if (free) RpSmall("Prendre", white = true, enabled = !busy) { act(if (mine != null) "switch" else "claim", json("id" to v.s("id"))) }
+                                else Text(if (v.b("taken")) "Occupé" else "En vérification", style = txt(13.5f, color = Theme.muted))
                             }
                         }
                     }
                 }
-                GoldButton("Quitter la flotte", filled = false, danger = true, enabled = !busy) { leaving = true }
+                Text("Quitter la flotte", style = txt(15.5f, FontWeight.Bold, Theme.danger), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) { leaving = true }.padding(vertical = 12.dp))
             }
-            else -> Note("Vous ne faites partie d’aucune flotte. Un gérant peut vous inviter avec votre adresse e-mail chauffeur.")
+            else -> RpNote("Vous ne faites partie d’aucune flotte. Un gérant peut vous inviter avec votre adresse e-mail chauffeur.")
+        }
+    }
+    open?.let { d ->
+        RpSheet(memberDocName(d), { open = null }) {
+            if (d.s("reason").isNotEmpty()) Text("Refusé : ${d.s("reason")}", style = txt(14.5f, color = Theme.danger))
+            if (d.s("url").isNotEmpty()) RpButton("Voir le document", white = false) { Browser.open(d.s("url")) }
+            RpButton(if (d.s("status") == "missing") "Choisir une photo ou un PDF" else "Remplacer", busy = sending.isNotEmpty()) { target = d.s("type"); picker.launch(arrayOf("application/pdf", "image/*")) }
+            ErrorText(error)
+            DpNote("Seul votre gérant voit ce document.")
         }
     }
     if (leaving) ConfirmDialog("Quitter la flotte ?", "Votre véhicule sera libéré et vos documents remis au gérant seront supprimés.", "Quitter", onConfirm = { act("leave") }, onDismiss = { leaving = false })
 }
 
-@Composable
-private fun MemberVehicle(v: Json, state: String, color: Color, action: @Composable () -> Unit) = SdCard {
-    VehiclePhotos(v); Gap(8)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(v.s("model").ifEmpty { v.s("plate") }, style = txt(16f, FontWeight.SemiBold)); Note(v.s("plate")) }
-        Pill(state, color)
-    }
-    Gap(10)
-    action()
-}
+private fun memberDocName(d: Json) = when (d.s("type")) { "driving_license" -> "Permis de conduire"; "vtc_card" -> "Carte VTC"; else -> d.s("label") }
 
 /** Côté gérant : documents remis par un chauffeur, à valider ou refuser. */
 @Composable

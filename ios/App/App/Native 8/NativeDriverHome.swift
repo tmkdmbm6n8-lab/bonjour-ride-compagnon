@@ -11,6 +11,8 @@ struct MapPane: UIViewRepresentable {
     var follow: Bool = true
     var online: Bool = false
     var isClient: Bool = true
+    /// Ligne blanche vers la destination du Mode Destination.
+    var route: [CLLocationCoordinate2D] = []
     @ObservedObject var location = NativeLocation.shared
 
     func makeUIView(context: Context) -> MapView {
@@ -33,6 +35,8 @@ struct MapPane: UIViewRepresentable {
         }
 
         map.location.options.puckBearingEnabled = true
+        context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
+        context.coordinator.lines?.lineCap = .round
         context.coordinator.manager = map.annotations.makePointAnnotationManager()
         Self.applyPuck(map, online: online, isClient: isClient)
         context.coordinator.online = online
@@ -51,6 +55,7 @@ struct MapPane: UIViewRepresentable {
 
     func updateUIView(_ map: MapView, context: Context) {
         let c = context.coordinator
+        c.draw(route, from: location.last?.coordinate)
         if c.online != online {
             Self.applyPuck(map, online: online, isClient: isClient); c.online = online
             if !online { c.stopFollow() }
@@ -93,6 +98,18 @@ struct MapPane: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var manager: PointAnnotationManager?
+        var lines: PolylineAnnotationManager?
+        private var smooth: [CLLocationCoordinate2D] = []
+        private var routeKey = ""
+        private var drawnAt = Date.distantPast
+
+        func draw(_ route: [CLLocationCoordinate2D], from here: CLLocationCoordinate2D?) {
+            let key = route.isEmpty ? "" : "\(route.count)|\(route[route.count - 1].latitude)"
+            if key != routeKey { routeKey = key; smooth = RouteInk.rounded(route); drawnAt = .distantPast; if key.isEmpty { lines?.annotations = [] } }
+            guard !smooth.isEmpty, Date().timeIntervalSince(drawnAt) > 1 else { return }
+            drawnAt = Date()
+            lines?.annotations = RouteInk.lines(here.map { RouteInk.ahead(smooth, from: $0) } ?? smooth, width: 4.5)
+        }
         var centered = false
         var pinKey = ""
         var online = false
@@ -309,7 +326,6 @@ enum MapMark {
 private let modalBg = Color(sd: 0x141416)
 private let modalField = Color(sd: 0x1A1A1D)
 private let modalLabel = Color(sd: 0xA4A9B4)
-private let ringLine = Color(sd: 0xFFFFFF)
 
 private struct ModalHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
@@ -325,7 +341,7 @@ struct WebModal<Content: View>: View {
         self.title = title; self.onClose = onClose; self.content = content()
     }
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             Color.black.opacity(0.62).ignoresSafeArea().onTapGesture(perform: onClose)
             VStack(spacing: 0) {
                 HStack {
@@ -343,8 +359,8 @@ struct WebModal<Content: View>: View {
             }
             .background(modalBg)
             .clipShape(RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26).stroke(ringLine.opacity(0.28), lineWidth: 1.2))
-            .padding(.horizontal, 14)
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            .padding(.horizontal, 8).padding(.bottom, 8)
         }
     }
 }
@@ -376,7 +392,7 @@ struct FeedbackModal: View {
 
     var body: some View {
         WebModal(title: kind == "idea" ? "Vos idées" : "Signaler un problème", onClose: onClose) {
-            Text(kind == "idea" ? "Votre idée" : "Décrivez le problème").font(.system(size: 20, weight: .semibold)).foregroundColor(modalLabel)
+            Text(kind == "idea" ? "Dites-nous ce qui rendrait StrasDrive meilleur." : "Expliquez ce qui ne va pas, en quelques mots.").font(.system(size: 14.5)).foregroundColor(modalLabel)
             TextEditor(text: $message)
                 .frame(height: 150).padding(8).foregroundColor(.white)
                 .background(modalField).clipShape(RoundedRectangle(cornerRadius: 18))
@@ -418,7 +434,7 @@ struct FaqModal: View {
     let onSupport: () -> Void
 
     var body: some View {
-        WebModal(title: "Assistance & FAQ", onClose: onClose) {
+        WebModal(title: "Questions fréquentes", onClose: onClose) {
             ForEach(Array(driverFaq.enumerated()), id: \.offset) { _, item in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.0).font(.system(size: 15, weight: .bold)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
@@ -469,48 +485,44 @@ struct DestinationModal: View {
     }
 
     var body: some View {
-        WebModal(title: "Mode Destination", onClose: onClose) {
+        WebModal(title: isActive ? "Mode Destination" : "Où allez-vous ?", onClose: onClose) {
             if status == nil {
-                Text(error.isEmpty ? "Chargement des activations…" : error).foregroundColor(error.isEmpty ? modalLabel : Theme.danger)
+                Text(error.isEmpty ? "Chargement…" : error).foregroundColor(error.isEmpty ? modalLabel : Theme.danger)
+                if !error.isEmpty { RPButton(title: "Réessayer", white: false) { error = ""; load() } }
+            } else if isActive {
+                RPText(title: "Vers \(Self.label(status?.o("target").s("address") ?? "", user: session.user.s("id")).0)", detail: status?.o("target").s("address") ?? "")
+                RPButton(title: "Arrêter", white: false, busy: busy) { change("deactivate") }
             } else {
-                Text("\(remaining) / 2 activations restantes aujourd’hui").font(.system(size: 20)).foregroundColor(Color(sd: 0xA4A9B4))
-                HStack(alignment: .top, spacing: 6) {
-                    ForEach(shortcuts, id: \.id) { s in
-                        let selected = s.place != nil && (isActive ? status?.o("target").s("address") : target?.address) == s.place?.address
-                        VStack(spacing: 6) {
-                            Image(systemName: s.icon).font(.system(size: 20)).foregroundColor(selected ? Theme.accent : Color(white: 0.85))
-                                .frame(width: 58, height: 58)
-                                .background(selected ? Theme.accent.opacity(0.12) : Color(sd: 0x1A1A1D))
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.accent : Color.white.opacity(0.12), lineWidth: 1.4))
-                            Text(s.label).font(.system(size: 13.5)).foregroundColor(Color(white: 0.85)).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                        .onTapGesture { use(s) }
-                        .onLongPressGesture(minimumDuration: 0.5) { if s.id == "home" || s.id == "favorite" { editing = s.id; picking = true } }
+                Text(remaining > 0 ? "\(remaining) fois restante\(remaining > 1 ? "s" : "") aujourd’hui" : "Déjà utilisé deux fois aujourd’hui").font(.system(size: 14)).foregroundColor(modalLabel)
+                Button { editing = nil; picking = true } label: {
+                    HStack(spacing: 11) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundColor(modalLabel)
+                        Text(custom ?? "Une autre adresse").font(.system(size: 16)).foregroundColor(custom == nil ? modalLabel : .white).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }.padding(.horizontal, 16).frame(minHeight: 50).background(Capsule().fill(modalField)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+                }.buttonStyle(TapStyle())
+                VStack(spacing: 0) {
+                    ForEach(Array(shortcuts.enumerated()), id: \.offset) { index, s in
+                        let on = s.place != nil && target?.address == s.place?.address
+                        if index > 0 { RPLine() }
+                        HStack(spacing: 10) {
+                            Button { use(s) } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: s.icon).font(.system(size: 17)).foregroundColor(on ? .black : .white).frame(width: 44, height: 44).background(Circle().fill(on ? Color.white : Color(sd: 0x242428)))
+                                    RPText(title: s.label, detail: s.place?.address ?? "Ajouter une adresse")
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(TapStyle())
+                            if s.id == "home" || s.id == "favorite" {
+                                Button { editing = s.id; picking = true } label: { Image(systemName: "pencil").font(.system(size: 16)).foregroundColor(modalLabel).frame(width: 40, height: 44) }.buttonStyle(TapStyle()).accessibilityLabel("Modifier \(s.label)")
+                            }
+                            if on { Image(systemName: "checkmark.circle").font(.system(size: 20)).foregroundColor(.white) }
+                        }.frame(minHeight: 64)
                     }
                 }
-                Text("Appui long sur Maison ou Favori pour modifier l’adresse.").font(.system(size: 18)).foregroundColor(Color(sd: 0xA4A9B4))
-                if isActive {
-                    Text("Destination active").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-                    Text(status?.o("target").s("address") ?? "").foregroundColor(modalLabel)
-                    Button { change("deactivate") } label: { Text("Désactiver") }.buttonStyle(ModalPill(outlined: true)).disabled(busy)
-                } else if remaining > 0 {
-                    Button { editing = nil; picking = true } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "pin").foregroundColor(Color(white: 0.6))
-                            Text(target?.address ?? "Rechercher une adresse").font(.system(size: 20)).foregroundColor(target == nil ? Color(white: 0.55) : .white).lineLimit(1)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 18).frame(minHeight: 62).background(modalField)
-                        .clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.14), lineWidth: 1.5))
-                    }
-                    Button { change("activate") } label: { Text("Activer") }
-                        .buttonStyle(ModalPill(enabled: target != nil && !busy)).disabled(target == nil || busy)
-                }
-                if !error.isEmpty { Text(error).foregroundColor(Theme.danger).font(.system(size: 14)) }
+                RPButton(title: target.map { "Activer vers \(Self.label($0.address, user: session.user.s("id")).0)" } ?? "Activer", busy: busy) { change("activate") }
+                    .disabled(target == nil || remaining <= 0).opacity(target == nil || remaining <= 0 ? 0.5 : 1)
             }
+            if status != nil && !error.isEmpty { Text(error).foregroundColor(Theme.danger).font(.system(size: 14)) }
         }
         .sheet(isPresented: $picking) {
             PlaceSearchView(title: editing == nil ? "Ma destination" : "Adresse") { p in
@@ -529,9 +541,21 @@ struct DestinationModal: View {
     private func use(_ s: Shortcut) {
         error = ""
         guard let p = s.place else { editing = s.id; picking = true; return }
-        if isActive { error = "Désactivez d’abord la destination en cours." }
-        else if remaining <= 0 { error = "Vous avez utilisé vos deux activations du jour." }
-        else { target = p }
+        target = p
+    }
+    /// Adresse cherchée à la main, affichée dans le champ.
+    private var custom: String? {
+        guard let t = target, !shortcuts.contains(where: { $0.place?.address == t.address }) else { return nil }
+        return t.address
+    }
+    /// Nom court (Maison, Gare…), icône, et si ce nom remplace l'adresse.
+    static func label(_ address: String, user: String) -> (String, String, Bool) {
+        let fixed = [("Centre-ville", "building.2", "Place Kléber, 67000 Strasbourg"), ("Gare", "tram", "Gare de Strasbourg"), ("Aéroport", "airplane", "Aéroport de Strasbourg · SXB")]
+        for (id, name, icon) in [("home", "Maison", "house"), ("favorite", "Favori", "star")] {
+            if let d = UserDefaults.standard.dictionary(forKey: "strasdrive.destination.\(user).\(id)"), d["address"] as? String == address { return (name, icon, true) }
+        }
+        if let f = fixed.first(where: { $0.2 == address }) { return (f.0, f.1, true) }
+        return (String(address.split(separator: ",").first ?? ""), "pin", false)
     }
 
     private func load() {
@@ -548,8 +572,9 @@ struct DestinationModal: View {
         Task {
             do {
                 status = try await NativeAPI.shared.call("POST", "/drivers/me/destination", body: body)
-                if action == "deactivate" { target = nil }
+                target = nil
                 onChanged()
+                if action == "activate" { onClose() }
             } catch { self.error = error.localizedDescription }
             busy = false
         }
@@ -560,6 +585,9 @@ struct DestinationModal: View {
 
 struct DriverIdleView: View {
     @EnvironmentObject var model: DriverModel
+    @EnvironmentObject var session: Session
+    @State private var destinationLine: [CLLocationCoordinate2D] = []
+    @State private var stopping = false
     @State private var modal: String?
     @State private var showLast = false
     @State private var goldActive = false
@@ -627,10 +655,11 @@ struct DriverIdleView: View {
 
     var body: some View {
         ZStack {
-            MapPane(pins: [], follow: true, online: model.online, isClient: false).ignoresSafeArea()
+            MapPane(pins: [], follow: true, online: model.online, isClient: false, route: destinationActive ? destinationLine : []).ignoresSafeArea()
             VStack(spacing: 0) { topCard; debtBanner; notice; Spacer() }.animation(.easeInOut(duration: 0.25), value: model.error)
             VStack(spacing: 0) {
                 Spacer()
+                if destinationActive { destinationBar }
                 HStack(alignment: .bottom) {
                     VStack(spacing: 14) {
                         round("lightbulb.fill", tint: Color(sd: 0xFFFFFF), ring: Color(sd: 0x78787C)) { modal = "idea" }
@@ -657,6 +686,7 @@ struct DriverIdleView: View {
         .navigationBarHidden(true)
         .sheet(isPresented: $supportOpen) { NavigationView { DriverSupportView(onClose: { supportOpen = false }) }.accentColor(Theme.accent) }
         .onAppear { loadGold(); statusOpen = false }
+        .task(id: destinationKey) { await loadLine() }
         .onChange(of: model.online) { on in
             if on { statusOpen = false; return }
             // Le volet descend entier, puis se referme une fois hors de l'écran.
@@ -673,6 +703,39 @@ struct DriverIdleView: View {
             DestinationModal(onClose: { modal = nil }, onChanged: { model.reloadProfile() })
         } else if modal == "sos" {
             SOSView(onClose: { modal = nil }).transition(.opacity)
+        }
+    }
+
+    private var destinationAddress: String { model.driver.o("destination").o("target").s("address") }
+    private var destinationKey: String { destinationActive ? "\(model.driver.o("destination").o("target").d("lat")),\(model.driver.o("destination").o("target").d("lng"))" : "" }
+
+    private var destinationBar: some View {
+        let label = DestinationModal.label(destinationAddress, user: session.user.s("id"))
+        return HStack(spacing: 13) {
+            Image(systemName: label.1).font(.system(size: 17)).foregroundColor(.black).frame(width: 44, height: 44).background(Circle().fill(Color.white))
+            RPText(title: "Vers \(label.0)", detail: label.2 ? destinationAddress : "")
+            RPSmall(title: "Arrêter") {
+                stopping = true
+                Task {
+                    do { _ = try await NativeAPI.shared.call("POST", "/drivers/me/destination", body: ["action": "deactivate"]) } catch { model.error = error.localizedDescription }
+                    model.reloadProfile(); stopping = false
+                }
+            }.disabled(stopping)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10).background(RoundedRectangle(cornerRadius: 20).fill(Color(sd: 0x141416))).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        .padding(.horizontal, 14).padding(.bottom, 12)
+    }
+
+    /// Itinéraire vers la destination active, demandé une seule fois par destination.
+    private func loadLine() async {
+        destinationLine = []
+        guard destinationActive else { return }
+        var here = NativeLocation.shared.last?.coordinate
+        for _ in 0..<20 where here == nil && !Task.isCancelled { try? await Task.sleep(nanoseconds: 1_000_000_000); here = NativeLocation.shared.last?.coordinate }
+        guard let from = here, !Task.isCancelled, let res = try? await NativeAPI.shared.call("GET", "/drivers/me/destination?from=\(from.latitude),\(from.longitude)"), !Task.isCancelled else { return }
+        destinationLine = ((res["routeGeometry"] as? [Any]) ?? []).compactMap { item in
+            guard let pair = item as? [Any], pair.count >= 2, let lng = (pair[0] as? NSNumber)?.doubleValue, let lat = (pair[1] as? NSNumber)?.doubleValue else { return nil }
+            return CLLocationCoordinate2D(latitude: lat, longitude: lng)
         }
     }
 

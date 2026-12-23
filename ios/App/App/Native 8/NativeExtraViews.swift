@@ -284,127 +284,234 @@ private struct Fold: View {
     }
 }
 
-private struct FoldGroup<Content: View>: View {
-    let title: String
-    let content: Content
-    init(_ title: String, @ViewBuilder _ content: () -> Content) { self.title = title; self.content = content() }
+/// Un point rond : vert valide, orange bientôt fini, rouge à refaire, gris en vérification.
+struct DPDot: View {
+    let tone: String
+    static func color(_ tone: String) -> Color { ["ok": Theme.ok, "warn": Theme.warning, "bad": Theme.danger][tone] ?? Color(sd: 0x6B6E76) }
+    var body: some View { Circle().fill(Self.color(tone)).frame(width: 9, height: 9) }
+}
+
+/// Ligne de réglage : icône, nom, valeur à droite, point, flèche.
+struct DPLink: View {
+    let icon: String, title: String
+    var value = ""
+    var tint: Color = Theme.muted
+    var dot: String? = nil
+    let action: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
-            VStack(spacing: 0) { content }
-                .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
-        }.padding(.top, 8)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white).frame(width: 24)
+                Text(title).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 6)
+                Text(value).font(.system(size: 13.5)).foregroundColor(tint).lineLimit(1)
+                if let dot = dot { DPDot(tone: dot) }
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
+            }.frame(minHeight: 54).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
     }
 }
 
-private struct ThreadPick: Identifiable { let id: String; let thread: JSON? }
+struct DPNote: View {
+    let text: String
+    var body: some View { Text(text).font(.system(size: 13.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true) }
+}
 
-/// « Assistance StrasDrive » : réponses immédiates, puis discussion avec l'équipe, sans passer par l'Inbox.
+private struct DPFolds: View {
+    let items: [(String, String)]
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                if index > 0 { RPLine().padding(.horizontal, 14) }
+                Fold(title: item.0, text: item.1)
+            }
+        }.background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+}
+
+/// Mêmes textes que src/lib/driver-help.js.
+private let driverTopics: [(String, String, [(String, String)])] = [
+    ("Mes gains", "wallet.pass", [
+        ("Quand sont versés mes gains ?", "Chaque lundi, automatiquement et gratuitement, sur votre compte bancaire."),
+        ("Puis-je être payé avant lundi ?", "Oui, à partir de 10 € : Menu, Portefeuille & Virements, « Sans attendre lundi ». Les frais s’affichent avant d’envoyer, et l’équipe valide la demande."),
+        ("Où voir le détail d’une course ?", "Dans Revenus, touchez « Dernière course » : prix, commission et gain de chaque course."),
+    ]),
+    ("Les courses", "point.topleft.down.curvedto.point.bottomright.up", [
+        ("Comment sont attribuées les courses ?", "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Refuser ne vous pénalise jamais. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Si une attribution vous semble injuste, écrivez-nous : une personne la réexamine."),
+        ("Où est ma feuille de route ?", "Dès qu’une course est acceptée et jusqu’à sa fin, touchez le bouton blanc avec un document, à gauche de la carte."),
+        ("À quoi sert le Mode Destination ?", "Deux fois par jour, vous recevez les courses qui vont vers votre maison ou l’endroit choisi. Touchez l’épingle en haut à droite de l’accueil."),
+    ]),
+    ("Les espèces", "banknote", [
+        ("Puis-je refuser les espèces ?", "Oui, à tout moment : touchez le billet en haut à droite de l’accueil, ou Menu, Préférences de course."),
+        ("Comment est prise la commission ?", "Le client vous paie toute la course. La commission est retirée de votre solde, puis reprise sur vos courses payées par carte."),
+    ]),
+    ("Mes documents", "doc.text", [
+        ("Combien de temps prend la vérification ?", "L’équipe vérifie chaque document à la main. Le point passe du gris au vert dès qu’il est validé."),
+        ("Un document expire, que faire ?", "Il remonte dans « À faire » en haut de la page Documents, un mois avant la date. Touchez « Renouveler » et envoyez le nouveau."),
+        ("Je change de voiture, que faire ?", "Menu, Véhicules, « Ajouter un véhicule ». Vous gardez l’actuelle pendant la vérification."),
+    ]),
+]
+
+private let twoTiles = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+/// « Assistance » : chercher ou toucher un sujet, sinon écrire à l'équipe.
 struct DriverSupportView: View {
     var onClose: (() -> Void)? = nil
-    @State private var threads: [JSON] = []
-    @State private var error = ""
-    @State private var opened: ThreadPick?
+    @State private var query = ""
+    @State private var topic: Int?
+    @State private var write: TeamNote?
+    @State private var idea = false
 
-    var body: some View {
-        Screen("Assistance", onClose: onClose) {
-            Button { opened = ThreadPick(id: "new", thread: nil) } label: { Label("Écrire à l’équipe", systemImage: "bubble.left.and.bubble.right") }
-                .buttonStyle(GoldButtonStyle())
-            ErrorText(message: error)
-            if !threads.isEmpty {
-                FoldGroup("Vos discussions") {
-                    ForEach(Array(threads.prefix(5).enumerated()), id: \.offset) { index, t in
-                        if index > 0 { Divider().background(Theme.line) }
-                        Button { opened = ThreadPick(id: t.s("id"), thread: t) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(t.s("subject", "Demande")).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                                    Text(t.a("messages").last?.s("text") ?? "").font(.system(size: 13.5)).foregroundColor(Theme.muted).lineLimit(1)
-                                }
-                                Spacer()
-                                Text(webFormatIso(t.s("updatedAt"), "d MMM")).font(.system(size: 12.5)).foregroundColor(Theme.muted)
-                            }.padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
-                        }.buttonStyle(TapStyle())
-                    }
-                }
-            }
-            FoldGroup("Questions fréquentes") {
-                ForEach(Array(driverFaq.enumerated()), id: \.offset) { index, item in
-                    if index > 0 { Divider().background(Theme.line) }
-                    Fold(title: item.0, text: item.1)
-                }
-            }
-        }
-        .task { await load() }
-        .sheet(item: $opened) { pick in
-            WebConversationView(thread: pick.thread) { _ in opened = nil; Task { await load() } }
-        }
+    private func plain(_ text: String) -> String { text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")) }
+    private var found: [(String, String)]? {
+        let words = plain(query).split(separator: " ").map(String.init).filter { $0.count > 1 }
+        guard !words.isEmpty else { return nil }
+        return driverTopics.flatMap { $0.2 }.filter { item in let text = plain(item.0 + " " + item.1); return words.allSatisfy { text.contains($0) } }
     }
 
-    private func load() async {
-        do { threads = try await NativeAPI.shared.call("GET", "/drivers/me/inbox?page=1").a("threads"); error = "" }
-        catch { self.error = error.localizedDescription }
+    var body: some View {
+        ZStack {
+            if let index = topic {
+                Screen(driverTopics[index].0, onClose: { topic = nil }) {
+                    DPFolds(items: driverTopics[index].2)
+                    team
+                }
+            } else {
+                Screen("Assistance", onClose: onClose) {
+                    Text("Comment vous aider ?").font(.system(size: 21, weight: .bold)).foregroundColor(.white)
+                    HStack(spacing: 11) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundColor(Theme.muted)
+                        ZStack(alignment: .leading) {
+                            if query.isEmpty { Text("Chercher une réponse").font(.system(size: 16)).foregroundColor(Theme.muted).allowsHitTesting(false) }
+                            TextField("", text: $query).font(.system(size: 16)).foregroundColor(.white).disableAutocorrection(true)
+                        }
+                    }.padding(.horizontal, 16).frame(minHeight: 50).background(Capsule().fill(Theme.card)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+                    if let found = found {
+                        if found.isEmpty { RPEmpty(text: "Rien trouvé. Écrivez-nous, on vous répond dans Inbox.") } else { DPFolds(items: found) }
+                    } else {
+                        LazyVGrid(columns: twoTiles, spacing: 10) {
+                            ForEach(driverTopics.indices, id: \.self) { i in DPTile(icon: driverTopics[i].1, title: driverTopics[i].0) { topic = i } }
+                        }
+                    }
+                    team
+                }
+            }
+            if idea { FeedbackModal(kind: "idea") { idea = false } }
+        }
+        .sheet(item: $write) { WriteTeam(note: $0) }
+        .navigationBarHidden(true)
+    }
+
+    @ViewBuilder private var team: some View {
+        RPTitle(text: "Pas trouvé ?")
+        RPBox {
+            DPLink(icon: "bubble.left", title: "Écrire à l’équipe") { write = TeamNote(subject: "Autre demande", title: "Écrire à l’équipe") }
+            RPLine()
+            DPLink(icon: "lightbulb", title: "Proposer une idée") { idea = true }
+            RPLine()
+            DPLink(icon: "flag", title: "Signaler un problème") { write = TeamNote(subject: "Problème de GPS ou d’application", title: "Signaler un problème") }
+        }
     }
 }
 
-/// « Sécurité & Charte » : agir vite, savoir quoi faire, connaître les règles.
+/// « Sécurité » : on touche ce qui arrive ; les secours restent à un geste.
 struct SafetyView: View {
-    @State private var sos = false
-    @State private var report = false
+    private struct Page { let title: String; var steps: [(String, String)] = []; var folds: [(String, String)] = []; var text = ""; var report = "Signaler un problème"; var subject = "Course et prise en charge" }
+    @State private var page: Page?
+    @State private var write: TeamNote?
+
+    private static let accident = Page(title: "Accident", steps: [("Arrêtez-vous", "Feux de détresse, tout le monde à l’abri."), ("Un blessé ? Appelez le 112", "Ne le déplacez pas."), ("Remplissez un constat", "Prenez aussi des photos."), ("Prévenez votre assureur", "Puis signalez-nous l’accident.")])
+    private static let angry = Page(title: "Client agressif", text: "Ne répondez pas à la provocation. Arrêtez-vous dans un endroit éclairé et fréquenté, puis demandez-lui de descendre. En cas de menace, sortez du véhicule si vous le pouvez et appelez le 17. Signalez-nous ensuite la course.")
+    private static let lost = Page(title: "Objet oublié", text: "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous ferons le lien avec le client. N’utilisez jamais le téléphone ou les papiers trouvés.", report: "Signaler l’objet", subject: "Objet oublié")
+    private static let tired = Page(title: "Fatigue", text: "Passez hors ligne et faites une pause. Sur un long trajet, arrêtez-vous au moins toutes les 2 heures. Une course refusée ne vous pénalise pas.")
+    private static let habits = Page(title: "Les bons réflexes", folds: [
+        ("Avant la course", "Vérifiez le prénom du client avant qu’il monte. Contrôlez les ceintures, les pneus et la propreté du véhicule. Réglez le GPS à l’arrêt."),
+        ("Pendant la course", "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière, si possible dans un siège adapté à leur taille."),
+        ("Après la course", "Déposez le client dans un endroit sûr, côté trottoir. Regardez la banquette arrière avant de repartir et terminez la course dans l’app."),
+    ])
+    private static let charter = Page(title: "Charte du chauffeur", folds: [
+        ("Respect et accueil", "Aucune discrimination : origine, religion, handicap, genre ou destination. Un chien guide ou d’assistance est toujours accepté. Le numéro et l’adresse d’un client ne servent qu’à la course."),
+        ("Tolérance zéro", "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : votre compte peut être suspendu."),
+        ("Règles VTC", "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Pendant la course, votre feuille de route s'ouvre avec le bouton blanc sur la carte."),
+    ])
 
     var body: some View {
-        Screen("Sécurité & Charte") {
-            Button { call("112") } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: "phone.fill").font(.system(size: 20))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Appeler les secours").font(.system(size: 17, weight: .bold))
-                        Text("112 · gratuit, 24 h/24").font(.system(size: 13.5)).opacity(0.85)
-                    }
-                    Spacer()
-                }.foregroundColor(.white).padding(18).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0xC93A3A)))
-            }.buttonStyle(TapStyle())
-            HStack(spacing: 10) {
-                Button { sos = true } label: { Text("Autres numéros") }.buttonStyle(GoldButtonStyle(filled: false))
-                Button { report = true } label: { Text("Signaler") }.buttonStyle(GoldButtonStyle(filled: false))
-            }
-            FoldGroup("Que faire si…") {
-                Fold(title: "J’ai un accident", text: "1. Arrêtez-vous, allumez les feux de détresse et mettez tout le monde à l’abri.\n2. S’il y a un blessé, appelez le 112 et ne le déplacez pas.\n3. Remplissez un constat et prenez des photos.\n4. Prévenez votre assureur, puis écrivez-nous avec « Signaler ».", icon: "car.side")
-                Divider().background(Theme.line)
-                Fold(title: "Un client est agressif", text: "Ne répondez pas à la provocation. Arrêtez-vous dans un endroit éclairé et fréquenté, puis demandez-lui de descendre. En cas de menace, sortez du véhicule si vous le pouvez et appelez le 17. Signalez-nous ensuite la course.", icon: "exclamationmark.triangle")
-                Divider().background(Theme.line)
-                Fold(title: "Un objet a été oublié", text: "Gardez-le en lieu sûr et signalez-le-nous avec l’heure de la course : nous ferons le lien avec le client. N’utilisez jamais le téléphone ou les papiers trouvés.", icon: "bag")
-                Divider().background(Theme.line)
-                Fold(title: "Je me sens fatigué", text: "Passez hors ligne et faites une pause. Sur un long trajet, arrêtez-vous au moins toutes les 2 heures. Une course refusée ne vous pénalise pas.", icon: "moon")
-            }
-            FoldGroup("Les bons réflexes") {
-                Fold(title: "Avant la course", text: "Vérifiez le prénom du client avant qu’il monte. Contrôlez les ceintures, les pneus et la propreté du véhicule. Réglez le GPS à l’arrêt.", icon: "1.circle")
-                Divider().background(Theme.line)
-                Fold(title: "Pendant la course", text: "Ceinture pour tous, téléphone sur son support, limitations respectées. Les enfants de moins de 10 ans voyagent à l’arrière, si possible dans un siège adapté à leur taille.", icon: "2.circle")
-                Divider().background(Theme.line)
-                Fold(title: "Après la course", text: "Déposez le client dans un endroit sûr, côté trottoir. Regardez la banquette arrière avant de repartir et terminez la course dans l’app.", icon: "3.circle")
-            }
-            FoldGroup("Charte du chauffeur") {
-                Fold(title: "Respect et accueil", text: "Aucune discrimination : origine, religion, handicap, genre ou destination. Un chien guide ou d’assistance est toujours accepté. Le numéro et l’adresse d’un client ne servent qu’à la course.", icon: "person.2")
-                Divider().background(Theme.line)
-                Fold(title: "Tolérance zéro", text: "Alcool, stupéfiants, violence, harcèlement ou prêt de votre compte à une autre personne : votre compte peut être suspendu.", icon: "xmark.shield")
-                Divider().background(Theme.line)
-                Fold(title: "Règles VTC", text: "Réservation obligatoire avant chaque prise en charge : pas de maraude, même si on vous fait signe. Carte professionnelle, macaron, assurance et justificatif de réservation à présenter en cas de contrôle. Pendant la course, votre feuille de route s'ouvre avec le bouton blanc sur la carte.", icon: "doc.text")
-            }
-            Button("Lire les conditions d’utilisation") { AppPage.open("https://strasdrive.fr/terms") }
-                .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.muted).frame(maxWidth: .infinity).padding(.top, 6)
+        ZStack {
+            if let p = page { detail(p) } else { home }
         }
-        .sheet(isPresented: $sos) { SOSView() }
-        .sheet(isPresented: $report) { WebConversationView(thread: nil) { _ in report = false } }
+        .sheet(item: $write) { WriteTeam(note: $0) }
+        .navigationBarHidden(true)
     }
 
-    private func call(_ number: String) { if let u = URL(string: "tel://\(number)") { UIApplication.shared.open(u) } }
+    private var home: some View {
+        Screen("Sécurité") {
+            RPTitle(text: "Que se passe-t-il ?")
+            LazyVGrid(columns: twoTiles, spacing: 10) {
+                DPTile(icon: "car", title: "J’ai un accident") { page = Self.accident }
+                DPTile(icon: "exclamationmark.shield", title: "Un client est agressif") { page = Self.angry }
+                DPTile(icon: "shippingbox", title: "Un objet a été oublié") { page = Self.lost }
+                DPTile(icon: "moon", title: "Je me sens fatigué") { page = Self.tired }
+            }
+            emergency
+            HStack(spacing: 9) { number("15", "SAMU"); number("17", "Police"); number("18", "Pompiers"); number("114", "Par SMS") }
+            RPBox {
+                DPLink(icon: "flag", title: "Signaler un problème") { report(Self.accident) }
+                RPLine()
+                DPLink(icon: "checkmark.circle", title: "Les bons réflexes") { page = Self.habits }
+                RPLine()
+                DPLink(icon: "scalemass", title: "Charte du chauffeur") { page = Self.charter }
+            }
+        }
+    }
+
+    private func detail(_ p: Page) -> some View {
+        Screen(p.title, onClose: { page = nil }) {
+            if !p.steps.isEmpty {
+                RPBox {
+                    ForEach(p.steps.indices, id: \.self) { i in
+                        if i > 0 { RPLine() }
+                        RPStep(mark: "\(i + 1)", title: p.steps[i].0, detail: p.steps[i].1)
+                    }
+                }
+            } else if !p.folds.isEmpty { DPFolds(items: p.folds) }
+            else { RPPanel { Text(p.text).font(.system(size: 15.5)).foregroundColor(.white).lineSpacing(4).fixedSize(horizontal: false, vertical: true) } }
+            if p.folds.isEmpty {
+                emergency
+                RPButton(title: p.report, icon: "flag", white: false) { report(p) }
+            }
+        }
+    }
+
+    private func report(_ p: Page) { write = TeamNote(subject: p.subject, title: p.report) }
+
+    private var emergency: some View {
+        Button { open("tel://112") } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "phone").font(.system(size: 21))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Appeler les secours").font(.system(size: 18, weight: .bold))
+                    Text("112 · gratuit, 24 h/24").font(.system(size: 13.5)).opacity(0.85)
+                }
+                Spacer()
+            }.foregroundColor(.white).padding(18).background(RoundedRectangle(cornerRadius: 20).fill(Color(sd: 0xC93A3A)))
+        }.buttonStyle(TapStyle())
+    }
+    private func number(_ value: String, _ name: String) -> some View {
+        Button { open(value == "114" ? "sms:114" : "tel://\(value)") } label: {
+            VStack(spacing: 2) {
+                Text(value).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                Text(name).font(.system(size: 12.5)).foregroundColor(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
+            }.frame(maxWidth: .infinity, minHeight: 62).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        }.buttonStyle(TapStyle())
+    }
+    private func open(_ link: String) { if let url = URL(string: link) { UIApplication.shared.open(url) } }
 }
 
-// MARK: - Chauffeur : Gold, destination, feuille de route, notes
+// MARK: - Chauffeur : Gold, feuille de route, notes
 
-/// Abonnement Gold géré entièrement ici : état, prix, prochain paiement, carte, factures, résiliation.
+/// Carte de membre Gold, avantages, puis carte bancaire, factures et résiliation.
 struct GoldView: View {
+    @EnvironmentObject var session: Session
     @State private var account: JSON = [:]
     @State private var loading = true
     @State private var busy = false
@@ -412,26 +519,41 @@ struct GoldView: View {
     @State private var info = ""
     @State private var form: PayForm?
     @State private var confirmCancel = false
-    @State private var allInvoices = false
+    @State private var bills = false
+    private static let gold = Color(sd: 0xE5B869)
 
-    private var active: Bool { account.b("gold") }
+    private var ending: Bool { account.b("canceling") && account.b("gold") }
     private var price: String { euro(account.d("monthlyCents", 1999) / 100) }
     private var subscribed: Bool { ["trialing", "active", "past_due"].contains(account.s("status")) }
-
     /// Accès sans abonnement payant : rien à payer ni à résilier.
     private var free: Bool { account.b("included") && !subscribed }
+    private var member: Bool { subscribed || free }
 
     var body: some View {
-        Screen("StrasDrive Gold") {
-            if loading { ProgressView().frame(maxWidth: .infinity) }
+        Screen("Gold") {
+            if loading { ProgressView().tint(.white).frame(maxWidth: .infinity) }
             ErrorText(message: error)
-            if !info.isEmpty { Text(info).font(.system(size: 14.5)).foregroundColor(Theme.ok) }
-            if !account.isEmpty {
-                state
-                if subscribed { payment }
-                if !free { actions }
-                benefits
-                invoices
+            if account.isEmpty {
+                if !loading { RPButton(title: "Réessayer", white: false, busy: busy) { act("refresh") } }
+            } else {
+                card
+                if !info.isEmpty { Text(info).font(.system(size: 14.5)).foregroundColor(Theme.ok) }
+                if member { RPTitle(text: "Vos avantages") }
+                RPBox {
+                    benefit("qrcode", "0 % sur vos clients favoris", "")
+                    if !free { RPLine(); benefit("percent", "5 % sur les autres courses", "Au lieu de 10 %") }
+                    RPLine(); benefit("clock", "45 secondes pour vous seul", "Quand un client favori commande")
+                    RPLine(); benefit("tram", "Gare et aéroport en direct", "Arrivées et départs des trains et avions")
+                }
+                if !member {
+                    RPButton(title: account.b("trialAvailable") ? "Essayer \(account.i("trialDays", 7)) jours gratuits" : "Activer Gold · \(price) par mois", busy: busy) { act("start") }
+                    DPNote(text: account.b("trialAvailable") ? "Sans carte. Ensuite \(price) par mois.\nCommission réduite dès le premier paiement." : "Sans engagement, résiliable ici à tout moment.")
+                }
+                money
+                if subscribed {
+                    if account.b("canceling") { RPButton(title: "Reprendre mon abonnement", busy: busy) { act("resume") } }
+                    else { Button("Résilier") { confirmCancel = true }.font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.danger).frame(maxWidth: .infinity, minHeight: 46).disabled(busy) }
+                }
             }
         }
         .sheet(item: $form) { f in PaySheet(form: f) { card in finish(f, card) } }
@@ -442,125 +564,70 @@ struct GoldView: View {
         .task { await load(["action": "refresh"], quiet: true) }
     }
 
-    private var state: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
+    private var card: some View {
+        ZStack(alignment: .topTrailing) {
+            Image(systemName: "crown").font(.system(size: 170)).foregroundColor(Self.gold.opacity(0.13)).offset(x: 34, y: -22)
+            VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Image(systemName: "crown").font(.system(size: 20)).foregroundColor(.white)
+                    (Text("StrasDrive ").foregroundColor(.white) + Text("Gold").foregroundColor(Self.gold)).font(.system(size: 17, weight: .bold))
                     Spacer()
-                    Text(label).font(.system(size: 13, weight: .bold)).foregroundColor(tint)
-                        .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(tint.opacity(0.14)))
+                    if member { Text(label).font(.system(size: 13, weight: .bold)).foregroundColor(tint).padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(tint.opacity(0.17))) }
+                    else { Image(systemName: "crown").font(.system(size: 20)).foregroundColor(Self.gold) }
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(free ? "Gold" : price).font(.system(size: 34, weight: .bold)).foregroundColor(.white)
-                    if !free { Text("par mois").font(.system(size: 15)).foregroundColor(Theme.muted) }
-                }
-                Text(sentence).font(.system(size: 14.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
+                Spacer(minLength: 50)
+                Text(member ? (session.name.isEmpty ? "Membre Gold" : session.name) : "\(price) par mois").font(.system(size: 22, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
+                if !sentence.isEmpty { Text(sentence).font(.system(size: 14)).foregroundColor(Color(sd: 0xE6DCC6)).padding(.top, 4).fixedSize(horizontal: false, vertical: true) }
+            }.padding(20)
         }
+        .frame(maxWidth: .infinity, minHeight: 200)
+        .background(LinearGradient(colors: [Color(sd: 0x3A2C12), Color(sd: 0x14100A), .black], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x6B5426), lineWidth: 1))
     }
 
     private var label: String {
         if free { return "Actif" }
-        if account.b("canceling") && active { return "Résilié" }
-        switch account.s("status") {
-        case "trialing": return "Essai gratuit"
-        case "active": return "Actif"
-        case "past_due": return "Paiement refusé"
-        default: return "Inactif"
-        }
+        if ending { return "Résilié" }
+        return ["trialing": "Essai gratuit", "active": "Actif", "past_due": "Paiement refusé"][account.s("status")] ?? ""
     }
-    private var tint: Color {
-        if account.s("status") == "past_due" { return Theme.danger }
-        if account.b("canceling") && active { return Theme.warning }
-        return active || free ? Theme.ok : Theme.muted
-    }
+    private var tint: Color { account.s("status") == "past_due" ? Theme.danger : ending ? Theme.warning : Theme.ok }
     private var sentence: String {
-        if free { return "Votre accès Gold est actif." }
-        if account.b("canceling") && active { return "Actif jusqu’au \(day(account.s("endsAt"))), puis plus aucun prélèvement." }
+        if free { return "" }
+        if ending { return "Actif jusqu’au \(day(account.s("endsAt"))), puis plus aucun prélèvement." }
         switch account.s("status") {
         case "trialing": return account.has("renewsAt") ? "Gratuit jusqu’au \(day(account.s("renewsAt"))), puis \(price) par mois." : "Gratuit jusqu’au \(day(account.s("endsAt")))."
-        case "active": return "Prochain paiement de \(price) le \(day(account.s("renewsAt")))."
+        case "active": return "Prochain paiement le \(day(account.s("renewsAt")))"
         case "past_due": return "Votre banque a refusé le dernier paiement. Changez de carte pour garder Gold."
-        default: return "Développez votre clientèle privée et retrouvez vos clients favoris en priorité."
+        default: return "Sans engagement"
         }
-    }
-
-    @ViewBuilder private var benefits: some View {
-        Text(active || free ? "Vos avantages" : "Ce que Gold vous apporte").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(.top, 8)
-        VStack(spacing: 0) {
-            benefit("qrcode", "0 % sur vos clients favoris", account.b("included") ? "Aucune commission quand un client qui vous a mis en favori voyage avec vous." : "Aucune commission quand un client qui vous a mis en favori voyage avec vous, dès le premier paiement.")
-            if !free { benefit("percent", "5 % sur les autres courses", "Au lieu de 10 % sans Gold, dès le premier paiement.") }
-            benefit("clock", "45 secondes rien que pour vous", "La demande d’un client favori vous est proposée à vous seul en premier.")
-            benefit("person.2", "Votre clientèle à vous", "Partagez votre QR code : vos clients favoris vous retrouvent en premier.")
-            benefit("tram", "Trafic en direct", "Arrivées des trains et des avions, pour savoir où aller et quand.")
-            benefit("airplane", "Courses avec retour possible", "Des courses vers la gare ou l’aéroport, au moment des arrivées. Le retour dépend des réservations.")
-        }
-        .padding(.vertical, 6).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
     }
 
     private func benefit(_ icon: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white)
-                .frame(width: 40, height: 40).background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.11)))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
-                Text(text).font(.system(size: 13.5)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }.padding(.horizontal, 14).padding(.vertical, 10)
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white).frame(width: 24)
+            RPText(title: title, detail: member ? "" : text)
+        }.frame(minHeight: 54)
     }
 
-    private var payment: some View {
-        let card = account.o("card")
-        return Card {
-            HStack(spacing: 14) {
-                Image(systemName: "creditcard").font(.system(size: 19)).foregroundColor(Theme.cardBlue)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(card.isEmpty ? "Aucune carte" : RiderCards.label(card)).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-                    Text(card.isEmpty ? "Ajoutez-en une pour continuer après l’essai" : "Expire \(card.i("expMonth"))/\(card.i("expYear"))").font(.system(size: 13)).foregroundColor(Theme.muted)
-                }
-                Spacer()
-                Button(card.isEmpty ? "Ajouter" : "Changer") { act("card") }.font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 9).background(Capsule().fill(Theme.raised)).disabled(busy)
-            }
-        }
-    }
-
-    @ViewBuilder private var actions: some View {
-        if !subscribed {
-            Button { act("start") } label: { if busy { ProgressView() } else { Text(account.b("trialAvailable") ? "Essayer \(account.i("trialDays", 7)) jours gratuits" : "Activer Gold · \(price) par mois") } }
-                .buttonStyle(GoldButtonStyle()).disabled(busy)
-            Text(account.b("trialAvailable") ? "Sans carte. Ensuite \(price) par mois si vous en ajoutez une." : "Sans engagement, résiliable ici à tout moment.").font(.system(size: 13)).foregroundColor(Theme.muted)
-        } else if account.b("canceling") {
-            Button { act("resume") } label: { if busy { ProgressView() } else { Text("Reprendre mon abonnement") } }.buttonStyle(GoldButtonStyle()).disabled(busy)
-        } else {
-            Button { confirmCancel = true } label: { if busy { ProgressView() } else { Text("Résilier") } }.buttonStyle(GoldButtonStyle(filled: false, danger: true)).disabled(busy)
-        }
-    }
-
-    @ViewBuilder private var invoices: some View {
-        let list = account.a("invoices")
-        if !list.isEmpty {
-            Text("Factures").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(.top, 8)
-            VStack(spacing: 0) {
-                ForEach(Array(list.prefix(allInvoices ? 100 : 4).enumerated()), id: \.offset) { index, f in
-                    if index > 0 { Divider().background(Theme.line) }
-                    Button { AppPage.open(f.s("pdf")) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(day(f.s("createdAt"))).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                                Text(f.s("status") == "paid" ? "Payée" : "À payer").font(.system(size: 13)).foregroundColor(f.s("status") == "paid" ? Theme.muted : Theme.danger)
-                            }
-                            Spacer()
-                            Text(euro(f.d("cents") / 100)).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                            Image(systemName: "arrow.down.circle").foregroundColor(Theme.muted)
-                        }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
-                    }.buttonStyle(TapStyle()).disabled(f.s("pdf").isEmpty)
+    @ViewBuilder private var money: some View {
+        let list = account.a("invoices"), card = account.o("card")
+        if subscribed || !list.isEmpty {
+            RPBox {
+                if subscribed { DPLink(icon: "creditcard", title: "Carte", value: card.isEmpty ? "Ajouter" : RiderCards.label(card)) { act("card") }.disabled(busy) }
+                if subscribed && !list.isEmpty { RPLine() }
+                if !list.isEmpty { DPLink(icon: "doc.text", title: "Factures", value: "\(list.count)") { withAnimation { bills.toggle() } } }
+                if bills {
+                    ForEach(Array(list.enumerated()), id: \.offset) { _, f in
+                        RPLine()
+                        Button { AppPage.open(f.s("pdf")) } label: {
+                            HStack(spacing: 12) {
+                                RPText(title: day(f.s("createdAt")), detail: f.s("status") == "paid" ? "Payée" : "À payer", tint: f.s("status") == "paid" ? Theme.muted : Theme.danger)
+                                Text(euro(f.d("cents") / 100)).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                                Image(systemName: "arrow.down.circle").foregroundColor(Theme.muted)
+                            }.frame(minHeight: 58).contentShape(Rectangle())
+                        }.buttonStyle(TapStyle()).disabled(f.s("pdf").isEmpty)
+                    }
                 }
             }
-            .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 1))
-            if list.count > 4 && !allInvoices { Button("Voir toutes les factures") { allInvoices = true }.font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white) }
         }
     }
 
@@ -588,57 +655,6 @@ struct GoldView: View {
             info = res.s("message")
         } catch { self.error = error.localizedDescription }
         busy = false; loading = false
-    }
-}
-
-struct DestinationModeView: View {
-    @State private var status: JSON = [:]
-    @State private var loading = true
-    @State private var error = ""
-    @State private var picking = false
-
-    private var active: Bool { status.b("active") || status.s("status") == "active" }
-
-    var body: some View {
-        Screen("Mode destination") {
-            if loading { ProgressView() }
-            ErrorText(message: error)
-            Card {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(active ? "Mode destination actif" : "Mode destination inactif").font(.system(size: 20, weight: .bold))
-                        .foregroundColor(active ? Theme.ok : .white)
-                    if active, !status.o("target").s("address").isEmpty { Text(status.o("target").s("address")).foregroundColor(Theme.muted) }
-                    Text("Ne recevez que les courses qui vont dans votre direction.").foregroundColor(Theme.muted).font(.system(size: 14))
-                }
-            }
-            if active {
-                Button { send(["action": "deactivate"]) } label: { Text("Désactiver") }
-                    .buttonStyle(GoldButtonStyle(filled: false, danger: true))
-            } else {
-                Button { picking = true } label: { Text("Choisir une destination") }.buttonStyle(GoldButtonStyle())
-            }
-        }
-        .sheet(isPresented: $picking) {
-            PlaceSearchView(title: "Ma destination") { p in
-                send(["action": "activate", "target": ["address": p.address.isEmpty ? p.name : p.address, "lat": p.lat, "lng": p.lng]])
-            }
-        }
-        .onAppear { load() }
-    }
-
-    private func load() {
-        Task {
-            do { status = try await NativeAPI.shared.call("GET", "/drivers/me/destination") }
-            catch { self.error = error.localizedDescription }
-            loading = false
-        }
-    }
-
-    private func send(_ body: JSON) {
-        Task {
-            do { status = try await NativeAPI.shared.call("POST", "/drivers/me/destination", body: body) }
-            catch { self.error = error.localizedDescription }
-        }
     }
 }
 
@@ -800,38 +816,175 @@ private struct WaybillPaper: View {
     }
 }
 
+/// Étoiles blanches, une de plus à chaque niveau ; gris foncé tant que le badge n'est pas obtenu.
+struct StarBadge: View {
+    let threshold: Int
+    var earned = true
+    var size: CGFloat = 92
+    private static let tiers = [50, 100, 500, 1000, 5000, 10000, 50000]
+    private static let sizes: [Double] = [25, 17, 15, 13, 12, 11, 11]
+    private static func at(_ angle: Double, _ r: Double) -> CGPoint {
+        CGPoint(x: 60 + r * cos((angle - 90) * .pi / 180), y: 60 + r * sin((angle - 90) * .pi / 180))
+    }
+    private static func places(_ level: Int) -> [CGPoint] {
+        switch level {
+        case 0: return [CGPoint(x: 60, y: 60)]
+        case 1: return [CGPoint(x: 40, y: 60), CGPoint(x: 80, y: 60)]
+        case 2: return [CGPoint(x: 60, y: 42), CGPoint(x: 41, y: 75), CGPoint(x: 79, y: 75)]
+        case 3: return [CGPoint(x: 60, y: 34), CGPoint(x: 86, y: 60), CGPoint(x: 60, y: 86), CGPoint(x: 34, y: 60)]
+        case 4: return (0..<5).map { at(72 * Double($0), 29) }
+        case 5: return (0..<6).map { at(60 * Double($0), 30) }
+        default: return [CGPoint(x: 60, y: 60)] + (0..<6).map { at(60 * Double($0), 33) }
+        }
+    }
+    private struct Stars: Shape {
+        let level: Int
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            let scale = rect.width / 120, radius = StarBadge.sizes[level]
+            for center in StarBadge.places(level) {
+                for i in 0..<10 {
+                    let p = StarBadge.at(36 * Double(i), i % 2 == 0 ? radius : radius * 0.42)
+                    let point = CGPoint(x: (p.x - 60 + center.x) * scale, y: (p.y - 59 + center.y) * scale)
+                    if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                }
+                path.closeSubpath()
+            }
+            return path
+        }
+    }
+    var body: some View {
+        let level = Self.tiers.firstIndex(of: threshold) ?? 0
+        ZStack {
+            if earned { Stars(level: level).fill(Color.white).blur(radius: size / 24).opacity(0.42) }
+            Stars(level: level).fill(Color.white)
+            Stars(level: level).stroke(Color.white, style: StrokeStyle(lineWidth: size / 75, lineJoin: .round))
+        }.frame(width: size, height: size).opacity(earned ? 1 : 0.22)
+    }
+}
+
+/// Mon profil : badge obtenu en haut à droite, trois chiffres, les sept distinctions.
+struct DriverProfileView: View {
+    @State private var data: JSON = [:]
+    @State private var error = ""
+    @State private var push: String?
+
+    private func number(_ value: Int) -> String {
+        let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "fr_FR")
+        return f.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    var body: some View {
+        let result = data.o("achievements"), badges = result.a("badges"), stars = result.i("count")
+        let current = badges.last { $0.b("earned") }, next = badges.first { !$0.b("earned") }
+        Screen("Mon profil") {
+            ErrorText(message: error)
+            if data.isEmpty { if error.isEmpty { ProgressView().tint(.white).frame(maxWidth: .infinity) } }
+            else {
+                HStack(spacing: 13) {
+                    WebAvatar(name: data.s("name"), url: data.s("avatar"))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(data.s("name")).font(.system(size: 18, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        Text("\(data.o("vehicle").s("make")) \(data.o("vehicle").s("model"))").font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1)
+                        if data.has("memberSince") { Text("Depuis \(webFormatIso(data.s("memberSince"), "MMMM yyyy"))").font(.system(size: 13)).foregroundColor(Theme.muted) }
+                    }
+                    Spacer(minLength: 4)
+                    if let badge = current { StarBadge(threshold: badge.i("threshold")) }
+                    else {
+                        Image(systemName: "rosette").font(.system(size: 26)).foregroundColor(Color(sd: 0x55585F)).frame(width: 88, height: 88)
+                            .overlay(Circle().stroke(Color(sd: 0x3A3A40), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))).accessibilityLabel("Pas encore de badge")
+                    }
+                }
+                RPBox {
+                    HStack(spacing: 0) {
+                        Button { push = "ratings" } label: { figure(data.o("rating").has("average") ? String(format: "%.2f", data.o("rating").d("average")).replacingOccurrences(of: ".", with: ",") : "—", "note") }.buttonStyle(TapStyle())
+                        figure(number(data.i("completedTrips")), "courses")
+                        figure(number(stars), "notes 5 étoiles")
+                    }.padding(.vertical, 14)
+                }
+                RPTitle(text: "Vos distinctions")
+                RPBox {
+                    ForEach(Array(badges.enumerated()), id: \.offset) { index, badge in
+                        let earned = badge.b("earned"), step = badge.i("threshold")
+                        if index > 0 { RPLine() }
+                        HStack(spacing: 13) {
+                            StarBadge(threshold: step, earned: earned, size: 46)
+                            RPText(title: badge.s("name"), detail: "\(number(step)) notes 5 étoiles", titleTint: earned ? .white : Theme.muted)
+                            if step == current?.i("threshold") { Text("Actuel").font(.system(size: 13, weight: .bold)).foregroundColor(.white).padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(Color.white.opacity(0.12))) }
+                            else if earned { Image(systemName: "checkmark.circle").font(.system(size: 18)).foregroundColor(Theme.ok) }
+                            else if step == next?.i("threshold") { Text("\(number(stars)) / \(number(step))").font(.system(size: 14)).foregroundColor(.white) }
+                            else { Image(systemName: "lock").font(.system(size: 15)).foregroundColor(Color(sd: 0x55585F)) }
+                        }.frame(minHeight: 66)
+                    }
+                }
+                DPNote(text: "Une note compte 12 heures après la course.")
+                RPBox { DPLink(icon: "person", title: "Mes informations") { push = "infos" } }
+            }
+        }
+        .background(Group {
+            NavigationLink(destination: RatingsView(), tag: "ratings", selection: $push) { EmptyView() }
+            NavigationLink(destination: ProfileView(), tag: "infos", selection: $push) { EmptyView() }
+        })
+        .task {
+            do { data = try await NativeAPI.shared.call("GET", "/drivers/me/achievements") }
+            catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
+    }
+    private func figure(_ value: String, _ name: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+            Text(name).font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
+        }.frame(maxWidth: .infinity).contentShape(Rectangle())
+    }
+}
+
+/// Mes notes : la note en très grand, puis les avis ; un anneau tant qu'il manque des notes.
 struct RatingsView: View {
     @State private var data: JSON = [:]
-    @State private var loading = true
     @State private var error = ""
 
     var body: some View {
+        let threshold = max(1, data.i("threshold", 50)), count = data.i("count")
         Screen("Mes notes") {
-            if loading { ProgressView() }
             ErrorText(message: error)
-            if data.b("locked") {
-                Card { Text("Vos notes s’affichent après \(data.i("threshold")) courses notées (\(data.i("count")) pour l’instant).").foregroundColor(Theme.muted) }
-            } else if !data.isEmpty {
-                Card {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("★ \(String(format: "%.2f", data.d("average")))").font(.system(size: 34, weight: .bold)).foregroundColor(Theme.accent)
-                        Text("\(data.i("count")) courses notées").foregroundColor(Theme.muted)
+            if data.isEmpty { if error.isEmpty { ProgressView().tint(.white).frame(maxWidth: .infinity) } }
+            else if data.b("locked") {
+                let missing = max(1, threshold - count)
+                VStack(spacing: 0) {
+                    ZStack {
+                        Circle().stroke(Color(sd: 0x2A2A2E), lineWidth: 10)
+                        if count > 0 { Circle().trim(from: 0, to: min(1, CGFloat(count) / CGFloat(threshold))).stroke(Color.white, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                        VStack(spacing: 2) {
+                            Text("\(count)").font(.system(size: 42, weight: .bold)).foregroundColor(.white)
+                            Text("sur \(threshold)").font(.system(size: 14)).foregroundColor(Theme.muted)
+                        }
+                    }.frame(width: 170, height: 170).padding(.top, 60)
+                    Text("Encore \(missing) note\(missing > 1 ? "s" : "")").font(.system(size: 21, weight: .bold)).foregroundColor(.white).padding(.top, 26)
+                    Text("Le détail de vos notes et les avis s’ouvrent à partir de \(threshold) notes.").font(.system(size: 15)).foregroundColor(Theme.muted).multilineTextAlignment(.center).padding(.top, 6).padding(.horizontal, 20)
+                }.frame(maxWidth: .infinity)
+            } else {
+                let five = data.a("distribution").first { $0.i("stars") == 5 }?.i("count") ?? 0
+                VStack(spacing: 4) {
+                    Text(data.has("average") ? String(format: "%.2f", data.d("average")).replacingOccurrences(of: ".", with: ",") : "—").font(.system(size: 74, weight: .bold)).foregroundColor(.white)
+                    Text("★★★★★").font(.system(size: 21)).tracking(6).foregroundColor(.white)
+                    Text("\(count) note\(count > 1 ? "s" : ""), dont \(five) à 5 étoiles").font(.system(size: 15)).foregroundColor(Theme.muted).padding(.top, 4)
+                }.frame(maxWidth: .infinity).padding(.vertical, 10)
+                let comments = data.a("comments")
+                ForEach(Array(comments.enumerated()), id: \.offset) { _, c in
+                    RPBox {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(String(repeating: "★", count: max(1, min(5, c.i("stars", 5))))).font(.system(size: 13)).tracking(3).foregroundColor(.white)
+                            Text(c.s("text", c.s("comment"))).font(.system(size: 15)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                        }.padding(.vertical, 13)
                     }
                 }
-                ForEach(Array(data.a("distribution").enumerated()), id: \.offset) { _, row in
-                    Card { Row(title: "\(row.i("stars")) étoiles", value: "\(row.i("count"))") }
-                }
-                ForEach(Array(data.a("comments").enumerated()), id: \.offset) { _, c in
-                    Card { Text(c.s("comment", c.s("text"))).foregroundColor(Theme.text).font(.system(size: 14)) }
-                }
+                if comments.isEmpty { DPNote(text: "Aucun avis écrit pour le moment.") }
+                DPNote(text: "Avis anonymes, affichés après 12 heures")
             }
         }
-        .onAppear {
-            Task {
-                do { data = try await NativeAPI.shared.call("GET", "/drivers/me/ratings") }
-                catch { self.error = error.localizedDescription }
-                loading = false
-            }
+        .task {
+            do { data = try await NativeAPI.shared.call("GET", "/drivers/me/ratings") }
+            catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
     }
 }

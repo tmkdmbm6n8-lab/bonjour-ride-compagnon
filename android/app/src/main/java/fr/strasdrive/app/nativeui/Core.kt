@@ -338,6 +338,9 @@ object NativeAPI {
         store(res)
     }
 
+    /** Retour de Google ou Apple : le code du site contre une session. */
+    suspend fun appLogin(code: String, verifier: String) = store(raw("POST", "/auth/app-login", json("code" to code, "verifier" to verifier), authorized = false))
+
     suspend fun signup(body: Json): Json = raw("POST", "/auth/signup", body, authorized = false)
 
     suspend fun requestPasswordReset(email: String) {

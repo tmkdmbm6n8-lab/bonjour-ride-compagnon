@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -610,14 +611,40 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
     }
 }
 
+/** Ce que veut dire la distinction du chauffeur. */
+@Composable
+private fun BadgeSheet(name: String, badge: Json, onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().tap(onDismiss), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Theme.card).tap { }.padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.align(Alignment.End)) { CloseCircle(onDismiss) }
+                StarBadge(badge.i("threshold"), size = 110.dp)
+                Text(badge.s("name"), style = txt(21f, FontWeight.Bold), modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+                Text("$name a reçu plus de ${java.text.NumberFormat.getIntegerInstance(java.util.Locale.FRANCE).format(badge.i("threshold"))} notes de 5 étoiles de ses passagers.",
+                    style = txt(15f, color = rgb(0xC9CCD4)), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 24.dp))
+            }
+        }
+    }
+}
+
 @Composable
 private fun DriverRow(driver: Json) {
     val v = driver.o("vehicle")
+    val badge = driver.o("badge").takeIf { it.i("threshold") > 0 }
+    var explain by remember { mutableStateOf(false) }
+    if (explain && badge != null) BadgeSheet(driver.s("name", "Votre chauffeur"), badge) { explain = false }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Avatar(driver.s("name"), driver.s("avatar"), 52)
+        if (badge == null) Avatar(driver.s("name"), driver.s("avatar"), 52)
+        else Box(Modifier.padding(end = 6.dp).tap { explain = true }) {
+            Avatar(driver.s("name"), driver.s("avatar"), 52)
+            Box(Modifier.align(Alignment.BottomEnd).offset(x = 9.dp, y = 7.dp).size(32.dp).clip(CircleShape).background(Color.Black).border(1.dp, frameLine, CircleShape), contentAlignment = Alignment.Center) { StarBadge(badge.i("threshold"), size = 26.dp) }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(driver.s("name", "Chauffeur"), style = txt(17f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("★ ${"%.2f".format(java.util.Locale.FRANCE, driver.d("rating", 5.0))}${if (driver.i("ratingCount") == 0) " · Nouveau" else ""}", style = txt(13f, FontWeight.SemiBold), maxLines = 1)
+            Text("★ ${"%.2f".format(java.util.Locale.FRANCE, driver.d("rating", 5.0))}${if (driver.i("ratingCount") == 0) " · Nouveau" else if (badge != null) " · ${badge.s("name")}" else ""}", style = txt(13f, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             // Plaque : fond blanc, bandes noires.

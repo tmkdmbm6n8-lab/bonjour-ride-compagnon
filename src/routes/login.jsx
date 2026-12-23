@@ -12,6 +12,7 @@ import { User, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
 import { KovaLogo } from "@/components/brand/KovaLogo";
 import LegalFooter from "@/components/shell/LegalFooter";
 import { lovable } from '@/integrations/lovable/index';
+import { pendingAppLogin } from "@/lib/app-login";
 
 async function destination(callback, fallback) {
   if (callback && callback.startsWith("/") && !callback.startsWith("//")) return callback;
@@ -36,6 +37,8 @@ function LoginForm() {
 
   // Redirection automatique dès que l'utilisateur est authentifié (notamment au retour d'Apple ou Google)
   useEffect(() => {
+    // Connexion lancée depuis l’app : elle se termine sur la page qui rend la main à l’app.
+    if (session?.user && pendingAppLogin()) { window.location.replace("/app-login?done=1"); return undefined; }
     if (session?.user) {
       const callbackUrl = searchParams.get("callbackUrl");
       const safeCallback =

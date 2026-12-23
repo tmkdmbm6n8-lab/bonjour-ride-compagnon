@@ -17,8 +17,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -120,15 +119,24 @@ fun WebModal(title: String, onClose: () -> Unit, content: @Composable ColumnScop
     }
 }
 
+/** Fenêtre qui monte du bas de l'écran : idées, signalement, « ? », Mode Destination. */
 @Composable
-private fun ModalPill(title: String, enabled: Boolean = true, outlined: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().height(56.dp).clip(CircleShape)
-            .background(if (outlined) Color.Transparent else if (enabled) Theme.accent else Color(0.06f, 0.06f, 0.06f))
-            .then(if (outlined) Modifier.border(1.2.dp, Color.White.copy(alpha = 0.18f), CircleShape) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(title, style = txt(18f, FontWeight.SemiBold, if (outlined) Color.White else if (enabled) Color.Black else Color.White.copy(alpha = 0.4f))) }
+fun BottomModal(title: String, onClose: () -> Unit, subtitle: String = "", content: @Composable ColumnScope.() -> Unit) {
+    val screenH = LocalConfiguration.current.screenHeightDp
+    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    androidx.activity.compose.BackHandler(enabled = LocalTabActive.current, onBack = onClose)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).blockTouches().tap(onClose).imePadding(), contentAlignment = Alignment.BottomCenter) {
+        Column(Modifier.fillMaxWidth().clip(shape).background(modalBg).border(1.dp, frameLine, shape).tap { }) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = txt(21f, FontWeight.Bold, Color.White))
+                    if (subtitle.isNotEmpty()) Text(subtitle, style = txt(14f, color = Theme.muted))
+                }
+                CloseCircle(onClose)
+            }
+            Column(Modifier.heightIn(max = (screenH * 0.68f).dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        }
+    }
 }
 
 /** « Vos idées » et « Signaler un problème » (POST /drivers/me/feedback). */
@@ -139,17 +147,16 @@ fun FeedbackModal(kind: String, onClose: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var sent by remember { mutableStateOf(false) }
-    WebModal(if (kind == "idea") "Vos idées" else "Signaler un problème", onClose) {
-        Text(if (kind == "idea") "Votre idée" else "Décrivez le problème", style = txt(20f, FontWeight.SemiBold, modalLabel))
+    BottomModal(if (kind == "idea") "Vos idées" else "Signaler un problème", onClose) {
+        Text(if (kind == "idea") "Dites-nous ce qui rendrait StrasDrive meilleur." else "Expliquez ce qui ne va pas, en quelques mots.", style = txt(14f, color = Theme.muted))
         BasicTextField(
-            message, { message = it }, textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.accent),
-            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)).background(modalField)
-                .border(1.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)).padding(12.dp),
+            message, { message = it.take(2000) }, textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.accent),
+            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(modalField)
+                .border(1.dp, frameLine, RoundedCornerShape(16.dp)).padding(14.dp),
         )
         ErrorText(error)
         if (sent) Text(if (kind == "idea") "Idée envoyée" else "Signalement envoyé", style = txt(15f, color = Theme.ok))
-        val ok = message.trim().isNotEmpty() && !sending
-        ModalPill(if (sending) "Envoi…" else "Envoyer", enabled = ok) {
+        RpButton("Envoyer", busy = sending, enabled = message.trim().isNotEmpty() && !sent) {
             sending = true; error = ""
             scope.launch {
                 try {
@@ -164,24 +171,31 @@ fun FeedbackModal(kind: String, onClose: () -> Unit) {
     }
 }
 
-/** « Assistance & FAQ » : fenêtre centrée ; le titre et le bouton X restent toujours visibles, seules les questions défilent. */
+/** Bouton « ? » : les questions les plus posées, puis l'assistance. */
 @Composable
-fun FaqModal(onClose: () -> Unit, onSupport: () -> Unit) = WebModal("Assistance & FAQ", onClose) {
-    for ((q, a) in driverFaq) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(modalField).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Text(q, style = txt(15f, FontWeight.Bold, Color.White))
-            Text(a, style = txt(14f, color = modalLabel).copy(lineHeight = 20.sp))
-        }
-    }
-    ModalPill("Contacter l’assistance", onClick = onSupport)
+fun FaqModal(onClose: () -> Unit, onSupport: () -> Unit) = BottomModal("Questions fréquentes", onClose) {
+    DpFolds(driverFaq)
+    RpButton("Contacter l’assistance") { onSupport() }
 }
 
-/** « Mode Destination » : raccourcis, recherche d'adresse, Activer / Désactiver. */
-@OptIn(ExperimentalFoundationApi::class)
+private class Shortcut(val id: String, val label: String, val icon: ImageVector, val place: Place?) { val editable get() = id == "home" || id == "favorite" }
+
+private fun destinationKey(id: String) = "strasdrive.destination.${Session.user.s("id")}.$id"
+private fun savedDestination(id: String): Place? = Prefs.json(destinationKey(id))?.let { Place(it.s("address"), it.s("address"), it.d("lat"), it.d("lng")) }
+private fun shortcuts() = listOf(
+    Shortcut("home", "Maison", Lucide.House, savedDestination("home")),
+    Shortcut("favorite", "Favori", Lucide.Star, savedDestination("favorite")),
+    Shortcut("center", "Centre-ville", Lucide.Building2, Place("Place Kléber, 67000 Strasbourg", "Place Kléber, 67000 Strasbourg", 48.5833, 7.7458)),
+    Shortcut("station", "Gare", Lucide.TrainFront, STATION_PLACE),
+    Shortcut("airport", "Aéroport", Lucide.Plane, AIRPORT_PLACE),
+)
+
+@Composable
+private fun PlaceCircle(icon: ImageVector, on: Boolean) = Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Color.White else rgb(0x242428)), contentAlignment = Alignment.Center) {
+    Icon(icon, null, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(20.dp))
+}
+
+/** « Mode Destination » : une autre adresse, ou un lieu de la liste ; le crayon change Maison et Favori. */
 @Composable
 fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -189,23 +203,13 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf<Place?>(null) }
+    var name by remember { mutableStateOf("") }
     var picking by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Shortcut?>(null) }
     var savedTick by remember { mutableStateOf(0) }
-    val storeKey = "strasdrive.destination.${Session.user.s("id")}."
-    fun saved(id: String): Place? = Prefs.json(storeKey + id)?.let { Place(it.s("address"), it.s("address"), it.d("lat"), it.d("lng")) }
-    data class Shortcut(val id: String, val label: String, val icon: ImageVector, val place: Place?)
-    val shortcuts = remember(savedTick) {
-        listOf(
-            Shortcut("home", "Maison", Icons.Outlined.Home, saved("home")),
-            Shortcut("favorite", "Favori", Icons.Outlined.StarOutline, saved("favorite")),
-            Shortcut("center", "Centre-ville", Icons.Outlined.Apartment, Place("Place Kléber, 67000 Strasbourg", "Place Kléber, 67000 Strasbourg", 48.5833, 7.7458)),
-            Shortcut("station", "Gare", Icons.Outlined.Train, Place("Gare de Strasbourg", "Gare de Strasbourg", 48.5851, 7.7346)),
-            Shortcut("airport", "Aéroport", Icons.Outlined.Flight, Place("Aéroport de Strasbourg · SXB", "Aéroport de Strasbourg · SXB", 48.5385, 7.6282)),
-        )
-    }
+    val places = remember(savedTick) { shortcuts() }
     val st = status
-    val isActive = (st?.b("active") ?: false) && (st?.o("target")?.s("address") ?: "").isNotEmpty()
+    val active = st?.o("target")?.s("address")?.takeIf { st.b("active") && it.isNotEmpty() }
     val remaining = st?.i("remaining") ?: 0
     LaunchedEffect(Unit) {
         try { status = NativeAPI.call("GET", "/drivers/me/destination"); onChanged() } catch (e: Exception) { error = e.userMessage() }
@@ -217,72 +221,78 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
         scope.launch {
             try {
                 status = NativeAPI.call("POST", "/drivers/me/destination", body)
-                if (action == "deactivate") target = null
+                target = null; name = ""
                 onChanged()
+                if (action == "activate") onClose()
             } catch (e: Exception) { error = e.userMessage() }
             busy = false
         }
     }
-    val muted = rgb(0xA4A9B4)
-    WebModal("Mode Destination", onClose) {
-        if (st == null) {
-            Text(error.ifEmpty { "Chargement des activations…" }, style = txt(16f, color = if (error.isEmpty()) modalLabel else Theme.danger))
+    val left = if (st == null || active != null) "" else if (remaining > 0) "$remaining fois restante${if (remaining > 1) "s" else ""} aujourd’hui" else "Déjà utilisé deux fois aujourd’hui"
+    BottomModal(if (active != null) "Mode Destination" else "Où allez-vous ?", onClose, left) {
+        if (st == null) { if (error.isEmpty()) Text("Chargement…", style = txt(15f, color = Theme.muted)) }
+        else if (active != null) {
+            RpText("Vers ${places.firstOrNull { it.place?.address == active }?.label ?: shortAddress(active)}", active)
+            RpButton("Arrêter", white = false, busy = busy) { change("deactivate") }
         } else {
-            Text("$remaining / 2 activations restantes aujourd’hui", style = txt(20f, color = muted))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (s in shortcuts) {
-                    val selected = s.place != null && (if (isActive) st.o("target").s("address") else target?.address) == s.place.address
-                    Column(
-                        Modifier.weight(1f).combinedClickable(
-                            onClick = {
-                                error = ""
-                                when {
-                                    s.place == null -> { editing = s.id; picking = true }
-                                    isActive -> error = "Désactivez d’abord la destination en cours."
-                                    remaining <= 0 -> error = "Vous avez utilisé vos deux activations du jour."
-                                    else -> target = s.place
-                                }
-                            },
-                            onLongClick = { if (s.id == "home" || s.id == "favorite") { editing = s.id; picking = true } },
-                        ),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+            val other = target?.takeIf { t -> places.none { it.place?.address == t.address } }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(modalField).border(1.dp, if (other != null) Color.White else frameLine, CircleShape)
+                    .clickable { editing = null; picking = true }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                Icon(Lucide.Search, null, tint = Theme.muted, modifier = Modifier.size(19.dp))
+                Text(other?.address ?: "Une autre adresse", style = txt(16f, color = if (other == null) Theme.muted else Color.White), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Column {
+                places.forEachIndexed { index, s ->
+                    val on = s.place != null && target?.address == s.place.address
+                    if (index > 0) RpLine()
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled = !busy) {
+                            error = ""
+                            if (s.place == null) { editing = s; picking = true } else { target = s.place; name = s.label }
+                        },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Box(
-                            Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) Theme.accent.copy(alpha = 0.12f) else rgb(0x1A1A1D))
-                                .border(1.4.dp, if (selected) Theme.accent else Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(s.icon, s.label, tint = if (selected) Theme.accent else Color(0.85f, 0.85f, 0.85f), modifier = Modifier.size(22.dp)) }
-                        Text(s.label, style = txt(12.5f, color = Color(0.85f, 0.85f, 0.85f)), maxLines = 1)
+                        PlaceCircle(s.icon, on)
+                        RpText(s.label, s.place?.address ?: "Ajouter une adresse", Modifier.weight(1f))
+                        if (s.editable) Box(Modifier.size(40.dp).clip(CircleShape).clickable { editing = s; picking = true }, contentAlignment = Alignment.Center) { Icon(Lucide.Pencil, "Modifier ${s.label}", tint = Theme.muted, modifier = Modifier.size(17.dp)) }
+                        if (on) Icon(Lucide.CircleCheck, null, tint = Color.White, modifier = Modifier.size(21.dp))
                     }
                 }
             }
-            Text("Appui long sur Maison ou Favori pour modifier l’adresse.", style = txt(16f, color = muted))
-            if (isActive) {
-                Text("Destination active", style = txt(17f, FontWeight.Bold, Color.White))
-                Text(st.o("target").s("address"), style = txt(15f, color = modalLabel))
-                ModalPill("Désactiver", enabled = !busy, outlined = true) { change("deactivate") }
-            } else if (remaining > 0) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(22.dp)).background(modalField)
-                        .border(1.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp)).clickable { editing = null; picking = true }
-                        .padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(Icons.Outlined.PushPin, null, tint = Color(0.6f, 0.6f, 0.6f))
-                    Text(target?.address ?: "Rechercher une adresse", style = txt(18f, color = if (target == null) Color(0.55f, 0.55f, 0.55f) else Color.White), maxLines = 1)
-                }
-                ModalPill("Activer", enabled = target != null && !busy) { change("activate") }
-            }
-            ErrorText(error)
+            RpButton(if (target == null) "Activer" else "Activer vers $name", busy = busy, enabled = target != null && remaining > 0) { change("activate") }
         }
+        ErrorText(error)
     }
-    if (picking) PlaceSearchSheet(if (editing == null) "Ma destination" else "Adresse", onDismiss = { picking = false }) { p ->
+    if (picking) PlaceSearchSheet(editing?.label ?: "Où allez-vous ?", onDismiss = { picking = false }) { p ->
         val address = p.address.ifEmpty { p.name }
-        val id = editing
-        if (id != null) {
-            Prefs.setJson(storeKey + id, json("address" to address, "lat" to p.lat, "lng" to p.lng))
+        val s = editing
+        if (s != null) {
+            Prefs.setJson(destinationKey(s.id), json("address" to address, "lat" to p.lat, "lng" to p.lng))
+            target = Place(address, address, p.lat, p.lng); name = s.label
             editing = null; savedTick++
-        } else target = Place(address, address, p.lat, p.lng)
+        } else { target = Place(address, address, p.lat, p.lng); name = shortAddress(address) }
+    }
+}
+
+/** Bandeau de l'accueil quand le mode est actif : « Vers Maison » et « Arrêter ». */
+@Composable
+private fun DestinationBar(address: String, onChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val known = remember(address) { shortcuts().firstOrNull { it.place?.address == address } }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416)).border(1.dp, rgb(0x3E3E42), RoundedCornerShape(20.dp)).tap { }.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        PlaceCircle(known?.icon ?: Lucide.Pin, true)
+        RpText("Vers ${known?.label ?: shortAddress(address)}", if (known != null) address else "", Modifier.weight(1f))
+        RpSmall("Arrêter", enabled = !busy) {
+            busy = true
+            scope.launch { try { NativeAPI.call("POST", "/drivers/me/destination", json("action" to "deactivate")); onChanged() } catch (_: Exception) { }; busy = false }
+        }
     }
 }
 
@@ -305,10 +315,25 @@ fun DriverIdleView(model: DriverModel) {
     val petActive = model.driver.s("vehicleClass") == "pet" || model.driver.strings("acceptsClasses").contains("pet")
     val prefs = model.driver.o("tripPrefs")
     val cashActive = if (prefs.present("acceptCash")) prefs.b("acceptCash") else true
-    val destinationActive = model.driver.o("destination").b("active")
+    val aim = model.driver.o("destination").o("target").takeIf { model.driver.o("destination").b("active") && it.s("address").isNotEmpty() }
+    val destinationActive = aim != null
+    // Ligne blanche vers la destination : l'itinéraire est demandé une seule fois par destination.
+    var line by remember { mutableStateOf<List<com.mapbox.geojson.Point>>(emptyList()) }
+    val aimKey = aim?.let { "${it.d("lat")},${it.d("lng")}" }.orEmpty()
+    val located = NativeLocation.last != null
+    LaunchedEffect(aimKey, located) {
+        line = emptyList()
+        val here = NativeLocation.last
+        if (aimKey.isEmpty() || here == null) return@LaunchedEffect
+        try {
+            val points = NativeAPI.call("GET", "/drivers/me/destination?from=${here.latitude},${here.longitude}").optJSONArray("routeGeometry") ?: return@LaunchedEffect
+            line = (0 until points.length()).mapNotNull { i -> points.optJSONArray(i)?.takeIf { it.length() >= 2 }?.let { com.mapbox.geojson.Point.fromLngLat(it.optDouble(0), it.optDouble(1)) } }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    }
 
     Box(Modifier.fillMaxSize()) {
-        MapPane(emptyList(), Modifier.fillMaxSize(), follow = true, online = model.online, showsPerson = false)
+        MapPane(emptyList(), Modifier.fillMaxSize(), follow = true, online = model.online, showsPerson = false, route = line,
+            aim = aim?.let { MapPin(it.s("address"), it.d("lat"), it.d("lng"), kind = PinKind.DROPOFF) })
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
             // Carte du haut : logo, état, boutons Pet / Espèces / Destination, gains du jour.
             // Même section que le site : rayon 24, fond gris, bord gris fin, ombre.
@@ -365,6 +390,7 @@ fun DriverIdleView(model: DriverModel) {
                 Spacer(Modifier.weight(1f))
                 RoundButton(Lucide.CircleHelp, "Aide", Color.White, rgb(0x78787C)) { modal = "faq" }
             }
+            if (aim != null) DestinationBar(aim.s("address")) { model.reloadProfile() }
             AnimatedVisibility(model.online, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 OnlineStrip(model, statusOpen) { statusOpen = !statusOpen }
             }

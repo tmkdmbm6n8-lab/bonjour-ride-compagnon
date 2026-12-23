@@ -58,6 +58,12 @@ fun LoginView() {
         Spacer(Modifier.height(40.dp))
         Text("StrasDrive", style = txt(38f, FontWeight.Bold, Theme.accent))
         Text("Votre chauffeur à Strasbourg", style = txt(16f, color = Theme.muted), modifier = Modifier.padding(bottom = 12.dp))
+        SocialLogin()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f).height(1.dp).background(Theme.line))
+            Text("ou avec e-mail", style = txt(13f, color = Theme.muted))
+            Box(Modifier.weight(1f).height(1.dp).background(Theme.line))
+        }
         Field("Adresse e-mail", email, { email = it }, keyboard = KeyboardType.Email)
         Field("Mot de passe", password, { password = it }, secure = true)
         ErrorText(error)
@@ -101,6 +107,7 @@ fun SignupView() {
                 Text("Nous avons envoyé un lien de confirmation à $email. Une fois votre adresse confirmée, revenez vous connecter.", style = txt(15f, color = Theme.muted))
             }
         } else {
+            SocialLogin()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RoleButton("Voyager", !driver, Modifier.weight(1f)) { driver = false }
                 RoleButton("Conduire", driver, Modifier.weight(1f)) { driver = true }

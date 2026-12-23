@@ -900,6 +900,7 @@ private struct ActivePanel: View {
     @State private var opened = false
     @State private var safety = false
     @State private var report = false
+    @State private var badgeOpen = false
 
     var body: some View {
         let status = ride.s("status")
@@ -925,6 +926,7 @@ private struct ActivePanel: View {
                 if opened { drawer(status, live, hasLive: hasLive) }
             }
         } footer: { EmptyView() }
+        .background(Color.clear.sheet(isPresented: $badgeOpen) { DriverBadgeInfo(driver: ride.o("driver")) })
         .background(Color.clear.sheet(isPresented: $safety) { RiderSafetyView(ride: ride) })
         .background(Color.clear.sheet(isPresented: $report) { RiderReportView(ride: ride) })
     }
@@ -960,12 +962,19 @@ private struct ActivePanel: View {
     }
 
     private var driverRow: some View {
-        let driver = ride.o("driver"), v = driver.o("vehicle")
+        let driver = ride.o("driver"), v = driver.o("vehicle"), badge = driver.o("badge")
         return HStack(spacing: 12) {
-            WebAvatar(name: driver.s("name"), url: driver.s("avatar"))
+            Button { badgeOpen = true } label: {
+                WebAvatar(name: driver.s("name"), url: driver.s("avatar"))
+                    .overlay(Group {
+                        if badge.i("threshold") > 0 {
+                            StarBadge(threshold: badge.i("threshold"), size: 25).frame(width: 31, height: 31).background(Circle().fill(Color.black)).overlay(Circle().stroke(Color(sd: 0x2F2F33), lineWidth: 1)).offset(x: 8, y: 6)
+                        }
+                    }, alignment: .bottomTrailing)
+            }.buttonStyle(PlainButtonStyle()).disabled(badge.i("threshold") == 0)
             VStack(alignment: .leading, spacing: 2) {
                 Text(driver.s("name", "Chauffeur")).font(.system(size: 17, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                Text("★ \(String(format: "%.2f", driver.d("rating", 5)).replacingOccurrences(of: ".", with: ","))\(driver.i("ratingCount") == 0 ? " · Nouveau" : "")")
+                Text("★ \(String(format: "%.2f", driver.d("rating", 5)).replacingOccurrences(of: ".", with: ","))\(driver.i("ratingCount") == 0 ? " · Nouveau" : badge.s("name").isEmpty ? "" : " · " + badge.s("name"))")
                     .font(.system(size: 13, weight: .semibold)).foregroundColor(.white).lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -1042,6 +1051,24 @@ private struct ActivePanel: View {
 }
 
 /// Plaque : fond blanc, bandes noires.
+/// Ce que veut dire la distinction du chauffeur.
+private struct DriverBadgeInfo: View {
+    let driver: JSON
+    @Environment(\.presentationMode) private var presentation
+    var body: some View {
+        let badge = driver.o("badge")
+        ZStack(alignment: .topTrailing) {
+            Theme.card.ignoresSafeArea()
+            VStack(spacing: 8) {
+                StarBadge(threshold: badge.i("threshold"), size: 120)
+                Text(badge.s("name")).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                Text("\(driver.s("name", "Ce chauffeur")) a reçu plus de \(badge.i("threshold")) notes de 5 étoiles de ses passagers.").font(.system(size: 15.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center)
+            }.padding(.horizontal, 30).frame(maxWidth: .infinity, maxHeight: .infinity)
+            CloseX { presentation.wrappedValue.dismiss() }.padding(18)
+        }.preferredColorScheme(.dark)
+    }
+}
+
 private struct PlateTag: View {
     let text: String
     var body: some View {

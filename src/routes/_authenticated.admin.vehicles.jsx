@@ -105,6 +105,7 @@ function Review({ vehicle, onDone, onCancel }) {
       </>}
     </div>
     {problems.length > 0 && <p role="alert" className="fleet-warn">Hors normes VTC : {problems.join(" ; ")}.</p>}
+    {vehicle.files?.length > 0 && <div className="flex wrap gap-2"><strong className="small">Envoyé par le chauffeur</strong>{vehicle.files.map((file) => <a key={file.url} className="btn btn-secondary btn-sm" href={file.url} target="_blank" rel="noreferrer">{file.label}</a>)}</div>}
     <div className="review-photos">
       {photos.map((p, i) => <div className="review-photo" key={p.url}><img src={p.url} alt={`Photo ${i + 1}`} /><button type="button" aria-label={`Retirer la photo ${i + 1}`} disabled={!!busy} onClick={() => setPhotos((old) => old.filter((x) => x !== p))}>×</button></div>)}
     </div>

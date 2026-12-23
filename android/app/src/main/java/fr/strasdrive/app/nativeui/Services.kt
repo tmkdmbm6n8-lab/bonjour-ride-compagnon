@@ -206,6 +206,15 @@ object Session {
 
     suspend fun login(email: String, password: String) {
         NativeAPI.login(email.trim(), password)
+        entered()
+    }
+
+    suspend fun loginWithCode(code: String, verifier: String) {
+        NativeAPI.appLogin(code, verifier)
+        entered()
+    }
+
+    private suspend fun entered() {
         refreshUser()
         if (phase != Phase.SIGNED_IN) throw NativeError("Connexion impossible, réessayez.")
         switchDriverMode(canDrive && role != "admin")

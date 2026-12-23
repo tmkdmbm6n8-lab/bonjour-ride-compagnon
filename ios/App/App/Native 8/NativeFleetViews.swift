@@ -855,141 +855,156 @@ private func fleetDocLabel(_ status: String) -> (String, Color) {
 
 private struct DocPick: Identifiable { let id: String }
 
-/// Invitation, puis « Gérer la flotte » : véhicule, documents remis au gérant, contact, départ.
+/// Invitation, puis tout sur une page : gérant, véhicule, documents, changement, départ.
 struct FleetMemberView: View {
     @EnvironmentObject var session: Session
     @State private var fleet: JSON?
     @State private var member: JSON = [:]
+    @State private var mine: JSON = [:]
     @State private var error = ""
     @State private var busy = false
     @State private var picking: DocPick?
+    @State private var opened: IdentifiedJSON?
     @State private var sending = ""
     @State private var leaving = false
+    @State private var papers = false
 
     private var role: String { fleet?.s("role") ?? "" }
+    private static let names = ["driving_license": "Permis de conduire", "vtc_card": "Carte VTC"]
+    private static func initials(_ name: String) -> String { name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased() }
+    private static func photo(_ v: JSON) -> String { v.s("status") == "approved" ? ((v["photos"] as? [String])?.first ?? "") : "" }
 
     var body: some View {
-        Screen(role == "driver" ? "Gérer la flotte" : role == "invited" ? "Invitation de flotte" : "Flotte") {
+        Screen(role == "invited" ? "Invitation" : "Flotte") {
             ErrorText(message: error)
             if let f = fleet {
                 switch role {
-                case "invited":
-                    Card {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("\(f.s("name", "Une flotte")) vous invite à la rejoindre").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
-                            FleetNote(text: "Vous pourrez utiliser ses véhicules. Le gérant verra vos courses, et votre position quand vous êtes en ligne. Vous pourrez partir quand vous voulez.")
-                            Button("Rejoindre la flotte") { act("accept") }.buttonStyle(GoldButtonStyle()).disabled(busy)
-                            Button("Refuser") { act("decline") }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
-                        }
-                    }
-                case "driver":
-                    managerCard(f)
-                    vehicles(f)
-                    documents
-                    Button("Quitter la flotte") { leaving = true }.buttonStyle(GoldButtonStyle(filled: false, danger: true)).disabled(busy).padding(.top, 10)
+                case "invited": invitation(f)
+                case "driver": page(f)
                 default: FleetNote(text: "Vous ne faites partie d’aucune flotte. Un gérant peut vous inviter avec votre adresse e-mail chauffeur.")
                 }
             } else if error.isEmpty { FleetLoading() }
         }
+        .background(NavigationLink(destination: DocumentsView(), isActive: $papers) { EmptyView() })
         .alert("Quitter la flotte ?", isPresented: $leaving) {
             Button("Quitter", role: .destructive) { act("leave") }
-            Button("Annuler", role: .cancel) {}
+            Button("Rester", role: .cancel) {}
         } message: { Text("Votre véhicule sera libéré et vos documents remis au gérant seront supprimés.") }
-        .sheet(item: $picking) { doc in DocumentPicker { url in picking = nil; upload(doc.id, url) } }
+        .sheet(item: $opened) { document($0.json) }
         .task {
             while !Task.isCancelled {
                 do {
                     let latest = try await FleetAPI.fleet("view")
                     if !busy { fleet = latest }
-                    if latest.s("role") == "driver", let details = try? await FleetAPI.fleet("member"), sending.isEmpty { member = details }
+                    if latest.s("role") == "driver" {
+                        if let details = try? await FleetAPI.fleet("member"), sending.isEmpty { member = details }
+                        if let docs = try? await NativeAPI.shared.call("GET", "/drivers/me/documents") { mine = docs.o("page") }
+                    }
                 } catch { if !Task.isCancelled && fleet == nil { self.error = error.localizedDescription } }
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
         }
     }
 
-    private func managerCard(_ f: JSON) -> some View {
-        let manager = member.o("manager")
-        return Card {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(f.s("name")).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
-                    if !manager.s("name").isEmpty { Text("Gérant : \(manager.s("name"))").font(.system(size: 14)).foregroundColor(Theme.muted) }
-                }
-                HStack(spacing: 10) {
-                    if !manager.s("phone").isEmpty {
-                        Button { open("tel://\(manager.s("phone").filter { $0.isNumber || $0 == "+" })") } label: { Label("Appeler", systemImage: "phone") }.buttonStyle(GoldButtonStyle(filled: false))
-                    }
-                    if !manager.s("email").isEmpty {
-                        Button { open("mailto:\(manager.s("email"))") } label: { Label("E-mail", systemImage: "envelope") }.buttonStyle(GoldButtonStyle(filled: false))
-                    }
-                }
-            }
+    @ViewBuilder private func invitation(_ f: JSON) -> some View {
+        let name = f.s("name", "Une flotte")
+        VStack(spacing: 16) {
+            Text(Self.initials(name)).font(.system(size: 27, weight: .bold)).foregroundColor(.white).frame(width: 84, height: 84).background(Circle().fill(Color(sd: 0x2B3F4E)))
+            Text("\(name)\nvous invite").font(.system(size: 24, weight: .bold)).foregroundColor(.white).multilineTextAlignment(.center)
+        }.frame(maxWidth: .infinity).padding(.vertical, 22)
+        RPBox {
+            promise("car", "Vous roulez avec ses véhicules"); RPLine()
+            promise("mappin.and.ellipse", "Le gérant voit votre position", "Quand vous êtes en ligne"); RPLine()
+            promise("point.topleft.down.curvedto.point.bottomright.up", "Il voit aussi vos courses"); RPLine()
+            promise("rectangle.portrait.and.arrow.right", "Vous partez quand vous voulez")
         }
+        RPButton(title: "Rejoindre la flotte", busy: busy) { act("accept") }
+        RPButton(title: "Refuser", white: false) { act("decline") }.disabled(busy)
+    }
+    private func promise(_ icon: String, _ title: String, _ text: String = "") -> some View {
+        HStack(spacing: 12) { Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white).frame(width: 24); RPText(title: title, detail: text) }.frame(minHeight: 54)
     }
 
-    @ViewBuilder private func vehicles(_ f: JSON) -> some View {
-        let all = f.a("vehicles"), mine = all.first { $0.s("driver") == f.s("me") }
-        let others = all.filter { $0.s("driver") != f.s("me") }
-        FleetHeading(text: "Mon véhicule").padding(.top, 8)
-        if let v = mine {
-            vehicle(v, pill: ("Votre véhicule", Theme.ok)) {
-                Button("Libérer le véhicule") { act("release", ["id": v.s("id"), "driver": f.s("me")]) }.buttonStyle(GoldButtonStyle(filled: false)).disabled(busy)
-            }
-        } else { FleetNote(text: others.isEmpty ? "Aucun véhicule enregistré par le gérant." : "Choisissez un véhicule disponible ci-dessous.") }
-        if !others.isEmpty {
-            FleetHeading(text: mine == nil ? "Véhicules de la flotte" : "Changer de véhicule").padding(.top, 8)
-            ForEach(others, id: \.fleetId) { v in
-                let free = !v.b("taken") && usable(v)
-                vehicle(v, pill: (v.b("taken") ? "Occupé" : free ? "Disponible" : "En vérification", free ? Theme.ok : Theme.muted)) {
-                    if free { Button(mine == nil ? "Choisir" : "Prendre celui-ci") { act(mine == nil ? "claim" : "switch", ["id": v.s("id")]) }.buttonStyle(GoldButtonStyle()).disabled(busy) }
-                }
-            }
+    @ViewBuilder private func page(_ f: JSON) -> some View {
+        let manager = member.o("manager"), all = f.a("vehicles"), me = f.s("me")
+        let car = all.first { $0.s("driver") == me }, others = all.filter { $0.s("driver") != me }
+        RPBox {
+            HStack(spacing: 12) {
+                Text(Self.initials(manager.s("name", f.s("name")))).font(.system(size: 16, weight: .bold)).foregroundColor(.white).frame(width: 44, height: 44).background(Circle().fill(Color(sd: 0x2B3F4E)))
+                RPText(title: f.s("name"), detail: manager.s("name").isEmpty ? "" : "Gérant : \(manager.s("name"))")
+                if !manager.s("phone").isEmpty { RPRound(icon: "phone", label: "Appeler le gérant") { open("tel://\(manager.s("phone").filter { $0.isNumber || $0 == "+" })") } }
+                if !manager.s("email").isEmpty { RPRound(icon: "envelope", label: "Écrire au gérant") { open("mailto:\(manager.s("email"))") } }
+            }.frame(minHeight: 70)
         }
-    }
-
-    private func vehicle<Action: View>(_ v: JSON, pill: (String, Color), @ViewBuilder action: () -> Action) -> some View {
-        let button = action()
-        return Card {
-            VStack(alignment: .leading, spacing: 10) {
-                VehiclePhotos(vehicle: v)
+        if let v = car {
+            VStack(spacing: 0) {
+                CarStage { CarPicture(photo: Self.photo(v), color: v.o("specs").s("color")) }
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(v.s("model").isEmpty ? v.s("plate") : v.s("model")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.text)
-                        Text(v.s("plate")).font(.system(size: 13)).foregroundColor(Theme.muted)
-                    }
-                    Spacer()
-                    FleetPill(text: pill.0, color: pill.1)
-                }
-                button
-            }
-        }
-    }
-
-    @ViewBuilder private var documents: some View {
+                    RPText(title: v.s("model").isEmpty ? plateText(v.s("plate")) : v.s("model"), detail: plateText(v.s("plate")))
+                    RPSmall(title: "Libérer") { act("release", ["id": v.s("id"), "driver": me]) }.disabled(busy)
+                }.padding(16)
+            }.background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        } else { FleetNote(text: others.isEmpty ? "Le gérant n’a pas encore ajouté de véhicule." : "Prenez un véhicule en bas de la page.") }
         let list = member.a("documents")
         if !list.isEmpty {
-            FleetHeading(text: "Documents pour le gérant").padding(.top, 8)
-            FleetNote(text: "PDF ou photo, 10 Mo maximum. Seul votre gérant les voit.")
-            ForEach(Array(list.enumerated()), id: \.offset) { _, d in
-                let state = fleetDocLabel(d.s("status"))
-                Card {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(d.s("label")).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-                            Spacer()
-                            FleetPill(text: state.0, color: state.1)
-                        }
-                        if !d.s("reason").isEmpty { Text(d.s("reason")).font(.system(size: 14)).foregroundColor(Theme.danger) }
-                        HStack(spacing: 10) {
-                            if !d.s("url").isEmpty { Button("Voir") { open(d.s("url")) }.buttonStyle(GoldButtonStyle(filled: false)) }
-                            Button { picking = DocPick(id: d.s("type")) } label: { if sending == d.s("type") { ProgressView() } else { Text(d.s("status") == "missing" ? "Envoyer" : "Remplacer") } }
-                                .buttonStyle(GoldButtonStyle(filled: d.s("status") == "missing" || d.s("status") == "refused")).disabled(!sending.isEmpty)
-                        }
-                    }
+            RPTitle(text: "Documents")
+            RPBox {
+                ForEach(Array(list.enumerated()), id: \.offset) { _, d in
+                    let status = d.s("status"), look = Self.look(status)
+                    DPLink(icon: d.s("type") == "other" && status == "missing" ? "plus" : docIcons[d.s("type")] ?? "doc.text", title: Self.names[d.s("type")] ?? d.s("label"), value: sending == d.s("type") ? "Envoi…" : look.0, tint: status == "refused" ? Theme.danger : Theme.muted, dot: look.1) { error = ""; opened = IdentifiedJSON(json: d) }
+                    RPLine()
+                }
+                DPLink(icon: "folder", title: "Documents StrasDrive", value: mine.s("summary"), dot: papersTone) { papers = true }
+            }
+        }
+        if !others.isEmpty {
+            RPTitle(text: car == nil ? "Prendre un véhicule" : "Changer de véhicule")
+            RPBox {
+                ForEach(Array(others.enumerated()), id: \.offset) { index, v in
+                    let free = !v.b("taken") && usable(v)
+                    if index > 0 { RPLine() }
+                    HStack(spacing: 13) {
+                        CarPicture(photo: Self.photo(v), color: v.o("specs").s("color"), small: true)
+                        RPText(title: v.s("model").isEmpty ? plateText(v.s("plate")) : v.s("model"), detail: plateText(v.s("plate")))
+                        if free { RPSmall(title: "Prendre", white: true) { act(car == nil ? "claim" : "switch", ["id": v.s("id")]) }.disabled(busy) }
+                        else { Text(v.b("taken") ? "Occupé" : "En vérification").font(.system(size: 13.5)).foregroundColor(Theme.muted) }
+                    }.frame(minHeight: 70)
                 }
             }
         }
+        Button("Quitter la flotte") { leaving = true }.font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.danger).frame(maxWidth: .infinity, minHeight: 46).disabled(busy)
+    }
+
+    private static func look(_ status: String) -> (String, String?) {
+        switch status {
+        case "approved": return ("Validé", "ok")
+        case "pending": return ("En vérification", "wait")
+        case "refused": return ("Refusé", "bad")
+        default: return ("Ajouter", nil)
+        }
+    }
+    private var papersTone: String? {
+        guard !mine.isEmpty else { return nil }
+        let todo = mine.a("todo")
+        if todo.contains(where: { $0.s("tone") == "bad" }) { return "bad" }
+        return !todo.isEmpty ? "warn" : mine.s("summary") == "À jour" ? "ok" : "wait"
+    }
+
+    private func document(_ d: JSON) -> some View {
+        ZStack {
+            Theme.card.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack { Text(Self.names[d.s("type")] ?? d.s("label")).font(.system(size: 21, weight: .bold)).foregroundColor(.white); Spacer(); CloseX { opened = nil } }
+                if !d.s("reason").isEmpty { Text("Refusé : \(d.s("reason"))").font(.system(size: 15)).foregroundColor(Theme.danger) }
+                if !d.s("url").isEmpty { RPButton(title: "Voir le document", white: false) { open(d.s("url")) } }
+                RPButton(title: d.s("status") == "missing" ? "Choisir une photo ou un PDF" : "Remplacer", busy: !sending.isEmpty) { picking = DocPick(id: d.s("type")) }
+                ErrorText(message: error)
+                DPNote(text: "Seul votre gérant voit ce document.")
+                Spacer()
+            }.padding(18)
+        }
+        .preferredColorScheme(.dark)
+        .sheet(item: $picking) { doc in DocumentPicker { url in picking = nil; upload(doc.id, url) } }
     }
 
     private func open(_ link: String) { AppPage.open(link) }
@@ -1001,6 +1016,7 @@ struct FleetMemberView: View {
             do {
                 path = try await sendPrivateFile(url, name: type, user: session.user.s("id"))
                 member = try await FleetAPI.fleet("doc_send", ["type": type, "path": path])
+                opened = nil; await MenuBadge.shared.refresh()
             } catch {
                 self.error = error.localizedDescription
                 if !path.isEmpty { await StorageUpload.remove(bucket: "driver-documents", path: path) }
@@ -1016,6 +1032,7 @@ struct FleetMemberView: View {
             do {
                 fleet = try await FleetAPI.fleet(action, payload)
                 if action == "accept", let details = try? await FleetAPI.fleet("member") { member = details }
+                await MenuBadge.shared.refresh()
             } catch { self.error = error.localizedDescription }
             busy = false
         }

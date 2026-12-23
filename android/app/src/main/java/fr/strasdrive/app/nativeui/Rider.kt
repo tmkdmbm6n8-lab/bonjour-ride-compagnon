@@ -213,59 +213,6 @@ fun RideDetailView(ride: Json, view: String) {
     }
 }
 
-// MARK: Portefeuille
-
-@Composable
-fun WalletView() {
-    val nav = LocalNav.current
-    var balance by remember { mutableDoubleStateOf(0.0) }
-    var transactions by remember { mutableStateOf(listOf<Json>()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
-
-    suspend fun load() {
-        try {
-            val res = NativeAPI.call("GET", "/wallet")
-            balance = res.o("wallet").d("balance")
-            transactions = res.a("transactions")
-        } catch (e: Exception) { error = e.userMessage() }
-        loading = false
-    }
-    LaunchedEffect(Unit) { load() }
-
-    fun label(type: String) = when (type) {
-        "topup" -> "Recharge"
-        "ride_payment" -> "Course"
-        "ride_earning" -> "Gain de course"
-        "cash_commission" -> "Course en espèces"
-        "payout" -> "Virement"
-        "refund" -> "Remboursement"
-        else -> type.ifEmpty { "Opération" }
-    }
-
-    Screen("Portefeuille") {
-        SdCard {
-            Text("Solde", style = txt(14f, color = Theme.muted))
-            Text(euro(balance), style = txt(34f, FontWeight.Bold, Theme.accent))
-        }
-        GoldButton("Mes cartes bancaires", filled = false) { nav.push { CardsView() } }
-        ErrorText(error)
-        if (loading) LoadingBox()
-        for (t in transactions) {
-            SdCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label(t.s("type")), style = txt(15f, FontWeight.Medium))
-                        Text(shortDate(t.s("created_at")), style = txt(12f, color = Theme.muted))
-                    }
-                    val amount = t.d("amount")
-                    Text("${if (amount >= 0) "+" else "−"}${euro(kotlin.math.abs(amount))}", style = txt(15f, FontWeight.Bold, if (amount >= 0) Theme.ok else Color.White))
-                }
-            }
-        }
-    }
-}
-
 // MARK: Profil (commun passager / chauffeur)
 
 @Composable

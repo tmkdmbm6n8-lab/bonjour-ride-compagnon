@@ -235,6 +235,8 @@ struct SDTabBar: View {
     let tabs: [SDTab]
     @Binding var selected: Int
     let rider: Bool
+    @ObservedObject private var badge = MenuBadge.shared
+    init(tabs: [SDTab], selected: Binding<Int>, rider: Bool) { self.tabs = tabs; _selected = selected; self.rider = rider }
     var body: some View {
         HStack(spacing: 0) {
             ForEach(tabs.indices, id: \.self) { i in
@@ -245,6 +247,7 @@ struct SDTabBar: View {
                         Image(systemName: tabs[i].icon).font(.system(size: rider ? 19 : 20))
                             .foregroundColor(on ? (rider ? Color(sd: 0xFFFFFF) : Color(sd: 0xFFFFFF)) : (rider ? Color(sd: 0xA4A9B4) : Color(sd: 0xFFFFFF, alpha: 0.42)))
                             .frame(height: 24)
+                            .overlay(Group { if !rider, i == tabs.count - 1, badge.count > 0 { RedCount(count: badge.count).offset(x: 13, y: -8) } }, alignment: .topTrailing)
                         Text(tabs[i].title).font(.system(size: rider ? 9.75 : 11.2, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                             .foregroundColor(on ? (rider ? Color(sd: 0xFFFFFF) : Color(sd: 0xFFFFFF)) : (rider ? Color(sd: 0xA4A9B4) : Color(sd: 0xFFFFFF, alpha: 0.42)))
                     }
@@ -289,7 +292,8 @@ struct WebDriverMenuView: View {
     var onInbox: () -> Void = {}
     @State private var vehicle: JSON = [:]
     @State private var confirmSignOut = false
-    @State private var fleetRole = ""
+    @ObservedObject private var badge = MenuBadge.shared
+    @State private var papers = ""
     @State private var push: String?
     @State private var taps = 0
     @State private var lastTap = Date.distantPast
@@ -297,16 +301,17 @@ struct WebDriverMenuView: View {
 
     var body: some View {
         WebScreen(links: AnyView(Group {
-            NavigationLink(destination: RatingsView(), tag: "ratings", selection: $push) { EmptyView() }
+            NavigationLink(destination: DriverProfileView(), tag: "profile", selection: $push) { EmptyView() }
+            NavigationLink(destination: VehiclesView(), tag: "cars", selection: $push) { EmptyView() }
             NavigationLink(destination: GoldView(), tag: "gold", selection: $push) { EmptyView() }
             NavigationLink(destination: DocumentsView(), tag: "docs", selection: $push) { EmptyView() }
             NavigationLink(destination: FleetMemberView(), tag: "fleet", selection: $push) { EmptyView() }
-            NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
+            NavigationLink(destination: PayoutsView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: DriverPrefsView(), tag: "prefs", selection: $push) { EmptyView() }
             NavigationLink(destination: DriverSupportView(), tag: "support", selection: $push) { EmptyView() }
             NavigationLink(destination: SafetyView(), tag: "safety", selection: $push) { EmptyView() }
         })) {
-            Button { push = "ratings" } label: {
+            Button { push = "profile" } label: {
                 HStack(spacing: 14) {
                     WebAvatar(name: session.name, url: session.user.s("avatar"))
                     VStack(alignment: .leading, spacing: 2) {
@@ -340,12 +345,15 @@ struct WebDriverMenuView: View {
                 }
                 .sheet(isPresented: $logsOpen) { AppLogView() }
             VStack(spacing: 10) {
-                if fleetRole == "invited" { MenuCard("envelope.badge", "Vous avez reçu une invitation de flotte", "Appuyez pour rejoindre ou refuser", highlighted: true) { push = "fleet" } }
                 MenuCard("crown", "StrasDrive Gold", "Gérer mon abonnement") { push = "gold" }
                 MenuCard("creditcard", "Portefeuille & Virements", "Solde et retraits automatiques") { push = "wallet" }
-                MenuCard("slider.horizontal.3", "Préférences de course", "Espèces, note min, GPS") { push = "prefs" }
-                MenuCard("car", "Véhicule & Documents", "Agrément et assurance") { push = "docs" }
-                if fleetRole == "driver" { MenuCard("person.2", "Gérer la flotte", "Véhicules, documents et gérant") { push = "fleet" } }
+                MenuCard("slider.horizontal.3", "Préférences de course", "Espèces, note minimum") { push = "prefs" }
+                if ["invited", "driver"].contains(badge.role) { MenuCard("person.2", "Flotte", badge.role == "invited" ? "\(badge.name) vous invite" : "Véhicules, documents et gérant", count: badge.count) { push = "fleet" } }
+                // Membre d'une flotte : véhicules et documents sont dans la page Flotte.
+                if badge.role != "driver" {
+                    MenuCard("car", "Véhicules", vehicle.s("model").isEmpty ? "Votre voiture" : "\(vehicle.s("make")) \(vehicle.s("model"))") { push = "cars" }
+                    MenuCard("doc.text", "Documents", papers.isEmpty ? "Vos papiers et leurs dates" : papers) { push = "docs" }
+                }
                 MenuCard("questionmark.circle", "Assistance StrasDrive", "Questions fréquentes et messages") { push = "support" }
                 MenuCard("checkmark.shield", "Sécurité & Charte", "Urgences, conseils et règles VTC") { push = "safety" }
             }
@@ -365,29 +373,42 @@ struct WebDriverMenuView: View {
                 Spacer()
             }.padding(.top, 18)
         }
-        .task {
-            if let res = try? await NativeAPI.shared.call("GET", "/drivers/me") { vehicle = res.o("driver").o("vehicle") }
-        }
         .alert(isPresented: $confirmSignOut) {
             Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
         }
-        // Le bouton flotte n'existe que pour un chauffeur invité ou déjà membre ; relu à chaque retour sur le menu.
+        // Relu à chaque retour sur le menu : invitation, documents, voiture.
         .task(id: push) {
             guard push == nil else { return }
-            while !Task.isCancelled {
-                if let f = try? await FleetAPI.fleet("view") { fleetRole = f.s("role") }
-                try? await Task.sleep(nanoseconds: 20_000_000_000)
-            }
+            await badge.refresh()
+            if let docs = try? await NativeAPI.shared.call("GET", "/drivers/me/documents") { papers = docs.o("page").s("summary") }
+            if let res = try? await NativeAPI.shared.call("GET", "/drivers/me") { vehicle = res.o("driver").o("vehicle") }
         }
     }
 }
 
+/// Invitation de flotte ou document refusé : nombre rouge sur l'onglet Menu et sur la ligne Flotte.
+final class MenuBadge: ObservableObject {
+    static let shared = MenuBadge()
+    @Published var role = ""
+    @Published var name = ""
+    @Published var count = 0
+    @MainActor func refresh() async {
+        guard let res = try? await NativeAPI.shared.call("GET", "/drivers/me/fleet") else { return }
+        role = res.s("role"); name = res.s("name"); count = res.i("count")
+    }
+}
+
+struct RedCount: View {
+    let count: Int
+    var body: some View { Text("\(count)").font(.system(size: 12, weight: .bold)).foregroundColor(.white).padding(.horizontal, 6).frame(minWidth: 21, minHeight: 21).background(Capsule().fill(Color(sd: 0xFF3B30))) }
+}
+
 /// Une option par ligne : icône, titre, explication (menus chauffeur et client).
 struct MenuCard: View {
-    let icon: String, title: String, subtitle: String, highlighted: Bool, danger: Bool
+    let icon: String, title: String, subtitle: String, highlighted: Bool, danger: Bool, count: Int
     let action: () -> Void
-    init(_ icon: String, _ title: String, _ subtitle: String, highlighted: Bool = false, danger: Bool = false, _ action: @escaping () -> Void) {
-        self.icon = icon; self.title = title; self.subtitle = subtitle; self.highlighted = highlighted; self.danger = danger; self.action = action
+    init(_ icon: String, _ title: String, _ subtitle: String, highlighted: Bool = false, danger: Bool = false, count: Int = 0, _ action: @escaping () -> Void) {
+        self.count = count; self.icon = icon; self.title = title; self.subtitle = subtitle; self.highlighted = highlighted; self.danger = danger; self.action = action
     }
     var body: some View {
         Button(action: action) {
@@ -400,6 +421,7 @@ struct MenuCard: View {
                     Text(subtitle).font(.system(size: 13, weight: danger ? .semibold : .regular)).foregroundColor(danger ? Theme.danger : WebTheme.grey).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 8)
+                if count > 0 { RedCount(count: count) }
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(highlighted ? .white : WebTheme.grey)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 66)
@@ -475,7 +497,7 @@ struct WebEarningsView: View {
 
     var body: some View {
         WebScreen(links: AnyView(Group {
-            NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
+            NavigationLink(destination: PayoutsView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: DriverTripsView(), tag: "trips", selection: $push) { EmptyView() }
         })) {
             HStack {
@@ -1876,7 +1898,7 @@ struct WebTrafficView: View {
 
 struct IdentifiedJSON: Identifiable {
     let json: JSON
-    var id: String { json.s("id", UUID().uuidString) }
+    var id: String { json.s("id", json.s("type", "detail")) }
 }
 
 // MARK: - Favori (passager)

@@ -307,7 +307,7 @@ private class TripDrawing {
 
 /** Carte Mapbox (même style sombre que le site : mapbox/dark-v11). */
 @Composable
-fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0, topPad: Double = 0.0, showsPerson: Boolean = true) {
+fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0, topPad: Double = 0.0, showsPerson: Boolean = true, aim: MapPin? = null) {
     val context = LocalContext.current
     val here = NativeLocation.last
     val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null; var person = true; var following = false; var resume: Runnable? = null; val trip = TripDrawing() } }
@@ -367,7 +367,12 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
             state.trip.person = if (shown && !puck && here != null) Point.fromLngLat(here.longitude, here.latitude) else null
             if (state.manager == null) return@AndroidView
             if (pins.isEmpty()) {
-                state.trip.clear()
+                // Mode Destination : la ligne vers le lieu choisi, raccourcie derrière la voiture, sans changer le suivi.
+                if (aim != null) {
+                    val left = if (here != null && route.size > 1) RouteInk.ahead(route, Point.fromLngLat(here.longitude, here.latitude)) else route
+                    val aimKey = "aim${aim.lat},${aim.lng}|${left.size}|${left.firstOrNull()}"
+                    if (aimKey != state.pinKey) { state.pinKey = aimKey; state.trip.show(listOf(aim), left) }
+                } else if (state.pinKey.isNotEmpty()) { state.pinKey = ""; state.trip.clear() }
                 if (follow && !state.centered && here != null) {
                     state.centered = true
                     map.mapboxMap.setCamera(CameraOptions.Builder().center(Point.fromLngLat(here.longitude, here.latitude)).zoom(15.2).build())

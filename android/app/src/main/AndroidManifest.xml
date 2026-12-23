@@ -22,6 +22,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Retour de « Continuer avec Google » ou « Apple » -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fr.strasdrive.app" android:host="login" />
+            </intent-filter>
+
         </activity>
 
         <!-- Position du chauffeur en ligne / en course quand l'app est en arrière-plan -->

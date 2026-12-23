@@ -240,6 +240,11 @@ final class NativeAPI {
         try store(res)
     }
 
+    /// Retour de Google ou Apple : le code du site contre une session.
+    func appLogin(code: String, verifier: String) async throws {
+        try store(try await raw("POST", "/auth/app-login", body: ["code": code, "verifier": verifier], authorized: false))
+    }
+
     func signup(_ body: JSON) async throws -> JSON {
         try await raw("POST", "/auth/signup", body: body, authorized: false)
     }
@@ -400,6 +405,15 @@ final class Session: ObservableObject {
 
     func login(email: String, password: String) async throws {
         try await NativeAPI.shared.login(email: email.trimmingCharacters(in: .whitespaces), password: password)
+        try await entered()
+    }
+
+    func login(code: String, verifier: String) async throws {
+        try await NativeAPI.shared.appLogin(code: code, verifier: verifier)
+        try await entered()
+    }
+
+    private func entered() async throws {
         await refreshUser()
         if phase != .signedIn { throw NativeError(message: "Connexion impossible, réessayez.") }
         if canDrive && role != "admin" { setDriverMode(true) } else { setDriverMode(false) }

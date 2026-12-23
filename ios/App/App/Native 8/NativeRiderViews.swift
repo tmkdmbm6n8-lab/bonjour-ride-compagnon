@@ -722,66 +722,6 @@ struct RideDetailView: View {
 // MARK: - Portefeuille
 
 /// Portefeuille du chauffeur : gains et virements (le client a « RiderWalletView »).
-struct WalletView: View {
-    @EnvironmentObject var session: Session
-    @State private var balance: Double = 0
-    @State private var transactions: [JSON] = []
-    @State private var loading = true
-    @State private var error = ""
-
-    var body: some View {
-        Screen("Portefeuille") {
-            Card {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Solde").foregroundColor(Theme.muted).font(.system(size: 14))
-                    Text(euro(balance)).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.accent)
-                }
-            }
-            NavigationLink(destination: CardsView()) { Text("Mes cartes bancaires") }
-                .buttonStyle(GoldButtonStyle(filled: false))
-            ErrorText(message: error)
-            if loading { ProgressView() }
-            ForEach(Array(transactions.enumerated()), id: \.offset) { _, t in
-                Card {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(label(t.s("type"))).foregroundColor(Theme.text).font(.system(size: 15, weight: .medium))
-                            Text(shortDate(t.s("created_at"))).foregroundColor(Theme.muted).font(.system(size: 12))
-                        }
-                        Spacer()
-                        Text("\(t.d("amount") >= 0 ? "+" : "−")\(euro(abs(t.d("amount"))))")
-                            .foregroundColor(t.d("amount") >= 0 ? Theme.ok : .white).font(.system(size: 15, weight: .bold))
-                    }
-                }
-            }
-        }
-        .onAppear { load() }
-    }
-
-    private func label(_ type: String) -> String {
-        switch type {
-        case "topup": return "Recharge"
-        case "ride_payment": return "Course"
-        case "ride_earning": return "Gain de course"
-        case "cash_commission": return "Course en espèces"
-        case "payout": return "Virement"
-        case "refund": return "Remboursement"
-        default: return type.isEmpty ? "Opération" : type
-        }
-    }
-
-    private func load() {
-        Task {
-            do {
-                let res = try await NativeAPI.shared.call("GET", "/wallet")
-                balance = res.o("wallet").d("balance")
-                transactions = res.a("transactions")
-            } catch { self.error = error.localizedDescription }
-            loading = false
-        }
-    }
-}
-
 // MARK: - Profil (commun passager / chauffeur)
 
 struct ProfileView: View {

@@ -174,6 +174,45 @@ async function nativeAuth(request: Request, path: string): Promise<Response> {
   });
 }
 
+const appCodeSchema = z.object({ challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).strict();
+const appLoginSchema = z.object({ code: z.string().min(20).max(1000), verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/) }).strict();
+
+/** Le site, déjà connecté avec Google ou Apple, demande un code pour l’app. */
+async function appLoginCode(request: Request): Promise<Response> {
+  if (request.method !== "POST") throw new NativeApiError(405, "Méthode non autorisée", "METHOD_NOT_ALLOWED");
+  const context = await authenticate(request);
+  const parsed = appCodeSchema.safeParse(await jsonBody(request));
+  if (!parsed.success) throw new NativeApiError(400, "Demande invalide", "INVALID_BODY");
+  const { createAppCode } = await import("./app-login.server");
+  return jsonResponse({ code: createAppCode(context.userId, parsed.data.challenge) });
+}
+
+/** L’app échange son code contre une session à elle, distincte de celle du navigateur. */
+async function appLogin(request: Request): Promise<Response> {
+  if (request.method !== "POST") throw new NativeApiError(405, "Méthode non autorisée", "METHOD_NOT_ALLOWED");
+  const parsed = appLoginSchema.safeParse(await jsonBody(request));
+  const { readAppCode } = await import("./app-login.server");
+  const userId = parsed.success ? readAppCode(parsed.data.code, parsed.data.verifier) : null;
+  if (!userId) throw new NativeApiError(401, "La connexion a expiré, réessayez", "APP_CODE_INVALID");
+  const url = process.env["SUPABASE_URL"], key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) throw new NativeApiError(503, "Le service de connexion est momentanément indisponible", "AUTH_UNAVAILABLE");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: account } = await supabaseAdmin.auth.admin.getUserById(userId);
+  if (!account?.user?.email) throw new NativeApiError(401, "Ce compte n’a pas d’adresse e-mail", "APP_CODE_INVALID");
+  // Lien créé et utilisé ici même : aucun e-mail n’est envoyé.
+  const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: account.user.email });
+  const tokenHash = link.data?.properties?.hashed_token;
+  if (link.error || !tokenHash) throw new NativeApiError(503, "Le service de connexion est momentanément indisponible", "AUTH_UNAVAILABLE");
+  const client = createClient<Database>(url, key, {
+    global: { fetch: createSupabaseFetch(key) },
+    auth: { storage: undefined, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data, error } = await client.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
+  const session = data?.session;
+  if (error || !session?.expires_at || session.user.id !== userId) throw new NativeApiError(401, "Connexion impossible, réessayez", "APP_CODE_INVALID");
+  return jsonResponse({ accountId: userId, accessToken: session.access_token, refreshToken: session.refresh_token, expiresAt: session.expires_at * 1000 });
+}
+
 const signupSchema = z.object({
   email: z.string().trim().email().max(254),
   password: z.string().min(8).max(1024),
@@ -285,6 +324,8 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
     if (pathname === "/api/auth/login" || pathname === "/api/auth/refresh") {
       return await nativeAuth(request, pathname);
     }
+    if (pathname === "/api/auth/app-code") return await appLoginCode(request);
+    if (pathname === "/api/auth/app-login") return await appLogin(request);
     if (pathname === "/api/auth/signup" || pathname === "/api/auth/recover") {
       return await nativePublicAuth(request, pathname);
     }

@@ -130,7 +130,7 @@ fun EarningsView() {
             NumberCard("${sum.trips}", if (sum.trips > 1) "courses" else "course", Modifier.weight(1f))
             NumberCard(if (sum.seconds >= 600) euro(sum.total / sum.seconds * 3600) else "—", "par heure", Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).clickable { nav.push { WalletView() } }.padding(horizontal = 14.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).clickable { nav.push { PayoutsView() } }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Lucide.Wallet, null, tint = Color.White, modifier = Modifier.size(21.dp))
             RpText("Solde", "Virement lundi ${isoFormat(d.s("nextPayoutAt"), "d")}", Modifier.weight(1f))

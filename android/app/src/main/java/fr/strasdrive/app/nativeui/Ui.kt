@@ -430,7 +430,7 @@ fun ConfirmDialog(
 
 // MARK: Barre d'onglets identique au site
 
-class WebTab(val title: String, val icon: ImageVector)
+class WebTab(val title: String, val icon: ImageVector, val badge: () -> Int = { 0 })
 
 /** Onglets du site : icônes fines, libellé dessous, trait doré au-dessus de l'onglet actif. */
 @Composable
@@ -481,7 +481,14 @@ fun WebTabHost(tabs: List<WebTab>, pages: List<@Composable () -> Unit>, selected
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(if (driver) 5.dp else 5.dp, Alignment.CenterVertically),
                     ) {
-                        Icon(tab.icon, null, tint = iconTint, modifier = Modifier.size(if (driver) 22.dp else 21.dp))
+                        Box {
+                            Icon(tab.icon, null, tint = iconTint, modifier = Modifier.size(if (driver) 22.dp else 21.dp))
+                            val count = tab.badge()
+                            if (count > 0) Box(
+                                Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-6).dp).size(17.dp).clip(CircleShape).background(rgb(0xFF3B30)),
+                                contentAlignment = Alignment.Center,
+                            ) { Text("$count", style = txt(10.5f, FontWeight.Bold, Color.White).copy(lineHeight = 11.sp)) }
+                        }
                         Text(
                             tab.title, maxLines = 1,
                             style = txt(if (driver) 11.2f else 9.75f, if (on && !driver) FontWeight.SemiBold else FontWeight.Medium, labelTint)
