@@ -1,3 +1,4 @@
+import PhoneVerification from '@/components/profile/PhoneVerification';
 import CloseControl from "@/components/ui/CloseControl";
 import { createFileRoute } from "@tanstack/react-router";
 import { apiFetch as fetch } from "@/lib/archive-fetch";
@@ -38,12 +39,14 @@ function SignupForm() {
   const [form, setForm] = useState({
     name: "",
     email: "",
+    phone: "",
     password: "",
     confirmPassword: "",
     role: searchParams.get("role") === "driver" ? "driver" : "rider",
     acceptTerms: false,
   });
 
+  const [phoneProof, setPhoneProof] = useState(null);
   const [confirmationEmail, setConfirmationEmail] = useState("");
   const confirmationTitle = useRef(null);
 
@@ -117,6 +120,7 @@ function SignupForm() {
       return;
     }
 
+    if (!phoneProof || phoneProof.originalPhone !== form.phone) { setError("Validez votre numéro de téléphone par SMS."); return; }
     setLoading(true);
 
     try {
@@ -126,6 +130,8 @@ function SignupForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          phone: phoneProof.phone,
+          phoneVerificationId: phoneProof.id,
           username: autoUsername,
         }),
       });
@@ -374,6 +380,11 @@ function SignupForm() {
             </div>
           )}
 
+          <div className="field">
+            <label htmlFor="phone">Téléphone mobile</label>
+            <input id="phone" className="input" type="tel" autoComplete="tel" placeholder="06 12 34 56 78" value={form.phone} onChange={set("phone")} required />
+            <PhoneVerification phone={form.phone} email={form.email} signup onVerified={setPhoneProof} onReset={() => setPhoneProof(null)} />
+          </div>
           <div className="field">
             <label htmlFor="username">Nom d’utilisateur</label>
             <div className="input-wrap">

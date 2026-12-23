@@ -1,3 +1,5 @@
+import PhoneVerification from './PhoneVerification';
+import {phoneNeedsProof} from '@/lib/phone-verification';
 import CloseControl from "@/components/ui/CloseControl";
 import PersonalSupport from '@/components/profile/PersonalSupport';
 import { downloadPersonalData } from '@/lib/personal-data-export';
@@ -42,6 +44,7 @@ export default function ProfileCard({ children, mode = 'rider', only = false }) 
   const [user, setUser] = useState(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', email: '' });
+  const [phoneProof, setPhoneProof] = useState(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
@@ -91,12 +94,13 @@ export default function ProfileCard({ children, mode = 'rider', only = false }) 
   }, [mode]);
 
   async function save() {
+    if (phoneNeedsProof(user.phone, form.phone) && (!phoneProof || phoneProof.originalPhone !== form.phone)) { toast('Validez le nouveau numéro par SMS.', 'error'); return; }
     setSaving(true);
     try {
       const res = await fetch(`/api/users/me?view=${mode}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, ...(phoneProof ? { phoneVerificationId: phoneProof.id } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -196,7 +200,8 @@ export default function ProfileCard({ children, mode = 'rider', only = false }) 
           </FieldRow>
           <FieldRow label="Téléphone" editing={editing}>
             {editing ? (
-              <input className="input" value={form.phone} placeholder="+33 6 12 34 56 78" onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+              <><input aria-label="Téléphone" type="tel" autoComplete="tel" className="input" value={form.phone} placeholder="+33 6 12 34 56 78" onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+              {phoneNeedsProof(user.phone, form.phone) && <PhoneVerification phone={form.phone} onVerified={setPhoneProof} onReset={() => setPhoneProof(null)} />}</>
             ) : (
               user.phone || <span className="muted">Non renseigné</span>
             )}

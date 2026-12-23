@@ -588,6 +588,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       ? "driver"
       : "rider";
   const canDrive = roles.some((r) => r.role === "driver");
+  const { phoneAccessAllowed } = await import('./phone-verification');
+  if (!phoneAccessAllowed(required(profileResult), p)) throw new Error('Vérifiez votre téléphone pour terminer votre inscription.');
   if (p.startsWith("/api/admin/") && role !== "admin") throw new Error("Accès administrateur requis");
   if (p.startsWith("/api/drivers/me") && !canDrive) throw new Error("Accès chauffeur requis");
   // RLS has verified the role; privileged operations below use only the verified caller identity.
@@ -1041,10 +1043,23 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     required(await db.from("profiles").update({ avatar: body.avatar }).eq("id", uid));
     return { avatar: body.avatar };
   }
+  if (p === '/api/users/me/phone/send' || p === '/api/users/me/phone/verify') {
+    if (method !== 'POST') throw new Error('Méthode non autorisée');
+    const sms = await import('./phone-verification.server');
+    if (p.endsWith('/send')) return sms.sendPhoneCode(admin, { scope: 'change', uid, phone: body.phone, requester: uid });
+    return sms.verifyPhoneCode(admin, { scope: 'change', uid, id: body.id, code: body.code });
+  }
   if (p === "/api/users/me") {
     if (method === "PATCH") {
       const payload = {};
-      for (const k of ["name", "phone", "username"])
+      if (typeof body.phone === 'string') {
+        const { phoneNeedsProof } = await import('./phone-verification');
+        if (phoneNeedsProof(profile.phone, body.phone) || profile.phone_verification_required) {
+          const { applyPhoneProof } = await import('./phone-verification.server');
+          await applyPhoneProof(admin, uid, body.phoneVerificationId, body.phone);
+        }
+      }
+      for (const k of ["name", "username"])
         if (typeof body[k] === "string") payload[k] = body[k].slice(0, 100);
       required(await db.from("profiles").update(payload).eq("id", uid));
     }

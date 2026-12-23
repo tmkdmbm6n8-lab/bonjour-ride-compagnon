@@ -1,3 +1,4 @@
+import PhoneSetup from '@/components/profile/PhoneSetup';
 'use client';
 
 import { SessionProvider } from '@/lib/archive-auth';
@@ -12,7 +13,7 @@ export default function Providers({ children }) {
   return (
     <SessionProvider>
       <SocketProvider>
-        <ToastProvider><DriverActivityProvider>{children}<AppUpdateWatcher /><NetworkBanner /></DriverActivityProvider></ToastProvider>
+        <ToastProvider><DriverActivityProvider><PhoneSetup>{children}</PhoneSetup><AppUpdateWatcher /><NetworkBanner /></DriverActivityProvider></ToastProvider>
       </SocketProvider>
     </SessionProvider>
   );

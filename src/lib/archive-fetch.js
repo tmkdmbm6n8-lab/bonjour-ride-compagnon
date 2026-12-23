@@ -1,3 +1,4 @@
+import {signupSendPhone,signupVerifyPhone,validateSignupPhone} from './phone-verification.functions';
 import {LEGAL_VERSION} from './legal';
 import {vtcRequest,contactRequest,publicVtcRequest} from './vtc.functions';
 import {isLoadTestEmail} from './load-test';
@@ -36,10 +37,13 @@ export async function apiFetch(path,options={}) {
   let body=options.body?JSON.parse(options.body):{};
   if(method==='POST'&&/^\/api\/(rides(\/card-checkout)?|riders\/me\/scheduled-requests)$/.test(String(path)))body={...body,deviceKey:installKey()};
   let data;
-  if(path==='/api/auth/signup'){
+  if(path==='/api/auth/phone/send')data=await signupSendPhone({data:body});
+  else if(path==='/api/auth/phone/verify')data=await signupVerifyPhone({data:body});
+  else if(path==='/api/auth/signup'){
    const check = await publicVtcRequest({data:{path:'/api/public/signup-email-check',body:{email:body.email}}});
    if (!check.allowed) return json({error:'Les adresses e-mail jetables ne sont pas autorisées.',field:'email'},400);
-   const {data:result,error}=await supabase.auth.signUp({email:body.email,password:body.password,options:{emailRedirectTo:window.location.origin+'/login',data:{name:body.name,username:body.username,role:body.role,consent:{termsVersion:LEGAL_VERSION,privacyVersion:LEGAL_VERSION,acceptedAt:new Date().toISOString()}}}});if(error)throw error;data={ok:true,needsConfirmation:!result.session};
+   const phoneProof=await validateSignupPhone({data:{email:body.email,phone:body.phone,phoneVerificationId:body.phoneVerificationId}});
+   const {data:result,error}=await supabase.auth.signUp({email:body.email,password:body.password,options:{emailRedirectTo:window.location.origin+'/login',data:{...phoneProof,name:body.name,username:body.username,role:body.role,consent:{termsVersion:LEGAL_VERSION,privacyVersion:LEGAL_VERSION,acceptedAt:new Date().toISOString()}}}});if(error)throw error;data={ok:true,needsConfirmation:!result.session};
   }else if(path==='/api/contact')data=await contactRequest({data:body});
   // Address search is a public map service: never tied to the session, so an expired token cannot break it.
   // Load-test accounts search through their signed-in session, where the server uses OpenStreetMap only.

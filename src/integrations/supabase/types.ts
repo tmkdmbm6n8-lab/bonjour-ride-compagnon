@@ -1386,6 +1386,68 @@ export type Database = {
           },
         ]
       }
+      phone_sms_limits: {
+        Row: {
+          bucket: string
+          count: number
+          key: string
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          count: number
+          key: string
+        }
+        Update: {
+          bucket?: string
+          count?: number
+          key?: string
+        }
+        Relationships: []
+      }
+      phone_verifications: {
+        Row: {
+          attempts: number
+          code_hash: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          phone: string
+          scope: string
+          sent: boolean
+          subject: string
+          verified_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id: string
+          phone: string
+          scope: string
+          sent?: boolean
+          subject: string
+          verified_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          phone?: string
+          scope?: string
+          sent?: boolean
+          subject?: string
+          verified_at?: string | null
+        }
+        Relationships: []
+      }
       pricing_rules: {
         Row: {
           city: string
@@ -1417,6 +1479,8 @@ export type Database = {
           name: string
           original_id: string | null
           phone: string
+          phone_verification_required: boolean
+          phone_verified_at: string | null
           rating: NonNullable<Json>
           username: string
         }
@@ -1429,6 +1493,8 @@ export type Database = {
           name?: string
           original_id?: string | null
           phone?: string
+          phone_verification_required?: boolean
+          phone_verified_at?: string | null
           rating?: NonNullable<Json>
           username?: string
         }
@@ -1440,6 +1506,8 @@ export type Database = {
           name?: string
           original_id?: string | null
           phone?: string
+          phone_verification_required?: boolean
+          phone_verified_at?: string | null
           rating?: NonNullable<Json>
           username?: string
         }
@@ -2721,6 +2789,10 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_verified_phone: {
+        Args: { p_id: string; p_phone: string; p_user: string }
+        Returns: Json
+      }
       approve_connect_withdrawal: {
         Args: { _actor: string; _environment: string; _request: string }
         Returns: Json
@@ -2736,6 +2808,15 @@ export type Database = {
       cancel_ride_no_show: {
         Args: { _driver: string; _ride: string }
         Returns: undefined
+      }
+      check_phone_sms: {
+        Args: {
+          p_code_hash: string
+          p_id: string
+          p_scope: string
+          p_subject: string
+        }
+        Returns: Json
       }
       claim_cancellation_operation: {
         Args: { _id: string }
@@ -3060,6 +3141,17 @@ export type Database = {
       }
       reserve_chained_ride: {
         Args: { _current: string; _driver: string; _ride: string }
+        Returns: Json
+      }
+      reserve_phone_sms: {
+        Args: {
+          p_code_hash: string
+          p_id: string
+          p_phone: string
+          p_requester: string
+          p_scope: string
+          p_subject: string
+        }
         Returns: Json
       }
       reserve_rider_compensation: {

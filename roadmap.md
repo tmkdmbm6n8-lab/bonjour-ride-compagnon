@@ -159,3 +159,9 @@
 - [x] Ajouter le mode partagé Test / Live, sa confirmation admin et les protections des opérations en cours.
 - [x] Remettre le mode réel et fermer les sessions abandonnées confirmées expirées par Stripe sans supprimer les comptes.
 - [x] Vérifier 37 tests ciblés et les boutons admin sur une session temporaire ; compilation OK. Contrôle tarifaire en échec préexistant sur la tranche estimates, inchangée par cette demande.
+
+## Vérification téléphone par SMS
+- [x] Relier la connexion GatewayAPI existante à StrasDrive.
+- [ ] Codes temporaires, validation et protection des modifications de numéro.
+- [ ] Inscription et profil web et parcours mobile.
+- [ ] Tests, confidentialité et vérification du parcours.
