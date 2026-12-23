@@ -90,13 +90,16 @@ fun VoyagerPanel(places: Json, busy: Boolean, error: String, onSearch: () -> Uni
     ErrorText(error)
 }
 
-/** « Chauffeurs à proximité », seulement quand il y en a. */
+/** Affiché seulement quand personne ne peut venir : le passager ne voit rien des chauffeurs. */
 @Composable
-fun NearbyBadge(count: Int, modifier: Modifier = Modifier) = Row(
-    modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.85f)).border(1.dp, frameLine, CircleShape).padding(horizontal = 15.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    Box(Modifier.size(8.dp).clip(CircleShape).background(if (count > 0) Theme.ok else Theme.muted))
-    Text(if (count > 0) "Chauffeurs à proximité" else "Aucun chauffeur pour le moment", style = txt(13.5f, FontWeight.SemiBold))
+fun NoDriverBadge(availability: Json, modifier: Modifier = Modifier) {
+    if (availability.isEmptyJson() || availability.keys().asSequence().any { availability.o(it).i("count") > 0 }) return
+    Row(
+        modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.85f)).border(1.dp, frameLine, CircleShape).padding(horizontal = 15.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(Theme.muted))
+        Text("Aucun chauffeur disponible pour le moment", style = txt(13.5f, FontWeight.SemiBold))
+    }
 }
 
 /** Page pleine : départ, arrivée, adresses enregistrées, récentes, ou un point sur la carte. */

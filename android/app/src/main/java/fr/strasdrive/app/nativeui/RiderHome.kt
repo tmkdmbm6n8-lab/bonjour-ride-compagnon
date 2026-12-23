@@ -125,21 +125,20 @@ private fun geometry(arr: org.json.JSONArray?): List<Point> {
 fun RiderHomeView(model: RiderModel) {
     val ride = model.ride
     val done = model.completed
-    val nearby = remember { mutableStateOf(listOf<Json>()) }
     val availability = remember { mutableStateOf(Json()) }
     var seen by remember { mutableStateOf(false) }
     val booking = remember { BookingState() }
     var cancelOpen by remember { mutableStateOf(false) }
     var chatOpen by remember { mutableStateOf(false) }
 
-    // Chauffeurs proches du départ (toutes les 10 s, comme le site).
+    // Un chauffeur peut-il venir ? (toutes les 10 s, comme le site).
     val pickup = booking.pickup
     LaunchedEffect(ride == null, pickup?.lat, pickup?.lng) {
-        if (ride != null || pickup == null) { nearby.value = emptyList(); availability.value = Json(); seen = false; return@LaunchedEffect }
+        if (ride != null || pickup == null) { availability.value = Json(); seen = false; return@LaunchedEffect }
         while (isActive) {
             try {
                 val res = NativeAPI.call("GET", "/drivers/nearby?lat=${pickup.lat}&lng=${pickup.lng}")
-                nearby.value = res.a("drivers"); availability.value = res.o("availability"); seen = true
+                availability.value = res.o("availability"); seen = true
             } catch (_: Exception) { }
             delay(10_000)
         }
@@ -158,17 +157,12 @@ fun RiderHomeView(model: RiderModel) {
     } else {
         booking.pickup?.let { pins.add(MapPin("Départ", it.lat, it.lng, kind = PinKind.PICKUP)) }
         booking.dropoff?.let { pins.add(MapPin("Arrivée", it.lat, it.lng, kind = PinKind.DROPOFF)) }
-        // Choix du véhicule : seulement le départ et l'arrivée.
-        if (booking.estimate == null) for (d in nearby.value) {
-            val l = d.o("location")
-            if (l.present("lat")) pins.add(MapPin("Chauffeur", l.d("lat"), l.d("lng"), kind = PinKind.CAR))
-        }
         route = geometry(booking.estimate?.o("route")?.optJSONArray("geometry"))
     }
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val choosing = ride == null && booking.estimate != null
-        MapPane(pins, Modifier.fillMaxSize(), route = route, bottomPad = if (choosing) minOf(460.0, LocalConfiguration.current.screenHeightDp * 0.55) else 260.0, topPad = if (route.isEmpty()) 0.0 else 80.0, showsPerson = !choosing)
+        MapPane(pins, Modifier.fillMaxSize(), route = route, bottomPad = if (choosing) minOf(460.0, LocalConfiguration.current.screenHeightDp * 0.55) else 260.0, topPad = if (route.isEmpty()) 0.0 else 80.0, showsPerson = !choosing && ride?.s("status") != "in_progress")
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 22.dp)
                 .heightIn(max = 560.dp),
@@ -187,7 +181,7 @@ fun RiderHomeView(model: RiderModel) {
                 TripCard(booking.pickup?.address ?: "Départ", booking.dropoff?.address ?: "Destination", onPickup = { booking.picking = "pickup" }, onDropoff = { booking.picking = "dropoff" }) {
                     booking.dropoff = null; booking.estimate = null; booking.favoriteSelected = false
                 }
-            } else if (model.loaded && seen) NearbyBadge(nearby.value.size, Modifier.align(Alignment.Center))
+            } else if (model.loaded && seen) NoDriverBadge(availability.value, Modifier.align(Alignment.Center))
         }
         if (ride != null && !chatOpen) MessageAlert(model, ride) { chatOpen = true; model.unread = 0; model.lastMessage = null }
     }

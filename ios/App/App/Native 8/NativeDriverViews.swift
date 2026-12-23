@@ -888,15 +888,8 @@ struct OfferMiniMap: UIViewRepresentable {
         c.touched = false
         let route = line
         if route.count >= 2 {
-            var outline = PolylineAnnotation(lineCoordinates: route)
-            outline.lineColor = StyleColor(UIColor.black.withAlphaComponent(0.45))
-            outline.lineWidth = 8
-            outline.lineJoin = .round
-            var road = PolylineAnnotation(lineCoordinates: route)
-            road.lineColor = StyleColor(UIColor.white)
-            road.lineWidth = 5
-            road.lineJoin = .round
-            c.lines?.annotations = [outline, road]
+            c.lines?.lineCap = .round
+            c.lines?.annotations = RouteInk.lines(RouteInk.rounded(route), width: 5)
         } else {
             c.lines?.annotations = []
         }

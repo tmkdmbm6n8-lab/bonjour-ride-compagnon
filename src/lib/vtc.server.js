@@ -309,6 +309,11 @@ async function serialize(db, r, actor, raw = false) {
     isTest: Boolean(r.is_test),
     live_route: undefined,
   };
+  // Tant que personne n’a accepté, le passager ne sait pas à qui sa course est proposée.
+  if (actor === r.rider_id && !raw) {
+    out.dispatch_windows = undefined;
+    out.offer_driver_id = undefined;
+  }
 
   // Attacher les coordonnées du passager (nom, téléphone, note) au chauffeur
   if (r.rider_id && (actor === r.driver_id || raw)) {
@@ -1919,13 +1924,13 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const lat = parseFloat(q.get("lat")),
       lng = parseFloat(q.get("lng"));
     const at = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-    return {
-      drivers: ds.filter((d) => !d.chainCandidate && d.location).map((d) => ({ id: d.id, location: d.location })),
-      availability: availabilityByClass(
-        ds.filter((driver) => !driver.chainCandidate),
-        at,
-      ),
-    };
+    // Le passager ne reçoit ni position, ni nombre de chauffeurs : seulement « quelqu’un peut venir » (0 ou 1) et l’attente.
+    const classes = availabilityByClass(
+      ds.filter((driver) => !driver.chainCandidate),
+      at,
+    );
+    for (const entry of Object.values(classes)) entry.count = Math.min(1, entry.count);
+    return { drivers: [], availability: classes };
   }
   if (p === "/api/wallet") {
     if (method === "POST") throw new Error("Les recharges nécessitent un paiement Stripe vérifié.");

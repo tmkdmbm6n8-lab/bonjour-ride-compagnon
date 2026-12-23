@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import Link, { useRouter, useSearchParams } from "@/lib/archive-navigation";
 import MapView from "@/components/ArchiveMap";
-import { NearbyBadge, TripPage, VoyagerPanel, useRiderPlaces } from "@/components/rider/Voyager";
+import { NoDriverBadge, TripPage, VoyagerPanel, useRiderPlaces } from "@/components/rider/Voyager";
 import ChatSheet from "@/components/ride/ChatSheet";
 import MessageAlert from "@/components/ride/MessageAlert";
 import { whenChatMessageReady } from "@/lib/chat-media-cache";
@@ -48,7 +48,6 @@ import {
   formatDistance,
   formatDuration,
   roadDistanceMeters,
-  haversineDistance,
   etaMinutes as etaFor,
 } from "@/lib/utils/geo";
 const VEHICLE_META = {
@@ -93,7 +92,6 @@ function RiderDashboard() {
     setPendingClaim(readPendingClaim());
   }, []);
   const [booking, setBooking] = useState(false);
-  const [nearby, setNearby] = useState([]);
   const [availability, setAvailability] = useState(null); // {economy:{count,etaMinutes},…}
   const [chatOpen, setChatOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -242,11 +240,10 @@ function RiderDashboard() {
     router.push("/transport");
   }
 
-  // ── Nearby drivers (idle only, 10s poll) ──
+  // ── Un chauffeur peut-il venir ? (au repos, toutes les 10 s) ──
   useEffect(() => {
     const around = pickup || geo;
     if (phase !== "idle" || !around) {
-      setNearby([]);
       setAvailability(null);
       return undefined;
     }
@@ -258,7 +255,6 @@ function RiderDashboard() {
         if (res.ok) {
           const data = await res.json();
           if (!stopped) {
-            setNearby(data.drivers || []);
             setAvailability(data.availability || null);
           }
         }
@@ -448,7 +444,8 @@ function RiderDashboard() {
           drawableRoute(liveRoute?.geometry) ||
           (ride.status === "in_progress" ? drawableRoute(ride.route?.geometry) : undefined),
         driverPosition,
-        userPosition: geo || undefined,
+        // Une fois à bord, le client est dans la voiture : son bonhomme disparaît.
+        userPosition: beforePickup ? geo || undefined : undefined,
         fit: true,
         // Before pickup, zoom on the driver coming to the rider
         fitTo: beforePickup && driverPosition ? [p, driverPosition] : undefined,
@@ -465,17 +462,10 @@ function RiderDashboard() {
         fitKey: `searching|${ride.id}`,
       };
     }
-    // Once an address is set, frame the nearby available drivers around it
-    const close = pickup && !choosing
-      ? nearby
-          .filter((d) => d.location && haversineDistance(pickup.lat, pickup.lng, d.location.lat, d.location.lng) <= 15)
-          .map((d) => d.location)
-      : [];
     return {
       pickup: pickup ? { lat: pickup.lat, lng: pickup.lng } : undefined,
       dropoff: dropoff ? { lat: dropoff.lat, lng: dropoff.lng } : undefined,
       routeGeometry: drawableRoute(estimate?.route?.geometry),
-      drivers: choosing ? [] : nearby,
       // Choix du véhicule : seulement le départ et l’arrivée sur la carte.
       userPosition: choosing ? undefined : geo || undefined,
       followPosition: !pickup && geo ? geo : undefined,
@@ -484,18 +474,14 @@ function RiderDashboard() {
         ? [
             pickup,
             dropoff,
-            ...close,
             ...(dropoff && drawableRoute(estimate?.route?.geometry)
               ? estimate.route.geometry.map(([lng, lat]) => ({ lat, lng }))
               : []),
           ].filter(Boolean)
         : undefined,
-      fitKey: `${pickup?.lat},${pickup?.lng}|${dropoff?.lat},${dropoff?.lng}|${estimate ? "r" : "-"}|${nearby
-        .map((d) => d.id)
-        .sort()
-        .join(",")}`,
+      fitKey: `${pickup?.lat},${pickup?.lng}|${dropoff?.lat},${dropoff?.lng}|${estimate ? "r" : "-"}`,
     };
-  }, [phase, ride, driverPosition, pickup, dropoff, estimate, nearby, geo, liveRoute, choosing]);
+  }, [phase, ride, driverPosition, pickup, dropoff, estimate, geo, liveRoute, choosing]);
 
   const closeEstimate = () => {
     clearTimeout(blurTimerRef.current);
@@ -520,7 +506,7 @@ function RiderDashboard() {
       <div className="map-fill">
         <MapView center={center} zoom={13} {...mapProps} />
       </div>
-      {phase === "idle" && !choosing && !loadingActive && <NearbyBadge count={nearby.length} known={availability !== null} />}
+      {phase === "idle" && !choosing && !loadingActive && <NoDriverBadge availability={availability} />}
       {phase === "idle" && planning && !loadingActive && (
         <TripPage
           from={{ text: pickupText, point: pickup }}

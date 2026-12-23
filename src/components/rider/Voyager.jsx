@@ -25,9 +25,10 @@ export function useRiderPlaces() {
   return { places, save };
 }
 
-export function NearbyBadge({ count, known }) {
-  if (!known) return null;
-  return <div className={`voy-near ${count ? "" : "none"}`} role="status"><i />{count ? "Chauffeurs à proximité" : "Aucun chauffeur pour le moment"}</div>;
+/** Affiché seulement quand personne ne peut venir : le passager ne voit rien des chauffeurs. */
+export function NoDriverBadge({ availability }) {
+  if (!availability || Object.values(availability).some((entry) => entry.count > 0)) return null;
+  return <div className="voy-near none" role="status"><i />Aucun chauffeur disponible pour le moment</div>;
 }
 
 /** Voyager au repos : destination, quatre raccourcis et dernier trajet. */

@@ -1,8 +1,67 @@
 const rendered = new WeakMap();
 const drawing = new WeakSet();
+const WIDTH = ['interpolate', ['exponential', 1.5], ['zoom'], 10, 1.5, 13, 2.5, 15, 4, 16, 6, 17, 9, 18, 14, 19, 22, 20, 32, 22, 60];
+/** Nette près de la voiture, douce au loin. */
+const GRADIENT = ['interpolate', ['linear'], ['line-progress'], 0, '#ffffff', 0.45, '#d5d7dc', 1, '#6c6f78'];
 const layers = [
-  { id: 'route-line', paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 10, 1.5, 13, 2.5, 15, 4, 16, 6, 17, 9, 18, 14, 19, 22, 20, 32, 22, 60], 'line-opacity': 1 } },
+  { id: 'route-line', paint: { 'line-color': '#ffffff', 'line-gradient': GRADIENT, 'line-width': WIDTH, 'line-opacity': 1, 'line-opacity-transition': { duration: 350, delay: 0 } } },
 ];
+
+/** Arrondit les virages : la courbe quitte la route d’au plus quelques mètres. */
+export function roundRoute(route, radius = 9) {
+  if (!Array.isArray(route) || route.length < 3) return route;
+  const k = Math.cos((route[0][1] * Math.PI) / 180);
+  const meters = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * k, (b[1] - a[1]) * 110540);
+  const toward = (a, b, d, length) => [a[0] + ((b[0] - a[0]) * d) / length, a[1] + ((b[1] - a[1]) * d) / length];
+  const out = [route[0]];
+  for (let i = 1; i < route.length - 1; i++) {
+    const before = route[i - 1], corner = route[i], after = route[i + 1];
+    const l1 = meters(corner, before), l2 = meters(corner, after);
+    if (!l1 || !l2) continue;
+    const cos = ((before[0] - corner[0]) * (after[0] - corner[0]) * (111320 * k) ** 2 + (before[1] - corner[1]) * (after[1] - corner[1]) * 110540 ** 2) / (l1 * l2);
+    if (cos < -0.985) { out.push(corner); continue; }
+    const from = toward(corner, before, Math.min(radius, l1 / 2), l1), to = toward(corner, after, Math.min(radius, l2 / 2), l2);
+    for (let s = 0; s <= 6; s++) {
+      const t = s / 6, u = 1 - t;
+      out.push([u * u * from[0] + 2 * u * t * corner[0] + t * t * to[0], u * u * from[1] + 2 * u * t * corner[1] + t * t * to[1]]);
+    }
+  }
+  out.push(route[route.length - 1]);
+  return out;
+}
+
+/** Vrai quand le nouveau tracé prend un autre chemin (et pas seulement un tracé raccourci). */
+export function routeChanged(previous, next) {
+  if (!previous?.length || !next?.length) return Boolean(next?.length);
+  const k = Math.cos((next[0][1] * Math.PI) / 180);
+  for (let i = 1; i <= 5; i++) {
+    const p = next[Math.floor(((next.length - 1) * i) / 5)];
+    let near = Infinity;
+    for (let j = 0; j < previous.length - 1; j++) {
+      const ax = (previous[j][0] - p[0]) * 111320 * k, ay = (previous[j][1] - p[1]) * 110540;
+      const dx = (previous[j + 1][0] - previous[j][0]) * 111320 * k, dy = (previous[j + 1][1] - previous[j][1]) * 110540;
+      const len = dx * dx + dy * dy;
+      const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+      near = Math.min(near, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+    if (near > 40) return true;
+  }
+  return false;
+}
+
+/** Nouveau trajet : la ligne apparaît en douceur au lieu de sauter. */
+export function fadeRoute(map) {
+  if (!map.getLayer?.('route-line')) return;
+  map.setPaintProperty('route-line', 'line-opacity-transition', { duration: 0, delay: 0 });
+  map.setPaintProperty('route-line', 'line-opacity', 0);
+  setTimeout(() => {
+    try {
+      if (!map.getLayer('route-line')) return;
+      map.setPaintProperty('route-line', 'line-opacity-transition', { duration: 350, delay: 0 });
+      map.setPaintProperty('route-line', 'line-opacity', 1);
+    } catch { /* carte fermée entre-temps */ }
+  }, 60);
+}
 
 /** Recover missing layers even when the GeoJSON source already exists. */
 export function drawRoute(map, geometry) {
@@ -23,7 +82,7 @@ export function drawRoute(map, geometry) {
       };
       if (source) source.setData(data);
       else {
-        map.addSource('route', { type: 'geojson', data });
+        map.addSource('route', { type: 'geojson', lineMetrics: true, data });
         source = map.getSource('route');
       }
       rendered.set(map, { source, geometry });

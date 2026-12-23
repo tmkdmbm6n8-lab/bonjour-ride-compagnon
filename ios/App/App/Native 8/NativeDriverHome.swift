@@ -168,10 +168,122 @@ struct MapPane: UIViewRepresentable {
     }
 }
 
+/// Ligne GPS : nette près de la voiture, douce au loin, virages arrondis.
+enum RouteInk {
+    private static let k = 111_320.0
+    private static func meters(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        let x = (b.longitude - a.longitude) * k * cos(a.latitude * .pi / 180), y = (b.latitude - a.latitude) * 110_540
+        return (x * x + y * y).squareRoot()
+    }
+    private static func mix(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, _ t: Double) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t)
+    }
+
+    static func color(_ t: Double) -> UIColor {
+        let stops: [(Double, Double, Double, Double)] = [(0, 255, 255, 255), (0.45, 213, 215, 220), (1, 108, 111, 120)]
+        let hi = t <= 0.45 ? 1 : 2
+        let a = stops[hi - 1], b = stops[hi]
+        let f = max(0, min(1, (t - a.0) / (b.0 - a.0)))
+        func part(_ from: Double, _ to: Double) -> CGFloat { CGFloat((from + (to - from) * f) / 255) }
+        return UIColor(red: part(a.1, b.1), green: part(a.2, b.2), blue: part(a.3, b.3), alpha: 1)
+    }
+
+    /// Arrondit les virages : la courbe quitte la route d'au plus quelques mètres.
+    static func rounded(_ p: [CLLocationCoordinate2D], radius: Double = 9) -> [CLLocationCoordinate2D] {
+        guard p.count > 2 else { return p }
+        var out: [CLLocationCoordinate2D] = [p[0]]
+        for i in 1..<(p.count - 1) {
+            let before = p[i - 1], corner = p[i], after = p[i + 1]
+            let l1 = meters(corner, before), l2 = meters(corner, after)
+            if l1 == 0 || l2 == 0 { continue }
+            let from = mix(corner, before, min(radius, l1 / 2) / l1), to = mix(corner, after, min(radius, l2 / 2) / l2)
+            // Presque tout droit : rien à arrondir.
+            if meters(mix(from, to, 0.5), corner) < 0.4 { out.append(corner); continue }
+            for s in 0...6 {
+                let t = Double(s) / 6
+                out.append(mix(mix(from, corner, t), mix(corner, to, t), t))
+            }
+        }
+        out.append(p[p.count - 1])
+        return out
+    }
+
+    /// Ce qui reste du trajet devant la voiture (le trajet entier si elle roule ailleurs).
+    static func ahead(_ p: [CLLocationCoordinate2D], from car: CLLocationCoordinate2D) -> [CLLocationCoordinate2D] {
+        guard p.count > 1 else { return p }
+        let kx = k * cos(car.latitude * .pi / 180), ky = 110_540.0
+        var best = Double.infinity, index = 0, point = p[0]
+        for i in 0..<(p.count - 1) {
+            let ax = (p[i].longitude - car.longitude) * kx, ay = (p[i].latitude - car.latitude) * ky
+            let dx = (p[i + 1].longitude - p[i].longitude) * kx, dy = (p[i + 1].latitude - p[i].latitude) * ky
+            let len = dx * dx + dy * dy
+            let t = len > 0 ? max(0, min(1, -(ax * dx + ay * dy) / len)) : 0
+            let x = ax + t * dx, y = ay + t * dy
+            let d = (x * x + y * y).squareRoot()
+            if d < best { best = d; index = i; point = mix(p[i], p[i + 1], t) }
+        }
+        return best < 40 ? [point] + Array(p[(index + 1)...]) : p
+    }
+
+    /// Le tracé découpé en petits morceaux de plus en plus doux, sur un fin contour noir.
+    static func lines(_ p: [CLLocationCoordinate2D], width: Double, opacity: Double = 1) -> [PolylineAnnotation] {
+        guard p.count > 1 else { return [] }
+        var total = 0.0
+        for i in 1..<p.count { total += meters(p[i - 1], p[i]) }
+        guard total > 0 else { return [] }
+        func piece(_ c: [CLLocationCoordinate2D], _ color: UIColor, _ w: Double, _ alpha: Double) -> PolylineAnnotation {
+            var a = PolylineAnnotation(lineCoordinates: c)
+            a.lineColor = StyleColor(color)
+            a.lineWidth = w
+            a.lineJoin = .round
+            a.lineOpacity = alpha * opacity
+            return a
+        }
+        var out = [piece(p, .black, width + 3, 0.5)]
+        let parts = 28
+        var current = [p[0]], done = 0.0, part = 1
+        for i in 1..<p.count {
+            var a = p[i - 1]
+            let b = p[i]
+            var left = meters(a, b)
+            while part < parts, left > 0, done + left >= total * Double(part) / Double(parts) {
+                let step = max(0, total * Double(part) / Double(parts) - done)
+                let cut = mix(a, b, min(1, step / left))
+                current.append(cut)
+                out.append(piece(current, color((Double(part) - 0.5) / Double(parts)), width, 1))
+                current = [cut]; a = cut; done += step; left -= step; part += 1
+            }
+            current.append(b); done += left
+        }
+        out.append(piece(current, color((Double(part) - 0.5) / Double(parts)), width, 1))
+        return out
+    }
+
+    /// Vrai quand le nouveau tracé prend un autre chemin, et pas seulement un tracé raccourci.
+    static func changed(_ old: [CLLocationCoordinate2D], _ new: [CLLocationCoordinate2D]) -> Bool {
+        guard old.count > 1, new.count > 1 else { return new.count > 1 }
+        for i in 1...5 {
+            let p = new[(new.count - 1) * i / 5]
+            if ahead(old, from: p).count == old.count, meters(old[0], p) > 40 { return true }
+        }
+        return false
+    }
+}
+
 /// Bonhomme des cartes : silhouette seule, sans rond ; le contour noir la garde lisible sur toutes les rues.
 enum MapMark {
     static let green = UIColor(red: 63 / 255, green: 191 / 255, blue: 135 / 255, alpha: 1)
     static let red = UIColor(red: 255 / 255, green: 92 / 255, blue: 92 / 255, alpha: 1)
+
+    /// Bonhomme décalé sur le côté, relié à sa vraie place (le centre de l'image) par un petit trait.
+    static func aside(left: Bool) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 150, height: 40)).image { _ in
+            let line = UIBezierPath(rect: CGRect(x: left ? 38 : 75, y: 19, width: 37, height: 2))
+            UIColor.black.setStroke(); line.lineWidth = 2; line.stroke()
+            UIColor.white.setFill(); line.fill()
+            person(.white).draw(at: CGPoint(x: left ? 1 : 109, y: 0))
+        }
+    }
 
     static func person(_ color: UIColor) -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { _ in

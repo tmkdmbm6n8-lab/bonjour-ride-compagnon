@@ -784,18 +784,24 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         ["x": slotRect.minX, "y": slotRect.minY, "w": slotRect.width, "h": slotRect.height]
     }
 
-    /// Itinéraire doré (même couleur que le curseur) : on force la couleur des couches de trait de l'itinéraire.
+    /// Longueur du trajet et avancement affiché : la ligne raccourcit en continu entre deux positions GPS.
+    @MainActor private var routeMeters = 1.0
+    @MainActor private var shownFraction = 0.0
+    @MainActor private var lastPaint = 0.0
+
+    /// Itinéraire (couleurs de la ligne GPS) : on force la couleur des couches de trait de l'itinéraire.
     @MainActor private func paintRoute() {
         guard embedded, let map = navigationController?.navigationMapView?.mapView.mapboxMap else { return }
         for info in map.allLayerIdentifiers where info.type == .line {
             let id = info.id.lowercased()
             guard id.contains("route"), !id.contains("case"), !id.contains("casing"),
                   !id.contains("alt"), !id.contains("restricted") else { continue }
-            // Doré sur le trajet restant ; la partie déjà parcourue devient transparente (le trait s'efface derrière le curseur).
-            let traveled = max(0, min(0.999, lastFraction))
-            let gradient: [Any] = traveled > 0.0005
-                ? ["step", ["line-progress"], "rgba(255,255,255,0)", traveled, "#ffffff"]
-                : ["interpolate", ["linear"], ["line-progress"], 0, "#ffffff", 1, "#ffffff"]
+            // Nette près de la voiture, douce au loin ; la partie déjà parcourue devient transparente.
+            let traveled = max(0, min(0.99, shownFraction))
+            let far = min(1, traveled + max(0.01, min(1, 1500 / max(1, routeMeters))))
+            var gradient: [Any] = ["interpolate", ["linear"], ["line-progress"]]
+            if traveled > 0.0005 { gradient += [0, "rgba(255,255,255,0)", traveled - 0.0001, "rgba(255,255,255,0)"] as [Any] }
+            gradient += [traveled, "#ffffff", traveled + (far - traveled) * 0.45, "#d5d7dc", far, "#6c6f78"] as [Any]
             try? map.setLayerProperty(for: info.id, property: "line-gradient", value: gradient)
             try? map.setLayerProperty(for: info.id, property: "line-color", value: "#ffffff")
         }
@@ -890,7 +896,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let route = UIColor.white
         let orange = UIColor(red: 255 / 255, green: 140 / 255, blue: 40 / 255, alpha: 1)
         let red = UIColor(red: 239 / 255, green: 68 / 255, blue: 68 / 255, alpha: 1)
-        let casing = UIColor(red: 111 / 255, green: 115 / 255, blue: 124 / 255, alpha: 1)
+        let casing = UIColor.black
         let colors: [(String, UIColor)] = [
             ("routeColor", route), ("routeLineColor", route), ("mainRouteColor", route), ("trafficUnknownColor", route), ("trafficLowColor", route), ("trafficModerateColor", orange),
             ("trafficHeavyColor", red), ("trafficSevereColor", red), ("routeCasingColor", casing),
@@ -1095,7 +1101,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.lastFix = location
             self.lastFixAt = CACurrentMediaTime()
             self.lastFraction = fraction
-            self.paintRoute()
+            if fraction < 0.999 { self.routeMeters = max(1, remainingMeters / (1 - fraction)) }
+            if !self.ownCamera || self.shownFraction > fraction + 0.02 { self.shownFraction = fraction; self.paintRoute() }
             // Temps et distance restants pour le volet natif (au plus une fois par seconde).
             let now = CACurrentMediaTime()
             if now - self.lastProgressEmit >= 1 {
@@ -1113,6 +1120,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         camStartedAt = CACurrentMediaTime()
         lastFix = nil
         lastFraction = 0
+        shownFraction = 0
         if fixedArrow == nil {
             let view = UIImageView(image: makeArrowImage())
             view.isUserInteractionEnabled = false
@@ -1179,6 +1187,9 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             camCenter = target
         }
         place(map: map, nav: nav, center: camCenter ?? target, dt: dt, speed: speed)
+        let estimated = min(0.99, lastFraction + (speed > 0.8 ? speed * elapsed / routeMeters : 0))
+        shownFraction = max(shownFraction, shownFraction + (estimated - shownFraction) * (1 - exp(-dt / 0.12)))
+        if now - lastPaint > 0.1 { lastPaint = now; paintRoute() }
     }
 
     @MainActor private var camBearingTarget: CLLocationDirection = 0

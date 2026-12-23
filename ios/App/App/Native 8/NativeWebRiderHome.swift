@@ -31,42 +31,26 @@ struct WebRideMap: UIViewRepresentable {
         map.ornaments.options.compass.visibility = .hidden
         map.ornaments.options.logo.position = .topLeft
         map.ornaments.options.attributionButton.position = .topRight
-        map.location.options.puckType = showsPerson ? .puck2D(Puck2DConfiguration(topImage: Self.personImage(), scale: .constant(1.0))) : nil
-        context.coordinator.showsPerson = showsPerson
-        context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
-        context.coordinator.points = map.annotations.makePointAnnotationManager()
+        let c = context.coordinator
+        c.map = map
+        c.lines = map.annotations.makePolylineAnnotationManager()
+        c.lines?.lineCap = .round
+        c.points = map.annotations.makePointAnnotationManager()
+        c.zoomed = map.mapboxMap.onCameraChanged.observe { [weak c] _ in c?.keepApart() }
         return map
     }
 
     func updateUIView(_ map: MapView, context: Context) {
         let c = context.coordinator
-        if c.showsPerson != showsPerson {
-            c.showsPerson = showsPerson
-            map.location.options.puckType = showsPerson ? .puck2D(Puck2DConfiguration(topImage: Self.personImage(), scale: .constant(1.0))) : nil
-        }
+        c.person = showsPerson ? location.last?.coordinate : nil
         let key = pins.map { "\($0.kind)\($0.coordinate.latitude),\($0.coordinate.longitude)" }.joined(separator: "|") + "|r\(route.count)"
-        if key == c.key { return }
+        if key == c.key { c.keepApart(); return }
         let fixedKey = pins.filter { $0.kind != .car }.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" }.joined(separator: "|") + "|r\(route.count)"
         let refit = fixedKey != c.fixedKey
         c.key = key; c.fixedKey = fixedKey
-
-        // Itinéraire blanc.
-        if route.count >= 2 {
-            var line = PolylineAnnotation(lineCoordinates: route)
-            line.lineColor = StyleColor(UIColor.white)
-            line.lineWidth = 4
-            c.lines?.annotations = [line]
-        } else { c.lines?.annotations = [] }
-
-        c.points?.annotations = pins.map { pin in
-            var a = PointAnnotation(coordinate: pin.coordinate)
-            switch pin.kind {
-            case .pickup: a.image = .init(image: Self.pickupImage, name: "sd-pickup")
-            case .dropoff: a.image = .init(image: Self.dropoffImage, name: "sd-dropoff")
-            case .car: a.image = .init(image: Self.carImage, name: "sd-car")
-            }
-            return a
-        }
+        c.pins = pins.filter { $0.kind != .car }
+        c.setRoute(route)
+        c.move(to: pins.first { $0.kind == .car }?.coordinate)
 
         guard refit else { return }
         var coords = pins.filter { $0.kind != .car }.map { $0.coordinate } + route
@@ -80,18 +64,96 @@ struct WebRideMap: UIViewRepresentable {
         _ = map.camera.ease(to: target, duration: 0.6, curve: .easeInOut, completion: nil)
     }
 
+    static func dismantleUIView(_ uiView: MapView, coordinator: Coordinator) { coordinator.timer?.invalidate() }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     final class Coordinator {
+        weak var map: MapView?
         var points: PointAnnotationManager?
         var lines: PolylineAnnotationManager?
+        var zoomed: Any?
         var key = ""
         var fixedKey = ""
-        var showsPerson = true
+        var pins: [RidePin] = []
+        var person: CLLocationCoordinate2D?
+        var timer: Timer?
+        private var route: [CLLocationCoordinate2D] = []
+        private var car: CLLocationCoordinate2D?
+        private var opacity = 1.0
+        private var drawn = ""
+
+        func setRoute(_ next: [CLLocationCoordinate2D]) {
+            let smooth = RouteInk.rounded(next)
+            // Nouveau chemin : la ligne apparaît en douceur au lieu de sauter.
+            if !route.isEmpty, RouteInk.changed(route, smooth) { opacity = 0 }
+            route = smooth
+        }
+
+        /// La voiture glisse d'une position à l'autre et la ligne raccourcit derrière elle.
+        func move(to target: CLLocationCoordinate2D?) {
+            timer?.invalidate(); timer = nil
+            let from = car ?? target
+            let start = CACurrentMediaTime()
+            var still = true
+            if let a = from, let b = target {
+                let gap = abs(a.latitude - b.latitude) + abs(a.longitude - b.longitude)
+                still = gap == 0 || gap > 0.02
+            }
+            if still && opacity >= 1 { car = target; draw(); return }
+            timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] timer in
+                guard let self = self else { timer.invalidate(); return }
+                let t = min(1, (CACurrentMediaTime() - start) / 1.8)
+                if let a = from, let b = target, !still {
+                    self.car = CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t)
+                } else { self.car = target }
+                self.opacity = min(1, self.opacity + 0.2)
+                self.draw()
+                if t >= 1 { timer.invalidate(); self.timer = nil }
+            }
+        }
+
+        private func draw() {
+            let left = car.map { RouteInk.ahead(route, from: $0) } ?? route
+            lines?.annotations = RouteInk.lines(left, width: 4.5, opacity: opacity)
+            drawn = ""
+            keepApart()
+        }
+
+        /// Voiture trop près du bonhomme : il se décale sur le côté, relié à sa vraie place par un petit trait.
+        func keepApart() {
+            var side = ""
+            if let map = map, let me = person, let car = car {
+                let a = map.mapboxMap.point(for: me), b = map.mapboxMap.point(for: car)
+                if abs(a.x - b.x) < 42, abs(a.y - b.y) < 42 { side = b.x > a.x ? "left" : "right" }
+            }
+            let now = "\(side)|\(person?.latitude ?? 0),\(person?.longitude ?? 0)"
+            guard now != drawn else { return }
+            drawn = now
+            var marks: [PointAnnotation] = pins.map { pin in
+                var a = PointAnnotation(id: "\(pin.kind)", coordinate: pin.coordinate)
+                a.image = pin.kind == .pickup ? .init(image: WebRideMap.pickupImage, name: "sd-pickup") : .init(image: WebRideMap.dropoffImage, name: "sd-dropoff")
+                return a
+            }
+            if let me = person {
+                var a = PointAnnotation(id: "person", coordinate: me)
+                a.image = side.isEmpty ? .init(image: WebRideMap.person, name: "sd-person")
+                    : (side == "left" ? .init(image: WebRideMap.personLeft, name: "sd-person-left") : .init(image: WebRideMap.personRight, name: "sd-person-right"))
+                marks.append(a)
+            }
+            if let car = car {
+                var a = PointAnnotation(id: "car", coordinate: car)
+                a.image = .init(image: WebRideMap.carImage, name: "sd-car")
+                marks.append(a)
+            }
+            points?.annotations = marks
+        }
     }
 
     /// Position du passager : bonhomme blanc, sans rond.
-    static func personImage() -> UIImage { MapMark.person(.white) }
+    static let person = MapMark.person(.white)
+    static let personLeft = MapMark.aside(left: true)
+    static let personRight = MapMark.aside(left: false)
 
     /// Départ : point vert cerclé de noir.
     static let pickupImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in
@@ -234,7 +296,6 @@ final class BookingDraft: ObservableObject {
 struct WebRiderHomeView: View {
     @EnvironmentObject var model: RiderModel
     @StateObject private var draft = BookingDraft()
-    @State private var nearby: [JSON] = []
     @State private var seen = false
     @State private var availability: JSON = [:]
     @State private var cancelOpen = false
@@ -242,7 +303,7 @@ struct WebRiderHomeView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(470, UIScreen.main.bounds.height * 0.55) : 280, showsPerson: model.ride != nil || draft.estimate == nil).ignoresSafeArea()
+            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(470, UIScreen.main.bounds.height * 0.55) : 280, showsPerson: model.ride.map { $0.s("status") != "in_progress" } ?? (draft.estimate == nil)).ignoresSafeArea()
             Group {
                 if model.ride == nil && !model.loaded {
                     RiderPanel { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -262,7 +323,7 @@ struct WebRiderHomeView: View {
                              onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" }) {
                         draft.dropoff = nil; draft.estimate = nil; draft.favoriteSelected = false
                     }
-                } else if model.loaded && seen { NearbyBadge(count: nearby.count).padding(.top, 6) }
+                } else if model.loaded && seen { NoDriverBadge(availability: availability).padding(.top, 6) }
                 Spacer()
             }.padding(.horizontal, 12).padding(.top, 8)
             if let ride = model.ride, let msg = model.lastMessage, !chatOpen {
@@ -271,10 +332,10 @@ struct WebRiderHomeView: View {
         }
         .navigationBarHidden(true)
         .task(id: "\(model.ride == nil)|\(draft.pickup?.id ?? "")") {
-            guard model.ride == nil, let p = draft.pickup else { nearby = []; availability = [:]; seen = false; return }
+            guard model.ride == nil, let p = draft.pickup else { availability = [:]; seen = false; return }
             while !Task.isCancelled {
                 if let res = try? await NativeAPI.shared.call("GET", "/drivers/nearby?lat=\(p.lat)&lng=\(p.lng)") {
-                    nearby = res.a("drivers"); availability = res.o("availability"); seen = true
+                    availability = res.o("availability"); seen = true
                 }
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
             }
@@ -302,10 +363,6 @@ struct WebRiderHomeView: View {
         } else {
             if let p = draft.pickup { out.append(RidePin(kind: .pickup, coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng))) }
             if let d = draft.dropoff { out.append(RidePin(kind: .dropoff, coordinate: CLLocationCoordinate2D(latitude: d.lat, longitude: d.lng))) }
-            // Choix du véhicule : seulement le départ et l'arrivée.
-            for n in nearby where draft.estimate == nil && n.o("location").has("lat") {
-                out.append(RidePin(kind: .car, coordinate: CLLocationCoordinate2D(latitude: n.o("location").d("lat"), longitude: n.o("location").d("lng"))))
-            }
         }
         return out
     }
@@ -685,15 +742,18 @@ private struct VoyagerPanel: View {
     }
 }
 
-/// « Chauffeurs à proximité », seulement quand il y en a.
-private struct NearbyBadge: View {
-    let count: Int
+/// Affiché seulement quand personne ne peut venir : le passager ne voit rien des chauffeurs.
+private struct NoDriverBadge: View {
+    let availability: JSON
+    private var none: Bool { !availability.isEmpty && !availability.keys.contains { availability.o($0).i("count") > 0 } }
     var body: some View {
-        HStack(spacing: 8) {
-            Circle().fill(count > 0 ? Theme.ok : slate).frame(width: 8, height: 8)
-            Text(count > 0 ? "Chauffeurs à proximité" : "Aucun chauffeur pour le moment").font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white)
+        if none {
+            HStack(spacing: 8) {
+                Circle().fill(slate).frame(width: 8, height: 8)
+                Text("Aucun chauffeur disponible pour le moment").font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white)
+            }
+            .padding(.horizontal, 15).padding(.vertical, 9).background(Capsule().fill(Color.black.opacity(0.85))).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
         }
-        .padding(.horizontal, 15).padding(.vertical, 9).background(Capsule().fill(Color.black.opacity(0.85))).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 }
 

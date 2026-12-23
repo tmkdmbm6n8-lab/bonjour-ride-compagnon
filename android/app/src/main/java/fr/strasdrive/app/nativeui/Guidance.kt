@@ -119,11 +119,6 @@ import com.mapbox.navigation.tripdata.maneuver.api.MapboxManeuverApi
 import com.mapbox.navigation.tripdata.maneuver.api.MapboxTurnIconsApi
 import com.mapbox.navigation.tripdata.maneuver.model.TurnIconResources
 import com.mapbox.navigation.ui.maps.location.NavigationLocationProvider
-import com.mapbox.navigation.ui.maps.route.line.api.MapboxRouteLineApi
-import com.mapbox.navigation.ui.maps.route.line.api.MapboxRouteLineView
-import com.mapbox.navigation.ui.maps.route.line.model.MapboxRouteLineApiOptions
-import com.mapbox.navigation.ui.maps.route.line.model.MapboxRouteLineViewOptions
-import com.mapbox.navigation.ui.maps.route.line.model.RouteLineColorResources
 import com.mapbox.navigation.voice.api.MapboxSpeechApi
 import com.mapbox.navigation.voice.api.MapboxVoiceInstructionsPlayer
 import com.mapbox.navigation.voice.model.SpeechAnnouncement
@@ -305,8 +300,11 @@ class NavEngine(private val context: Context) {
     private val nav: MapboxNavigation? get() = if (MapboxNavigationApp.isSetup()) MapboxNavigationApp.current() else null
     var map: MapView? = null
     val locationProvider = NavigationLocationProvider()
-    private val routeLineApi = MapboxRouteLineApi(MapboxRouteLineApiOptions.Builder().vanishingRouteLineEnabled(true).build())
-    private val routeLineView: MapboxRouteLineView
+    private var line: com.mapbox.geojson.LineString? = null
+    private var routeMeters = 1.0
+    private var traveled = 0.0
+    private var shownTraveled = 0.0
+    private var lastPaint = 0L
     private val distanceFormatter = MapboxDistanceFormatter(DistanceFormatterOptions.Builder(context).build())
     private val maneuverApi = MapboxManeuverApi(distanceFormatter)
     private val turnIcons = MapboxTurnIconsApi(TurnIconResources.defaultIconSet())
@@ -335,24 +333,23 @@ class NavEngine(private val context: Context) {
     var startPoint: Point? = null
     private var frame: Choreographer.FrameCallback? = null
 
-    init {
-        val route = 0xFFFFFFFF.toInt()
-        val colors = RouteLineColorResources.Builder()
-            .routeDefaultColor(route).routeUnknownCongestionColor(route).routeLowCongestionColor(route)
-            .routeModerateCongestionColor(0xFFFF8C28.toInt()).routeHeavyCongestionColor(0xFFEF4444.toInt()).routeSevereCongestionColor(0xFFEF4444.toInt())
-            .routeCasingColor(0xFF6F737C.toInt())
-            .build()
-        routeLineView = MapboxRouteLineView(MapboxRouteLineViewOptions.Builder(context).routeLineColorResources(colors).build())
+    private val routesObserver = RoutesObserver { result ->
+        val route = result.navigationRoutes.firstOrNull()?.directionsRoute
+        line = route?.geometry()?.let { com.mapbox.geojson.LineString.fromPolyline(it, 6) }
+        routeMeters = max(1.0, route?.distance() ?: 1.0)
+        traveled = 0.0; shownTraveled = 0.0
+        drawRoute()
     }
 
-    private val routesObserver = RoutesObserver { result ->
-        val style = map?.mapboxMap?.style ?: return@RoutesObserver
-        routeLineApi.setNavigationRoutes(result.navigationRoutes) { value -> map?.mapboxMap?.style?.let { routeLineView.renderRouteDrawData(it, value) } }
-        if (result.navigationRoutes.isEmpty()) routeLineApi.clearRouteLine { v -> routeLineView.renderClearRouteLineValue(style, v) }
+    private fun drawRoute() {
+        val style = map?.mapboxMap?.style ?: return
+        try { RouteInk.install(style, line); RouteInk.progress(style, shownTraveled, routeMeters) } catch (_: Exception) { }
     }
 
     private val progressObserver = RouteProgressObserver { progress: RouteProgress ->
-        routeLineApi.updateWithRouteProgress(progress) { result -> map?.mapboxMap?.style?.let { routeLineView.renderRouteLineUpdate(it, result) } }
+        routeMeters = max(1.0, (progress.distanceTraveled + progress.distanceRemaining).toDouble())
+        traveled = progress.distanceTraveled / routeMeters
+        if (!ownCamera || shownTraveled > traveled + 0.02) { shownTraveled = traveled; map?.mapboxMap?.style?.let { RouteInk.progress(it, shownTraveled, routeMeters) } }
         val m = model ?: return@RouteProgressObserver
         m.remainingSeconds = max(0.0, progress.durationRemaining)
         m.remainingMeters = max(0.0, progress.distanceRemaining.toDouble())
@@ -372,8 +369,6 @@ class NavEngine(private val context: Context) {
             locationProvider.changePosition(loc, locationMatcherResult.keyPoints)
             lastFix = loc
             lastFixAt = System.nanoTime()
-            val style = map?.mapboxMap?.style ?: return
-            routeLineApi.updateTraveledRouteLine(Point.fromLngLat(loc.longitude, loc.latitude)).let { routeLineView.renderRouteLineUpdate(style, it) }
         }
     }
 
@@ -463,7 +458,7 @@ class NavEngine(private val context: Context) {
             override fun onMoveEnd(detector: com.mapbox.android.gestures.MoveGestureDetector) {}
         })
         map.mapboxMap.subscribeMapLoaded { StartupCover.finish() }
-        map.mapboxMap.subscribeStyleLoaded { map.mapboxMap.style?.let { s -> routeLineApi.getRouteDrawData { v -> routeLineView.renderRouteDrawData(s, v) } } }
+        map.mapboxMap.subscribeStyleLoaded { drawRoute() }
         startCamera()
     }
 
@@ -557,6 +552,10 @@ class NavEngine(private val context: Context) {
             CameraOptions.Builder().center(camCenter).padding(EdgeInsets(top / density, 0.0, bottom / density, 0.0))
                 .zoom(camZoom).bearing(camBearing).pitch(45.0).build()
         )
+        // La ligne raccourcit en continu derrière le curseur, entre deux positions GPS.
+        val estimated = min(0.99, traveled + if (speed > 0.8) speed * min(1.2, (now - lastFixAt) / 1e9) / routeMeters else 0.0)
+        shownTraveled = max(shownTraveled, shownTraveled + (estimated - shownTraveled) * (1 - exp(-dt / 0.12)))
+        if (now - lastPaint > 100_000_000L) { lastPaint = now; map.mapboxMap.style?.let { RouteInk.progress(it, shownTraveled, routeMeters) } }
     }
 
     fun stop() {
@@ -586,8 +585,6 @@ class NavEngine(private val context: Context) {
         speechApi.cancel()
         voice.shutdown()
         maneuverApi.cancel()
-        routeLineApi.cancel()
-        routeLineView.cancel()
         map = null
     }
 }

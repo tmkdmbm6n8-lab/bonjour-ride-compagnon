@@ -13050,3 +13050,11 @@ body:has(.sd-in-app) { background: #000; }
 .waybill-full>button{position:absolute;right:16px;top:calc(18px + env(safe-area-inset-top));width:44px;height:44px;border:0;border-radius:50%;background:#eeeff2;color:#000;display:grid;place-items:center}
 .waybill-full .waybill-paper{max-width:560px;margin:0 auto}
 .waybill-full h3{font-size:24px;line-height:44px}.waybill-full .waybill-block{font-size:16.5px}.waybill-full .waybill-block small{font-size:14px}.waybill-full .waybill-block b{font-size:21px}
+
+/* Bonhomme décalé quand la voiture arrive : relié à sa vraie place par un petit trait */
+.modern-map .marker-dot-simple svg{display:block;transition:transform .35s ease}
+.modern-map .marker-dot-simple::after{content:"";position:absolute;left:50%;top:50%;width:0;height:2px;margin-top:-1px;background:#fff;box-shadow:0 0 0 1px #000;opacity:0}
+.modern-map .marker-dot-simple.aside-left svg{transform:translateX(-52px)}
+.modern-map .marker-dot-simple.aside-right svg{transform:translateX(52px)}
+.modern-map .marker-dot-simple.aside-left::after,.modern-map .marker-dot-simple.aside-right::after{width:36px;opacity:1}
+.modern-map .marker-dot-simple.aside-left::after{transform:translateX(-36px)}

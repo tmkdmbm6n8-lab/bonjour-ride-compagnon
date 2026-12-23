@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { projectRoute, predictPosition } from "@/lib/navigation-progress";
-import { drawRoute } from "@/lib/map-route";
+import { drawRoute, fadeRoute, roundRoute, routeChanged } from "@/lib/map-route";
 
 const { Map: MLMap, Marker, LngLatBounds } = mapboxgl;
 const MAPBOX_PUBLIC_TOKEN =
@@ -39,7 +39,7 @@ export default function MapView({
   pickup,
   dropoff,
   destination,
-  routeGeometry,
+  routeGeometry: rawRoute,
   drivers = [],
   driverPosition,
   userPosition,
@@ -59,10 +59,12 @@ export default function MapView({
   const mapRef = useRef(null);
   const markersRef = useRef(new Map());
   const fleetRef = useRef(new Map());
+  const routeGeometry = useMemo(() => roundRoute(rawRoute), [rawRoute]);
   const routeRef = useRef(routeGeometry);
   routeRef.current = routeGeometry;
   const navFixRef = useRef(userPosition);
   navFixRef.current = valid(followPosition) ? followPosition : userPosition;
+  const carRef = useRef(null);
   const lastUserMoveRef = useRef(0);
   const zoomAnimUntilRef = useRef(0);
   const initialUserCenterRef = useRef(false);
@@ -172,7 +174,7 @@ export default function MapView({
       if (!marker) {
         marker = new Marker({ element: markerElement(cls, svg) }).setLngLat([pos.lng, pos.lat]).addTo(map);
         markersRef.current.set(key, marker);
-      } else marker.setLngLat([pos.lng, pos.lat]);
+      } else if (key !== "driver") marker.setLngLat([pos.lng, pos.lat]);
       if (key === "destination") marker.getElement().title = pos.address || "";
     }
   }, [pickup, dropoff, destination, driverPosition, userPosition, navigationMode, hideUser]);
@@ -201,8 +203,54 @@ export default function MapView({
   }, [drivers]);
 
   useEffect(() => {
-    if (!navigationMode && mapRef.current) drawRoute(mapRef.current, routeGeometry);
+    const map = mapRef.current;
+    if (navigationMode || !map) return;
+    const previous = map.__sdRoute;
+    map.__sdRoute = routeGeometry;
+    // Voiture affichée : l’animation ci-dessous dessine ce qui reste du trajet.
+    if (!carRef.current) drawRoute(map, routeGeometry);
+    if (previous && routeChanged(previous, routeGeometry)) fadeRoute(map);
   }, [routeGeometry, navigationMode]);
+
+  // La voiture glisse d’une position à l’autre et la ligne raccourcit derrière elle.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || navigationMode || !valid(driverPosition)) {
+      carRef.current = null;
+      return undefined;
+    }
+    const to = { lat: driverPosition.lat, lng: driverPosition.lng };
+    const from = carRef.current || to;
+    const far = Math.hypot((to.lng - from.lng) * 74000, (to.lat - from.lat) * 110540) > 1500;
+    const start = performance.now();
+    let frame, lastDraw = 0;
+    const step = (now) => {
+      const t = far || from === to ? 1 : Math.max(0, Math.min(1, (now - start) / 1800));
+      const pos = { lat: from.lat + (to.lat - from.lat) * t, lng: from.lng + (to.lng - from.lng) * t };
+      carRef.current = pos;
+      markersRef.current.get("driver")?.setLngLat([pos.lng, pos.lat]);
+      if (t === 1 || now - lastDraw >= 65) {
+        lastDraw = now;
+        const route = routeRef.current;
+        const snap = projectRoute(route, pos);
+        drawRoute(map, snap && snap.distance < 40 ? [[snap.lng, snap.lat], ...route.slice(snap.index + 1)] : route);
+        keepApart(map, markersRef.current);
+      }
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [driverPosition?.lat, driverPosition?.lng, routeGeometry, navigationMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Le bonhomme et une voiture ne se superposent jamais, même quand on zoome.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return undefined;
+    const check = () => keepApart(map, markersRef.current);
+    check();
+    map.on("move", check);
+    return () => map.off("move", check);
+  }, [userPosition?.lat, userPosition?.lng, driverPosition == null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const map = mapRef.current;
@@ -379,6 +427,22 @@ export default function MapView({
       </div>
     </div>
   );
+}
+
+/** Voiture trop près du bonhomme : il se décale sur le côté, relié à sa vraie place par un petit trait. */
+function keepApart(map, markers) {
+  const user = markers.get("user"), car = markers.get("driver");
+  if (!user) return;
+  let side = "";
+  if (car) {
+    const a = map.project(user.getLngLat()), b = map.project(car.getLngLat());
+    if (Math.abs(a.x - b.x) < 42 && Math.abs(a.y - b.y) < 42) side = b.x > a.x ? "aside-left" : "aside-right";
+  }
+  const node = user.getElement();
+  if ((node.dataset.side || "") === side) return;
+  node.dataset.side = side;
+  node.classList.remove("aside-left", "aside-right");
+  if (side) node.classList.add(side);
 }
 
 function fitPadding(map) {

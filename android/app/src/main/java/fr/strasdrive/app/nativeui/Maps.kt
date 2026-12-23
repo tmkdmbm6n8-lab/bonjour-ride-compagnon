@@ -44,7 +44,7 @@ import com.mapbox.maps.ImageHolder
 import com.mapbox.maps.MapInitOptions
 import com.mapbox.maps.MapView
 import com.mapbox.maps.Style
-import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
+import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
 import com.mapbox.maps.plugin.LocationPuck2D
 import com.mapbox.maps.plugin.PuckBearing
 import com.mapbox.maps.plugin.animation.MapAnimationOptions
@@ -53,7 +53,6 @@ import com.mapbox.maps.plugin.annotation.annotations
 import com.mapbox.maps.plugin.annotation.generated.PointAnnotationManager
 import com.mapbox.maps.plugin.annotation.generated.PointAnnotationOptions
 import com.mapbox.maps.plugin.annotation.generated.PolylineAnnotationManager
-import com.mapbox.maps.plugin.annotation.generated.PolylineAnnotationOptions
 import com.mapbox.maps.plugin.annotation.generated.createPointAnnotationManager
 import com.mapbox.maps.plugin.annotation.generated.createPolylineAnnotationManager
 import com.mapbox.maps.plugin.compass.compass
@@ -116,6 +115,16 @@ object MapImages {
 
     /** Position (hors ligne, passager) : bonhomme blanc. */
     val person: Bitmap by lazy { figure(PIN_WHITE) }
+
+    /** Bonhomme décalé sur le côté, relié à sa vraie place (le centre de l'image) par un petit trait. */
+    private fun aside(left: Boolean): Bitmap = bitmap(150) { c, density ->
+        val line = RectF(if (left) 38f else 75f, 74f, if (left) 75f else 112f, 76f)
+        c.drawRect(line, paint(0xFF000000.toInt(), 2f)); c.drawRect(line, paint(PIN_WHITE))
+        val man = person
+        c.drawBitmap(man, null, RectF(if (left) 1f else 109f, 55f, if (left) 41f else 149f, 95f), Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+    val personLeft: Bitmap by lazy { aside(true) }
+    val personRight: Bitmap by lazy { aside(false) }
 
     /** Départ : point vert cerclé de noir. */
     val ridePickup: Bitmap by lazy {
@@ -220,12 +229,88 @@ private fun applyPuck(map: MapView, online: Boolean) {
     }
 }
 
+/** Trajet et repères : la voiture glisse d'une position à l'autre, la ligne raccourcit derrière elle, le bonhomme s'écarte. */
+private class TripDrawing {
+    private var map: MapView? = null
+    private var points: PointAnnotationManager? = null
+    private var lines: PolylineAnnotationManager? = null
+    private var pins: List<MapPin> = emptyList()
+    private var route: List<Point> = emptyList()
+    private var car: Point? = null
+    private var opacity = 1.0
+    private var drawn = ""
+    private var step: Runnable? = null
+    var person: Point? = null
+
+    fun attach(m: MapView, p: PointAnnotationManager?, l: PolylineAnnotationManager?) { map = m; points = p; lines = l }
+    fun stop() { step?.let { map?.removeCallbacks(it) }; step = null }
+    fun clear() { stop(); pins = emptyList(); route = emptyList(); car = null; drawn = ""; points?.deleteAll(); lines?.deleteAll() }
+
+    fun show(all: List<MapPin>, next: List<Point>) {
+        pins = all.filter { it.kind != PinKind.CAR }
+        val smooth = RouteInk.rounded(next)
+        // Nouveau chemin : la ligne apparaît en douceur au lieu de sauter.
+        if (route.isNotEmpty() && RouteInk.changed(route, smooth)) opacity = 0.0
+        route = smooth
+        val target = all.firstOrNull { it.kind == PinKind.CAR }?.let { Point.fromLngLat(it.lng, it.lat) }
+        val from = car ?: target
+        val gap = if (from != null && target != null) kotlin.math.abs(from.latitude() - target.latitude()) + kotlin.math.abs(from.longitude() - target.longitude()) else 0.0
+        val still = gap == 0.0 || gap > 0.02
+        stop()
+        if (still && opacity >= 1) { car = target; draw(); return }
+        val start = System.nanoTime()
+        val run = object : Runnable {
+            override fun run() {
+                val t = minOf(1.0, (System.nanoTime() - start) / 1.8e9)
+                car = if (still || from == null || target == null) target
+                    else Point.fromLngLat(from.longitude() + (target.longitude() - from.longitude()) * t, from.latitude() + (target.latitude() - from.latitude()) * t)
+                opacity = minOf(1.0, opacity + 0.2)
+                draw()
+                if (t < 1 && step === this) map?.postDelayed(this, 66)
+            }
+        }
+        step = run
+        run.run()
+    }
+
+    private fun draw() {
+        lines?.deleteAll()
+        RouteInk.lines(car?.let { RouteInk.ahead(route, it) } ?: route, 4.5, opacity).let { if (it.isNotEmpty()) lines?.create(it) }
+        drawn = ""
+        keepApart()
+    }
+
+    /** Voiture trop près du bonhomme : il se décale sur le côté, relié à sa vraie place par un petit trait. */
+    fun keepApart() {
+        val m = map ?: return
+        if (pins.isEmpty() && car == null) return
+        val me = person; val c = car
+        var side = ""
+        if (me != null && c != null) {
+            val near = 42 * m.resources.displayMetrics.density
+            val a = m.mapboxMap.pixelForCoordinate(me); val b = m.mapboxMap.pixelForCoordinate(c)
+            if (kotlin.math.abs(a.x - b.x) < near && kotlin.math.abs(a.y - b.y) < near) side = if (b.x > a.x) "left" else "right"
+        }
+        val now = "$side|${me?.latitude()},${me?.longitude()}"
+        if (now == drawn) return
+        drawn = now
+        val marks = pins.map {
+            val icon = when (it.kind) { PinKind.PICKUP -> MapImages.ridePickup; PinKind.DROPOFF -> MapImages.rideDropoff; else -> MapImages.pin(it.tint) }
+            PointAnnotationOptions().withPoint(Point.fromLngLat(it.lng, it.lat)).withIconImage(icon)
+        }.toMutableList()
+        if (me != null) marks.add(PointAnnotationOptions().withPoint(me).withIconImage(when (side) { "left" -> MapImages.personLeft; "right" -> MapImages.personRight; else -> MapImages.person }))
+        if (c != null) marks.add(PointAnnotationOptions().withPoint(c).withIconImage(MapImages.car))
+        points?.deleteAll()
+        points?.create(marks)
+    }
+}
+
 /** Carte Mapbox (même style sombre que le site : mapbox/dark-v11). */
 @Composable
 fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean = true, online: Boolean = false, route: List<Point> = emptyList(), bottomPad: Double = 36.0, topPad: Double = 0.0, showsPerson: Boolean = true) {
     val context = LocalContext.current
     val here = NativeLocation.last
-    val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null; var person = true; var following = false; var resume: Runnable? = null } }
+    val state = remember { object { var manager: PointAnnotationManager? = null; var lines: PolylineAnnotationManager? = null; var centered = false; var pinKey = ""; var online: Boolean? = null; var person = true; var following = false; var resume: Runnable? = null; val trip = TripDrawing() } }
     // Accueil du chauffeur : la carte suit la voiture en ligne, et rien ne s'affiche hors ligne.
     val drives = !showsPerson && pins.isEmpty() && follow
     fun track(map: MapView) {
@@ -238,11 +323,15 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
     }
     AndroidView(
         modifier = modifier,
+        onRelease = { state.trip.stop() },
         factory = {
             val start = NativeLocation.last
             newMapView(context, start?.latitude ?: STRASBOURG_LAT, start?.longitude ?: STRASBOURG_LNG, 15.2).also { map ->
                 state.lines = map.annotations.createPolylineAnnotationManager()
                 state.manager = map.annotations.createPointAnnotationManager()
+                state.lines?.lineCap = LineCap.ROUND
+                state.trip.attach(map, state.manager, state.lines)
+                map.mapboxMap.subscribeCameraChanged { state.trip.keepApart() }
                 // Un doigt sur la carte met le suivi en pause ; il reprend tout seul 6 s après.
                 map.gestures.addOnMoveListener(object : OnMoveListener {
                     override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) { state.resume?.let { map.removeCallbacks(it) } }
@@ -272,10 +361,13 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
             }
             // Choix du véhicule : seulement le départ et l'arrivée.
             val shown = showsPerson || (drives && online)
-            if (state.person != shown) { state.person = shown; map.location.updateSettings { enabled = shown && NativeLocation.hasPermission() } }
-            val manager = state.manager ?: return@AndroidView
+            // Course ou réservation : le bonhomme est dessiné avec les autres repères, pour ne jamais toucher la voiture.
+            val puck = shown && (online || pins.isEmpty() || pins.any { it.kind == PinKind.PIN })
+            if (state.person != puck) { state.person = puck; map.location.updateSettings { enabled = puck && NativeLocation.hasPermission() } }
+            state.trip.person = if (shown && !puck && here != null) Point.fromLngLat(here.longitude, here.latitude) else null
+            if (state.manager == null) return@AndroidView
             if (pins.isEmpty()) {
-                manager.deleteAll()
+                state.trip.clear()
                 if (follow && !state.centered && here != null) {
                     state.centered = true
                     map.mapboxMap.setCamera(CameraOptions.Builder().center(Point.fromLngLat(here.longitude, here.latitude)).zoom(15.2).build())
@@ -283,22 +375,10 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
                 return@AndroidView
             }
             val key = pins.joinToString("|") { "${it.kind}${it.lat},${it.lng}" } + "|r${route.size}" + (if (here == null) "" else "h")
-            if (key == state.pinKey) return@AndroidView
+            if (key == state.pinKey) { state.trip.keepApart(); return@AndroidView }
             val refit = state.pinKey.substringBefore("|r") != key.substringBefore("|r") || route.isNotEmpty()
             state.pinKey = key
-            // Itinéraire blanc.
-            state.lines?.deleteAll()
-            if (route.size >= 2) state.lines?.create(PolylineAnnotationOptions().withPoints(route).withLineColor("#ffffff").withLineWidth(4.0).withLineJoin(LineJoin.ROUND))
-            manager.deleteAll()
-            manager.create(pins.map {
-                val icon = when (it.kind) {
-                    PinKind.PICKUP -> MapImages.ridePickup
-                    PinKind.DROPOFF -> MapImages.rideDropoff
-                    PinKind.CAR -> MapImages.car
-                    PinKind.PIN -> MapImages.pin(it.tint)
-                }
-                PointAnnotationOptions().withPoint(Point.fromLngLat(it.lng, it.lat)).withIconImage(icon)
-            })
+            state.trip.show(pins, route)
             if (!follow || !refit) return@AndroidView
             val coords = (pins.filter { it.kind != PinKind.CAR }.map { Point.fromLngLat(it.lng, it.lat) } + route).toMutableList()
             if (coords.isEmpty()) return@AndroidView
@@ -309,7 +389,7 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
 }
 
 /**
- * Carte de l'offre : même style sombre Mapbox, même ligne GPS dorée (#d4af37) que l'app.
+ * Carte de l'offre : même style sombre Mapbox, même ligne GPS que l'app.
  * Elle se recadre sur le trajet tant que le chauffeur ne l'a pas touchée ; bouton « recentrer » en haut à droite.
  */
 @SuppressLint("ClickableViewAccessibility")
@@ -367,8 +447,8 @@ fun OfferMiniMap(offer: Json, modifier: Modifier = Modifier) {
                 state.touched = false
                 state.lines?.deleteAll()
                 if (line.size >= 2) {
-                    state.lines?.create(PolylineAnnotationOptions().withPoints(line).withLineColor("#000000").withLineOpacity(0.45).withLineWidth(8.0).withLineJoin(LineJoin.ROUND))
-                    state.lines?.create(PolylineAnnotationOptions().withPoints(line).withLineColor("#ffffff").withLineWidth(5.0).withLineJoin(LineJoin.ROUND))
+                    state.lines?.lineCap = LineCap.ROUND
+                    state.lines?.create(RouteInk.lines(RouteInk.rounded(line), 5.0))
                 }
                 state.points?.deleteAll()
                 (dropoff ?: line.lastOrNull())?.let { state.points?.create(PointAnnotationOptions().withPoint(it).withIconImage(MapImages.destination)) }
