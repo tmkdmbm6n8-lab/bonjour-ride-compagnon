@@ -107,7 +107,7 @@ object CallCenter {
         val url = Uri.parse("https://strasdrive.fr/call.html").buildUpon()
             .appendQueryParameter("role", if (call == null) "caller" else "callee")
             .appendQueryParameter("name", name)
-            .apply { if (call != null) appendQueryParameter("call", call); if (answer) appendQueryParameter("auto", "1") }.build().toString()
+            .apply { if (call != null) appendQueryParameter("call", call).appendQueryParameter("ring", "app"); if (answer) appendQueryParameter("auto", "1") }.build().toString()
         val view = WebView(act).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
@@ -139,7 +139,8 @@ object CallCenter {
         }
         dialog = panel; web = view
         try { panel.show() } catch (_: Exception) { close(); return }
-        audio(true)
+        // Appel reçu : le téléphone sonne avec sa vraie sonnerie jusqu'à la réponse ; le mode « appel » viendrait l'étouffer.
+        if (call != null && !answer) CallRinger.start(act) else audio(true)
         view.loadUrl(url)
     }
 
@@ -153,12 +154,15 @@ object CallCenter {
         // Détruite après l'événement en cours : la fermeture peut venir de la page elle-même.
         web?.let { it.post { it.destroy() } }
         dialog = null; web = null; active = false
+        CallRinger.stop()
         audio(false)
         CallService.stop()
         Host.activity?.let { overLock(it, false) }
     }
 
+    /** La page demande le micro : la personne a répondu. */
     private fun allowMic(request: PermissionRequest) {
+        CallRinger.stop(); audio(true)
         val act = Host.activity
         val wanted = arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
         if (act == null || request.origin.host != "strasdrive.fr" || !request.resources.contains(wanted[0])) { request.deny(); return }
@@ -193,10 +197,13 @@ object CallNotifications {
     const val RIDE = "callRide"
     const val NAME = "callName"
     const val ANSWER = "callAnswer"
-    private const val CHANNEL = "incoming_calls"
+    private const val CHANNEL = "incoming_calls_ring"
 
     private fun id(call: String) = ("call-$call").hashCode()
-    fun cancel(ctx: Context, call: String) { ctx.getSystemService(NotificationManager::class.java)?.cancel(id(call)) }
+    fun cancel(ctx: Context, call: String) {
+        CallRingService.stop(ctx)
+        ctx.getSystemService(NotificationManager::class.java)?.cancel(id(call))
+    }
 
     fun received(ctx: Context, data: Map<String, String>) {
         val call = data["callId"].orEmpty()
@@ -204,17 +211,18 @@ object CallNotifications {
         if (data["type"] == "ride_call_end") { cancel(ctx, call); return }
         if (!NativeAPI.hasSession || CallCenter.active) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        val ringtone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Appels entrants", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Sonne quand votre chauffeur ou votre passager vous appelle"
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 800, 600, 800, 600)
+                // L'app joue elle-même la sonnerie et le vibreur, en continu : un canal ne donne qu'un son de notification sur certains Samsung.
+                enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                setSound(ringtone, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setSound(null, null)
             })
+            nm.deleteNotificationChannel("incoming_calls")
         }
         val name = data["name"] ?: "StrasDrive"
+        val seconds = data["seconds"]?.toLongOrNull() ?: 40L
         fun open(answer: Boolean) = PendingIntent.getActivity(
             ctx, id(call) + if (answer) 1 else 0,
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -233,19 +241,116 @@ object CallNotifications {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setSound(ringtone, AudioManager.STREAM_RING)
             .setOngoing(true)
-            .setTimeoutAfter((data["seconds"]?.toLongOrNull() ?: 40L) * 1000)
+            .setTimeoutAfter(seconds * 1000)
             .setContentIntent(open(false))
             .setFullScreenIntent(open(false), true)
-            .build().apply { flags = flags or Notification.FLAG_INSISTENT }
+            .build()
         // Appli déjà ouverte : le panneau d'appel de la course suffit.
         if (Host.activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) {
             AppScope.launch(Dispatchers.Main) { Host.activity?.let { CallCenter.fromIntent(it, Intent().putExtra(CALL, call).putExtra(RIDE, data["rideId"].orEmpty()).putExtra(NAME, name)) } }
             return
         }
-        try { nm.notify(id(call), n) } catch (_: SecurityException) { }
+        CallRingService.start(ctx, id(call), n, seconds)
     }
+}
+
+/** Vraie sonnerie du téléphone, en boucle, avec le vibreur ; silencieux et « Ne pas déranger » sont respectés. */
+object CallRinger {
+    private var player: android.media.MediaPlayer? = null
+    private var vibrator: android.os.Vibrator? = null
+    private val sound = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+
+    @Synchronized
+    fun start(ctx: Context) {
+        if (player != null || vibrator != null) return
+        val mode = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).ringerMode
+        if (mode == AudioManager.RINGER_MODE_NORMAL) {
+            val choices = listOfNotNull(RingtoneManager.getActualDefaultRingtoneUri(ctx, RingtoneManager.TYPE_RINGTONE), RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+            for (uri in choices) {
+                val next = android.media.MediaPlayer()
+                try {
+                    next.setAudioAttributes(sound); next.setDataSource(ctx, uri); next.isLooping = true
+                    next.prepare(); next.start(); player = next; break
+                } catch (_: Exception) { next.release() }
+            }
+        }
+        if (mode != AudioManager.RINGER_MODE_SILENT) try {
+            @Suppress("DEPRECATION") val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+            val pattern = longArrayOf(0, 900, 700)
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createWaveform(pattern, 0), sound) else v.vibrate(pattern, 0)
+            vibrator = v
+        } catch (_: Exception) { }
+    }
+
+    @Synchronized
+    fun stop() {
+        try { player?.stop() } catch (_: Exception) { }
+        player?.release(); player = null
+        try { vibrator?.cancel() } catch (_: Exception) { }
+        vibrator = null
+    }
+}
+
+/** Appel entrant, app fermée ou en arrière-plan : garde l'app éveillée pour sonner jusqu'à la réponse, le refus ou la fin. */
+class CallRingService : Service() {
+    private val end = Runnable { stopSelf() }
+    private val clock = android.os.Handler(android.os.Looper.getMainLooper())
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val ring = waiting ?: run { stopSelf(); return START_NOT_STICKY }
+        try {
+            ServiceCompat.startForeground(this, ring.id, ring.notification, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL else 0)
+        } catch (_: Exception) { try { getSystemService(NotificationManager::class.java)?.notify(ring.id, ring.notification) } catch (_: SecurityException) { } }
+        CallRinger.start(this)
+        clock.removeCallbacks(end); clock.postDelayed(end, ring.seconds * 1000)
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        clock.removeCallbacks(end)
+        // Le panneau d'appel de l'app a pris la suite : c'est lui qui arrête la sonnerie.
+        if (!CallCenter.active) CallRinger.stop()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+
+    private class Ring(val id: Int, val notification: Notification, val seconds: Long)
+    companion object {
+        private var waiting: Ring? = null
+        fun start(ctx: Context, id: Int, notification: Notification, seconds: Long) {
+            waiting = Ring(id, notification, seconds)
+            try { ContextCompat.startForegroundService(ctx, Intent(ctx, CallRingService::class.java)) }
+            catch (_: Exception) {
+                // Android refuse le service : la notification sonne quand même, tant que l'app est éveillée.
+                try { ctx.getSystemService(NotificationManager::class.java)?.notify(id, notification) } catch (_: SecurityException) { }
+                CallRinger.start(ctx)
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (!CallCenter.active) CallRinger.stop() }, seconds * 1000)
+            }
+        }
+        fun stop(ctx: Context) {
+            if (waiting == null) return
+            waiting = null
+            ctx.stopService(Intent(ctx, CallRingService::class.java))
+            if (!CallCenter.active) CallRinger.stop()
+        }
+    }
+}
+
+/** Android 14 et plus : l'affichage plein écran des appels peut être coupé ; on propose une fois de l'autoriser. */
+fun askFullScreenCalls() {
+    val act = Host.activity ?: return
+    if (Build.VERSION.SDK_INT < 34) return
+    val nm = act.getSystemService(NotificationManager::class.java) ?: return
+    if (nm.canUseFullScreenIntent() || Prefs.stringList("strasdrive.native.fullScreenCalls").isNotEmpty()) return
+    Prefs.setStringList("strasdrive.native.fullScreenCalls", listOf("asked"))
+    android.app.AlertDialog.Builder(act).setTitle("Recevoir les appels")
+        .setMessage("Pour que votre chauffeur ou votre passager puisse vous appeler comme un vrai appel, autorisez StrasDrive à s’afficher en plein écran.")
+        .setPositiveButton("Autoriser") { _, _ ->
+            try { act.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + act.packageName))) } catch (_: Exception) { }
+        }.setNegativeButton("Plus tard", null).show()
 }
 
 /** Bouton « Refuser » de la sonnerie : l'appelant est prévenu sans ouvrir l'appli. */

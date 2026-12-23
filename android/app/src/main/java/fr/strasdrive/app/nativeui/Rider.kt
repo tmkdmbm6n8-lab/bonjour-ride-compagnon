@@ -112,7 +112,7 @@ class RiderModel {
                     }
                 }
                 // Messages du chauffeur : son, vibration, bandeau et compteur (comme le site).
-                val fromDriver = next.a("messages").filter { it.s("from") == "driver" }
+                val fromDriver = next.a("messages").filter { it.s("from") == "driver" && it.s("type") != "call" }
                 if (seenDriverMessages < 0 || ride?.s("id") != next.s("id")) seenDriverMessages = fromDriver.size
                 else if (fromDriver.size > seenDriverMessages) {
                     val added = fromDriver.size - seenDriverMessages

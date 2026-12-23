@@ -447,6 +447,9 @@ object NativeLocation {
         return null
     }
 
+    /** Où se trouve vraiment le téléphone, pour le départ d'une course : jamais un ancien endroit gardé en mémoire. */
+    suspend fun here(): Location? { start(background = false); return freshFix() }
+
     fun hasPermission(ctx: Context = Host.app) =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -817,7 +820,7 @@ object NativePush {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             Host.activity?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIF_PERMISSION_CODE)
-        }
+        } else askFullScreenCalls()
         try {
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                 if (!token.isNullOrEmpty()) { lastToken = token; send(token) }

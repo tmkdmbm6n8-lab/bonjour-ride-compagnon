@@ -75,7 +75,7 @@ final class RiderModel: ObservableObject {
                     }
                 }
                 // Messages du chauffeur : son, vibration, bandeau et compteur (comme le site).
-                let fromDriver = next.a("messages").filter { $0.s("from") == "driver" }
+                let fromDriver = next.a("messages").filter { $0.s("from") == "driver" && $0.s("type") != "call" }
                 if seenDriverMessages < 0 || ride?.s("id") != next.s("id") { seenDriverMessages = fromDriver.count }
                 else if fromDriver.count > seenDriverMessages {
                     let added = fromDriver.count - seenDriverMessages

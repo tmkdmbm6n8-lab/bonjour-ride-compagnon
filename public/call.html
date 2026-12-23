@@ -45,7 +45,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 
   function tone(on, pattern) {
     clearInterval(ringer); navigator.vibrate?.(0);
-    if (!on) return;
+    // Les apps récentes jouent la vraie sonnerie du téléphone : la page se tait.
+    if (!on || (!caller && q.get("ring") === "app")) return;
     let ctx; try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
     const beep = () => {
       if (!caller) navigator.vibrate?.([400, 200, 400]);

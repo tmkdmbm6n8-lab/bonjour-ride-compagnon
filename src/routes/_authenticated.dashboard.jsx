@@ -10,6 +10,7 @@ import { apiFetch as fetch } from "@/lib/archive-fetch";
 ("use client");
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { haversineDistance } from "@/lib/utils/geo";
 import {
   Wallet,
   Car,
@@ -194,8 +195,10 @@ function RiderDashboard() {
   // Pickup location is requested only by the explicit location button.
   const [locating, setLocating] = useState(false);
   // Le départ est la position du client ; il peut toujours la changer.
+  const hereRef = useRef(null); // départ rempli tout seul : { lat, lng, at }
+  const followsMe = () => Boolean(pickup && hereRef.current && pickup.lat === hereRef.current.lat && pickup.lng === hereRef.current.lng);
   function startFromHere() {
-    if (pickup) return;
+    if (pickup && !(followsMe() && Date.now() - hereRef.current.at > 60000)) return;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
     const requestId = ++locationRequestRef.current;
     setLocating(true);
@@ -213,6 +216,7 @@ function RiderDashboard() {
         }
         if (requestId !== locationRequestRef.current) return;
         setGeo({ lat, lng });
+        hereRef.current = { lat, lng, at: Date.now() };
         setPickup({ address, lat, lng });
         setPickupText(address);
         setLocating(false);
@@ -223,7 +227,7 @@ function RiderDashboard() {
         // Sans position, le client écrit son départ.
         setPlanning(true);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
     );
   }
   function goTo(place) {
@@ -311,9 +315,28 @@ function RiderDashboard() {
     };
   }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Page rouverte ailleurs : le départ suit le client au lieu de rester à l’ancien endroit.
+  const followRef = useRef(() => {});
+  followRef.current = () => { if (phase === "idle" && followsMe() && Date.now() - hereRef.current.at > 60000) startFromHere(); };
+  useEffect(() => {
+    const back = () => { if (!document.hidden) followRef.current(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
+  /** Vrai si le client n’a pas bougé depuis que le départ a été rempli tout seul. */
+  const stillHere = () => new Promise((resolve) => navigator.geolocation.getCurrentPosition(
+    ({ coords }) => resolve(haversineDistance(coords.latitude, coords.longitude, pickup.lat, pickup.lng) * 1000 <= Math.max(150, (coords.accuracy || 0) * 2)),
+    () => resolve(true), { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }));
+
   // ── Book ──
   async function handleBook() {
     if (!pickup || !dropoff || booking) return;
+    if (followsMe() && Date.now() - hereRef.current.at > 60000) {
+      setBooking(true);
+      const same = await stillHere();
+      setBooking(false);
+      if (!same) { startFromHere(); toast("Votre position a changé : le départ est corrigé. Vérifiez le prix, puis commandez.", "info", 6000); return; }
+    }
     const bookedType = favoriteChosen ? estimate.favorite.vehicleType : vehicleType;
     setBooking(true);
     try {

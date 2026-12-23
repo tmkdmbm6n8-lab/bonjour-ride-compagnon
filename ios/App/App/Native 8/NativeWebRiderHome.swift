@@ -314,6 +314,10 @@ private enum MapMarkColor {
 final class BookingDraft: ObservableObject {
     @Published var pickup: Place?
     @Published var dropoff: Place?
+    /// Départ rempli tout seul avec la position du client, et l'heure de la mesure. Un départ choisi à la main n'y touche pas.
+    var here: Place?
+    var hereAt = Date.distantPast
+    var followsMe: Bool { pickup != nil && pickup?.lat == here?.lat && pickup?.lng == here?.lng }
     @Published var estimate: JSON?
     @Published var estimating = false
     @Published var vehicle = "economy"
@@ -420,6 +424,8 @@ private struct BookingPanel: View {
     @State private var setting = ""
     @State private var locating = false
     @State private var booking = false
+    /// Départ relu par le client quand le GPS ne répond pas.
+    @State private var confirmedLat: Double?
     @State private var card: String?
     @State private var cardForm: PayForm?
     @State private var error = ""
@@ -455,6 +461,10 @@ private struct BookingPanel: View {
             }
         }
         .onAppear { if draft.pickup == nil { locate() } }
+        // App rouverte ailleurs : le départ suit le client au lieu de rester à l'ancien endroit.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if draft.followsMe, Date().timeIntervalSince(draft.hereAt) > 60 { Task { _ = await checkHere() } }
+        }
         .task { await loadCard(); await loadPlaces() }
         .onSaved("/rider/cards") { if $0.path != "/rider/cards/setup" { Task { await loadCard() } } }
         .onSaved("/riders/me/places") { _ in Task { await loadPlaces() } }
@@ -618,7 +628,7 @@ private struct BookingPanel: View {
     /// Raccourci : l'arrivée est connue, le départ est la position du client.
     private func go(_ place: Place) {
         draft.dropoff = place; draft.favoriteSelected = false
-        if draft.pickup != nil { estimate() } else { locate() }
+        if draft.pickup != nil, !draft.followsMe || Date().timeIntervalSince(draft.hereAt) < 60 { estimate() } else { locate() }
     }
 
     /// Retour sur Voyager depuis un autre onglet : trajet à refaire, ou commande avec le chauffeur favori.
@@ -657,23 +667,44 @@ private struct BookingPanel: View {
         locating = true
         NativeLocation.shared.start(background: false)
         Task {
-            var waited = 0
-            while NativeLocation.shared.last == nil && waited < 10 { try? await Task.sleep(nanoseconds: 1_000_000_000); waited += 1 }
-            guard let here = NativeLocation.shared.last else { locating = false; if draft.dropoff != nil { setting = ""; planning = true }; return }
-            var address = "Position actuelle"
-            if let res = try? await NativeAPI.shared.call("GET", "/geo/search?reverse=1&lat=\(here.coordinate.latitude)&lng=\(here.coordinate.longitude)"), let first = res.a("results").first {
-                address = first.s("address", address)
-            }
-            draft.pickup = Place(name: address, address: address, lat: here.coordinate.latitude, lng: here.coordinate.longitude)
+            guard let here = await NativeLocation.shared.here() else { locating = false; if draft.dropoff != nil { setting = ""; planning = true }; return }
+            await startFrom(here)
             locating = false
-            estimate()
         }
+    }
+
+    private func startFrom(_ here: CLLocation) async {
+        var address = "Position actuelle"
+        if let res = try? await NativeAPI.shared.call("GET", "/geo/search?reverse=1&lat=\(here.coordinate.latitude)&lng=\(here.coordinate.longitude)"), let first = res.a("results").first {
+            address = first.s("address", address)
+        }
+        let place = Place(name: address, address: address, lat: here.coordinate.latitude, lng: here.coordinate.longitude)
+        draft.here = place; draft.hereAt = Date(); draft.pickup = place
+        estimate()
+    }
+
+    /// Le départ est-il toujours là où se trouve le client ? Sinon il est corrigé et le prix recalculé. nil : pas de GPS.
+    private func checkHere() async -> Bool? {
+        guard let old = draft.pickup, let here = await NativeLocation.shared.here() else { return nil }
+        guard draft.followsMe else { return true }
+        if here.distance(from: CLLocation(latitude: old.lat, longitude: old.lng)) <= max(150, here.horizontalAccuracy * 2) { draft.hereAt = Date(); return true }
+        await startFrom(here)
+        return false
     }
 
     private func book(favoriteChosen: Bool, favorite: JSON) {
         guard let p = draft.pickup, let d = draft.dropoff else { return }
         booking = true; error = ""
         Task {
+            if draft.followsMe {
+                let ok = await checkHere()
+                if ok != true {
+                    // Une seule fois sans GPS : le client a relu l'adresse, il décide.
+                    let again = ok == nil && confirmedLat == p.lat
+                    confirmedLat = ok == nil ? p.lat : nil
+                    if !again { error = ok == nil ? "Position GPS non confirmée. Vérifiez l’adresse de départ, puis touchez encore une fois." : "Votre position a changé : le départ est corrigé. Vérifiez le prix, puis commandez."; booking = false; return }
+                }
+            }
             do {
                 // Payer par carte sans carte enregistrée : le formulaire s'ouvre ici, puis la course part toute seule.
                 if draft.payment == "card" {
@@ -823,7 +854,7 @@ private struct TripPage: View {
         .preferredColorScheme(.dark)
         .onChange(of: "\(draft.pickup?.id ?? "")|\(draft.dropoff?.id ?? "")") { _ in finish() }
         .onAppear { if !opened { opened = true; if !setting.isEmpty { saving = PlaceKey(id: setting) } } }
-        .task { if draft.pickup == nil, let here = await riderHere(), draft.pickup == nil { draft.pickup = here } }
+        .task { if draft.pickup == nil, let here = await riderHere(), draft.pickup == nil { draft.here = here; draft.hereAt = Date(); draft.pickup = here } }
         .sheet(item: $saving) { key in
             PlaceSearchView(title: key.id == "home" ? "Adresse de la maison" : "Adresse du travail") { place in save(key.id, place) }
         }

@@ -109,7 +109,7 @@ fun TripPage(b: BookingState, places: Json, setting: String, onPlaces: (Json) ->
     var saving by remember { mutableStateOf(setting.ifEmpty { null }) }
     var picking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { if (b.pickup == null) riderHere()?.let { if (b.pickup == null) b.pickup = it } }
+    LaunchedEffect(Unit) { if (b.pickup == null) riderHere()?.let { if (b.pickup == null) { b.here = it; b.hereAt = System.currentTimeMillis(); b.pickup = it } } }
     // Départ et arrivée connus : on passe au choix du véhicule, seulement après une action du client.
     val opened = remember { "${b.pickup}|${b.dropoff}" }
     LaunchedEffect(b.pickup, b.dropoff) { if (b.pickup != null && b.dropoff != null && "${b.pickup}|${b.dropoff}" != opened) { onDismiss(); onReady() } }

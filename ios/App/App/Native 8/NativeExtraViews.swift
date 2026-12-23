@@ -1222,9 +1222,7 @@ func starText(_ value: Double) -> String { "★ " + String(format: "%.2f", value
 /// Position du client et son adresse ; nil s'il refuse la localisation.
 func riderHere() async -> Place? {
     await MainActor.run { NativeLocation.shared.start(background: false) }
-    var waited = 0
-    while NativeLocation.shared.last == nil && waited < 16 { try? await Task.sleep(nanoseconds: 500_000_000); waited += 1 }
-    guard let here = NativeLocation.shared.last else { return nil }
+    guard let here = await NativeLocation.shared.here() else { return nil }
     let lat = here.coordinate.latitude, lng = here.coordinate.longitude
     var address = "Position actuelle"
     if let res = try? await NativeAPI.shared.call("GET", "/geo/search?reverse=1&lat=\(lat)&lng=\(lng)"), let first = res.a("results").first { address = first.s("address", address) }

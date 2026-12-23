@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -195,6 +196,10 @@ fun RiderHomeView(model: RiderModel) {
 class BookingState {
     var pickup by mutableStateOf<Place?>(null)
     var dropoff by mutableStateOf<Place?>(null)
+    /** Départ rempli tout seul avec la position du client, et l'heure de la mesure. Un départ choisi à la main n'y touche pas. */
+    var here: Place? = null
+    var hereAt = 0L
+    val followsMe get() = pickup.let { it != null && it.lat == here?.lat && it.lng == here?.lng }
     var estimate by mutableStateOf<Json?>(null)
     var estimating by mutableStateOf(false)
     var vehicle by mutableStateOf("economy")
@@ -250,6 +255,8 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
     var payOpen by remember { mutableStateOf(false) }
     var locating by remember { mutableStateOf(false) }
     var booking by remember { mutableStateOf(false) }
+    /** Départ relu par le client quand le GPS ne répond pas. */
+    var confirmed by remember { mutableStateOf<Place?>(null) }
     var error by remember { mutableStateOf("") }
     var places by remember { mutableStateOf(Json()) }
     var planning by remember { mutableStateOf(false) }
@@ -274,26 +281,49 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
         }
     }
 
+    suspend fun startFrom(here: android.location.Location) {
+        var address = "Position actuelle"
+        try {
+            NativeAPI.call("GET", "/geo/search?reverse=1&lat=${here.latitude}&lng=${here.longitude}").a("results").firstOrNull()?.let { address = it.s("address", address) }
+        } catch (_: Exception) { }
+        val place = Place(address, address, here.latitude, here.longitude)
+        b.here = place; b.hereAt = System.currentTimeMillis(); b.pickup = place
+        estimate()
+    }
+
+    /** Le départ est-il toujours là où se trouve le client ? Sinon il est corrigé et le prix recalculé. null : pas de GPS. */
+    suspend fun checkHere(): Boolean? {
+        val old = b.pickup ?: return null
+        val here = NativeLocation.here() ?: return null
+        if (!b.followsMe) return true
+        val out = FloatArray(1)
+        android.location.Location.distanceBetween(here.latitude, here.longitude, old.lat, old.lng, out)
+        if (out[0] <= maxOf(150f, here.accuracy * 2)) { b.hereAt = System.currentTimeMillis(); return true }
+        startFrom(here)
+        return false
+    }
+
     fun locate() {
         locating = true
-        NativeLocation.start(background = false)
         scope.launch {
-            var waited = 0
-            while (NativeLocation.last == null && waited < 10) { delay(1000); waited++ }
-            val here = NativeLocation.last
+            val here = NativeLocation.here()
             if (here == null) { locating = false; if (b.dropoff != null) { setting = ""; planning = true }; return@launch }
-            var address = "Position actuelle"
-            try {
-                NativeAPI.call("GET", "/geo/search?reverse=1&lat=${here.latitude}&lng=${here.longitude}").a("results").firstOrNull()?.let { address = it.s("address", address) }
-            } catch (_: Exception) { }
-            b.pickup = Place(address, address, here.latitude, here.longitude)
+            startFrom(here)
             locating = false
-            estimate()
         }
     }
 
     // Départ = position actuelle au premier affichage.
     LaunchedEffect(Unit) { if (b.pickup == null) locate() }
+    // App rouverte ailleurs : le départ suit le client au lieu de rester à l'ancien endroit.
+    DisposableEffect(Unit) {
+        val life = Host.activity?.lifecycle
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && b.followsMe && System.currentTimeMillis() - b.hereAt > 60_000) scope.launch { checkHere() }
+        }
+        life?.addObserver(watch)
+        onDispose { life?.removeObserver(watch) }
+    }
     // Retour sur Voyager depuis un autre onglet : trajet à refaire, ou commande avec le chauffeur favori.
     val tab = RiderFlow.tab.intValue
     LaunchedEffect(tab) {
@@ -341,6 +371,15 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
         val p = b.pickup ?: return; val d = b.dropoff ?: return
         booking = true; error = ""
         scope.launch {
+            if (b.followsMe) {
+                val ok = checkHere()
+                if (ok != true) {
+                    // Une seule fois sans GPS : le client a relu l'adresse, il décide.
+                    val again = ok == null && confirmed == p
+                    confirmed = if (ok == null) p else null
+                    if (!again) { error = if (ok == null) "Position GPS non confirmée. Vérifiez l’adresse de départ, puis touchez encore une fois." else "Votre position a changé : le départ est corrigé. Vérifiez le prix, puis commandez."; booking = false; return@launch }
+                }
+            }
             try {
                 // Payer par carte sans carte enregistrée : le formulaire s'ouvre ici, puis la course part toute seule.
                 if (b.payment == "card") {
@@ -394,7 +433,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState, availability: Json)
     } else VoyagerPanel(places, busy = b.estimating || (locating && b.dropoff != null), error = error, onSearch = { setting = ""; planning = true }, onGo = { place ->
         // Raccourci : l'arrivée est connue, le départ est la position du client.
         b.dropoff = place; b.favoriteSelected = false
-        if (b.pickup != null) estimate() else locate()
+        if (b.pickup != null && (!b.followsMe || System.currentTimeMillis() - b.hereAt < 60_000)) estimate() else locate()
     }, onSet = { setting = it; planning = true })
     if (planning) TripPage(b, places, setting, onPlaces = { places = it }, onDismiss = { planning = false }) { estimate() }
 

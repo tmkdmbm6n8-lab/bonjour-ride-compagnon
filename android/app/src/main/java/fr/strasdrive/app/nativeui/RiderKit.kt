@@ -78,10 +78,7 @@ fun starNote(value: Double) = "★ " + String.format(Locale.FRANCE, "%.2f", valu
 
 /** Position du client et son adresse ; null s'il refuse la localisation. */
 suspend fun riderHere(): Place? {
-    NativeLocation.start(background = false)
-    var waited = 0
-    while (NativeLocation.last == null && waited < 16) { delay(500); waited++ }
-    val here = NativeLocation.last ?: return null
+    val here = NativeLocation.here() ?: return null
     var address = "Position actuelle"
     try { NativeAPI.call("GET", "/geo/search?reverse=1&lat=${here.latitude}&lng=${here.longitude}").a("results").firstOrNull()?.let { address = it.s("address", address) } } catch (_: Exception) { }
     return Place(address, address, here.latitude, here.longitude)

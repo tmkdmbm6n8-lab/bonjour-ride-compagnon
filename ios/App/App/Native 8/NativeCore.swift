@@ -806,10 +806,16 @@ final class NativeLocation: NSObject, ObservableObject, CLLocationManagerDelegat
             manager.startUpdatingLocation()
         }
         for _ in 0..<48 {
-            if let fix = await MainActor.run(body: { live }) { return fix }
+            if let fix = await MainActor.run(body: { self.live }) { return fix }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
         return nil
+    }
+
+    /// Où se trouve vraiment le téléphone, pour le départ d'une course : une mesure de moins de 20 s, jamais un ancien endroit.
+    func here() async -> CLLocation? {
+        if let fix = await MainActor.run(body: { self.live }), abs(fix.timestamp.timeIntervalSinceNow) < 20 { return fix }
+        return await freshFix()
     }
 
     func stop() {
