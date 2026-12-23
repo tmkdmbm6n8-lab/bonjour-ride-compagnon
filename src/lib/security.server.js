@@ -24,6 +24,26 @@ export function plausibleDriverLocation(previous, next, now = Date.now()) {
   return distance <= Math.max(0.05, (Math.max(0, now - observedAt) / 3600000) * 200);
 }
 
+/**
+ * Nouvelle position d'un chauffeur : acceptée, ou refusée comme saut GPS. La position donnée au passage en ligne peut
+ * être ancienne (téléphone) : la première vraie position la remplace sans contrôle. Un refus n'enferme jamais un
+ * chauffeur honnête : trois positions cohérentes entre elles pendant 20 s font foi.
+ */
+export function checkDriverFix(previous, next, now = Date.now()) {
+  if (previous?.unconfirmed || plausibleDriverLocation(previous, next, now)) return { ok: true };
+  const old = previous.suspect;
+  const coherent = old && now - old.last <= 180000
+    && plausibleDriverLocation({ lat: old.lat, lng: old.lng, observedAt: new Date(old.last).toISOString() }, next, now);
+  const suspect = { lat: next.lat, lng: next.lng, since: coherent ? old.since : now, last: now, count: coherent ? old.count + 1 : 1 };
+  return suspect.count >= 3 && now - suspect.since >= 20000 ? { ok: true, recovered: true } : { ok: false, suspect };
+}
+
+const SHOWN_FIX_MS = 2 * 60 * 1000;
+/** Position assez récente et confirmée pour être montrée au client ou servir à calculer une arrivée. */
+export function currentFix(location, now = Date.now()) {
+  return Boolean(location && !location.unconfirmed && now - Date.parse(location.observedAt || "") <= SHOWN_FIX_MS);
+}
+
 export function cashRideAllowed(ride, balance, settings, exempt = false) {
   if (ride.payment?.method !== "cash" || !settings.enabled) return true;
   if (!settings.cashDebtLimit) return true;

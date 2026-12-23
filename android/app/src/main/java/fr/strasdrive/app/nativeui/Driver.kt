@@ -157,6 +157,8 @@ class DriverModel {
                     AppLog.log("chauffeur en ligne=$online course=${ride?.s("id") ?: "aucune"} statut=${ride?.s("status") ?: "-"} offre=${offer?.s("rideId") ?: "aucune"}")
                 }
                 if (online || ride != null) refreshOffer()
+                // À l'arrêt, le téléphone peut ne plus donner de position : on renvoie la dernière reçue.
+                if (System.currentTimeMillis() - lastSent >= (if (ride != null) 25_000L else 30_000L)) NativeLocation.live?.let { sendLocation(it) }
                 if (online && ride == null && offer == null) refreshReservation() else if (reservation != null) clearReservation()
                 tick++
                 // Le serveur réveille l'appli dès qu'une offre ou la course change ; sinon vérification
@@ -381,7 +383,7 @@ class DriverModel {
                         throw NativeError("Désactivez l’économie de batterie pour StrasDrive pour passer en ligne.")
                     }
                     NativeLocation.start(background = true)
-                    val loc = NativeLocation.last ?: throw NativeError("Position GPS indisponible. Autorisez la localisation puis réessayez.")
+                    val loc = NativeLocation.freshFix() ?: throw NativeError("Position GPS introuvable pour le moment. Vérifiez la localisation puis réessayez.")
                     body.put("location", json(
                         "lat" to loc.latitude, "lng" to loc.longitude,
                         "heading" to if (loc.hasBearing()) loc.bearing.toDouble() else 0.0,

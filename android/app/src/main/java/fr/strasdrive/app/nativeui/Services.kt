@@ -414,6 +414,9 @@ object VolumeCombo {
 
 object NativeLocation {
     var last by mutableStateOf<Location?>(null)
+    /** Dernière position reçue en direct. Android commence par rendre un ancien endroit gardé en mémoire : il centre la carte (`last`), jamais plus. */
+    @Volatile var live: Location? = null
+        private set
     var simulated by mutableStateOf(false)
     var onFix: ((Location) -> Unit)? = null
     private var running = false
@@ -428,7 +431,20 @@ object NativeLocation {
     private fun accept(loc: Location) {
         last = loc
         simulated = if (Build.VERSION.SDK_INT >= 31) loc.isMock else @Suppress("DEPRECATION") loc.isFromMockProvider
+        if (age(loc) > 15_000) return
+        live = loc
         onFix?.invoke(loc)
+    }
+
+    private fun age(loc: Location) = (android.os.SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000
+
+    /** Position GPS toute fraîche (passage en ligne) : attend une mesure récente, 12 s au plus. */
+    suspend fun freshFix(): Location? {
+        repeat(48) {
+            live?.let { if (age(it) <= 15_000) return it }
+            kotlinx.coroutines.delay(250)
+        }
+        return null
     }
 
     fun hasPermission(ctx: Context = Host.app) =
@@ -469,6 +485,7 @@ object NativeLocation {
 
     fun stop() {
         background = false
+        live = null
         LocationService.stop()
         if (!running) return
         running = false
@@ -477,7 +494,7 @@ object NativeLocation {
 
     /** Envoie tout de suite la dernière position (avant « Je suis arrivé » / « Démarrer » : le serveur vérifie la distance). */
     suspend fun pushNow() {
-        val loc = last ?: return
+        val loc = live ?: return
         val body = json("lat" to loc.latitude, "lng" to loc.longitude)
         if (loc.hasBearing()) body.put("heading", loc.bearing.toDouble())
         if (loc.hasSpeed()) body.put("speed", loc.speed.toDouble())

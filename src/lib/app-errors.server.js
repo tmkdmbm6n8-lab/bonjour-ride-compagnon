@@ -96,22 +96,31 @@ export const unexpected = (error) => ["TypeError", "ReferenceError", "RangeError
   || /violates|duplicate key|does not exist|schema cache|permission denied for|invalid input syntax|statement timeout|deadlock|fetch failed|Cannot read|undefined|is not a function|Too many subrequests/i.test(String(error?.message || ""));
 
 const waiting = new Map();
+async function record(message, origin, role = "") {
+  const at = new Date().toISOString();
+  const item = { kind: "error", source: "serveur", message, origin: label(origin, 160), role, version: "", system: "", count: 1, first: at, last: at };
+  item.key = keyOf(item);
+  const state = waiting.get(item.key) || { at: 0, count: 0 };
+  state.count++;
+  if (waiting.size > 200) waiting.clear();
+  waiting.set(item.key, state);
+  if (Date.now() - state.at < 60000) return;
+  item.count = state.count; state.count = 0; state.at = Date.now();
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  await save(supabaseAdmin, errorDay(), item, "");
+}
+
+/** Anomalie repérée par le serveur sans qu'il tombe en panne (position GPS refusée). */
+export async function recordAnomaly(message, origin, role = "") {
+  try { await record(cleanText(message), origin, role); } catch (reason) { console.error("Journal des erreurs :", reason?.message || reason); }
+}
+
 /** Au plus une écriture par minute et par problème ; entre-temps, on compte seulement. */
 export async function recordServerError(error, input) {
   try {
     if (!unexpected(error) || /\/app-logs/.test(input?.path || "")) return;
     const path = String(input?.path || "").split("?")[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ":id");
     const message = cleanText(`${error.name}: ${error.message}\n${String(error.stack || "").split("\n").slice(1, 6).join("\n")}`);
-    const at = new Date().toISOString();
-    const item = { kind: "error", source: "serveur", message, origin: label(`${input?.method || "GET"} ${path}`, 160), role: "", version: "", system: "", count: 1, first: at, last: at };
-    item.key = keyOf(item);
-    const state = waiting.get(item.key) || { at: 0, count: 0 };
-    state.count++;
-    if (waiting.size > 200) waiting.clear();
-    waiting.set(item.key, state);
-    if (Date.now() - state.at < 60000) return;
-    item.count = state.count; state.count = 0; state.at = Date.now();
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await save(supabaseAdmin, errorDay(), item, "");
+    await record(message, `${input?.method || "GET"} ${path}`);
   } catch (reason) { console.error("Journal des erreurs :", reason?.message || reason); }
 }

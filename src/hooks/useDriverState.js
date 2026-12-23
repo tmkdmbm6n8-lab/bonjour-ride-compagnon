@@ -317,7 +317,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
                 : "Impossible d’obtenir votre position — réessayez",
             ),
           ),
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 },
       );
     });
 

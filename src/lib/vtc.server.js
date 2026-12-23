@@ -17,7 +17,8 @@ import {
   cashRideAllowed,
   getSecuritySettings,
   hasDisposableEmail,
-  plausibleDriverLocation,
+  checkDriverFix,
+  currentFix,
   stationaryBeforePickup,
   warnCashDebt,
 } from "./security.server";
@@ -262,7 +263,8 @@ async function serialize(db, r, actor, raw = false) {
       totalTrips: d.stats?.totalTrips,
       vehicle: { ...d.vehicle, operator: undefined, type: driverClass(d) },
       // A queued rider gets an ETA, never the previous passenger's detailed live trip.
-      location: r.status === "queued" ? null : d.location && { ...d.location, still: undefined },
+      // Position ancienne ou jamais confirmée : rien, plutôt qu'une voiture affichée au mauvais endroit.
+      location: r.status === "queued" || (!raw && actor !== r.driver_id && !currentFix(d.location)) ? null : d.location && { ...d.location, still: undefined, suspect: undefined, unconfirmed: undefined },
       // Priority is secret: only the driver viewing his own ride sees it, never the rider.
       isPriority: actor === r.driver_id ? isPriorityDriver : undefined,
     };
@@ -388,7 +390,7 @@ async function liveRoute(admin, r) {
   if (!target || !r.driver_id) return null;
   if (liveRouteFresh(r.live_route, r.status)) return r.live_route;
   const d = required(await admin.from("drivers").select("location").eq("user_id", r.driver_id).single());
-  if (!validPoint(d.location) || !validPoint(target)) return null;
+  if (!validPoint(d.location) || !currentFix(d.location) || !validPoint(target)) return null;
   // One Mapbox itinerary supplies geometry, distance and traffic-aware duration together.
   // Load-test rides never spend the Mapbox quota.
   const route = await (r.load_test ? osrmRouteBetween : routeBetween)(d.location, target, { steps: true });
@@ -1887,7 +1889,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       online: body.online,
       patch: {
         is_online: body.online,
-        location: body.online ? { ...body.location, observedAt: new Date().toISOString() } : null,
+        // Le téléphone peut donner ici un endroit gardé en mémoire : la première position reçue ensuite la remplace.
+        location: body.online ? { ...body.location, observedAt: new Date().toISOString(), unconfirmed: true } : null,
         updated_at: new Date().toISOString(),
       },
     });
@@ -1930,13 +1933,23 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       !ongoing.length &&
       !body.destinationArrival &&
       validLocation(driver.location) &&
+      !driver.location.unconfirmed &&
+      !driver.location.suspect &&
       Date.now() - lastFix < IDLE_LOCATION_REFRESH_MS * shed &&
       haversineDistance(driver.location.lat, driver.location.lng, body.lat, body.lng) * 1000 < IDLE_LOCATION_MOVE_METERS * shed
     ) {
       return { ok: true, unchanged: true };
     }
     const { fakeGps } = await briefly("securitySettings", 15000, () => getSecuritySettings(admin));
-    if (fakeGps.enabled && fakeGps.serverKinematicCheck && !plausibleDriverLocation(driver.location, body)) {
+    const check = fakeGps.enabled && fakeGps.serverKinematicCheck ? checkDriverFix(driver.location, body) : { ok: true };
+    if (!check.ok) {
+      const { recordAnomaly } = await import("./app-errors.server");
+      const km = Math.round(haversineDistance(driver.location.lat, driver.location.lng, body.lat, body.lng));
+      await Promise.all([
+        admin.from("drivers").update({ location: { ...driver.location, suspect: check.suspect } }).eq("user_id", uid)
+          .then(({ error }) => error && console.error("Position refusée", error.message)),
+        recordAnomaly(`Position GPS refusée : saut de ${km} km en ${Math.round((Date.now() - lastFix) / 60000)} min`, "POST /api/drivers/location", "chauffeur"),
+      ]);
       return { ok: false, ignored: true, error: "Position GPS anormale rejetée" };
     }
     // Track observed approach segments only while this driver is assigned.

@@ -91,6 +91,8 @@ final class DriverModel: ObservableObject {
                     AppLog.log("chauffeur en ligne=\(online) course=\(ride?.s("id") ?? "aucune") statut=\(ride?.s("status") ?? "-") offre=\(offer?.s("rideId") ?? "aucune")")
                 }
                 if online || ride != nil { await refreshOffer() }
+                // À l'arrêt, iOS n'envoie plus de position : on renvoie la dernière reçue, en course comme en attente.
+                if Date().timeIntervalSince(lastSent) >= (ride != nil ? 25 : 30), let loc = NativeLocation.shared.live { sendLocation(loc) }
                 if online && ride == nil && offer == nil { await refreshReservation() } else if reservation != nil { clearReservation() }
                 tick += 1
                 // Le serveur réveille l'appli dès qu'une offre ou la course change ; sinon vérification
@@ -176,8 +178,6 @@ final class DriverModel: ObservableObject {
             nextRide = res["nextRide"] as? JSON
             if let ride { await MainActor.run { CallCenter.shared.inspect(ride, me: "driver") } }
             updateTracking()
-            // À l'arrêt, iOS n'envoie plus de position : on renvoie la dernière connue, comme le site.
-            if ride != nil, Date().timeIntervalSince(lastSent) >= 25, let loc = NativeLocation.shared.last { sendLocation(loc) }
         }
     }
 
@@ -312,8 +312,8 @@ final class DriverModel: ObservableObject {
                         throw NativeError(message: "Autorisez la localisation « Toujours » pour passer en ligne.")
                     }
                     NativeLocation.shared.start(background: true)
-                    guard let loc = NativeLocation.shared.last else {
-                        throw NativeError(message: "Position GPS indisponible. Autorisez la localisation puis réessayez.")
+                    guard let loc = await NativeLocation.shared.freshFix() else {
+                        throw NativeError(message: "Position GPS introuvable pour le moment. Vérifiez la localisation puis réessayez.")
                     }
                     body["location"] = ["lat": loc.coordinate.latitude, "lng": loc.coordinate.longitude,
                                         "heading": max(loc.course, 0), "speed": max(loc.speed, 0)]

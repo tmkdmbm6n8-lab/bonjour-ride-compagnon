@@ -755,6 +755,9 @@ final class NativeLocation: NSObject, ObservableObject, CLLocationManagerDelegat
     static let shared = NativeLocation()
     private let manager = CLLocationManager()
     @Published var last: CLLocation?
+    /// Dernière position reçue en direct. iOS commence souvent par rendre un ancien endroit gardé en mémoire : il sert à
+    /// centrer la carte (`last`), jamais à dire au serveur où est le chauffeur.
+    private(set) var live: CLLocation?
     @Published var simulated = false
     var onFix: ((CLLocation) -> Void)?
 
@@ -795,7 +798,22 @@ final class NativeLocation: NSObject, ObservableObject, CLLocationManagerDelegat
         return alwaysAllowed
     }
 
+    /// Position GPS toute fraîche (passage en ligne) : relance la localisation et attend une mesure récente, 12 s au plus.
+    func freshFix() async -> CLLocation? {
+        await MainActor.run {
+            live = nil
+            manager.stopUpdatingLocation()
+            manager.startUpdatingLocation()
+        }
+        for _ in 0..<48 {
+            if let fix = await MainActor.run(body: { live }) { return fix }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return nil
+    }
+
     func stop() {
+        live = nil
         manager.stopUpdatingLocation()
         if manager.allowsBackgroundLocationUpdates { manager.allowsBackgroundLocationUpdates = false }
     }
@@ -805,6 +823,8 @@ final class NativeLocation: NSObject, ObservableObject, CLLocationManagerDelegat
         DispatchQueue.main.async {
             self.last = loc
             if #available(iOS 15.0, *) { self.simulated = loc.sourceInformation?.isSimulatedBySoftware ?? false }
+            guard loc.horizontalAccuracy >= 0, abs(loc.timestamp.timeIntervalSinceNow) < 15 else { return }
+            self.live = loc
             self.onFix?(loc)
         }
     }
