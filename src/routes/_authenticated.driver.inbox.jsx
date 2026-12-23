@@ -230,8 +230,10 @@ function InboxPage() {
               <div key={message.id} className={`drv-chat-bubble ${message.from === "driver" ? "mine" : "theirs"}`}>
                 <div className="drv-chat-meta">
                   <span>
-                    {message.from === "admin"
-                      ? "StrasDrive"
+                    {message.bot
+                      ? "Assistant automatique"
+                      : message.from === "admin"
+                      ? "Responsable StrasDrive"
                       : message.from === "driver"
                         ? "Vous"
                         : "Passager"}

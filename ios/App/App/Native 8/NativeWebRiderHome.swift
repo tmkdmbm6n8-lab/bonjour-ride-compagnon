@@ -1375,7 +1375,7 @@ struct RiderReportView: View {
     var body: some View {
         Screen(dispute ? "Ouvrir un litige" : "Signaler un problème") {
             if sent {
-                Text(dispute ? "Votre litige est ouvert. Nous examinons la course et nous vous répondons dans Menu → Assistance." : "Votre signalement a été envoyé à l’assistance StrasDrive.").font(.system(size: 16)).foregroundColor(.white)
+                Text(dispute ? "Votre litige est ouvert. L’assistant automatique vous répond dans Menu → Assistance, et un responsable reprend si une décision est nécessaire." : "Votre signalement a été envoyé à l’assistance StrasDrive.").font(.system(size: 16)).foregroundColor(.white)
                 Button("Fermer") { presentation.wrappedValue.dismiss() }.buttonStyle(GoldButtonStyle())
             } else {
                 Text(dispute ? "Que s’est-il passé ?" : "Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.").font(.system(size: 14.5)).foregroundColor(Theme.muted)

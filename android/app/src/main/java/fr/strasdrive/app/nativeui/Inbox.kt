@@ -309,7 +309,7 @@ fun ConversationSheet(thread: Json?, compose: Boolean, onClose: () -> Unit, onSe
                                     .border(1.dp, if (mine) rgb(0xFFFFFF, 0.35f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(12.dp),
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(when (m.s("from")) { "admin" -> "StrasDrive Régulation"; "driver" -> "Vous"; else -> "Passager" }, style = txt(11.5f, FontWeight.SemiBold, if (mine) rgb(0xFFFFFF) else rgb(0xA4A9B4)))
+                                    Text(if (m.b("bot")) "Assistant automatique" else when (m.s("from")) { "admin" -> "Responsable StrasDrive"; "driver" -> "Vous"; else -> "Passager" }, style = txt(11.5f, FontWeight.SemiBold, if (mine) rgb(0xFFFFFF) else rgb(0xA4A9B4)))
                                     Text(inboxTime(m.s("createdAt"), "HH:mm"), style = txt(11.5f, color = rgb(0xA4A9B4)))
                                 }
                                 Text(m.s("text"), style = txt(14.5f, color = Color.White), modifier = Modifier.padding(top = 4.dp))

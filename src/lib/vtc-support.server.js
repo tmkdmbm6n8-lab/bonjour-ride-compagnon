@@ -45,7 +45,7 @@ async function notifyOwner(admin, thread) {
   const driver = thread.messages.some((message) => message.from === "driver");
   const { pushUsers } = await import("./vtc-push.server");
   await pushUsers(admin, [thread.userId], {
-    notification: { title: "L’équipe StrasDrive vous a répondu", body: "Votre réponse est dans vos messages." },
+    notification: { title: "Un responsable StrasDrive vous a répondu", body: "Votre réponse est dans vos messages." },
     data: { type: "support_reply", path: driver ? "/driver/inbox" : "/dashboard" },
   }).catch((e) => console.error("Réponse, notification :", e?.message || e));
 }
@@ -87,6 +87,15 @@ export async function sendSupportMessage(admin, { uid, email, name, role, body }
     if (thread.messages.length >= 500)
       throw new Error("Cette conversation est pleine. Ouvrez une nouvelle demande.");
     if (attempt === 0) await moderateMessageText(text);
+    if (role === "admin") {
+      // Vous répondez : le bot se tait jusqu’à la clôture, puis il reprend les nouvelles demandes.
+      thread.escalated = closing ? undefined : thread.escalated || { at: new Date().toISOString(), reason: "repris par un responsable" };
+      if (closing) thread.botFrom = thread.messages.length + 1;
+    } else if (row.status === "resolved") {
+      // Dossier clos rouvert par la personne : nouvelle demande, le bot répond d’abord.
+      thread.escalated = undefined;
+      thread.botFrom = thread.messages.length;
+    }
     thread.messages.push({
       id: crypto.randomUUID(),
       from: role === "admin" ? "admin" : role,
@@ -108,8 +117,8 @@ export async function sendSupportMessage(admin, { uid, email, name, role, body }
         .select("*"),
     );
     if (updated.length) {
-      if (closing) await notifyOwner(admin, thread);
-      return { thread: supportShape(updated[0]), notified: closing ? Boolean(thread.userId) : undefined };
+      if (role === "admin") await notifyOwner(admin, thread);
+      return { thread: supportShape(updated[0]), notified: role === "admin" ? Boolean(thread.userId) : undefined };
     }
   }
   throw new Error("Un autre message vient d’arriver. Réessayez l’envoi.");

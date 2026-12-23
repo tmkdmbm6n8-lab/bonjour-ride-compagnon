@@ -65,8 +65,16 @@ final class AudioPlayback: ObservableObject {
 
 final class VoiceRecorder: NSObject, ObservableObject {
     @Published var recording = false
+    /// Passe à vrai au bout d'une minute : le vocal part tout seul.
+    @Published var full = false
+    private(set) var startedAt = Date()
+    /// Volume de la voix, de 0 à 1, un point toutes les 55 ms.
+    private(set) var levels: [CGFloat] = []
+    private(set) var lastLevel = Date()
+    static let every = 0.055
+    private var meter: Timer?
+    private var loud: CGFloat = 0
     private var recorder: AVAudioRecorder?
-    private var startedAt = Date()
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent("vocal.m4a")
 
     func start() {
@@ -80,21 +88,95 @@ final class VoiceRecorder: NSObject, ObservableObject {
                     AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32000,
                 ]
                 self.recorder = try? AVAudioRecorder(url: self.file, settings: settings)
+                self.recorder?.isMeteringEnabled = true
                 self.recorder?.record(forDuration: 60)
-                self.startedAt = Date()
+                self.startedAt = Date(); self.lastLevel = Date()
+                self.levels = []; self.loud = 0; self.full = false
                 self.recording = true
+                let meter = Timer(timeInterval: VoiceRecorder.every, repeats: true) { [weak self] _ in self?.measure() }
+                self.meter = meter
+                RunLoop.main.add(meter, forMode: .common)
             }
         }
     }
 
     /// Arrête l'enregistrement et renvoie (données, durée en secondes).
     func stop() -> (Data, Double)? {
-        recorder?.stop()
-        recording = false
+        guard recording else { return nil }
+        close()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
         let duration = max(1, min(60, Date().timeIntervalSince(startedAt)))
         guard let data = try? Data(contentsOf: file), data.count > 0, data.count <= 1_000_000 else { return nil }
         return (data, duration.rounded())
+    }
+
+    func cancel() {
+        guard recording else { return }
+        close()
+        recorder?.deleteRecording()
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+    }
+
+    private func close() {
+        meter?.invalidate(); meter = nil
+        recorder?.stop()
+        recording = false
+    }
+
+    private func measure() {
+        recorder?.updateMeters()
+        let decibels = CGFloat(recorder?.averagePower(forChannel: 0) ?? -160)
+        loud = max(min(1, max(0, (decibels + 50) / 38)), loud * 0.7)
+        levels.append(loud)
+        if levels.count > 200 { levels.removeFirst(levels.count - 200) }
+        lastLevel = Date()
+        if Date().timeIntervalSince(startedAt) >= 60 { full = true }
+    }
+}
+
+/// Ondes du micro : un trait par instant, haut quand on parle fort, qui défile vers la gauche.
+struct VoiceWave: View {
+    let voice: VoiceRecorder
+    var body: some View {
+        TimelineView(.animation) { time in
+            Canvas { context, size in
+                let step: CGFloat = 5, bar: CGFloat = 3
+                let slide = min(1, max(0, CGFloat(time.date.timeIntervalSince(voice.lastLevel) / VoiceRecorder.every))) * step
+                let levels = voice.levels
+                for i in 0...(Int(size.width / step) + 1) {
+                    let x = size.width - CGFloat(i) * step - slide
+                    let known = i < levels.count
+                    let level = known ? levels[levels.count - 1 - i] : 0
+                    let tall = max(bar, level * size.height * (i == 0 ? slide / step : 1))
+                    // Le bord gauche s'efface ; avant le premier mot, de simples points.
+                    let alpha = Double(max(0, min(1, x / 28))) * (known ? 1 : 0.3)
+                    let line = Path(roundedRect: CGRect(x: x, y: (size.height - tall) / 2, width: bar, height: tall), cornerRadius: bar / 2)
+                    context.fill(line, with: .color(Color.white.opacity(alpha)))
+                }
+            }
+        }
+        .frame(height: 34).accessibilityHidden(true)
+    }
+}
+
+/// Vocal en cours : supprimer, ondes, durée, envoyer.
+struct VoiceBar: View {
+    let voice: VoiceRecorder
+    let onCancel: () -> Void
+    let onSend: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onCancel) { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundColor(.white).frame(width: 40, height: 40).background(Circle().fill(Color(sd: 0x2A2A2F))) }
+                .accessibilityLabel("Supprimer le vocal")
+            VoiceWave(voice: voice)
+            TimelineView(.periodic(from: voice.startedAt, by: 1)) { time in
+                let seconds = max(0, min(60, Int(time.date.timeIntervalSince(voice.startedAt) + 0.05)))
+                Text("\(seconds / 60):\(String(format: "%02d", seconds % 60))").font(.system(size: 14, weight: .semibold).monospacedDigit()).foregroundColor(.white)
+            }
+            Button(action: onSend) { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundColor(.black).frame(width: 40, height: 40).background(Circle().fill(Color.white)) }
+                .accessibilityLabel("Envoyer le vocal")
+        }
+        .padding(6).background(Capsule().fill(Color(sd: 0x1A1A1D))).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 }
 

@@ -2,7 +2,7 @@ import { awayLabel, disputeText } from "./ride-disputes";
 import { newSupportThread } from "./vtc-support";
 import { rejectInappropriateMessage } from "./message-moderation";
 import { moderateMessageText } from "./message-moderation.server";
-import { notifyAdmins } from "./admin-notify.server";
+import { answerSupport } from "./support-bot.server";
 import { pushUsers } from "./vtc-push.server";
 
 const required = (result) => { if (result.error) throw new Error(result.error.message); return result.data; };
@@ -20,7 +20,7 @@ export async function rideDispute(admin, rideId, uid) {
   return null;
 }
 
-/** Un seul litige par course. L'argent ne bouge pas tout seul : un administrateur décide. */
+/** Un seul litige par course. L'argent ne bouge pas tout seul : un administrateur décide, jamais le bot. */
 export async function openDispute(admin, { ride, uid, email, name, body }) {
   const { subject, text, details } = disputeText(ride, uid, body);
   if (!email) throw new Error("Une adresse e-mail de compte est nécessaire");
@@ -34,9 +34,8 @@ export async function openDispute(admin, { ride, uid, email, name, body }) {
   const row = required(await admin.from("contact_messages").insert({
     name: name || "Client", email: email.toLowerCase(), topic: "driver_conversation", message: JSON.stringify(thread),
   }).select("id,status,created_at").single());
-  await notifyAdmins(admin, {
-    type: "ride_dispute", path: "/admin/support", title: "Nouveau litige", body: subject.replace("Litige — ", ""), text, key: `dispute-${ride.id}`,
-  }).catch((error) => console.error("Litige, administration", error?.message || error));
+  // Le bot répond d’abord ; un responsable est prévenu par e-mail dès qu’une décision est nécessaire.
+  await answerSupport(admin, row.id, { uid, role: "rider", push: true });
   return { dispute: { id: row.id, status: row.status, createdAt: row.created_at } };
 }
 

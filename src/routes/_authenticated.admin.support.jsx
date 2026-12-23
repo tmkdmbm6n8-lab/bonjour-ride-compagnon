@@ -1,6 +1,7 @@
 import SupportConversation from "@/components/admin/SupportConversation";
 import {createFileRoute} from '@tanstack/react-router';
 import AdminLayout from '@/components/AdminLayout';
+import { parseSupportThread } from '@/lib/vtc-support';
 import {apiFetch as fetch} from '@/lib/archive-fetch';
 'use client';
 
@@ -37,6 +38,14 @@ const TOPIC_TONE = {
 /** Litige ouvert par un client depuis son historique. */
 const isDispute = (m) => /"disputeRideId":"[0-9a-f-]{36}"/.test(m.message || '');
 
+/** Dossier que le bot vous a transmis. */
+const stateOf = (m) => {
+  const thread = parseSupportThread(m), last = thread.messages.at(-1);
+  if (last?.from !== 'admin' || (last.bot && thread.escalated)) return 'À traiter par vous';
+  return last.bot ? 'Géré par le bot' : 'Vous avez répondu';
+};
+const needsYou = (m) => m.status === 'open' && stateOf(m) === 'À traiter par vous';
+
 function AdminSupportPage() {
   const toast = useToast();
   const [status, setStatus] = useState('open');
@@ -50,7 +59,8 @@ function AdminSupportPage() {
     try {
       const res = await fetch(`/api/admin/support?status=${displayedStatus}`);
       const data = await res.json();
-      setMessages(res.ok ? data.messages : []);
+      // Ce qui vous attend d’abord, puis ce que le bot gère.
+      setMessages(res.ok ? [...data.messages].sort((a, b) => Number(needsYou(b)) - Number(needsYou(a))) : []);
     } catch {
       setMessages([]);
     }
@@ -106,7 +116,7 @@ function AdminSupportPage() {
         </div>}
       kpis={messages && !archiveView ? [
         { label: status === 'open' ? 'Ouverts' : 'Résolus', value: num(messages.length), icon: Inbox, tone: status === 'open' ? 'amber' : 'green', hint: status === 'open' ? 'En attente d’une réponse ou d’une clôture' : 'Conversations closes' },
-        { label: 'Conversations chauffeur', value: num(messages.filter((m) => m.userId?.role === 'driver').length), icon: Car, tone: 'gold', hint: 'Depuis l’application chauffeur' },
+        { label: 'À traiter par vous', value: num(messages.filter(needsYou).length), icon: Car, tone: 'gold', hint: 'Transmis par le bot ou écrit par formulaire' },
         { label: 'Depuis 24 h', value: num(messages.filter((m) => Date.now() - new Date(m.createdAt).getTime() < 864e5).length), icon: Clock3, tone: 'cyan', hint: 'Nouveaux messages' },
       ] : undefined}>
       {archiveView && <div className="flex gap-2 wrap mb-4"><Link className="btn btn-secondary" href="/admin/rides">Dossiers de courses</Link><Link className="btn btn-secondary" href="/admin/chat-evidence">Échanges signalés</Link></div>}
@@ -137,6 +147,7 @@ function AdminSupportPage() {
                   <Mail size={11} /> {m.email}
                 </a>
               </div>
+              {m.status === 'open' && <span className={`badge ${needsYou(m) ? 'badge-warning' : 'badge-neutral'}`}>{stateOf(m)}</span>}
               {isDispute(m) ? (
                 <span className="badge badge-danger">Litige</span>
               ) : (

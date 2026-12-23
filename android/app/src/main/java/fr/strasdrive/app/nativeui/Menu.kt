@@ -486,7 +486,7 @@ fun RiderReportSheet(ride: Json, dispute: Boolean = false, first: String = "", o
     FullSheet(onDismiss, if (dispute) "Ouvrir un litige" else "Signaler un problème") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (sent) {
-                Text(if (dispute) "Votre litige est ouvert. Nous examinons la course et nous vous répondons dans Menu → Assistance." else "Votre signalement a été envoyé à l’assistance StrasDrive.", style = txt(16f))
+                Text(if (dispute) "Votre litige est ouvert. L’assistant automatique vous répond dans Menu → Assistance, et un responsable reprend si une décision est nécessaire." else "Votre signalement a été envoyé à l’assistance StrasDrive.", style = txt(16f))
                 GoldButton("Fermer") { onDismiss() }
             } else {
                 Text(if (dispute) "Que s’est-il passé ?" else "Choisissez ce qui correspond à la situation. En cas de danger, appelez le 112 : ce message ne prévient pas les secours.", style = txt(14.5f, color = Theme.muted))

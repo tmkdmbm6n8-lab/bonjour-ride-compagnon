@@ -22,72 +22,28 @@ describe('pièces jointes de discussion',()=>{
  });
  it('explique un microphone indisponible sans envoyer de message',async()=>{
   vi.stubGlobal('navigator',{});render(<ChatAttachments rideId="ride"/>);
-  fireEvent.pointerDown(screen.getByRole('button',{name:'Enregistrer un vocal'}),{clientX:0,pointerId:1});
+  fireEvent.click(screen.getByRole('button',{name:'Enregistrer un vocal'}));
   expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('navigateur'),'error');expect(mocks.fetch).not.toHaveBeenCalled();
  });
- it('maintenir pour parler : fermer le panneau coupe le micro sans envoyer',async()=>{
-  const stopTrack=vi.fn();
-  vi.stubGlobal('navigator',{mediaDevices:{getUserMedia:vi.fn(async()=>({getTracks:()=>[{stop:stopTrack}]}))}});
-  let rec:any;
-  class Recorder { static isTypeSupported(){return true} state='inactive';mimeType='audio/webm';onstop:any;ondataavailable:any;constructor(){rec=this}start(){this.state='recording'}stop(){this.state='inactive';this.onstop?.()} }
-  vi.stubGlobal('MediaRecorder',Recorder);
-  const view=render(<ChatAttachments rideId="ride"/>);
-  fireEvent.pointerDown(screen.getByRole('button',{name:'Enregistrer un vocal'}),{clientX:200,pointerId:1});
-  await screen.findByText('Glisser jusqu’au bout pour supprimer');
-  view.unmount();expect(stopTrack).toHaveBeenCalled();expect(rec.state).toBe('inactive');expect(mocks.fetch).not.toHaveBeenCalled();
- });
- it('glisser jusqu’au bout supprime le vocal tout de suite, sans relâcher ni envoyer',async()=>{
-  vi.stubGlobal('navigator',{mediaDevices:{getUserMedia:vi.fn(async()=>({getTracks:()=>[{stop:vi.fn()}]}))}});
-  let rec:any;
-  class Recorder { static isTypeSupported(){return true} state='inactive';mimeType='audio/webm';onstop:any;ondataavailable:any;constructor(){rec=this}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['x'])});this.onstop?.()} }
-  vi.stubGlobal('MediaRecorder',Recorder);
-  render(<ChatAttachments rideId="ride"/>);
-  const mic=screen.getByRole('button',{name:'Enregistrer un vocal'});
-  fireEvent.pointerDown(mic,{clientX:300,pointerId:1});
-  await screen.findByRole('status');
-  const now=Date.now();vi.spyOn(Date,'now').mockReturnValue(now+3000);
-  fireEvent.pointerMove(mic,{clientX:20});
-  expect(rec.state).toBe('inactive');
-  expect(screen.queryByText('Glisser jusqu’au bout pour supprimer')).toBeNull();
-  fireEvent.pointerUp(mic,{clientX:20});
-  await new Promise(r=>setTimeout(r,20));
-  expect(mocks.fetch).not.toHaveBeenCalled();
- });
- it('relâcher au milieu de la barre envoie quand même le vocal',async()=>{
-  vi.stubGlobal('navigator',{mediaDevices:{getUserMedia:vi.fn(async()=>({getTracks:()=>[{stop:vi.fn()}]}))}});
-  class Recorder { static isTypeSupported(){return true} state='inactive';mimeType='audio/webm';onstop:any;ondataavailable:any;start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['x'])});this.onstop?.()} }
-  vi.stubGlobal('MediaRecorder',Recorder);
-  mocks.fetch.mockResolvedValue({ok:true,json:async()=>({ok:true})});
-  render(<ChatAttachments rideId="ride"/>);
-  const mic=screen.getByRole('button',{name:'Enregistrer un vocal'});
-  fireEvent.pointerDown(mic,{clientX:300,pointerId:1});
-  await screen.findByRole('status');
-  const now=Date.now();vi.spyOn(Date,'now').mockReturnValue(now+3000);
-  fireEvent.pointerMove(mic,{clientX:160});fireEvent.pointerUp(mic,{clientX:160});
-  await waitFor(()=>expect(mocks.fetch).toHaveBeenCalled());
-  expect(mocks.fetch.mock.calls[0][0]).toBe('/api/rides/ride/attachment');
- });
- it('deuxième vocal : le micro répond tout de suite, même pendant l’envoi du premier',async()=>{
-  const getUserMedia=vi.fn(async()=>({getTracks:()=>[{stop:vi.fn()}]}));
+ const micro=(fetchReply:any)=>{
+  const stopTrack=vi.fn(), recs:any[]=[], getUserMedia=vi.fn(async()=>({getTracks:()=>[{stop:stopTrack}]}));
   vi.stubGlobal('navigator',{mediaDevices:{getUserMedia}});
-  class Recorder { static isTypeSupported(){return true} state='inactive';mimeType='audio/webm';onstop:any;ondataavailable:any;start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['x'])});this.onstop?.()} }
-  vi.stubGlobal('MediaRecorder',Recorder);
-  mocks.fetch.mockReturnValue(new Promise(()=>{})); // le premier envoi ne se termine jamais
-  render(<ChatAttachments rideId="ride"/>);
-  const mic=screen.getByRole('button',{name:'Enregistrer un vocal'});
-  const now=Date.now();
-  fireEvent.pointerDown(mic,{clientX:300,pointerId:1});
-  await screen.findByText('Glisser jusqu’au bout pour supprimer');
-  vi.spyOn(Date,'now').mockReturnValue(now+3000);
-  fireEvent.pointerUp(mic,{clientX:300});
-  await waitFor(()=>expect(mocks.fetch).toHaveBeenCalledTimes(1));
-  expect(mic).not.toBeDisabled();
-  fireEvent.pointerDown(mic,{clientX:300,pointerId:2});
-  await screen.findByText('Glisser jusqu’au bout pour supprimer');
-  expect(getUserMedia).toHaveBeenCalledTimes(1);
-  vi.spyOn(Date,'now').mockReturnValue(now+6000);
-  fireEvent.pointerUp(mic,{clientX:300});
-  await waitFor(()=>expect(mocks.fetch).toHaveBeenCalledTimes(2));
+  class Recorder { static isTypeSupported(){return true} state='inactive';mimeType='audio/webm';onstop:any;ondataavailable:any;constructor(){recs.push(this)}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['x'])});this.onstop?.()} }
+  vi.stubGlobal('MediaRecorder',Recorder);mocks.fetch.mockReturnValue(fetchReply);
+  return {stopTrack,recs,getUserMedia};
+ };
+ const talk=async()=>{fireEvent.click(screen.getByRole('button',{name:'Enregistrer un vocal'}));return screen.findByRole('button',{name:'Envoyer le vocal'})};
+ it('fermer le panneau coupe le micro sans envoyer',async()=>{
+  const {stopTrack,recs}=micro(new Promise(()=>{}));const view=render(<ChatAttachments rideId="ride"/>);await talk();
+  view.unmount();expect(stopTrack).toHaveBeenCalled();expect(recs[0].state).toBe('inactive');expect(mocks.fetch).not.toHaveBeenCalled();
+ });
+ it('la croix supprime le vocal, la flèche l’envoie, même pendant un envoi',async()=>{
+  const {getUserMedia}=micro(new Promise(()=>{}));render(<ChatAttachments rideId="ride"/>);
+  const now=Date.now();await talk();const clock=vi.spyOn(Date,'now').mockReturnValue(now+5000);
+  fireEvent.click(screen.getByRole('button',{name:'Supprimer le vocal'}));expect(mocks.fetch).not.toHaveBeenCalled();
+  const send=await talk();clock.mockReturnValue(now+10000);fireEvent.click(send);
+  await waitFor(()=>expect(mocks.fetch).toHaveBeenCalledTimes(1));expect(mocks.fetch.mock.calls[0][0]).toBe('/api/rides/ride/attachment');
+  await talk();expect(getUserMedia).toHaveBeenCalledTimes(1);
  });
  it('un vocal reçu est téléchargé d’avance et joué depuis le téléphone',async()=>{
   const fetchAudio=vi.fn(async()=>({ok:true,blob:async()=>new Blob(['son'],{type:'audio/webm'})}));

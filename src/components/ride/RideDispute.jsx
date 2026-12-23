@@ -57,7 +57,7 @@ export default function RideDispute({ ride, ask = false }) {
       <Modal portal keyboardSafe sheetOnMobile={false} open={open} onClose={() => { if (!busy) setOpen(false); }} closable={!busy} title="Ouvrir un litige">
         {sent ? (
           <div role="status">
-            <p>Votre litige est ouvert. Nous examinons la course et nous vous répondons dans Menu → Assistance.</p>
+            <p>Votre litige est ouvert. L’assistant automatique vous répond dans Menu → Assistance, et un responsable reprend si une décision est nécessaire.</p>
             <button type="button" className="btn btn-primary btn-full mt-4" onClick={() => setOpen(false)}>Fermer</button>
           </div>
         ) : (

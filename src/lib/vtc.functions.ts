@@ -20,6 +20,9 @@ export const contactRequest=createServerFn({method:'POST'}).inputValidator(input
  const allowedTopics=['general','ride_issue','driver_support','payments','safety','data_request','fleet_application'];
  const {error}=await supabaseAdmin.from('contact_messages').insert({name:data.name.trim(),email:data.email.toLowerCase(),topic:allowedTopics.includes(data.topic)?data.topic:'general',message:data.message});
  if(error) throw new Error('Votre message n’a pas pu être envoyé.');
+ const topic=allowedTopics.includes(data.topic)?data.topic:'general';
+ const {tellAdminsDirectly}=await import('./support-bot.server');
+ await tellAdminsDirectly(supabaseAdmin,{name:data.name.trim(),title:'Message du formulaire de contact',text:`${data.name.trim()} (${data.email})\n\n${data.message}`,key:`contact-${crypto.randomUUID()}`,topic});
  return {ok:true};
 });
 export const publicVtcRequest=createServerFn({method:'POST'}).inputValidator(input=>input).handler(async({data})=>{

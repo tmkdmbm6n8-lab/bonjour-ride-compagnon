@@ -530,13 +530,13 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
             }
             "write" -> {
                 if (rideText.isNotEmpty()) RpNote(rideText, Lucide.Car)
-                bubble(if (subject == "Objet oublié") "Décrivez l’objet et l’endroit où vous étiez assis. Nous demandons à votre chauffeur." else "Expliquez-nous ce qui s’est passé. Nous vous répondons ici.", "Assistance StrasDrive", false)
+                bubble(if (subject == "Objet oublié") "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." else "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin.", "Assistant automatique (robot)", false)
                 composer()
             }
             else -> {
                 val row = rows.firstOrNull { it.s("id") == openId } ?: Json()
                 Text(row.s("subject"), style = txt(15f, FontWeight.SemiBold, Theme.muted))
-                for (m in row.a("messages")) { val admin = m.s("from") == "admin"; bubble(m.s("text"), (if (admin) "Assistance · " else "") + isoFormat(m.s("createdAt"), "d MMM, HH:mm"), !admin) }
+                for (m in row.a("messages")) { val admin = m.s("from") == "admin"; bubble(m.s("text"), (if (m.b("bot")) "Assistant automatique · " else if (admin) "Responsable StrasDrive · " else "") + isoFormat(m.s("createdAt"), "d MMM, HH:mm"), !admin) }
                 composer()
             }
         }

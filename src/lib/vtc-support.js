@@ -68,6 +68,7 @@ export function supportShape(row) {
     status: row.status,
     createdAt: row.created_at,
     messages: thread.messages,
+    humanTakesOver: Boolean(thread.escalated),
     updatedAt: thread.messages.at(-1)?.createdAt || row.created_at,
   };
 }

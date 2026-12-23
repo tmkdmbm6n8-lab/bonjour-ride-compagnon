@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,7 +40,8 @@ import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.ReportProblem
-import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -109,6 +112,13 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
         if (granted) voice.start() else error = "Autorisez le micro pour envoyer un message vocal."
     }
 
+    fun sendVoice() {
+        if (!voice.recording) return
+        val result = voice.stop()
+        if (result == null) error = "Enregistrement trop long ou vide." else upload("audio/mp4", result.first, result.second)
+    }
+    LaunchedEffect(voice.full) { if (voice.full) sendVoice() }
+
     FullSheet(onDismiss, title = "Messages") {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { GoldButton("Appeler", filled = false, enabled = !CallCenter.active) { CallCenter.start(rideId, me) } }
@@ -129,23 +139,15 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
                 }
             }
             Box(Modifier.padding(horizontal = 14.dp)) { ErrorText(error) }
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (voice.recording) VoiceBar(voice, Modifier.padding(12.dp), onCancel = { voice.cancel() }, onSend = { sendVoice() })
+            else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Filled.Photo, "Photo", tint = Theme.accent, modifier = Modifier.clip(CircleShape).clickable {
                     pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }.padding(10.dp))
-                Icon(
-                    if (voice.recording) Icons.Filled.StopCircle else Icons.Filled.Mic, "Message vocal",
-                    tint = if (voice.recording) Theme.danger else Theme.accent,
-                    modifier = Modifier.clip(CircleShape).clickable {
-                        if (!voice.recording) {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.start()
-                            else askMic.launch(Manifest.permission.RECORD_AUDIO)
-                        } else {
-                            val result = voice.stop()
-                            if (result == null) error = "Enregistrement trop long ou vide." else upload("audio/mp4", result.first, result.second)
-                        }
-                    }.padding(10.dp),
-                )
+                Icon(Icons.Filled.Mic, "Enregistrer un vocal", tint = Theme.accent, modifier = Modifier.clip(CircleShape).clickable {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.start()
+                    else askMic.launch(Manifest.permission.RECORD_AUDIO)
+                }.padding(10.dp))
                 BasicTextField(
                     value = text, onValueChange = { text = it }, textStyle = txt(15f), cursorBrush = SolidColor(Theme.accent),
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Theme.card).padding(12.dp),
@@ -244,8 +246,16 @@ class AudioPlayback {
 
 class VoiceRecorder {
     var recording by mutableStateOf(false)
+    /** Passe à vrai au bout d'une minute : le vocal part tout seul. */
+    var full by mutableStateOf(false)
+    /** Volume de la voix, de 0 à 1, un point toutes les 55 ms. */
+    val levels = ArrayDeque<Float>()
+    var lastLevel = 0L
+        private set
+    private var loud = 0f
     private var recorder: MediaRecorder? = null
-    private var startedAt = 0L
+    var startedAt = 0L
+        private set
     private val file = File(Host.app.cacheDir, "vocal.m4a")
 
     fun start() {
@@ -258,14 +268,25 @@ class VoiceRecorder {
             r.setAudioSamplingRate(22050)
             r.setAudioChannels(1)
             r.setAudioEncodingBitRate(32000)
-            r.setMaxDuration(60_000)
+            r.setMaxDuration(61_000)
             r.setOutputFile(file.absolutePath)
             r.prepare()
             r.start()
             recorder = r
             startedAt = System.currentTimeMillis()
+            levels.clear(); loud = 0f; lastLevel = System.nanoTime(); full = false
             recording = true
         } catch (_: Exception) { cancel() }
+    }
+
+    fun measure() {
+        val sound = try { recorder?.maxAmplitude ?: 0 } catch (_: Exception) { 0 }
+        val decibels = 20 * kotlin.math.log10(maxOf(1, sound) / 32767f)
+        loud = maxOf(((decibels + 42f) / 38f).coerceIn(0f, 1f), loud * 0.7f)
+        levels.addLast(loud)
+        while (levels.size > 200) levels.removeFirst()
+        lastLevel = System.nanoTime()
+        if (System.currentTimeMillis() - startedAt >= 59_500) full = true
     }
 
     /** Arrête l'enregistrement et renvoie (données, durée en secondes). */
@@ -285,6 +306,38 @@ class VoiceRecorder {
         try { recorder?.release() } catch (_: Exception) { }
         recorder = null
         recording = false
+    }
+}
+
+private const val WAVE_MS = 55L
+
+/** Vocal en cours : supprimer, ondes qui suivent la voix, durée, envoyer. */
+@Composable
+private fun VoiceBar(voice: VoiceRecorder, modifier: Modifier, onCancel: () -> Unit, onSend: () -> Unit) {
+    var frame by remember { mutableStateOf(System.nanoTime()) }
+    LaunchedEffect(voice) { while (isActive) { delay(WAVE_MS); voice.measure() } }
+    LaunchedEffect(voice) { while (isActive) androidx.compose.runtime.withFrameNanos { frame = System.nanoTime() } }
+    val shape = RoundedCornerShape(30.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(rgb(0x1A1A1D)).border(1.dp, rgb(0x2F2F33), shape).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(rgb(0x2A2A2F)).clickable(onClick = onCancel), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Close, "Supprimer le vocal", tint = Color.White, modifier = Modifier.size(20.dp)) }
+        androidx.compose.foundation.Canvas(Modifier.weight(1f).height(34.dp)) {
+            val step = 5.dp.toPx(); val bar = 3.dp.toPx(); val edge = 28.dp.toPx()
+            val slide = ((frame - voice.lastLevel) / 1e6f / WAVE_MS).coerceIn(0f, 1f) * step
+            for (i in 0..(size.width / step).toInt() + 1) {
+                val x = size.width - i * step - slide
+                val level = voice.levels.getOrNull(voice.levels.size - 1 - i)
+                val tall = maxOf(bar, (level ?: 0f) * size.height * (if (i == 0) slide / step else 1f))
+                // Le bord gauche s'efface ; avant le premier mot, de simples points.
+                val alpha = (x / edge).coerceIn(0f, 1f) * (if (level == null) 0.3f else 1f)
+                drawRoundRect(Color.White.copy(alpha = alpha), androidx.compose.ui.geometry.Offset(x, (size.height - tall) / 2), androidx.compose.ui.geometry.Size(bar, tall), androidx.compose.ui.geometry.CornerRadius(bar / 2))
+            }
+        }
+        val seconds = ((frame / 1_000_000_000L).let { System.currentTimeMillis() - voice.startedAt } / 1000).toInt().coerceIn(0, 60)
+        Text("%d:%02d".format(seconds / 60, seconds % 60), style = txt(14f, FontWeight.SemiBold))
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White).clickable(onClick = onSend), contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowUpward, "Envoyer le vocal", tint = Color.Black, modifier = Modifier.size(20.dp)) }
     }
 }
 

@@ -2256,7 +2256,7 @@ struct HelpDeskView: View {
 
     @ViewBuilder private var write: some View {
         if !rideText.isEmpty { Label(rideText, systemImage: "car").font(.system(size: 14)).foregroundColor(Theme.muted) }
-        bubble(subject == "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. Nous demandons à votre chauffeur." : "Expliquez-nous ce qui s’est passé. Nous vous répondons ici.", "Assistance StrasDrive", mine: false)
+        bubble(subject == "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." : "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin.", "Assistant automatique (robot)", mine: false)
         composer
     }
 
@@ -2265,7 +2265,7 @@ struct HelpDeskView: View {
         Text(row.s("subject")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.muted)
         ForEach(Array(row.a("messages").enumerated()), id: \.offset) { _, m in
             let admin = m.s("from") == "admin"
-            bubble(m.s("text"), (admin ? "Assistance · " : "") + webFormatIso(m.s("createdAt"), "d MMM, HH:mm"), mine: !admin)
+            bubble(m.s("text"), (m.b("bot") ? "Assistant automatique · " : admin ? "Responsable StrasDrive · " : "") + webFormatIso(m.s("createdAt"), "d MMM, HH:mm"), mine: !admin)
         }
         composer
     }

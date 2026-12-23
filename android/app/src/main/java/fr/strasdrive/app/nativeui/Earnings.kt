@@ -399,7 +399,7 @@ fun WriteTeam(note: TeamNote, onDismiss: () -> Unit, onSent: () -> Unit = {}) {
     var error by remember { mutableStateOf("") }
     RpSheet(note.title, onDismiss) {
         if (sent) {
-            Text("Message envoyé. La réponse arrive dans Inbox.", style = txt(15.5f))
+            Text("Message envoyé. L’assistant automatique a répondu dans Inbox ; un responsable reprend si besoin.", style = txt(15.5f))
             RpButton("Fermer") { onDismiss() }
         } else {
             BasicTextField(text, { text = it.take(3800) }, textStyle = txt(16f), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp).clip(RoundedCornerShape(16.dp)).background(Theme.raised).padding(16.dp),

@@ -8821,17 +8821,6 @@ body:has(.mobile-ride-chat input:focus) {
   flex-direction: column;
   width: 100%;
 }
-.chat-voice-preview {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.chat-voice-preview audio {
-  min-width: 0;
-  flex: 1;
-  width: 120px;
-}
 .chat-evidence-message {
   padding: 12px;
   margin-top: 10px;
@@ -8840,7 +8829,7 @@ body:has(.mobile-ride-chat input:focus) {
   overflow-wrap: anywhere;
 }
 
-/* Vocal « maintenir pour parler, glisser jusqu'au bout pour supprimer » — encre + or */
+/* Vocal : toucher le micro, les ondes suivent la voix, puis envoyer ou supprimer. */
 .chat-attachments {
   flex-wrap: wrap;
 }
@@ -8852,7 +8841,7 @@ body:has(.mobile-ride-chat input:focus) {
 }
 .chat-mic {
   flex-shrink: 0;
-  width: 52px;
+  width: 48px;
   height: 48px;
   display: grid;
   place-items: center;
@@ -8861,194 +8850,53 @@ body:has(.mobile-ride-chat input:focus) {
   background: transparent;
   color: inherit;
   cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    color 0.15s,
-    transform 0.15s,
-    background 0.15s;
 }
-.chat-mic:disabled {
-  opacity: 0.45;
-}
-.chat-mic.is-recording {
-  color: var(--ink-950);
-  background: var(--gold-500);
-  transform: scale(1.08);
-  box-shadow: none;
-}
-.chat-mic.is-recording svg {
-  animation: chatMicWave 0.9s ease-in-out infinite;
-}
-.chat-rec-bar {
-  position: relative;
+.chat-rec {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 0 10px 0 6px;
-  margin-right: 4px;
+  gap: 10px;
+  padding: 6px;
   border-radius: 999px;
-  background: var(--ink-900);
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  overflow: hidden;
+  background: #1a1a1d;
+  border: 1px solid #2f2f33;
+  color: #fff;
+  animation: chatRecIn 0.22s ease-out;
 }
-.chat-rec-fill {
-  position: absolute;
-  inset: 0;
-  left: auto;
-  width: calc(var(--rec-progress, 0) * 100%);
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.1));
-  pointer-events: none;
+.chat-wave {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
 }
-.chat-rec-x {
-  position: relative;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  border: 2px solid rgba(255, 255, 255, 0.45);
-  color: var(--gold-500);
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s,
-    transform 0.15s;
-}
-.chat-rec-bar.is-cancel .chat-rec-x {
-  background: var(--gold-500);
-  border-color: var(--gold-500);
-  color: var(--ink-950);
-  transform: scale(1.12);
-}
-.chat-rec-hint {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+.chat-rec-clock {
+  min-width: 34px;
+  text-align: right;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--ink-300);
-  white-space: nowrap;
-}
-.chat-rec-bubble {
-  position: fixed;
-  z-index: 10000;
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: var(--ink-900);
-  color: var(--gold-500);
-  box-shadow:
-    0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.18);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  animation: chatBubbleIn 0.16s ease-out;
-}
-.chat-rec-ring {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-.chat-rec-ring circle {
-  fill: none;
-  stroke-width: 5;
-}
-.chat-rec-track {
-  stroke: rgba(255, 255, 255, 0.16);
-}
-.chat-rec-progress {
-  stroke: var(--gold-500);
-  stroke-linecap: round;
-  stroke-dasharray: 282.743;
-  stroke-dashoffset: 282.743;
-  animation: chatRingFill 60s linear forwards;
-}
-.chat-rec-bubble.is-cancel .chat-rec-ring {
-  opacity: 0.25;
-}
-.chat-rec-dots {
-  display: flex;
-  gap: 3px;
-  align-items: center;
-  height: 10px;
-}
-.chat-rec-dots i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--gold-500);
-  animation: chatDot 1s ease-in-out infinite;
-}
-.chat-rec-dots i:nth-child(2n) {
-  animation-delay: 0.15s;
-}
-.chat-rec-dots i:nth-child(3n) {
-  animation-delay: 0.3s;
-}
-.chat-rec-dots i:nth-child(5n) {
-  animation-delay: 0.45s;
-}
-.chat-rec-bubble .chat-rec-time {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-100);
   font-variant-numeric: tabular-nums;
 }
-@keyframes chatRingFill {
-  to {
-    stroke-dashoffset: 0;
-  }
+.chat-rec-btn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #2a2a2f;
+  color: #fff;
+  cursor: pointer;
 }
-@keyframes chatDot {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(3.2);
-    border-radius: 2px;
-  }
+.chat-rec-btn.send {
+  background: #fff;
+  color: #000;
 }
-@keyframes chatMicWave {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(0.75);
-  }
-}
-@keyframes chatBubbleIn {
+@keyframes chatRecIn {
   from {
-    transform: translate(-50%, -50%) scale(0.6);
     opacity: 0;
-  }
-}
-@keyframes chatRecPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.25;
+    transform: scaleX(0.92);
   }
 }
 

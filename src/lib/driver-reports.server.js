@@ -23,9 +23,11 @@ export async function sendDriverReport(admin, { ride, uid, email, name, body }) 
   if (!email) throw new Error('Une adresse e-mail de compte est nécessaire');
   const previous = required(await admin.from('contact_messages').select('message')
     .eq('email', email).eq('topic', 'safety').like('message', `Signalement chauffeur — course ${ride.id}\n%`).limit(1));
-  if (!previous.some(row => verifiedReport(row.message))) required(await admin.from('contact_messages').insert({
-    name: name || 'Passager', email, topic: 'safety', message,
-  }));
+  if (!previous.some(row => verifiedReport(row.message))) {
+    required(await admin.from('contact_messages').insert({ name: name || 'Passager', email, topic: 'safety', message }));
+    const { tellAdminsDirectly } = await import('./support-bot.server');
+    await tellAdminsDirectly(admin, { name, title: 'Signalement d’un chauffeur', text, key: `driver-report-${ride.id}` });
+  }
     // L'ancien système suspendait automatiquement à 3 signalements bruts.
   // Ce déclenchement est neutralisé au profit des décisions administratives vérifiées.
   return { ok: true };

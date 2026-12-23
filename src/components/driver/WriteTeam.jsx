@@ -21,7 +21,7 @@ export default function WriteTeam({ subject, title, intro = "", placeholder = "E
   }
   return <Modal open={Boolean(subject)} onClose={onClose} title={title || subject || ""} portal keyboardSafe>
     <form className="rp-modal" onSubmit={send}>
-      {sent ? <><p>Message envoyé. La réponse arrive dans Inbox.</p><button type="button" className="rp-btn white" onClick={onClose}>Fermer</button></> : <>
+      {sent ? <><p>Message envoyé. L’assistant automatique a répondu dans Inbox ; un responsable reprend si besoin.</p><button type="button" className="rp-btn white" onClick={onClose}>Fermer</button></> : <>
         <textarea className="input" aria-label="Votre message" placeholder={placeholder} rows={5} maxLength={3800} value={text} onChange={(e) => setText(e.target.value)} required />
         {error && <p role="alert" className="rp-bad">{error}</p>}
         <button className="rp-btn white" disabled={busy || !text.trim()}>{busy ? "Envoi…" : "Envoyer"}</button>

@@ -556,18 +556,20 @@ struct ChatView: View {
                         }.padding(14)
                     }
                     ErrorText(message: error).padding(.horizontal, 14)
-                    HStack(spacing: 10) {
-                        Button { pickingPhoto = true } label: { Image(systemName: "photo").foregroundColor(Theme.accent).padding(10) }
-                        Button { toggleVoice() } label: {
-                            Image(systemName: voice.recording ? "stop.circle.fill" : "mic.fill")
-                                .foregroundColor(voice.recording ? Theme.danger : Theme.accent).padding(10)
-                        }
-                        TextField("Votre message", text: $text)
-                            .foregroundColor(Theme.text).padding(12).background(Theme.card)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                        Button { send() } label: { Image(systemName: "paperplane.fill").foregroundColor(.black).padding(12).background(Theme.accent).clipShape(Circle()) }
-                            .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }.padding(12)
+                    if voice.recording {
+                        VoiceBar(voice: voice, onCancel: { withAnimation(.easeOut(duration: 0.2)) { voice.cancel() } }, onSend: { sendVoice() })
+                            .padding(12).transition(.opacity)
+                    } else {
+                        HStack(spacing: 10) {
+                            Button { pickingPhoto = true } label: { Image(systemName: "photo").foregroundColor(Theme.accent).padding(10) }
+                            Button { voice.start() } label: { Image(systemName: "mic.fill").foregroundColor(Theme.accent).padding(10) }.accessibilityLabel("Enregistrer un vocal")
+                            TextField("Votre message", text: $text)
+                                .foregroundColor(Theme.text).padding(12).background(Theme.card)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                            Button { send() } label: { Image(systemName: "paperplane.fill").foregroundColor(.black).padding(12).background(Theme.accent).clipShape(Circle()) }
+                                .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }.padding(12)
+                    }
                 }
             }
             .sheetBar("Messages", close: { presentation.wrappedValue.dismiss() }) {
@@ -578,7 +580,8 @@ struct ChatView: View {
         .accentColor(Theme.accent)
         .sheet(isPresented: $pickingPhoto) { PhotoPicker { sendPhoto($0) } }
         .onAppear { poll() }
-        .onDisappear { task?.cancel() }
+        .onDisappear { task?.cancel(); voice.cancel() }
+        .onChange(of: voice.full) { full in if full { sendVoice() } }
     }
 
     private func sendPhoto(_ data: Data) {
@@ -604,8 +607,8 @@ struct ChatView: View {
         }
     }
 
-    private func toggleVoice() {
-        if !voice.recording { voice.start(); return }
+    private func sendVoice() {
+        guard voice.recording else { return }
         guard let (data, seconds) = voice.stop() else { error = "Enregistrement trop long ou vide."; return }
         Task {
             do {

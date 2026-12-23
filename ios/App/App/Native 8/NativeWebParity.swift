@@ -931,7 +931,7 @@ struct WriteTeam: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack { Text(note.title).font(.system(size: 21, weight: .bold)).foregroundColor(.white); Spacer(); CloseX { presentation.wrappedValue.dismiss() } }
                 if sent {
-                    Text("Message envoyé. La réponse arrive dans Inbox.").font(.system(size: 15.5)).foregroundColor(.white)
+                    Text("Message envoyé. L’assistant automatique a répondu dans Inbox ; un responsable reprend si besoin.").font(.system(size: 15.5)).foregroundColor(.white)
                     RPButton(title: "Fermer") { presentation.wrappedValue.dismiss() }
                 } else {
                     ZStack(alignment: .topLeading) {
@@ -1245,7 +1245,7 @@ struct WebConversationView: View {
                                             if mine { Spacer(minLength: 40) }
                                             VStack(alignment: .leading, spacing: 4) {
                                                 HStack(spacing: 8) {
-                                                    Text(m.s("from") == "admin" ? "StrasDrive Régulation" : (mine ? "Vous" : "Passager")).font(.system(size: 11.5, weight: .semibold)).foregroundColor(mine ? WebTheme.accent : WebTheme.grey)
+                                                    Text(m.b("bot") ? "Assistant automatique" : m.s("from") == "admin" ? "Responsable StrasDrive" : (mine ? "Vous" : "Passager")).font(.system(size: 11.5, weight: .semibold)).foregroundColor(mine ? WebTheme.accent : WebTheme.grey)
                                                     Text(webFormatIso(m.s("createdAt"), "HH:mm")).font(.system(size: 11.5)).foregroundColor(WebTheme.grey)
                                                 }
                                                 Text(m.s("text")).font(.system(size: 14.5)).foregroundColor(.white)

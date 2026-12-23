@@ -85,7 +85,7 @@ export default function PersonalSupport({ alwaysOpen = false }) {
                   className="small mt-2"
                   style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
                 >
-                  <strong>{message.from === "admin" ? "Assistance" : "Vous"} : </strong>
+                  <strong>{message.bot ? "Assistant automatique" : message.from === "admin" ? "Responsable StrasDrive" : "Vous"} : </strong>
                   {message.text}
                 </p>
               ))}

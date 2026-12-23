@@ -976,8 +976,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   }
   if (p === "/api/users/me/support") {
     if (method === "GET") return personalSupportRequests(admin, uid, context.claims.email, Number(q.get("page") || 0));
-    if (method === "POST")
-      return sendSupportMessage(admin, { uid, email: context.claims.email, name: profile.name, role, body });
+    if (method === "POST") {
+      const sent = await sendSupportMessage(admin, { uid, email: context.claims.email, name: profile.name, role, body });
+      return role === "admin" ? sent : (await import("./support-bot.server")).withBotAnswer(admin, sent, { uid, role });
+    }
     throw new Error("Méthode non autorisée");
   }
   if (p === "/api/users/me/deletion-request" && method === "POST") {
@@ -1386,8 +1388,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       id: body.id,
       expectedUpdatedAt: body.expectedUpdatedAt,
     });
-  if (p === "/api/drivers/me/inbox/support" && method === "POST")
-    return sendSupportMessage(admin, { uid, email: context.claims?.email, name: profile.name, role, body });
+  if (p === "/api/drivers/me/inbox/support" && method === "POST") {
+    const sent = await sendSupportMessage(admin, { uid, email: context.claims?.email, name: profile.name, role, body });
+    return role === "admin" ? sent : (await import("./support-bot.server")).withBotAnswer(admin, sent, { uid, role });
+  }
   if (p.startsWith("/api/drivers/me/road-alerts") || p.startsWith("/api/admin/road-alerts"))
     return roadAlerts(admin, { p, method, body, q, uid, isAdmin: role === "admin" });
   if (p === "/api/admin/support/reply" && method === "POST")
@@ -1604,14 +1608,15 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (!topic || !message || message.length > 2000) throw new Error("Message invalide");
     const email = context.claims.email || profile.email;
     if (!email) throw new Error("Une adresse e-mail de compte est nécessaire");
-    required(
+    const saved = required(
       await admin.from("contact_messages").insert({
         name: profile.name || "Chauffeur",
         email: email.toLowerCase(),
         topic,
         message: JSON.stringify(newSupportThread(uid, driverFeedbackLabel(topic), message)),
-      }),
+      }).select("id").single(),
     );
+    await (await import("./support-bot.server")).answerSupport(admin, saved.id, { uid, role: "driver", push: true });
     return { ok: true };
   }
   if (p === "/api/drivers/me/destination") {
