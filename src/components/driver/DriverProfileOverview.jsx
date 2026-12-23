@@ -28,14 +28,14 @@ export default function DriverProfileOverview({ onBack }) {
     <div className="rp-box pf-nums">
       <button type="button" onClick={() => setRatings(true)}><b>{data.rating.average == null ? "—" : data.rating.average.toFixed(2).replace(".", ",")}</b><small>note</small></button>
       <div><b>{count(data.completedTrips)}</b><small>courses</small></div>
-      <div><b>{count(stars)}</b><small>notes 5 étoiles</small></div>
+      <div><b>{count(stars)}</b><small>étoiles</small></div>
     </div>
     <h2 className="rp-title">Vos distinctions</h2>
     <div className="rp-box">{badges.map((badge) => <div className={`rp-row pf-row${badge.earned ? "" : " off"}`} key={badge.threshold}>
-      <DriverBadge badge={badge} size={46} /><span className="rp-grow"><b>{badge.name}</b><small>{count(badge.threshold)} notes 5 étoiles</small></span>
+      <DriverBadge badge={badge} size={46} /><span className="rp-grow"><b>{badge.name}</b><small>{count(badge.threshold)} étoiles</small></span>
       {badge === current ? <em>Actuel</em> : badge.earned ? <CircleCheck size={19} color="#3fbf87" /> : badge === next ? <span>{count(stars)} / {count(badge.threshold)}</span> : <Lock size={17} />}
     </div>)}</div>
-    <p className="gd-note">Une note compte 12 heures après la course.</p>
+    <p className="gd-note">Toutes les notes comptent : 5 étoiles + 4 étoiles = 9. Elles s’ajoutent 12 heures après la course.</p>
     <div className="rp-box"><Link href="/driver/profile" className="rp-row"><UserRound size={20} /><b className="rp-grow">Mes informations</b><ChevronRight size={18} /></Link></div>
   </main>;
 }

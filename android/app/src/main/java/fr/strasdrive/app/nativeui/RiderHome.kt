@@ -626,7 +626,7 @@ private fun BadgeSheet(name: String, badge: Json, onDismiss: () -> Unit) {
                 Box(Modifier.align(Alignment.End)) { CloseCircle(onDismiss) }
                 StarBadge(badge.i("threshold"), size = 110.dp)
                 Text(badge.s("name"), style = txt(21f, FontWeight.Bold), modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                Text("$name a reçu plus de ${java.text.NumberFormat.getIntegerInstance(java.util.Locale.FRANCE).format(badge.i("threshold"))} notes de 5 étoiles de ses passagers.",
+                Text("$name a reçu plus de ${java.text.NumberFormat.getIntegerInstance(java.util.Locale.FRANCE).format(badge.i("threshold"))} étoiles de ses passagers.",
                     style = txt(15f, color = rgb(0xC9CCD4)), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 24.dp))
             }
         }

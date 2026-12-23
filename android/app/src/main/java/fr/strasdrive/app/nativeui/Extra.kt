@@ -246,7 +246,7 @@ fun DriverProfileView() {
                     val average = d.o("rating")
                     Figure(if (average.present("average")) note2(average.d("average")) else "—", "note", Modifier.weight(1f).clickable { nav.push { RatingsView() } })
                     Figure(thousands(d.i("completedTrips")), "courses", Modifier.weight(1f))
-                    Figure(thousands(stars), "notes 5 étoiles", Modifier.weight(1f))
+                    Figure(thousands(stars), "étoiles", Modifier.weight(1f))
                 }
             }
             RpTitle("Vos distinctions")
@@ -256,7 +256,7 @@ fun DriverProfileView() {
                     if (index > 0) RpLine()
                     Row(Modifier.fillMaxWidth().heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                         StarBadge(step, earned = earned, size = 46.dp)
-                        RpText(badge.s("name"), "${thousands(step)} notes 5 étoiles", Modifier.weight(1f), titleTint = if (earned) Color.White else Theme.muted)
+                        RpText(badge.s("name"), "${thousands(step)} étoiles", Modifier.weight(1f), titleTint = if (earned) Color.White else Theme.muted)
                         when {
                             step == current?.i("threshold") -> Text("Actuel", style = txt(13f, FontWeight.Bold), modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp))
                             earned -> Icon(Lucide.CircleCheck, "Obtenu", tint = Theme.ok, modifier = Modifier.size(19.dp))
@@ -266,7 +266,7 @@ fun DriverProfileView() {
                     }
                 }
             }
-            DpNote("Une note compte 12 heures après la course.")
+            DpNote("Toutes les notes comptent : 5 étoiles + 4 étoiles = 9. Elles s’ajoutent 12 heures après la course.")
             RpBox { DpLink(Lucide.UserRound, "Mes informations") { nav.push { ProfileView() } } }
         }
     }

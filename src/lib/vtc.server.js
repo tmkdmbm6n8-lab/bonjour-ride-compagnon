@@ -244,12 +244,12 @@ async function serialize(db, r, actor, raw = false) {
     isPriorityDriver = Boolean(d.is_priority);
     // A driver's average moves slowly (500 rides, published after 12 h): kept 10 min per server copy.
     const driverStars = await briefly(`driverRating:${r.driver_id}`, 600000, () => accountRating(db, r.driver_id, "driver"));
-    // Distinction du chauffeur, d’après ses notes 5 étoiles publiées : elle bouge très lentement.
+    // Distinction du chauffeur, d’après le total de ses étoiles publiées : elle bouge très lentement.
     const badge = await briefly(`driverBadge:${r.driver_id}`, 3600000, async () => {
-      const { DRIVER_BADGE_TIERS } = await import("./driver-achievements");
+      const { DRIVER_BADGE_TIERS, earnedStars } = await import("./driver-achievements");
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const stars = await supabaseAdmin.from("rides").select("id", { count: "exact", head: true }).eq("driver_id", r.driver_id).eq("status", "completed").eq("is_test", false).eq("rating->>byRider", "5").lte("completed_at", new Date(Date.now() - 12 * 3600000).toISOString());
-      const tier = [...DRIVER_BADGE_TIERS].reverse().find((item) => (stars.count || 0) >= item.threshold);
+      const stars = await earnedStars(supabaseAdmin, r.driver_id);
+      const tier = [...DRIVER_BADGE_TIERS].reverse().find((item) => stars >= item.threshold);
       return tier ? { threshold: tier.threshold, name: tier.name } : null;
     }).catch(() => null);
     driver = {
@@ -1392,7 +1392,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     return sendSupportMessage(admin, { uid, email: context.claims?.email, name: profile.name, role, body });
   if (p === "/api/drivers/me/achievements") {
     if (method !== "GET") throw new Error("Méthode non autorisée");
-    const { driverAchievements } = await import("./driver-achievements");
+    const { driverAchievements, earnedStars } = await import("./driver-achievements");
     const [driverResult, trips, stars, rating] = await Promise.all([
       admin.from("drivers").select("vehicle").eq("user_id", uid).single(),
       admin
@@ -1401,19 +1401,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         .eq("driver_id", uid)
         .eq("status", "completed")
         .eq("is_test", false),
-      admin
-        .from("rides")
-        .select("id", { count: "exact", head: true })
-        .eq("driver_id", uid)
-        .eq("status", "completed")
-        .eq("is_test", false)
-        .eq("rating->>byRider", "5")
-        .lte("completed_at", new Date(Date.now() - 12 * 3600000).toISOString()),
+      earnedStars(admin, uid),
       accountRating(admin, uid, "driver"),
     ]);
     required(driverResult);
     required(trips);
-    required(stars);
     return {
       name: profile.name,
       avatar: profile.avatar,
@@ -1421,7 +1413,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       vehicle: { make: driverResult.data.vehicle?.make || "", model: driverResult.data.vehicle?.model || "" },
       completedTrips: trips.count || 0,
       rating,
-      achievements: driverAchievements(stars.count || 0),
+      achievements: driverAchievements(stars),
     };
   }
   if (p === "/api/drivers/me/ratings-unlock") {

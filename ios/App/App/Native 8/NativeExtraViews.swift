@@ -899,7 +899,7 @@ struct DriverProfileView: View {
                     HStack(spacing: 0) {
                         Button { push = "ratings" } label: { figure(data.o("rating").has("average") ? String(format: "%.2f", data.o("rating").d("average")).replacingOccurrences(of: ".", with: ",") : "—", "note") }.buttonStyle(TapStyle())
                         figure(number(data.i("completedTrips")), "courses")
-                        figure(number(stars), "notes 5 étoiles")
+                        figure(number(stars), "étoiles")
                     }.padding(.vertical, 14)
                 }
                 RPTitle(text: "Vos distinctions")
@@ -909,7 +909,7 @@ struct DriverProfileView: View {
                         if index > 0 { RPLine() }
                         HStack(spacing: 13) {
                             StarBadge(threshold: step, earned: earned, size: 46)
-                            RPText(title: badge.s("name"), detail: "\(number(step)) notes 5 étoiles", titleTint: earned ? .white : Theme.muted)
+                            RPText(title: badge.s("name"), detail: "\(number(step)) étoiles", titleTint: earned ? .white : Theme.muted)
                             if step == current?.i("threshold") { Text("Actuel").font(.system(size: 13, weight: .bold)).foregroundColor(.white).padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(Color.white.opacity(0.12))) }
                             else if earned { Image(systemName: "checkmark.circle").font(.system(size: 18)).foregroundColor(Theme.ok) }
                             else if step == next?.i("threshold") { Text("\(number(stars)) / \(number(step))").font(.system(size: 14)).foregroundColor(.white) }
@@ -917,7 +917,7 @@ struct DriverProfileView: View {
                         }.frame(minHeight: 66)
                     }
                 }
-                DPNote(text: "Une note compte 12 heures après la course.")
+                DPNote(text: "Toutes les notes comptent : 5 étoiles + 4 étoiles = 9. Elles s’ajoutent 12 heures après la course.")
                 RPBox { DPLink(icon: "person", title: "Mes informations") { push = "infos" } }
             }
         }

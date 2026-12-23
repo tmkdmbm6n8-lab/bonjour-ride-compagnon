@@ -1066,7 +1066,7 @@ private struct DriverBadgeInfo: View {
             VStack(spacing: 8) {
                 StarBadge(threshold: badge.i("threshold"), size: 120)
                 Text(badge.s("name")).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
-                Text("\(driver.s("name", "Ce chauffeur")) a reçu plus de \(badge.i("threshold")) notes de 5 étoiles de ses passagers.").font(.system(size: 15.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center)
+                Text("\(driver.s("name", "Ce chauffeur")) a reçu plus de \(badge.i("threshold")) étoiles de ses passagers.").font(.system(size: 15.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center)
             }.padding(.horizontal, 30).frame(maxWidth: .infinity, maxHeight: .infinity)
             CloseX { presentation.wrappedValue.dismiss() }.padding(18)
         }.preferredColorScheme(.dark)

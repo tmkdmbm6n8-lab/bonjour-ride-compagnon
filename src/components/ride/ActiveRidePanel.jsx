@@ -50,7 +50,7 @@ export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, ca
           </div>
         </div>
       )}
-      <Modal open={badge && Boolean(driver?.badge)} onClose={() => setBadge(false)} title="" portal>{driver?.badge && <div className="rider-badge-info"><DriverBadge badge={driver.badge} size={110} /><h2>{driver.badge.name}</h2><p>{driver.name} a reçu plus de {driver.badge.threshold.toLocaleString("fr-FR")} notes de 5 étoiles de ses passagers.</p></div>}</Modal>
+      <Modal open={badge && Boolean(driver?.badge)} onClose={() => setBadge(false)} title="" portal>{driver?.badge && <div className="rider-badge-info"><DriverBadge badge={driver.badge} size={110} /><h2>{driver.badge.name}</h2><p>{driver.name} a reçu plus de {driver.badge.threshold.toLocaleString("fr-FR")} étoiles de ses passagers.</p></div>}</Modal>
       <div className="rider-live-price"><span>Prix de la course · {paymentMethodLabel(ride.payment?.method)}</span><strong className="mono-nums">{money(ride.fare?.total)}</strong></div>
       <div className="rider-live-actions">
         {hasPin ? (
