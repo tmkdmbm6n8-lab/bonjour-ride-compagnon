@@ -13023,13 +13023,13 @@ body:has(.sd-in-app) { background: #000; }
 .ride-stop-check .btn { min-height: 50px; border-radius: 99px !important; }
 .ride-stop-check .btn.is-danger { border: 0; background: #c93a3a; color: #fff; }
 
-/* Accueil chauffeur : section du haut et boutons en noir pur, logo détaché par un bord blanc fin. */
-.drv-cockpit-root .drv-cockpit-hud { border-color: #3e3e42; background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Accueil chauffeur : section du haut et boutons gris, seul GO est noir, logo détaché par un bord blanc fin. */
+.drv-cockpit-root .drv-cockpit-hud { border-color: #3e3e42; background: #141416; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .drv-cockpit-hud .drv-island-left > svg { border-radius: 29%; box-shadow: 0 0 0 1px #ebebee; }
-.drv-cockpit-hud .drv-island-actions > .drv-island-btn { border: 1.5px solid #2f2f33; background: #000; box-shadow: none; }
-.drv-cockpit-hud .drv-island-actions > .drv-island-btn.is-active { border-color: #fff; background: #000; color: #fff; }
-.drv-cockpit-root .drv-cockpit-bottom-bar .drv-go-side-action:not(.drv-sos-btn) { border: 1px solid #78787c; background: #000; }
-.drv-cockpit-root .drv-cockpit-bottom-bar .drv-go-side-action.drv-sos-btn { background: #000; }
+.drv-cockpit-hud .drv-island-actions > .drv-island-btn { border: 1.5px solid #2f2f33; background: #242428; box-shadow: none; }
+.drv-cockpit-hud .drv-island-actions > .drv-island-btn.is-active { border-color: #fff; background: #242428; color: #fff; }
+.drv-cockpit-root .drv-cockpit-bottom-bar .drv-go-side-action:not(.drv-sos-btn) { border: 1px solid #78787c; background: #141416; }
+.drv-cockpit-root .drv-cockpit-bottom-bar .drv-go-side-action.drv-sos-btn { background: #141416; }
 .drv-cockpit-root .drv-go-btn.is-offline { background: #000; }
 
 /* Barre d'onglets : gris foncé des sections, chauffeur et client, comme sur l'iPhone. */

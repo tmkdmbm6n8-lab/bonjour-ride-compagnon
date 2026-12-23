@@ -311,9 +311,9 @@ fun DriverIdleView(model: DriverModel) {
         MapPane(emptyList(), Modifier.fillMaxSize(), follow = true, online = model.online, showsPerson = false)
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
             // Carte du haut : logo, état, boutons Pet / Espèces / Destination, gains du jour.
-            // Même section que le site : rayon 24, fond noir pur, bord gris fin, ombre.
+            // Même section que le site : rayon 24, fond gris, bord gris fin, ombre.
             Column(
-                Modifier.padding(12.dp).shadow(24.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Color.Black)
+                Modifier.padding(12.dp).shadow(24.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(rgb(0x141416))
                     .border(1.dp, rgb(0x3E3E42), RoundedCornerShape(24.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -356,7 +356,7 @@ fun DriverIdleView(model: DriverModel) {
                     RoundButton(Lucide.LightbulbFilled, "Vos idées", rgb(0xFFFFFF), rgb(0x78787C)) { modal = "idea" }
                     RoundButton(Lucide.TriangleAlert, "Signaler un problème", rgb(0xFFFFFF), rgb(0x78787C)) { modal = "report" }
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(Color.Black).border(1.dp, rgb(0xFF5C5C, 0.4f), CircleShape).clickable { modal = "sos" },
+                        Modifier.size(44.dp).clip(CircleShape).background(rgb(0x141416)).border(1.dp, rgb(0xFF5C5C, 0.4f), CircleShape).clickable { modal = "sos" },
                         contentAlignment = Alignment.Center,
                     ) { Text("SOS", style = txt(12f, FontWeight.ExtraBold, rgb(0xFF5C5C))) }
                 }
@@ -412,21 +412,21 @@ private fun DebtBanner(model: DriverModel) {
     }
 }
 
-/** 34 px, fond noir ; allumé = contour blanc, éteint = contour gris. */
+/** 34 px, fond gris ; allumé = contour blanc, éteint = contour gris. */
 @Composable
 private fun IslandButton(icon: ImageVector, label: String, active: Boolean, busy: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(34.dp).alpha(if (busy) 0.6f else 1f).clip(CircleShape).background(Color.Black)
+        Modifier.size(34.dp).alpha(if (busy) 0.6f else 1f).clip(CircleShape).background(rgb(0x242428))
             .border(1.5.dp, if (active) Color.White else rgb(0x2F2F33), CircleShape).clickable(enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = if (active) Color.White else rgb(0xA4A9B4), modifier = Modifier.size(18.dp)) }
 }
 
-/** Boutons latéraux : 44 px, fond noir, contour gris. */
+/** Boutons latéraux : 44 px, fond gris, contour gris. */
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, tint: Color, ring: Color, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(Color.Black).border(1.dp, ring, CircleShape).clickable(onClick = onClick),
+        Modifier.size(44.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(rgb(0x141416)).border(1.dp, ring, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = tint, modifier = Modifier.size(19.dp)) }
 }

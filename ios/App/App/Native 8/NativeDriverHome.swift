@@ -635,10 +635,10 @@ struct DriverIdleView: View {
                     VStack(spacing: 14) {
                         round("lightbulb.fill", tint: Color(sd: 0xFFFFFF), ring: Color(sd: 0x78787C)) { modal = "idea" }
                         round("exclamationmark.triangle", tint: Color(sd: 0xFFFFFF), ring: Color(sd: 0x78787C)) { modal = "report" }
-                        // SOS : rond 44 px, fond noir, bord rouge 40 %.
+                        // SOS : rond 44 px, fond gris, bord rouge 40 %.
                         Button { modal = "sos" } label: {
                             Text("SOS").font(.system(size: 12, weight: .heavy)).foregroundColor(Color(sd: 0xFF5C5C))
-                                .frame(width: 44, height: 44).background(Color.black).clipShape(Circle())
+                                .frame(width: 44, height: 44).background(Color(sd: 0x141416)).clipShape(Circle())
                                 .overlay(Circle().stroke(Color(sd: 0xFF5C5C, alpha: 0.4), lineWidth: 1))
                         }
                     }
@@ -684,9 +684,9 @@ struct DriverIdleView: View {
 
     private func round(_ icon: String, tint: Color, ring: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            // Boutons latéraux : 44 px, fond noir, contour gris.
+            // Boutons latéraux : 44 px, fond gris, contour gris.
             Image(systemName: icon).font(.system(size: 17)).foregroundColor(tint)
-                .frame(width: 44, height: 44).background(Color.black).clipShape(Circle())
+                .frame(width: 44, height: 44).background(Color(sd: 0x141416)).clipShape(Circle())
                 .overlay(Circle().stroke(ring, lineWidth: 1))
                 .shadow(color: Color.black.opacity(0.45), radius: 8, y: 4)
         }
@@ -704,11 +704,11 @@ struct DriverIdleView: View {
 
     private func islandButton(_ icon: String, active: Bool, busy: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            // 34 px, fond noir ; allumé = contour blanc, éteint = contour gris.
+            // 34 px, fond gris ; allumé = contour blanc, éteint = contour gris.
             Image(systemName: icon).font(.system(size: 15, weight: .regular))
                 .foregroundColor(active ? .white : Color(sd: 0xA4A9B4))
                 .frame(width: 34, height: 34)
-                .background(Color.black)
+                .background(Color(sd: 0x242428))
                 .clipShape(Circle())
                 .overlay(Circle().stroke(active ? Color.white : Color(sd: 0x2F2F33), lineWidth: 1.5))
                 .animation(.easeInOut(duration: 0.25), value: active)
@@ -755,9 +755,9 @@ struct DriverIdleView: View {
                 .transition(.opacity)
             }
         }
-        // Même section que le site : rayon 24, fond noir pur, bord gris fin, ombre.
+        // Même section que le site : rayon 24, fond gris, bord gris fin, ombre.
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color.black)
+        .background(Color(sd: 0x141416))
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(sd: 0x3E3E42), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, y: 8)
