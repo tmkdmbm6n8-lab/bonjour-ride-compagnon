@@ -484,6 +484,9 @@ function traceSummary(trace, started) {
   const sorted = [...trace].sort((a, b) => b[2] - a[2]);
   return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), avg: Math.round(dbLoad.avg), busy: serverBusy(), top: sorted.slice(0, 6) };
 }
+/** Même repère que l’API native : les deux doivent toujours être identiques en ligne. */
+export const CORE_VERSION = "2026-12-24.2";
+
 export async function handleVtc(input, context) {
   const path = String(input.path || '').split('?')[0];
   const money = /^(\/api\/(rides|rider\/cards|wallet|riders\/me\/debts|drivers\/me\/payouts|admin\/withdrawals|drivers\/me\/status|riders\/me\/scheduled-requests))($|\/)/.test(path) && ((input.method || 'GET') !== 'GET' || /checkout|card-confirm|payouts/.test(path));
@@ -1043,21 +1046,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       throw new Error(`Données effacées, mais l'accès au compte n'a pas pu être supprimé : ${error.message}`);
     return { ok: true, removed };
   }
-  if (p === "/api/users/me/avatar") {
-    if (method !== "POST") throw new Error("Méthode non autorisée");
-    const { changePhoto } = await import("./identity.server");
-    return changePhoto(admin, { uid, name: profile.name, avatar: body.avatar, reason: body.reason });
-  }
-  if (p === "/api/users/me/identity" && method === "GET") return (await import("./identity.server")).myIdentity(admin, uid, profile);
-  if ((p === "/api/users/me/email/send" || p === "/api/users/me/email/verify") && method === "POST") {
-    const mail = await import("./identity.server");
-    const { data: account, error: accountError } = await admin.auth.admin.getUserById(uid);
-    if (accountError || !account?.user) throw new Error("Compte indisponible, réessayez.");
-    const current = account.user.email || "";
-    if (p.endsWith("/verify")) return mail.verifyEmailCode(admin, { uid, current, id: body.id, code: body.code });
-    const { financialSafety } = await getSecuritySettings(admin);
-    return mail.sendEmailCode(admin, { uid, current, email: body.email, allowed: (next) => !financialSafety.enabled || !financialSafety.blockDisposableEmails || !hasDisposableEmail(next) });
-  }
+  if (/^\/api\/users\/me\/(avatar|identity|email\/)/.test(p)) return (await import("./identity.server")).accountRequest(admin, { p, method, body, uid, name: profile.name });
   if (p === '/api/users/me/phone/send' || p === '/api/users/me/phone/verify') {
     if (method !== 'POST') throw new Error('Méthode non autorisée');
     const sms = await import('./phone-verification.server');

@@ -32,7 +32,7 @@ export class NativeApiError extends Error {
 }
 
 /** Change à chaque ajout côté serveur : permet de savoir quelle version répond vraiment en ligne. */
-const API_VERSION = "2026-12-24.1";
+const API_VERSION = "2026-12-24.2";
 
 function nativeHeaders(): Headers {
   return new Headers({
@@ -348,6 +348,11 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
       const input = z.object({ email: z.string().trim().email().max(254), id: z.string().uuid(), code: z.string().regex(/^\d{6}$/) }).strict().parse(body);
       return jsonResponse(await verifyPhoneCode(supabaseAdmin, { ...input, scope: 'signup' }));
     }
+    // Sans compte ni donnée : dit si les deux parties du serveur sont bien à la même version.
+    if (pathname === "/api/auth/version") {
+      const { CORE_VERSION } = await import("./vtc.server");
+      return jsonResponse({ api: API_VERSION, core: CORE_VERSION ?? null });
+    }
     if (pathname === "/api/auth/app-code") return await appLoginCode(request);
     if (pathname === "/api/auth/app-login") return await appLogin(request);
     if (pathname === "/api/auth/signup" || pathname === "/api/auth/recover") {
@@ -375,6 +380,14 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
       } catch (error) {
         throw new NativeApiError(400, error instanceof Error ? error.message : "Action impossible", "FLEET_ERROR");
       }
+    }
+    // Photo, vérifications et e-mail du compte : traités directement ici.
+    if (/^\/api\/users\/me\/(avatar|identity|email\/)/.test(pathname)) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const account = await supabaseAdmin.from("profiles").select("name,phone_verification_required").eq("id", context.userId).single();
+      if (account.error || account.data.phone_verification_required) throw new NativeApiError(403, "Vérifiez votre téléphone pour terminer votre inscription.");
+      const { accountRequest } = await import("./identity.server");
+      return jsonResponse(await accountRequest(supabaseAdmin, { p: pathname, method: request.method, body, uid: context.userId, name: account.data.name }));
     }
     const { handleVtc } = await import("./vtc.server");
     const result = await handleVtc({ path, method: request.method, body }, context).catch(async (error: unknown) => {

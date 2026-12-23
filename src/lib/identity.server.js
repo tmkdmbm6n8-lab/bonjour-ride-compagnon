@@ -2,6 +2,7 @@ import { stableId } from "./scheduled-rides.server";
 import { validProfileAvatar } from "./profile-avatar";
 import { smsHash } from "./phone-verification.server";
 import { isLoadTestEmail } from "./load-test";
+import { getSecuritySettings, hasDisposableEmail } from "./security.server";
 import { IDENTITY_TOPIC, LOCKED_NAME, LOCKED_PHOTO, PHOTO_REASONS, cleanName, identityShape, isLocked, readIdentity, sameName } from "./identity";
 
 const INTERNAL = "internal-identity@strasdrive.invalid", EMAIL_TOPIC = "email_code";
@@ -54,18 +55,34 @@ export async function changePhoto(admin, { uid, name, avatar, reason }) {
   return { pending: true };
 }
 
-export async function myIdentity(admin, uid, profile) {
-  const [row, account, rides] = await Promise.all([
+export async function myIdentity(admin, uid) {
+  const [row, account, rides, profile] = await Promise.all([
     read(admin, uid),
     admin.auth.admin.getUserById(uid),
     admin.from("rides").select("id", { count: "exact", head: true }).eq("rider_id", uid).eq("status", "completed").eq("is_test", false),
+    admin.from("profiles").select("phone,phone_verified_at").eq("id", uid).maybeSingle().then(required),
   ]);
   const user = account.data?.user;
-  return { ...identityShape(readIdentity(row)), email: user?.email || "", emailVerified: Boolean(user?.email_confirmed_at), phoneVerified: Boolean(profile.phone && profile.phone_verified_at), rides: rides.count || 0 };
+  return { ...identityShape(readIdentity(row)), email: user?.email || "", emailVerified: Boolean(user?.email_confirmed_at), phoneVerified: Boolean(profile?.phone && profile.phone_verified_at), rides: rides.count || 0 };
 }
 
 export async function clearIdentity(admin, uid) {
   required(await table(admin).delete().in("id", [rowId(uid), codeId(uid)]));
+}
+
+/** Photo, vérifications et changement d’e-mail du compte connecté : mêmes règles pour le site et les apps. */
+export async function accountRequest(admin, { p, method, body, uid, name }) {
+  if (p === "/api/users/me/avatar" && method === "POST") return changePhoto(admin, { uid, name, avatar: body.avatar, reason: body.reason });
+  if (p === "/api/users/me/identity" && method === "GET") return myIdentity(admin, uid);
+  if ((p === "/api/users/me/email/send" || p === "/api/users/me/email/verify") && method === "POST") {
+    const { data: account, error } = await admin.auth.admin.getUserById(uid);
+    if (error || !account?.user) throw new Error("Compte indisponible, réessayez.");
+    const current = account.user.email || "";
+    if (p.endsWith("/verify")) return verifyEmailCode(admin, { uid, current, id: body.id, code: body.code });
+    const { financialSafety } = await getSecuritySettings(admin);
+    return sendEmailCode(admin, { uid, current, email: body.email, allowed: (next) => !financialSafety.enabled || !financialSafety.blockDisposableEmails || !hasDisposableEmail(next) });
+  }
+  throw new Error("Méthode non autorisée");
 }
 
 // — Administration —
