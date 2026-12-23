@@ -43,7 +43,7 @@ fun NativeRootView() {
             Session.Phase.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
             Session.Phase.SIGNED_OUT -> Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) { AuthRootView() }
             Session.Phase.SIGNED_IN -> if (Session.user.b("phone_verification_required")) {
-                NavHost(remember { NavStack() }) { ProfileView(showBack = false) }
+                NavHost(remember { NavStack() }) { PhoneSetupView() }
             } else SignedInView()
         }
         if (VolumeCombo.openLogs) AppLogSheet { VolumeCombo.openLogs = false }

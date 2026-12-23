@@ -1,5 +1,6 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -136,87 +137,136 @@ fun RiderMenuView() {
     if (confirmSignOut) ConfirmDialog("Se déconnecter ?", null, "Se déconnecter", onConfirm = { Session.signOut() }, onDismiss = { confirmSignOut = false })
 }
 
-/** Profil du client : photo, nom, téléphone et e-mail. */
+/** Mon profil (client et chauffeur) : photo, nom, chiffres du client, puis les informations à toucher pour les modifier. */
 @Composable
-fun RiderAccountView() {
+fun RiderAccountView(mode: String = "rider") {
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf<Json?>(null) }
-    var editing by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var phoneProof by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var saving by remember { mutableStateOf(false) }
-    var uploading by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(Json()) }
     var error by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        try { user = NativeAPI.call("GET", "/users/me?view=rider").o("user") } catch (e: Exception) { error = e.userMessage() }
+    var notice by remember { mutableStateOf("") }
+    var sheet by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var uploading by remember { mutableStateOf(false) }
+    val locked = info.b("locked"); val pending = info.o("photoRequest").s("status") == "pending"
+    suspend fun load() {
+        try {
+            val me = NativeAPI.call("GET", "/users/me?view=$mode").o("user")
+            info = NativeAPI.call("GET", "/users/me/identity"); user = me; error = ""
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
     }
+    LaunchedEffect(Unit) { load() }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) scope.launch {
-            uploading = true; error = ""
+            uploading = true; error = ""; notice = ""
             try {
                 val avatar = withContext(Dispatchers.IO) { avatarDataUrl(uri) } ?: throw NativeError("Impossible de préparer cette image.")
-                val res = NativeAPI.call("POST", "/users/me/avatar", json("avatar" to avatar))
-                user = user?.let { Json(it.toString()).apply { put("avatar", res.s("avatar")) } }
-                Session.refreshUser()
+                val body = json("avatar" to avatar); if (reason.isNotEmpty()) body.put("reason", reason)
+                val res = NativeAPI.call("POST", "/users/me/avatar", body)
+                notice = if (res.s("avatar").isEmpty()) "Demande envoyée. Votre photo actuelle reste affichée en attendant." else "Photo mise à jour."
+                Session.refreshUser(); load()
             } catch (e: Exception) { error = e.userMessage() }
             uploading = false
         }
     }
+    fun choose() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    suspend fun patch(body: Json, message: String) {
+        val res = NativeAPI.call("PATCH", "/users/me?view=$mode", body)
+        if (res.present("user")) user = res.o("user")
+        sheet = ""; notice = message; Session.refreshUser(); load()
+    }
+    @Composable
+    fun row(icon: ImageVector, label: String, value: String, verified: Boolean?, lock: Boolean = false, onClick: () -> Unit) =
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            RpIcon(icon)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(label, style = txt(13f, color = Theme.muted))
+                    if (verified != null && value.isNotEmpty()) Text(if (verified) "Vérifié" else "À vérifier", style = txt(13f, FontWeight.SemiBold, if (verified) Theme.ok else Theme.warning))
+                }
+                Text(value.ifEmpty { "Ajouter" }, style = txt(16f, FontWeight.SemiBold))
+            }
+            Icon(if (lock) Lucide.Lock else Lucide.ChevronRight, if (lock) "Validé, non modifiable" else null, tint = Theme.muted, modifier = Modifier.size(17.dp))
+        }
+    @Composable
+    fun figure(value: String, name: String, modifier: Modifier) = Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Theme.card).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(16.dp)).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    ) { Text(value, style = txt(19f, FontWeight.Bold)); Text(name, style = txt(12.5f, color = Theme.muted)) }
     val u = user
     Screen("Mon profil") {
         ErrorText(error)
-        if (u == null) { if (error.isEmpty()) LoadingBox() } else SdCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.clickable(enabled = !uploading) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Avatar(u.s("name"), u.s("avatar"), 58)
-                    Box(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(22.dp).clip(CircleShape).background(rgb(0xFFFFFF)).border(2.dp, Theme.card, CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        if (uploading) Spinner(Color.Black, 10.dp) else Icon(Lucide.Camera, "Changer la photo", tint = Color.Black, modifier = Modifier.size(11.dp))
+        if (u == null) { if (error.isEmpty()) LoadingBox() } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(17.dp)) {
+                Box(Modifier.clickable(enabled = !uploading && !pending) { notice = ""; reason = ""; if (locked) sheet = "photo" else choose() }) {
+                    Avatar(u.s("name"), u.s("avatar"), 68)
+                    Box(Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 2.dp).size(27.dp).clip(CircleShape).background(Color.White).border(3.dp, Theme.bg, CircleShape), contentAlignment = Alignment.Center) {
+                        if (uploading) Spinner(Color.Black, 11.dp) else Icon(Lucide.Camera, if (locked) "Demander un changement de photo" else "Changer la photo", tint = Color.Black, modifier = Modifier.size(13.dp))
                     }
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(u.s("name"), style = txt(19.2f, FontWeight.Bold, Color.White))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                        Text("@${u.s("username")}", style = txt(12f, color = rgb(0xA4A9B4)))
-                        val r = u.o("rating")
-                        Stars(r.d("average", 5.0), 11)
-                        Text(if (r.i("count") > 0) "${r.i("count")} avis" else "Nouveau", style = txt(12f, color = rgb(0xA4A9B4)))
-                    }
-                }
-                if (!editing) GoldButton("Modifier", filled = false, fill = false, icon = Lucide.Pencil) {
-                    name = u.s("name"); phone = u.s("phone"); email = u.s("email"); editing = true
-                } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GoldButton("Enregistrer", fill = false, loading = saving, icon = Lucide.Check) {
-                        saving = true; error = ""
-                        scope.launch {
-                            try {
-                                val res = NativeAPI.call("PATCH", "/users/me?view=rider", json("name" to name, "phone" to phone, "phoneVerificationId" to phoneProof, "email" to email))
-                                user = if (res.present("user")) res.o("user") else Json(u.toString()).apply { put("name", name); put("phone", phone); put("email", email) }
-                                Session.refreshUser(); editing = false
-                            } catch (e: Exception) { error = e.userMessage() }
-                            saving = false
-                        }
-                    }
-                    CloseCircle({ editing = false })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(u.s("name"), style = txt(20f, FontWeight.Bold))
+                    parseIso(u.s("createdAt"))?.let { Text("Membre depuis ${formatDate(it, "MMMM yyyy")}", style = txt(14.5f, color = Theme.muted)) }
                 }
             }
-            Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                @Composable
-                fun row(label: String, value: String?, edit: (@Composable () -> Unit)?) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(label.uppercase(), style = txt(12f, FontWeight.SemiBold, rgb(0xA4A9B4)).copy(letterSpacing = 0.6.sp))
-                        if (editing && edit != null) edit() else if (value.isNullOrEmpty()) Text("Non renseigné", style = txt(13.6f, color = rgb(0xA4A9B4))) else Text(value, style = txt(13.6f, color = Color.White))
+            if (pending) RpNote("Nouvelle photo en cours de vérification.")
+            if (notice.isNotEmpty()) OkText(notice)
+            info.o("refused").let { if (it.s("note").isNotEmpty()) ErrorText("${if (it.s("kind") == "photo") "Nouvelle photo refusée" else "À corriger"} : ${it.s("note")}") }
+            if (mode == "rider") Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                figure(String.format(java.util.Locale.FRANCE, "%.2f", u.o("rating").d("average", 5.0)), "Note", Modifier.weight(1f))
+                figure("${info.i("rides")}", "Courses", Modifier.weight(1f))
+            }
+            RpBox {
+                row(Lucide.UserRound, "Nom", u.s("name"), if (locked) true else null, locked) { sheet = "name" }; RpLine()
+                row(Lucide.Phone, "Téléphone", u.s("phone"), info.b("phoneVerified")) { sheet = "phone" }; RpLine()
+                row(Lucide.Mail, "E-mail", info.s("email").ifEmpty { u.s("email") }, info.b("emailVerified")) { sheet = "email" }
+            }
+        }
+    }
+    when (sheet) {
+        "name" -> RpSheet("Nom et prénom", { sheet = "" }) {
+            if (locked) Text("Votre nom est validé et ne peut plus être changé. En cas d’erreur ou de changement officiel, écrivez à l’assistance.", style = txt(16f))
+            else {
+                var name by remember { mutableStateOf(u?.s("name") ?: "") }; var busy by remember { mutableStateOf(false) }; var failed by remember { mutableStateOf("") }
+                Field("Nom et prénom", name, { name = it.take(100) })
+                RpNote("Mettez votre vrai nom : il ne pourra plus être changé une fois validé.")
+                ErrorText(failed)
+                RpButton("Enregistrer", busy = busy, enabled = name.trim().length >= 2) {
+                    busy = true; failed = ""
+                    scope.launch { try { patch(json("name" to name), "Nom enregistré.") } catch (e: Exception) { failed = e.userMessage() }; busy = false }
+                }
+            }
+        }
+        "phone" -> RpSheet("Téléphone", { sheet = "" }) {
+            var phone by remember { mutableStateOf(u?.s("phone") ?: "") }; var failed by remember { mutableStateOf("") }
+            Field("Téléphone mobile", phone, { phone = it }, keyboard = KeyboardType.Phone)
+            if (info.b("phoneVerified") && phone == u?.s("phone")) RpNote("Ce numéro est vérifié. Tapez-en un autre pour le changer.")
+            else PhoneCodeView(phone) { proof ->
+                if (proof.isNotEmpty()) { val number = phone; scope.launch { try { patch(json("phone" to number, "phoneVerificationId" to proof), "Numéro vérifié.") } catch (e: Exception) { failed = e.userMessage() } } }
+            }
+            ErrorText(failed)
+        }
+        "email" -> RpSheet("Adresse e-mail", { sheet = "" }) {
+            var email by remember { mutableStateOf("") }
+            Field("Nouvelle adresse e-mail", email, { email = it.trim() }, keyboard = KeyboardType.Email)
+            androidx.compose.runtime.key(email) {
+                CodeView("Recevoir le code par e-mail", email.contains("@"),
+                    send = { NativeAPI.call("POST", "/users/me/email/send", json("email" to email)).s("id") },
+                    verify = { id, code -> NativeAPI.call("POST", "/users/me/email/verify", json("id" to id, "code" to code)); scope.launch { sheet = ""; notice = "Adresse e-mail changée."; load() } })
+            }
+        }
+        "photo" -> RpSheet("Changer de photo", { sheet = "" }) {
+            Text("Votre photo est validée. Vous pouvez demander un changement si votre apparence a beaucoup changé.", style = txt(15.5f))
+            val reasons = info.optJSONArray("reasons")?.let { list -> (0 until list.length()).map { list.getString(it) } } ?: emptyList()
+            RpBox {
+                reasons.forEachIndexed { i, text ->
+                    if (i > 0) RpLine()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable { reason = text }, verticalAlignment = Alignment.CenterVertically) {
+                        Text(text, style = txt(16f, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                        Box(Modifier.size(20.dp).border(if (reason == text) 6.dp else 2.dp, if (reason == text) Color.White else rgb(0x55585F), CircleShape))
                     }
                 }
-                row("Nom complet", u.s("name")) { Field("Nom complet", name, { name = it }) }
-                row("Téléphone", u.s("phone")) { Field("+33 6 12 34 56 78", phone, { phone = it }, keyboard = KeyboardType.Phone)
-                    if (phone != u.s("phone")) PhoneCodeView(phone) { phoneProof = it }
-                }
-                row("E-mail", u.s("email")) { Field("you@example.com", email, { email = it }, keyboard = KeyboardType.Email) }
-                row("Membre depuis", parseIso(u.s("createdAt"))?.let { formatDate(it, "MMMM yyyy") }, null)
             }
+            RpButton("Choisir la nouvelle photo", enabled = reason.isNotEmpty()) { sheet = ""; choose() }
         }
     }
 }

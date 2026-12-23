@@ -84,9 +84,107 @@ struct LoginView: View {
     }
 }
 
+/// Champ + code à 6 chiffres : commun au téléphone (SMS) et à l'adresse e-mail.
+struct CodeView: View {
+    let sendTitle: String
+    let ready: Bool
+    let send: () async throws -> String
+    let verify: (String, String) async throws -> Void
+    @State private var id = ""
+    @State private var code = ""
+    @State private var message = ""
+    @State private var failed = false
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !id.isEmpty {
+                Field(title: "Code à 6 chiffres", text: $code, keyboard: .numberPad)
+                Button { act(true) } label: { if busy { ProgressView() } else { Text("Valider le code") } }
+                    .buttonStyle(GoldButtonStyle()).disabled(busy || code.count != 6)
+            }
+            Button { act(false) } label: { if busy && id.isEmpty { ProgressView() } else { Text(id.isEmpty ? sendTitle : "Renvoyer le code") } }
+                .buttonStyle(GoldButtonStyle(filled: false)).disabled(busy || !ready).opacity(ready ? 1 : 0.5)
+            if !message.isEmpty { Text(message).font(.system(size: 14)).foregroundColor(failed ? Theme.danger : Theme.muted).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func act(_ check: Bool) {
+        busy = true; message = ""; failed = false
+        Task {
+            do {
+                if check { try await verify(id, code) }
+                else { id = try await send(); code = ""; message = "Code envoyé. Il est valable 10 minutes." }
+            } catch { message = error.localizedDescription; failed = true }
+            busy = false
+        }
+    }
+}
+
+/// Vérification du numéro par SMS, à l'inscription et au changement de numéro. La preuve est liée au numéro et à l'e-mail.
+struct PhoneCodeView: View {
+    let phone: String
+    var email = ""
+    var signup = false
+    let onProof: (String) -> Void
+    @State private var verified = ""
+
+    private var key: String { phone + "|" + email }
+
+    var body: some View {
+        Group {
+            if verified == key {
+                Label("Numéro vérifié", systemImage: "checkmark.circle.fill").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ok)
+            } else {
+                CodeView(sendTitle: "Recevoir le code par SMS", ready: phone.filter { $0.isNumber }.count >= 9 && (!signup || email.contains("@")), send: {
+                    try await call("send", ["phone": phone]).s("id")
+                }, verify: { id, code in
+                    let sent = key
+                    let res = try await call("verify", ["id": id, "code": code])
+                    if sent == key { verified = sent; onProof(res.s("id")) }
+                }).id(key)
+            }
+        }
+        .onChange(of: key) { _ in verified = ""; onProof("") }
+    }
+
+    private func call(_ action: String, _ values: JSON) async throws -> JSON {
+        var body = values
+        if signup { body["email"] = email; return try await NativeAPI.shared.signupPhone(action, body: body) }
+        return try await NativeAPI.shared.call("POST", "/users/me/phone/\(action)", body: body)
+    }
+}
+
+/// Compte créé sans numéro vérifié (Google, Apple) : une seule étape avant d'entrer dans l'app.
+struct PhoneSetupView: View {
+    @EnvironmentObject var session: Session
+    @State private var phone = ""
+    @State private var error = ""
+    var body: some View {
+        Screen("Votre téléphone") {
+            Text("Confirmez votre numéro par SMS pour terminer votre inscription.").font(.system(size: 16)).foregroundColor(Theme.muted)
+            Field(title: "Téléphone mobile", text: $phone, keyboard: .phonePad)
+            PhoneCodeView(phone: phone) { proof in if !proof.isEmpty { save(proof) } }
+            ErrorText(message: error)
+            Button("Se déconnecter") { session.signOut() }.foregroundColor(Theme.muted).padding(.top, 12)
+        }
+        .onAppear { if phone.isEmpty { phone = session.user.s("phone") } }
+    }
+    private func save(_ proof: String) {
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("PATCH", "/users/me", body: ["phone": phone, "phoneVerificationId": proof])
+                await session.refreshUser()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
 struct SignupView: View {
     @State private var name = ""
     @State private var email = ""
+    @State private var phone = ""
+    @State private var phoneProof = ""
     @State private var password = ""
     @State private var confirm = ""
     @State private var driver = false
@@ -112,10 +210,14 @@ struct SignupView: View {
                     roleButton("Voyager", selected: !driver) { driver = false }
                     roleButton("Conduire", selected: driver) { driver = true }
                 }
-                Field(title: "Nom complet", text: $name)
-                Field(title: "Adresse e-mail", text: $email, keyboard: .emailAddress)
-                Field(title: "Mot de passe (8 caractères minimum)", text: $password, secure: true)
-                Field(title: "Confirmer le mot de passe", text: $confirm, secure: true)
+                Group {
+                    Field(title: "Nom complet", text: $name)
+                    Field(title: "Adresse e-mail", text: $email, keyboard: .emailAddress)
+                    Field(title: "Téléphone mobile", text: $phone, keyboard: .phonePad)
+                    PhoneCodeView(phone: phone, email: email.trimmingCharacters(in: .whitespaces), signup: true) { phoneProof = $0 }
+                    Field(title: "Mot de passe (8 caractères minimum)", text: $password, secure: true)
+                    Field(title: "Confirmer le mot de passe", text: $confirm, secure: true)
+                }
                 Toggle(isOn: $accepted) {
                     Text("J’accepte les conditions d’utilisation et la politique de confidentialité")
                         .font(.system(size: 14)).foregroundColor(Theme.muted)
@@ -146,6 +248,7 @@ struct SignupView: View {
         error = ""
         if name.trimmingCharacters(in: .whitespaces).count < 2 { error = "Indiquez votre nom."; return }
         if !email.contains("@") { error = "Indiquez une adresse e-mail valide."; return }
+        if phoneProof.isEmpty { error = "Validez votre numéro par SMS."; return }
         if password.count < 8 { error = "Le mot de passe doit contenir au moins 8 caractères."; return }
         if password != confirm { error = "Les mots de passe ne correspondent pas."; return }
         if !accepted { error = "Vous devez accepter les conditions d’utilisation."; return }
@@ -155,6 +258,8 @@ struct SignupView: View {
                 let res = try await NativeAPI.shared.signup([
                     "name": name.trimmingCharacters(in: .whitespaces),
                     "email": email.trimmingCharacters(in: .whitespaces),
+                    "phone": phone,
+                    "phoneVerificationId": phoneProof,
                     "password": password,
                     "role": driver ? "driver" : "rider",
                 ])

@@ -2820,111 +2820,250 @@ struct WebRiderMenuView: View {
     private func web(_ page: String) { AppPage.open("https://strasdrive.fr/\(page)") }
 }
 
-/// Profil du client : photo, nom, téléphone et e-mail.
+/// Mon profil (client et chauffeur) : photo, nom, chiffres du client, puis les informations à toucher pour les modifier.
 struct RiderAccountView: View {
+    var mode = "rider"
     @EnvironmentObject var session: Session
     @State private var user: JSON?
-    @State private var editing = false
-    @State private var name = ""
-    @State private var phone = ""
-    @State private var email = ""
-    @State private var saving = false
+    @State private var info: JSON = [:]
     @State private var error = ""
-    @State private var pickPhoto = false
+    @State private var notice = ""
+    @State private var sheet: AccountSheet?
     @State private var uploading = false
+
+    enum AccountSheet: String, Identifiable { case name, phone, email, photo, reason; var id: String { rawValue } }
+    @State private var reason = ""
+
+    private var pending: Bool { info.o("photoRequest").s("status") == "pending" }
 
     var body: some View {
         Screen("Mon profil") {
             ErrorText(message: error)
-            if let u = user { profileCard(u) } else if error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+            if let u = user { content(u) } else if error.isEmpty { ProgressView().tint(.white).frame(maxWidth: .infinity) }
         }
-        .task {
-            do { user = try await NativeAPI.shared.call("GET", "/users/me?view=rider").o("user") } catch { self.error = error.localizedDescription }
-        }
-        .sheet(isPresented: $pickPhoto) {
-            PhotoPicker { data in
-                pickPhoto = false
-                if let image = UIImage(data: data) { upload(image) }
+        .task { await load() }
+        .sheet(item: $sheet) { kind in
+            switch kind {
+            case .photo: PhotoPicker { data in sheet = nil; if let image = UIImage(data: data) { upload(image) } }
+            case .reason: PhotoReasonSheet(reasons: info["reasons"] as? [String] ?? []) { picked in
+                reason = picked; sheet = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sheet = .photo }
+            }
+            case .name: NameSheet(name: user?.s("name") ?? "", locked: info.b("locked")) { try await patch(["name": $0], "Nom enregistré.") }
+            case .phone: PhoneSheet(phone: user?.s("phone") ?? "", verified: info.b("phoneVerified")) { try await patch(["phone": $0, "phoneVerificationId": $1], "Numéro vérifié.") }
+            case .email: EmailSheet { sheet = nil; notice = "Adresse e-mail changée."; Task { await load() } }
             }
         }
     }
 
+    @ViewBuilder private func content(_ u: JSON) -> some View {
+        HStack(spacing: 15) {
+            Button(action: touchPhoto) {
+                ZStack(alignment: .bottomTrailing) {
+                    WebAvatar(name: u.s("name"), url: u.s("avatar"), size: 68)
+                    Group {
+                        if uploading { ProgressView().tint(.black).scaleEffect(CGFloat(0.6)) } else { Image(systemName: "camera.fill").font(.system(size: 11)).foregroundColor(.black) }
+                    }
+                    .frame(width: 27, height: 27).background(Circle().fill(Color.white)).overlay(Circle().stroke(Theme.bg, lineWidth: 3)).offset(x: 4, y: 2)
+                }
+            }.buttonStyle(TapStyle()).disabled(uploading).accessibilityLabel(info.b("locked") ? "Demander un changement de photo" : "Changer la photo")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(u.s("name")).font(.system(size: 20, weight: .bold)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                Text("Membre depuis \(webFormatIso(u.s("createdAt"), "MMMM yyyy"))").font(.system(size: 14.5)).foregroundColor(Theme.muted)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if pending { DPNote(text: "Nouvelle photo en cours de vérification.") }
+        if !notice.isEmpty { Text(notice).font(.system(size: 14.5)).foregroundColor(Theme.ok).fixedSize(horizontal: false, vertical: true) }
+        if !info.o("refused").s("note").isEmpty {
+            Text("\(info.o("refused").s("kind") == "photo" ? "Nouvelle photo refusée" : "À corriger") : \(info.o("refused").s("note"))").font(.system(size: 14.5)).foregroundColor(Theme.danger).fixedSize(horizontal: false, vertical: true)
+        }
+        if mode == "rider" {
+            HStack(spacing: 9) {
+                figure(String(format: "%.2f", u.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ","), "Note")
+                figure("\(info.i("rides"))", "Courses")
+            }
+        }
+        RPBox {
+            row("person", "Nom", u.s("name"), info.b("locked") ? true : nil, locked: info.b("locked")) { sheet = .name }
+            RPLine()
+            row("phone", "Téléphone", u.s("phone"), info.b("phoneVerified")) { sheet = .phone }
+            RPLine()
+            row("envelope", "E-mail", info.s("email", u.s("email")), info.b("emailVerified")) { sheet = .email }
+        }
+    }
+
+    private func figure(_ value: String, _ name: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.system(size: 19, weight: .bold)).foregroundColor(.white)
+            Text(name).font(.system(size: 12.5)).foregroundColor(Theme.muted)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+
+    private func row(_ icon: String, _ label: String, _ value: String, _ verified: Bool?, locked: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 13) {
+                RPIcon(icon: icon)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(label).foregroundColor(Theme.muted)
+                        if let ok = verified, !value.isEmpty { Text(ok ? "Vérifié" : "À vérifier").fontWeight(.semibold).foregroundColor(ok ? Theme.ok : Theme.warning) }
+                    }.font(.system(size: 13))
+                    Text(value.isEmpty ? "Ajouter" : value).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: locked ? "lock.fill" : "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
+            }.padding(.vertical, 11).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+    }
+
+    private func touchPhoto() {
+        if pending { return }
+        reason = ""; notice = ""
+        sheet = info.b("locked") ? .reason : .photo
+    }
+
+    private func load() async {
+        do {
+            async let me = NativeAPI.shared.call("GET", "/users/me?view=\(mode)")
+            async let identity = NativeAPI.shared.call("GET", "/users/me/identity")
+            let (a, b) = try await (me, identity)
+            user = a.o("user"); info = b; error = ""
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+
+    private func patch(_ body: JSON, _ message: String) async throws {
+        let res = try await NativeAPI.shared.call("PATCH", "/users/me?view=\(mode)", body: body)
+        if res.has("user") { user = res.o("user") }
+        sheet = nil; notice = message
+        await session.refreshUser(); await load()
+    }
+
     private func upload(_ image: UIImage) {
-        uploading = true; error = ""
+        uploading = true; error = ""; notice = ""
         let side = min(image.size.width, image.size.height)
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256))
-        let square = renderer.image { ctx in
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1
+        let square = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format).image { ctx in
             UIColor.white.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
             let scale = 256 / side
             image.draw(in: CGRect(x: -(image.size.width - side) / 2 * scale, y: -(image.size.height - side) / 2 * scale, width: image.size.width * scale, height: image.size.height * scale))
         }
         guard let data = square.jpegData(compressionQuality: 0.82) else { uploading = false; return }
+        var body: JSON = ["avatar": "data:image/jpeg;base64," + data.base64EncodedString()]
+        if !reason.isEmpty { body["reason"] = reason }
         Task {
             do {
-                let res = try await NativeAPI.shared.call("POST", "/users/me/avatar", body: ["avatar": "data:image/jpeg;base64," + data.base64EncodedString()])
-                user?["avatar"] = res.s("avatar")
-                await session.refreshUser()
+                let res = try await NativeAPI.shared.call("POST", "/users/me/avatar", body: body)
+                notice = res.s("avatar").isEmpty ? "Demande envoyée. Votre photo actuelle reste affichée en attendant." : "Photo mise à jour."
+                await session.refreshUser(); await load()
             } catch { self.error = error.localizedDescription }
             uploading = false
         }
     }
+}
 
-    private func profileCard(_ u: JSON) -> some View {
-        WebCard {
-            HStack(spacing: 14) {
-                Button { pickPhoto = true } label: {
-                    ZStack(alignment: .bottomTrailing) {
-                        WebAvatar(name: u.s("name"), url: u.s("avatar"), size: 58)
-                        Group {
-                            if uploading { ProgressView().tint(.black).scaleEffect(CGFloat(0.6)) } else { Image(systemName: "camera.fill").font(.system(size: 10)).foregroundColor(.black) }
-                        }
-                        .frame(width: 22, height: 22).background(Circle().fill(WebTheme.accent)).overlay(Circle().stroke(Theme.card, lineWidth: 2))
-                    }
-                }.buttonStyle(TapStyle())
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(u.s("name")).font(.system(size: 19.2, weight: .bold)).foregroundColor(.white)
-                    HStack(spacing: 12) {
-                        Text("@\(u.s("username"))")
-                        Text("★ \(String(format: "%.2f", u.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ",")) · \(u.o("rating").i("count") > 0 ? "\(u.o("rating").i("count")) avis" : "Nouveau")")
-                    }.font(.system(size: 12)).foregroundColor(WebTheme.slate)
-                }
-                Spacer()
-                if !editing {
-                    WebButton(title: "Modifier", icon: "pencil", full: false) { name = u.s("name"); phone = u.s("phone"); email = u.s("email"); editing = true }
-                } else {
-                    WebButton(title: "Enregistrer", icon: "checkmark", primary: true, full: false, busy: saving) { save(u) }
+/// Fond, titre et croix communs aux petites fenêtres du profil.
+private struct AccountPanel<Content: View>: View {
+    let title: String
+    let content: Content
+    @Environment(\.presentationMode) private var presentation
+    init(_ title: String, @ViewBuilder _ content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack { Text(title).font(.system(size: 21, weight: .bold)).foregroundColor(.white); Spacer(); CloseX { presentation.wrappedValue.dismiss() } }
+                    content
+                }.padding(18)
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+private struct NameSheet: View {
+    let name: String
+    let locked: Bool
+    let save: (String) async throws -> Void
+    @State private var text = ""
+    @State private var busy = false
+    @State private var error = ""
+    var body: some View {
+        AccountPanel("Nom et prénom") {
+            if locked {
+                Text("Votre nom est validé et ne peut plus être changé. En cas d’erreur ou de changement officiel, écrivez à l’assistance.").font(.system(size: 16)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Field(title: "Nom et prénom", text: $text)
+                Text("Mettez votre vrai nom : il ne pourra plus être changé une fois validé.").font(.system(size: 14)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                ErrorText(message: error)
+                RPButton(title: "Enregistrer", busy: busy) {
+                    busy = true; error = ""
+                    Task { do { try await save(text) } catch { self.error = error.localizedDescription }; busy = false }
+                }.disabled(busy || text.trimmingCharacters(in: .whitespaces).count < 2)
+            }
+        }.onAppear { text = name }
+    }
+}
+
+private struct PhoneSheet: View {
+    let phone: String
+    let verified: Bool
+    let save: (String, String) async throws -> Void
+    @State private var text = ""
+    @State private var error = ""
+    var body: some View {
+        AccountPanel("Téléphone") {
+            Field(title: "Téléphone mobile", text: $text, keyboard: .phonePad)
+            if verified && text == phone {
+                Text("Ce numéro est vérifié. Tapez-en un autre pour le changer.").font(.system(size: 14)).foregroundColor(Theme.muted)
+            } else {
+                PhoneCodeView(phone: text) { proof in
+                    if proof.isEmpty { return }
+                    let number = text
+                    Task { do { try await save(number, proof) } catch { self.error = error.localizedDescription } }
                 }
             }
-            VStack(alignment: .leading, spacing: 16) {
-                row("Nom complet", u.s("name")) { Field(title: "", text: $name) }
-                row("Téléphone", u.s("phone")) { Field(title: "", text: $phone, keyboard: .phonePad) }
-                row("E-mail", u.s("email")) { Field(title: "", text: $email, keyboard: .emailAddress) }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("MEMBRE DEPUIS").font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundColor(WebTheme.slate)
-                    Text(webFormatIso(u.s("createdAt"), "MMMM yyyy")).font(.system(size: 13.6)).foregroundColor(.white)
+            ErrorText(message: error)
+        }.onAppear { text = phone }
+    }
+}
+
+private struct EmailSheet: View {
+    let done: () -> Void
+    @State private var email = ""
+    var body: some View {
+        AccountPanel("Adresse e-mail") {
+            Field(title: "Nouvelle adresse e-mail", text: $email, keyboard: .emailAddress)
+            CodeView(sendTitle: "Recevoir le code par e-mail", ready: email.contains("@"), send: {
+                try await NativeAPI.shared.call("POST", "/users/me/email/send", body: ["email": email.trimmingCharacters(in: .whitespaces)]).s("id")
+            }, verify: { id, code in
+                _ = try await NativeAPI.shared.call("POST", "/users/me/email/verify", body: ["id": id, "code": code])
+                done()
+            }).id(email)
+        }
+    }
+}
+
+private struct PhotoReasonSheet: View {
+    let reasons: [String]
+    let next: (String) -> Void
+    @State private var picked = ""
+    var body: some View {
+        AccountPanel("Changer de photo") {
+            Text("Votre photo est validée. Vous pouvez demander un changement si votre apparence a beaucoup changé.").font(.system(size: 15.5)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+            RPBox {
+                ForEach(Array(reasons.enumerated()), id: \.offset) { i, item in
+                    if i > 0 { RPLine() }
+                    Button { picked = item } label: {
+                        HStack {
+                            Text(item).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                            Spacer()
+                            Image(systemName: picked == item ? "largecircle.fill.circle" : "circle").font(.system(size: 20)).foregroundColor(picked == item ? .white : Color(sd: 0x55585F))
+                        }.frame(minHeight: 54).contentShape(Rectangle())
+                    }.buttonStyle(TapStyle())
                 }
-                if editing { Button("Annuler") { editing = false }.foregroundColor(WebTheme.slate) }
-            }.padding(.top, 20)
-        }
-    }
-
-    private func row<E: View>(_ label: String, _ value: String, @ViewBuilder _ edit: () -> E) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label.uppercased()).font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundColor(WebTheme.slate)
-            if editing { edit() }
-            else { Text(value.isEmpty ? "Non renseigné" : value).font(.system(size: 13.6)).foregroundColor(value.isEmpty ? WebTheme.slate : .white) }
-        }
-    }
-
-    private func save(_ u: JSON) {
-        saving = true; error = ""
-        Task {
-            do {
-                let res = try await NativeAPI.shared.call("PATCH", "/users/me?view=rider", body: ["name": name, "phone": phone, "email": email])
-                if res.has("user") { user = res.o("user") } else { var copy = u; copy["name"] = name; copy["phone"] = phone; copy["email"] = email; user = copy }
-                await session.refreshUser(); editing = false
-            } catch { self.error = error.localizedDescription }
-            saving = false
+            }
+            RPButton(title: "Choisir la nouvelle photo") { next(picked) }.disabled(picked.isEmpty).opacity(picked.isEmpty ? 0.5 : 1)
         }
     }
 }

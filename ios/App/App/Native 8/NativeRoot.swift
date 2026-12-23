@@ -21,7 +21,9 @@ struct NativeRootView: View {
                 VStack(spacing: 0) {
                     OfflineBanner()
                     // Un compte gérant de flotte ouvre son propre espace (couleurs du site), jamais l’administration.
-                    if session.user.b("fleetManager") && !(session.driverMode && session.canDrive) {
+                    if session.user.b("phone_verification_required") {
+                        NavigationView { PhoneSetupView() }.navigationViewStyle(StackNavigationViewStyle())
+                    } else if session.user.b("fleetManager") && !(session.driverMode && session.canDrive) {
                         FleetSpaceView()
                     } else if session.driverMode && session.canDrive {
                         DriverRootView()
@@ -42,7 +44,7 @@ struct NativeRootView: View {
                 await session.bootstrap()
                 // Les espaces client et chauffeur terminent le chargement eux-mêmes, une fois la course connue.
                 let driving = session.driverMode && session.canDrive
-                if session.phase != .signedIn || (session.user.b("fleetManager") && !driving) { StartupCover.shared.finish() }
+                if session.phase != .signedIn || session.user.b("phone_verification_required") || (session.user.b("fleetManager") && !driving) { StartupCover.shared.finish() }
                 else { StartupCover.shared.advance(to: 0.55) }
             }
         }

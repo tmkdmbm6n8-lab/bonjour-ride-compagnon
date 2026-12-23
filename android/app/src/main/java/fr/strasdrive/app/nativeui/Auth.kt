@@ -185,39 +185,67 @@ fun RecoverView() {
 }
 
 
-/** Vérification SMS commune à l'inscription et au profil. */
+/** Code à 6 chiffres : commun au téléphone (SMS) et à l'adresse e-mail. */
 @Composable
-fun PhoneCodeView(phone: String, email: String = "", signup: Boolean = false, onProof: (String) -> Unit) {
+fun CodeView(sendTitle: String, ready: Boolean, send: suspend () -> String, verify: suspend (String, String) -> Unit) {
     val scope = rememberCoroutineScope()
-    var id by remember(phone, email) { mutableStateOf("") }
-    var code by remember(phone, email) { mutableStateOf("") }
-    var message by remember(phone, email) { mutableStateOf("") }
-    var verified by remember(phone, email) { mutableStateOf(false) }
+    var id by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(phone, email) { onProof("") }
-    fun action(check: Boolean) {
-        busy = true; message = ""
+    fun act(check: Boolean) {
+        busy = true; message = ""; failed = false
         scope.launch {
             try {
-                val body = if (check) json("id" to id, "code" to code) else json("phone" to phone)
-                if (signup) body.put("email", email)
-                val res = if (signup) NativeAPI.signupPhone(if (check) "verify" else "send", body)
-                    else NativeAPI.call("POST", "/users/me/phone/${if (check) "verify" else "send"}", body)
-                if (check) { verified = true; onProof(res.s("id")) }
-                else { id = res.s("id"); code = ""; message = "Code envoyé. Valable 10 minutes, renvoi après une minute." }
-            } catch (e: Exception) { message = e.userMessage() }
+                if (check) verify(id, code) else { id = send(); code = ""; message = "Code envoyé. Il est valable 10 minutes." }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { message = e.userMessage(); failed = true }
             busy = false
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (verified) OkText("Numéro vérifié par SMS.")
-        else {
-            GoldButton(if (id.isEmpty()) "Envoyer le code SMS" else "Renvoyer le code SMS", filled = false, loading = busy, enabled = phone.isNotEmpty() && (!signup || email.isNotEmpty())) { action(false) }
-            if (id.isNotEmpty()) {
-                Field("Code de sécurité SMS", code, { code = it.filter { c -> c.isDigit() }.take(6) }, keyboard = KeyboardType.Number)
-                GoldButton("Valider le numéro", loading = busy, enabled = code.length == 6) { action(true) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (id.isNotEmpty()) {
+            Field("Code à 6 chiffres", code, { code = it.filter { c -> c.isDigit() }.take(6) }, keyboard = KeyboardType.Number)
+            GoldButton("Valider le code", loading = busy, enabled = code.length == 6) { act(true) }
+        }
+        GoldButton(if (id.isEmpty()) sendTitle else "Renvoyer le code", filled = false, loading = busy && id.isEmpty(), enabled = ready && !busy) { act(false) }
+        if (failed) ErrorText(message) else if (message.isNotEmpty()) Text(message, style = txt(14f, color = Theme.muted))
+    }
+}
+
+/** Vérification du numéro par SMS, à l'inscription et au changement de numéro. La preuve est liée au numéro et à l'e-mail. */
+@Composable
+fun PhoneCodeView(phone: String, email: String = "", signup: Boolean = false, onProof: (String) -> Unit) {
+    val key = "$phone|$email"
+    var verified by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf(key) }
+    androidx.compose.runtime.LaunchedEffect(key) { if (last != key) { last = key; verified = ""; onProof("") } }
+    suspend fun call(action: String, body: Json): Json {
+        if (!signup) return NativeAPI.call("POST", "/users/me/phone/$action", body)
+        body.put("email", email.trim()); return NativeAPI.signupPhone(action, body)
+    }
+    if (verified == key) OkText("Numéro vérifié")
+    else androidx.compose.runtime.key(key) {
+        CodeView("Recevoir le code par SMS", phone.count { it.isDigit() } >= 9 && (!signup || email.contains("@")),
+            send = { call("send", json("phone" to phone)).s("id") },
+            verify = { id, code -> val proof = call("verify", json("id" to id, "code" to code)).s("id"); verified = key; onProof(proof) })
+    }
+}
+
+/** Compte créé sans numéro vérifié (Google, Apple) : une seule étape avant d'entrer dans l'app. */
+@Composable
+fun PhoneSetupView() {
+    var phone by remember { mutableStateOf(Session.user.s("phone")) }
+    var error by remember { mutableStateOf("") }
+    Screen("Votre téléphone", false) {
+        Text("Confirmez votre numéro par SMS pour terminer votre inscription.", style = txt(16f, color = Theme.muted))
+        Field("Téléphone mobile", phone, { phone = it }, keyboard = KeyboardType.Phone)
+        PhoneCodeView(phone) { proof ->
+            if (proof.isNotEmpty()) AppScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                try { NativeAPI.call("PATCH", "/users/me", json("phone" to phone, "phoneVerificationId" to proof)); Session.refreshUser() } catch (e: Exception) { error = e.userMessage() }
             }
         }
-        ErrorText(message)
+        ErrorText(error)
+        GoldButton("Se déconnecter", filled = false) { Session.signOut() }
     }
 }

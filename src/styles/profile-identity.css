@@ -1,0 +1,18 @@
+.pi-head { display: flex; align-items: center; gap: 15px; margin-bottom: 16px; }
+.pi-head > div { min-width: 0; }
+.pi-head h2 { margin: 0; color: #fff; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+.pi-head p { margin: 4px 0 0; color: #a4a9b4; font-size: 14.5px; }
+.pi-photo { position: relative; flex: none; padding: 0; border: 0; background: none; cursor: pointer; }
+.pi-photo > span:last-child { position: absolute; right: -4px; bottom: -2px; display: grid; place-items: center; width: 28px; height: 28px; border: 3px solid #000; border-radius: 50%; background: #fff; color: #000; }
+.pi-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin: 14px 0; }
+.pi-stats div { padding: 12px; border: 1px solid #2f2f33; border-radius: 16px; background: #141416; text-align: center; }
+.pi-stats b { display: block; color: #fff; font-size: 19px; }
+.pi-stats small { color: #a4a9b4; font-size: 12.5px; }
+.pi-row { cursor: pointer; }
+.pi-row .rp-grow small { display: flex; gap: 8px; color: #a4a9b4; font-size: 13px; }
+.pi-row .rp-grow i { font-style: normal; font-weight: 600; }
+.pi-row .rp-grow b { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.pi-add { text-decoration: underline; text-underline-offset: 4px; }
+.pi-reason { cursor: pointer; }
+.pi-reason i { flex: none; width: 20px; height: 20px; border: 2px solid #55585f; border-radius: 50%; }
+.pi-reason[aria-pressed="true"] i { border: 6px solid #fff; }

@@ -636,6 +636,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     await watch.checkRegulations(admin);
     return watch.listRegulations(admin);
   }
+  if (p === "/api/admin/identities") {
+    const identities = await import("./identity.server");
+    if (method === "GET") return q.get("q") ? identities.searchIdentities(admin, q.get("q")) : identities.listIdentities(admin);
+    if (method !== "POST") throw new Error("Méthode non autorisée");
+    return identities.decideIdentity(admin, uid, body);
+  }
   if (p === "/api/admin/vehicles") {
     const review = await import("./vehicle-review.server");
     if (method === "GET") return review.listVehicleReviews(admin);
@@ -1016,6 +1022,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     await (await import("./fleet-documents.server")).clearDriverFleetDocuments(admin, uid);
     if (financial) return closure.anonymizeAccount(admin, { uid, email: context.claims.email, driver: canDrive, files: files || [], bucket: DOCUMENTS_BUCKET });
     await (await import("./scheduled-rides.server")).clearPlans(admin, uid);
+    await (await import("./identity.server")).clearIdentity(admin, uid);
     const removed = required(await admin.rpc("admin_delete_account", { _user: uid }));
     required(await admin.from("push_tokens").delete().eq("user_id", uid));
     required(
@@ -1038,10 +1045,18 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   }
   if (p === "/api/users/me/avatar") {
     if (method !== "POST") throw new Error("Méthode non autorisée");
-    const { validProfileAvatar } = await import("./profile-avatar");
-    if (!validProfileAvatar(body.avatar)) throw new Error("Photo invalide. Choisissez une image JPEG, PNG ou WebP.");
-    required(await db.from("profiles").update({ avatar: body.avatar }).eq("id", uid));
-    return { avatar: body.avatar };
+    const { changePhoto } = await import("./identity.server");
+    return changePhoto(admin, { uid, name: profile.name, avatar: body.avatar, reason: body.reason });
+  }
+  if (p === "/api/users/me/identity" && method === "GET") return (await import("./identity.server")).myIdentity(admin, uid, profile);
+  if ((p === "/api/users/me/email/send" || p === "/api/users/me/email/verify") && method === "POST") {
+    const mail = await import("./identity.server");
+    const { data: account, error: accountError } = await admin.auth.admin.getUserById(uid);
+    if (accountError || !account?.user) throw new Error("Compte indisponible, réessayez.");
+    const current = account.user.email || "";
+    if (p.endsWith("/verify")) return mail.verifyEmailCode(admin, { uid, current, id: body.id, code: body.code });
+    const { financialSafety } = await getSecuritySettings(admin);
+    return mail.sendEmailCode(admin, { uid, current, email: body.email, allowed: (next) => !financialSafety.enabled || !financialSafety.blockDisposableEmails || !hasDisposableEmail(next) });
   }
   if (p === '/api/users/me/phone/send' || p === '/api/users/me/phone/verify') {
     if (method !== 'POST') throw new Error('Méthode non autorisée');
@@ -1052,6 +1067,14 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   if (p === "/api/users/me") {
     if (method === "PATCH") {
       const payload = {};
+      if (typeof body.name === "string") {
+        const { cleanName, sameName } = await import("./identity");
+        if (sameName(body.name, profile.name)) delete body.name;
+        else {
+          body.name = cleanName(body.name);
+          await (await import("./identity.server")).assertNameFree(admin, uid, profile.name, body.name);
+        }
+      }
       if (typeof body.phone === 'string') {
         const { phoneNeedsProof } = await import('./phone-verification');
         if (phoneNeedsProof(profile.phone, body.phone) || profile.phone_verification_required) {
@@ -1061,7 +1084,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       }
       for (const k of ["name", "username"])
         if (typeof body[k] === "string") payload[k] = body[k].slice(0, 100);
-      required(await db.from("profiles").update(payload).eq("id", uid));
+      if (Object.keys(payload).length) required(await db.from("profiles").update(payload).eq("id", uid));
     }
     const fresh = method === "PATCH" ? required(await db.from("profiles").select("*").eq("id", uid).single()) : profile;
     const mode = q.get("view") === "driver" && canDrive ? "driver" : "rider";
@@ -3443,6 +3466,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       throw new Error("La facturation StrasDrive Gold doit être clôturée avant la suppression du compte.");
     }
     await (await import("./fleet-documents.server")).clearDriverFleetDocuments(admin, target);
+    await (await import("./identity.server")).clearIdentity(admin, target);
     const removed = required(await admin.rpc("admin_delete_account", { _user: target }));
     required(await admin.from("push_tokens").delete().eq("user_id", target));
     // Inbox threads are owned by immutable account id even after an e-mail change.

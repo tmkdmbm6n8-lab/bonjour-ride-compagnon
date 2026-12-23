@@ -267,7 +267,7 @@ fun DriverProfileView() {
                 }
             }
             DpNote("Toutes les notes comptent : 5 étoiles + 4 étoiles = 9. Elles s’ajoutent 12 heures après la course.")
-            RpBox { DpLink(Lucide.UserRound, "Mes informations") { nav.push { ProfileView() } } }
+            RpBox { DpLink(Lucide.UserRound, "Mes informations") { nav.push { RiderAccountView("driver") } } }
         }
     }
 }

@@ -29,6 +29,7 @@ export async function anonymizeAccount(admin, { uid, email, driver, files, bucke
   const open = required(await admin.from("rider_scheduled_requests").select("id").eq("rider_id", uid).in("status", OPEN).limit(1000));
   await cancelReservations(admin, uid, open.map((row) => row.id));
   await clearPlans(admin, uid);
+  await (await import("./identity.server")).clearIdentity(admin, uid);
   const { listRiderCards, deleteRiderCard } = await import("./vtc-card-hold.server.js");
   for (const card of await listRiderCards(admin, uid)) await deleteRiderCard(admin, { userId: uid, cardId: card.id });
   required(await admin.from("rider_favorite_drivers").delete().or(`rider_id.eq.${uid},driver_id.eq.${uid}`));

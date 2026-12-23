@@ -923,7 +923,7 @@ struct DriverProfileView: View {
         }
         .background(Group {
             NavigationLink(destination: RatingsView(), tag: "ratings", selection: $push) { EmptyView() }
-            NavigationLink(destination: ProfileView(), tag: "infos", selection: $push) { EmptyView() }
+            NavigationLink(destination: RiderAccountView(mode: "driver"), tag: "infos", selection: $push) { EmptyView() }
         })
         .task {
             do { data = try await NativeAPI.shared.call("GET", "/drivers/me/achievements") }

@@ -221,60 +221,6 @@ fun RideDetailView(ride: Json, view: String) {
     }
 }
 
-// MARK: Profil (commun passager / chauffeur)
-
-@Composable
-fun ProfileView(showBack: Boolean = true) {
-    val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf(Session.name) }
-    var phone by remember { mutableStateOf(Session.user.s("phone")) }
-    var phoneProof by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    var saving by remember { mutableStateOf(false) }
-    var confirmSignOut by remember { mutableStateOf(false) }
-    Screen("Profil", showBack) {
-        SdCard {
-            Text(Session.name.ifEmpty { "Mon compte" }, style = txt(22f, FontWeight.Bold))
-            Text(Session.user.s("email"), style = txt(15f, color = Theme.muted))
-            Text("★ ${starsText(Session.user.o("rating"))}", style = txt(15f, color = Theme.accent))
-        }
-        Field("Nom", name, { name = it })
-        Field("Téléphone", phone, { phone = it }, keyboard = KeyboardType.Phone)
-        if (phone != Session.user.s("phone") || Session.user.b("phone_verification_required")) PhoneCodeView(phone) { phoneProof = it }
-        OkText(message)
-        GoldButton("Enregistrer", loading = saving) {
-            saving = true; message = ""
-            scope.launch {
-                try {
-                    NativeAPI.call("PATCH", "/users/me", json("name" to name, "phone" to phone, "phoneVerificationId" to phoneProof))
-                    Session.refreshUser()
-                    message = "Profil enregistré."
-                } catch (e: Exception) { message = e.userMessage() }
-                saving = false
-            }
-        }
-        if (Session.canDrive) {
-            GoldButton(if (Session.driverMode) "Passer en mode passager" else "Passer en mode chauffeur", filled = false) {
-                Session.switchDriverMode(!Session.driverMode)
-            }
-        }
-        // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
-        if (!Session.canDrive && !Session.isAdmin) GoldButton("Devenir chauffeur", filled = false) { nav.push { BecomeDriverView() } }
-        ChevronRow("Mes courses") { nav.push { RiderRidesView() } }
-        ChevronRow("Portefeuille") { nav.push { RiderWalletView() } }
-        ChevronRow("Mon chauffeur favori") { nav.push { FavoriteView() } }
-        ChevronRow("Solde à régulariser") { nav.push { DebtsView() } }
-        ChevronRow("Assistance") { nav.push { HelpDeskView() } }
-        ChevronRow("Conditions d’utilisation") { Browser.open("https://strasdrive.fr/terms") }
-        ChevronRow("Politique de confidentialité") { Browser.open("https://strasdrive.fr/privacy") }
-        ChevronRow("Mentions légales") { Browser.open("https://strasdrive.fr/mentions-legales") }
-        GoldButton("Données personnelles et suppression du compte", filled = false) { nav.push { PrivacyView() } }
-        GoldButton("Se déconnecter", filled = false, danger = true) { confirmSignOut = true }
-    }
-    if (confirmSignOut) ConfirmDialog("Se déconnecter ?", null, "Se déconnecter", onConfirm = { Session.signOut() }, onDismiss = { confirmSignOut = false })
-}
-
 // MARK: Cartes bancaires
 
 @Composable

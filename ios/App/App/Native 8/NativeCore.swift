@@ -249,6 +249,11 @@ final class NativeAPI {
         try await raw("POST", "/auth/signup", body: body, authorized: false)
     }
 
+    /// Code SMS demandé ou vérifié avant la création du compte (« send » ou « verify »).
+    func signupPhone(_ action: String, body: JSON) async throws -> JSON {
+        try await raw("POST", "/auth/phone/\(action)", body: body, authorized: false)
+    }
+
     func requestPasswordReset(email: String) async throws {
         _ = try await raw("POST", "/auth/recover", body: ["email": email], authorized: false)
     }

@@ -1,4 +1,5 @@
 import { pushUsers } from './vtc-push.server';
+import { MAIL_FROM } from './mail.server';
 
 /** Notification event is stored by request_withdrawal, never supplied by a browser. */
 export async function notifyWithdrawalAdmins(admin, request) {
@@ -14,7 +15,7 @@ export async function notifyWithdrawalAdmins(admin, request) {
   const push = await pushUsers(admin, ids, message);
   let email = false;
   // Secrets and verified sender must be configured in Lovable, never in browser code.
-  if (process.env.RESEND_API_KEY && process.env.PAYOUT_NOTIFICATION_FROM) {
+  if (process.env.RESEND_API_KEY) {
     const recipients = await Promise.all(ids.map(async (id) => {
       const result = await admin.auth.admin.getUserById(id);
       if (result.error) throw new Error('Adresse admin inaccessible');
@@ -25,7 +26,7 @@ export async function notifyWithdrawalAdmins(admin, request) {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST', signal: AbortSignal.timeout(8000),
         headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `withdrawal-${request.id}` },
-        body: JSON.stringify({ from: process.env.PAYOUT_NOTIFICATION_FROM, to: addresses,
+        body: JSON.stringify({ from: MAIL_FROM, to: addresses,
           subject: 'StrasDrive — demande de retrait à valider',
           text: `Une nouvelle demande de retrait attend votre validation. Connectez-vous à votre tableau de bord administrateur StrasDrive. Référence : ${request.id}.` }),
       });

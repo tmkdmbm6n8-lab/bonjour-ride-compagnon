@@ -49,15 +49,24 @@ export async function verifyPhoneCode(admin, { scope, email, uid = null, id, cod
   if (checked.error) throw new Error(checked.error);
   return { ok: true, id, phone: checked.phone };
 }
+/** Un numéro vérifié ne sert qu’à un seul compte. Contrôlé après le code : on ne révèle rien à quelqu’un qui n’a pas ce téléphone. */
+async function assertPhoneFree(admin, phone, uid) {
+  const local = '0' + phone.slice(3);
+  let query = admin.from('profiles').select('id').in('phone', [phone, local]).not('phone_verified_at', 'is', null);
+  if (uid) query = query.neq('id', uid);
+  if (result(await query.limit(1)).length) throw new Error('Ce numéro est déjà utilisé par un autre compte. Connectez-vous à ce compte ou écrivez à l’assistance.');
+}
 export async function signupPhoneProof(admin, { phoneVerificationId, phone, email }) {
   if (!uuid.test(String(phoneVerificationId))) throw new Error('Validez votre numéro de téléphone par SMS.');
   const normalized = normalizePhone(phone);
   const proof = result(await admin.from('phone_verifications').select('phone,verified_at,expires_at,consumed_at').eq('id', phoneVerificationId).eq('scope', 'signup').eq('subject', identity('signup', email)).maybeSingle());
   if (!proof?.verified_at || proof.consumed_at || Date.parse(proof.expires_at) <= Date.now() || proof.phone !== normalized) throw new Error('Validez votre numéro de téléphone par SMS.');
+  await assertPhoneFree(admin, normalized);
   return { phoneVerificationId, verifiedPhone: normalized };
 }
 export async function applyPhoneProof(admin, uid, id, phone) {
   if (!uuid.test(String(id))) throw new Error('Vérifiez le nouveau numéro par SMS avant de l’enregistrer.');
+  await assertPhoneFree(admin, normalizePhone(phone), uid);
   const applied = await admin.rpc('apply_verified_phone', { p_user: uid, p_id: id, p_phone: normalizePhone(phone) });
   if (applied.error) throw new Error('Vérifiez le nouveau numéro par SMS avant de l’enregistrer.');
   return applied.data;

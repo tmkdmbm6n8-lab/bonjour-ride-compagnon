@@ -36,7 +36,8 @@ describe('vérification du téléphone',()=>{
     const rpc=vi.fn().mockResolvedValue({error:{message:'invalid'}});
     await expect(applyPhoneProof({rpc},'owner',null,'0712345678')).rejects.toThrow('Vérifiez');
     expect(rpc).not.toHaveBeenCalled();
-    await expect(applyPhoneProof({rpc},'owner',id,'0712345678')).rejects.toThrow('Vérifiez');
+    const free={select:()=>free,in:()=>free,not:()=>free,neq:()=>free,limit:async()=>({data:[]})};
+    await expect(applyPhoneProof({rpc,from:()=>free},'owner',id,'0712345678')).rejects.toThrow('Vérifiez');
   });
   it('ne valide jamais un code refusé par le compteur atomique',async()=>{
     await expect(verifyPhoneCode({rpc:async()=>({data:{error:'Code incorrect.'}})},{scope:'signup',email:'client@example.com',id,code:'000000'})).rejects.toThrow('Code incorrect');
