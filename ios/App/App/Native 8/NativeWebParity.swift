@@ -2826,6 +2826,7 @@ struct RiderAccountView: View {
     @EnvironmentObject var session: Session
     @State private var user: JSON?
     @State private var info: JSON = [:]
+    @State private var ready = false
     @State private var error = ""
     @State private var notice = ""
     @State private var sheet: AccountSheet?
@@ -2880,15 +2881,15 @@ struct RiderAccountView: View {
         if mode == "rider" {
             HStack(spacing: 9) {
                 figure(String(format: "%.2f", u.o("rating").d("average", 5)).replacingOccurrences(of: ".", with: ","), "Note")
-                figure("\(info.i("rides"))", "Courses")
+                figure(ready ? "\(info.i("rides"))" : "—", "Courses")
             }
         }
         RPBox {
             row("person", "Nom", u.s("name"), info.b("locked") ? true : nil, locked: info.b("locked")) { sheet = .name }
             RPLine()
-            row("phone", "Téléphone", u.s("phone"), info.b("phoneVerified")) { sheet = .phone }
+            row("phone", "Téléphone", u.s("phone"), ready ? info.b("phoneVerified") : nil) { sheet = .phone }
             RPLine()
-            row("envelope", "E-mail", info.s("email", u.s("email")), info.b("emailVerified")) { sheet = .email }
+            row("envelope", "E-mail", info.s("email", u.s("email")), ready ? info.b("emailVerified") : nil) { sheet = .email }
         }
     }
 
@@ -2925,10 +2926,10 @@ struct RiderAccountView: View {
 
     private func load() async {
         do {
-            async let me = NativeAPI.shared.call("GET", "/users/me?view=\(mode)")
-            async let identity = NativeAPI.shared.call("GET", "/users/me/identity")
-            let (a, b) = try await (me, identity)
-            user = a.o("user"); info = b; error = ""
+            // Le profil s'affiche même si les vérifications ne répondent pas.
+            async let identity = try? NativeAPI.shared.call("GET", "/users/me/identity")
+            user = try await NativeAPI.shared.call("GET", "/users/me?view=\(mode)").o("user"); error = ""
+            if let known = await identity { info = known; ready = true }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 

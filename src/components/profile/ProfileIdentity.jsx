@@ -75,8 +75,9 @@ export default function ProfileIdentity({ mode = "rider" }) {
   const file = useRef(null);
   const load = async () => {
     try {
-      const [me, identity] = await Promise.all([call(`/api/users/me?view=${mode}`), call("/api/users/me/identity")]);
-      setUser(me.user); setInfo(identity); setError("");
+      const [me, identity] = await Promise.all([call(`/api/users/me?view=${mode}`), call("/api/users/me/identity").catch(() => null)]);
+      // Le profil s’affiche même si les vérifications ne répondent pas.
+      setUser(me.user); setInfo(identity || { email: me.user.email }); setError("");
     } catch (e) { setError(e.message); }
   };
   useEffect(() => { load(); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -117,11 +118,11 @@ export default function ProfileIdentity({ mode = "rider" }) {
     </div>
     {pending && <p className="rp-note">Nouvelle photo en cours de vérification.</p>}
     {info.refused && <p role="status" className="rp-error">{info.refused.kind === "photo" ? "Nouvelle photo refusée" : "À corriger"} : {info.refused.note}</p>}
-    {mode === "rider" && <div className="pi-stats"><div><b>{Number(user.rating?.average ?? 5).toFixed(2).replace(".", ",")}</b><small>Note</small></div><div><b>{Number(info.rides).toLocaleString("fr-FR")}</b><small>Courses</small></div></div>}
+    {mode === "rider" && <div className="pi-stats"><div><b>{Number(user.rating?.average ?? 5).toFixed(2).replace(".", ",")}</b><small>Note</small></div><div><b>{info.rides === undefined ? "—" : Number(info.rides).toLocaleString("fr-FR")}</b><small>Courses</small></div></div>}
     <div className="rp-box">
       {row(UserRound, "Nom", user.name, info.locked ? true : null, () => setSheet("name"), info.locked)}
-      {row(Phone, "Téléphone", user.phone, info.phoneVerified, () => { setPhone(user.phone || ""); setSheet("phone"); })}
-      {row(Mail, "E-mail", info.email, info.emailVerified, () => setSheet("email"))}
+      {row(Phone, "Téléphone", user.phone, info.phoneVerified ?? null, () => { setPhone(user.phone || ""); setSheet("phone"); })}
+      {row(Mail, "E-mail", info.email, info.emailVerified ?? null, () => setSheet("email"))}
     </div>
     <Modal open={sheet === "name"} onClose={() => setSheet("")} title="Nom et prénom" portal keyboardSafe>{info.locked ? <div className="rp-modal"><p>{LOCKED_NAME}</p></div> : <NameChange name={user.name} onDone={(name) => patch({ name }, "Nom enregistré")} />}</Modal>
     <Modal open={sheet === "phone"} onClose={() => setSheet("")} title="Téléphone" portal keyboardSafe><div className="rp-modal">

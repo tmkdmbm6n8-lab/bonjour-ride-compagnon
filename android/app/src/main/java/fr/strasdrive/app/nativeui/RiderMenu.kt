@@ -143,6 +143,7 @@ fun RiderAccountView(mode: String = "rider") {
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf<Json?>(null) }
     var info by remember { mutableStateOf(Json()) }
+    var ready by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf("") }
@@ -151,8 +152,9 @@ fun RiderAccountView(mode: String = "rider") {
     val locked = info.b("locked"); val pending = info.o("photoRequest").s("status") == "pending"
     suspend fun load() {
         try {
-            val me = NativeAPI.call("GET", "/users/me?view=$mode").o("user")
-            info = NativeAPI.call("GET", "/users/me/identity"); user = me; error = ""
+            user = NativeAPI.call("GET", "/users/me?view=$mode").o("user"); error = ""
+            // Le profil s'affiche même si les vérifications ne répondent pas.
+            try { info = NativeAPI.call("GET", "/users/me/identity"); ready = true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
     }
     LaunchedEffect(Unit) { load() }
@@ -213,12 +215,12 @@ fun RiderAccountView(mode: String = "rider") {
             info.o("refused").let { if (it.s("note").isNotEmpty()) ErrorText("${if (it.s("kind") == "photo") "Nouvelle photo refusée" else "À corriger"} : ${it.s("note")}") }
             if (mode == "rider") Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 figure(String.format(java.util.Locale.FRANCE, "%.2f", u.o("rating").d("average", 5.0)), "Note", Modifier.weight(1f))
-                figure("${info.i("rides")}", "Courses", Modifier.weight(1f))
+                figure(if (ready) "${info.i("rides")}" else "—", "Courses", Modifier.weight(1f))
             }
             RpBox {
                 row(Lucide.UserRound, "Nom", u.s("name"), if (locked) true else null, locked) { sheet = "name" }; RpLine()
-                row(Lucide.Phone, "Téléphone", u.s("phone"), info.b("phoneVerified")) { sheet = "phone" }; RpLine()
-                row(Lucide.Mail, "E-mail", info.s("email").ifEmpty { u.s("email") }, info.b("emailVerified")) { sheet = "email" }
+                row(Lucide.Phone, "Téléphone", u.s("phone"), if (ready) info.b("phoneVerified") else null) { sheet = "phone" }; RpLine()
+                row(Lucide.Mail, "E-mail", info.s("email").ifEmpty { u.s("email") }, if (ready) info.b("emailVerified") else null) { sheet = "email" }
             }
         }
     }
