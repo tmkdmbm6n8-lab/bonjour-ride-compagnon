@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
@@ -481,9 +482,9 @@ private fun TrainCard(item: Json, clock: (String) -> String, notes: List<String>
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x141416)).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
-                Icon(Lucide.TrainFront, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(if (item.s("kind") == "flight") Lucide.Plane else Lucide.TrainFront, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
-            Text(listOf(item.s("carrier"), item.s("number")).filter { it.isNotEmpty() }.joinToString(" "), style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(listOf(item.s("carrier"), if (item.s("kind") == "flight" && item.s("carrier").isNotEmpty()) item.s("number").replace(Regex("^[A-Z0-9]{2}\\s*(?=\\d)"), "") else item.s("number")).filter { it.isNotEmpty() }.joinToString(" "), style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(statusLabel(item), style = txt(12f, FontWeight.SemiBold, statusColor(item)), maxLines = 1,
                 modifier = Modifier.clip(CircleShape).background(statusColor(item).copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 5.dp))
             Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = if (isSaved) 0.15f else 0.05f)).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
@@ -492,10 +493,41 @@ private fun TrainCard(item: Json, clock: (String) -> String, notes: List<String>
         }
         Box(Modifier.padding(top = 12.dp, bottom = 6.dp).fillMaxWidth().height(1.dp).background(rgb(0x242428)))
         Box {
-            Box(Modifier.matchParentSize().padding(start = 4.dp, top = 28.dp, bottom = 28.dp)) { Box(Modifier.width(2.dp).fillMaxHeight().background(rgb(0x3A3A40))) }
-            Column { TrainEnd(item, clock, true); TrainEnd(item, clock, false) }
+            if (item.s("kind") != "flight") Box(Modifier.matchParentSize().padding(start = 4.dp, top = 28.dp, bottom = 28.dp)) { Box(Modifier.width(2.dp).fillMaxHeight().background(rgb(0x3A3A40))) }
+            Column { TrainEnd(item, clock, true); if (item.s("kind") == "flight") FlightLine(item); TrainEnd(item, clock, false) }
         }
         for (note in notes) Text(note, style = txt(12.5f, FontWeight.SemiBold, rgb(0xE9A23B)), modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** L'avion glisse du départ jusqu'à sa place à l'ouverture, puis avance avec le temps. Même calcul que le site. */
+@Composable
+private fun FlightLine(item: Json) {
+    val here = parseIso(item.s("actual").ifEmpty { item.s("estimated").ifEmpty { item.s("scheduled") } })?.time ?: System.currentTimeMillis()
+    val duration = (if (item.d("durationMinutes") > 0) item.d("durationMinutes") else 110.0) * 60_000
+    val left = here - System.currentTimeMillis()
+    val minutes = maxOf(1L, Math.round(left / 60_000.0))
+    val wait = if (minutes < 60) "$minutes min" else "${minutes / 60} h ${"%02d".format(minutes % 60)}"
+    val (at, text) = when {
+        item.s("status") == "cancelled" -> null to "Ce vol est annulé"
+        item.s("direction") == "departure" -> if (left > 0) 0f to "Décolle dans $wait" else minOf(1.0, -left / duration).toFloat() to "En vol"
+        left <= 0 || item.s("status") == "completed" -> 1f to "Atterri"
+        left > duration -> 0f to "Pas encore parti"
+        else -> (1 - left / duration).toFloat() to "Atterrit dans $wait"
+    }
+    val shown = remember(item.s("id")) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(at) { shown.animateTo(at ?: 0f, androidx.compose.animation.core.tween(1600)) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(rgb(0x2F2F33)))
+            if (at != null) {
+                Box(Modifier.width(maxWidth * shown.value).height(3.dp).clip(CircleShape).background(Color.White))
+                Box(Modifier.offset(x = (maxWidth - 28.dp) * shown.value).size(28.dp, 24.dp).background(rgb(0x141416)), contentAlignment = Alignment.Center) {
+                    Icon(Lucide.Plane, null, tint = Color.White, modifier = Modifier.size(20.dp).rotate(45f))
+                }
+            }
+        }
+        Text(text, style = txt(13f, color = if (at == null) rgb(0xFF5C5C) else Color.White))
     }
 }
 
@@ -503,7 +535,8 @@ private fun TrainCard(item: Json, clock: (String) -> String, notes: List<String>
 private fun TrainEnd(item: Json, clock: (String) -> String, from: Boolean) {
     val here = from == (item.s("direction") == "departure") // cette ligne est Strasbourg
     val late = here && item.s("status") != "cancelled" && item.s("estimated").isNotEmpty() && item.s("estimated") != item.s("scheduled")
-    val voie = if (here) item.s("platform") else item.s("otherPlatform")
+    val flight = item.s("kind") == "flight"
+    val voie = if (flight) item.s("gate") else if (here) item.s("platform") else item.s("otherPlatform")
     val on = here && voie.isNotEmpty()
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(10.dp).clip(if (from) CircleShape else RoundedCornerShape(2.dp)).background(if (from) rgb(0x3FBF87) else rgb(0xFF5C5C)))
@@ -517,11 +550,11 @@ private fun TrainEnd(item: Json, clock: (String) -> String, from: Boolean) {
                 Text(clock(if (late) item.s("estimated") else item.s("scheduled")), style = txt(17f, FontWeight.Bold, if (late) rgb(0xE9A23B) else Color.White))
             }
         }
-        Column(
+        if (!flight || (here && voie.isNotEmpty())) Column(
             Modifier.widthIn(min = 52.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color.White else if (voie.isEmpty()) rgb(0x1A1A1D) else rgb(0x242428)).padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Text("Voie", style = txt(10f, color = if (on) rgb(0x55585F) else rgb(0xA4A9B4)))
+            Text(if (flight) "Porte" else "Voie", style = txt(10f, color = if (on) rgb(0x55585F) else rgb(0xA4A9B4)))
             Text(voie.ifEmpty { "–" }, style = txt(17f, FontWeight.Bold, if (on) Color.Black else if (voie.isEmpty()) rgb(0x6F737C) else Color.White), maxLines = 1)
         }
     }
@@ -563,8 +596,9 @@ private fun TrafficPage(page: Modifier) {
     fun clock(iso: String) = parseIso(iso)?.let { formatDate(it, "HH:mm") } ?: ""
     val now = System.currentTimeMillis()
     val items = (data?.a("items") ?: emptyList()).filter {
-        it.s("kind") == kind && it.s("direction") == direction && it.s("status") != "completed" &&
-            (parseIso(it.s("actual").ifEmpty { it.s("estimated").ifEmpty { it.s("scheduled") } })?.time ?: 0L) > now
+        // Les vols restent 20 minutes de plus, le temps de voir l'avion arrivé.
+        it.s("kind") == kind && it.s("direction") == direction && (kind == "flight" || it.s("status") != "completed") &&
+            (parseIso(it.s("actual").ifEmpty { it.s("estimated").ifEmpty { it.s("scheduled") } })?.time ?: 0L) > now - (if (kind == "flight") 1_200_000 else 0)
     }
     val gold = rgb(0xFFFFFF)
     Column(page, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -616,41 +650,10 @@ private fun TrafficPage(page: Modifier) {
         }
         for (item in items) {
             val isSaved = item.s("id") in saved
-            if (item.s("kind") == "train") {
-                TrainCard(item, ::clock, notes[item.s("id")]?.values?.toList() ?: emptyList(), isSaved, onSave = {
-                    saved = if (isSaved) saved - item.s("id") else (saved + item.s("id")).takeLast(300)
-                    Prefs.setString(savedKey, saved.joinToString(","))
-                }) { selected = item }
-                continue
-            }
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.cardLine, RoundedCornerShape(18.dp)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(Modifier.weight(1f).clickable { selected = item }.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(gold.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
-                        Icon(if (item.s("kind") == "flight") Lucide.Plane else Lucide.TrainFront, null, tint = gold, modifier = Modifier.size(22.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(clock(item.s("scheduled")), style = txt(15f, FontWeight.Bold))
-                            if (item.s("status") != "cancelled" && item.s("estimated").isNotEmpty() && item.s("estimated") != item.s("scheduled")) Text(" → ${clock(item.s("estimated"))}", style = txt(15f, FontWeight.Bold, rgb(0xE9A23B)))
-                            Spacer(Modifier.weight(1f))
-                            Text(statusLabel(item), style = txt(11.5f, FontWeight.SemiBold, when { item.s("status") == "cancelled" -> rgb(0xFF5C5C); item.s("status") == "delayed" -> rgb(0xE9A23B); planned(item) -> rgb(0xA4A9B4); else -> rgb(0x3FBF87) }))
-                        }
-                        Text("${item.s("number")} · ${item.s("city").ifEmpty { "Strasbourg" }}", style = txt(14.5f, FontWeight.SemiBold, Color.White), modifier = Modifier.padding(top = 2.dp))
-                        Text(listOfNotNull(item.s("carrier").ifEmpty { null }, item.s("platform").takeIf { it.isNotEmpty() }?.let { "Voie $it" }, item.s("terminal").takeIf { it.isNotEmpty() }?.let { "T$it" }, item.s("gate").takeIf { it.isNotEmpty() }?.let { "Porte $it" }).joinToString(" · "),
-                            style = txt(12.5f, color = rgb(0xA4A9B4)))
-                        for (note in notes[item.s("id")]?.values ?: emptyList()) Text(note, style = txt(12.5f, FontWeight.SemiBold, rgb(0xE9A23B)), modifier = Modifier.padding(top = 3.dp))
-                    }
-                }
-                Box(Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape).background(if (isSaved) gold.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f)).clickable {
-                    saved = if (isSaved) saved - item.s("id") else (saved + item.s("id")).takeLast(300)
-                    Prefs.setString(savedKey, saved.joinToString(","))
-                }, contentAlignment = Alignment.Center) {
-                    Icon(Lucide.Bookmark, if (isSaved) "Retirer" else "Enregistrer", tint = if (isSaved) gold else rgb(0xA4A9B4), modifier = Modifier.size(16.dp))
-                }
-            }
+            TrainCard(item, ::clock, notes[item.s("id")]?.values?.toList() ?: emptyList(), isSaved, onSave = {
+                saved = if (isSaved) saved - item.s("id") else (saved + item.s("id")).takeLast(300)
+                Prefs.setString(savedKey, saved.joinToString(","))
+            }) { selected = item }
         }
     }
     selected?.let { sel ->

@@ -51,7 +51,8 @@ import { exportPageOptions, PERSONAL_DATA_PAGE_SIZE } from "./personal-data-expo
 import { assertRideActionMethod, privateDocumentPath, validLocation, invoiceRequestMessage } from "./vtc-access";
 import { discoverBoard, goldReturnHintForRide } from "./vtc-transport.server";
 import { driverWeekSummary } from "./vtc-driver-stats";
-import { parisDay, validDay } from "./vtc-dates";
+import { parisDay, parisInstant, validDay } from "./vtc-dates";
+import { nextPayoutAt } from "./vtc-payouts";
 import {
   inboxForDriver,
   sendSupportMessage,
@@ -1483,6 +1484,71 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       ),
     };
   }
+  if (p === "/api/drivers/me/warnings" && method === "GET") {
+    const { getDriverDecisions } = await import("./driver-warnings.server");
+    const { visibleWarnings } = await import("./driver-warnings");
+    return { warnings: visibleWarnings(await getDriverDecisions(admin, uid)) };
+  }
+  if (p === "/api/drivers/me/trips" && method === "GET") {
+    if (!canDrive) throw new Error("Accès chauffeur requis");
+    const { driverTrip } = await import("./driver-trips");
+    const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(q.get("month") || "") ? q.get("month") : parisDay().slice(0, 7);
+    const [year, index] = month.split("-").map(Number);
+    const next = index === 12 ? `${year + 1}-01` : `${year}-${String(index + 1).padStart(2, "0")}`;
+    const kinds = { completed: ["completed"], cancelled: ["cancelled"] }[q.get("status")] || ["completed", "cancelled"];
+    const rows = required(
+      await admin.from("rides").select("*").eq("driver_id", uid).eq("is_test", false).in("status", kinds)
+        .gte("created_at", parisInstant(`${month}-01`)).lt("created_at", parisInstant(`${next}-01`)).order("created_at", { ascending: false }).limit(500),
+    );
+    return { month, today: parisDay(), trips: rows.map((ride) => driverTrip(ride, cityFromAddress)) };
+  }
+  if (p === "/api/drivers/me/revenue") {
+    if (!canDrive) throw new Error("Accès chauffeur requis");
+    const { revenueDays, sanitizeGoals } = await import("./driver-revenue");
+    const { rideMinutes } = await import("./driver-trips");
+    const driver = required(await admin.from("drivers").select("trip_prefs").eq("user_id", uid).single());
+    if (method === "PATCH") {
+      const goals = sanitizeGoals({ ...driver.trip_prefs?.goals, ...body.goals });
+      required(await admin.from("drivers").update({ trip_prefs: { ...tripPrefsOf(driver), goals } }).eq("user_id", uid));
+      return { goals };
+    }
+    const today = parisDay();
+    const year = /^20\d{2}$/.test(q.get("year") || "") ? q.get("year") : today.slice(0, 4);
+    // Trois mois de plus avant janvier : les dernières semaines se choisissent aussi en début d’année.
+    const from = parisInstant(`${Number(year) - 1}-10-01`), to = parisInstant(`${Number(year) + 1}-01-07`);
+    const rows = [];
+    for (let offset = 0; ; offset += 1000) {
+      const batch = required(
+        await admin.from("rides").select("completed_at,earn:fare->driverEarnings").eq("driver_id", uid).eq("is_test", false).eq("status", "completed")
+          .gte("completed_at", from).lt("completed_at", to).order("completed_at", { ascending: false }).range(offset, offset + 999),
+      );
+      rows.push(...batch);
+      if (batch.length < 1000) break;
+    }
+    const online = await recordOnlineTime(admin, uid);
+    const last = required(
+      await admin.from("rides").select("*").eq("driver_id", uid).eq("is_test", false).eq("status", "completed").order("completed_at", { ascending: false }).limit(1),
+    )[0];
+    const place = (point) => cityFromAddress(point?.address) || "Strasbourg";
+    return {
+      today,
+      year,
+      days: revenueDays(rows, online.days),
+      goals: sanitizeGoals(driver.trip_prefs?.goals),
+      balance: Number(profile.balance),
+      nextPayoutAt: nextPayoutAt().toISOString(),
+      last: last
+        ? {
+            id: last.id,
+            title: `${place(last.pickup)} → ${place(last.dropoff)}`,
+            at: last.completed_at,
+            minutes: rideMinutes(last),
+            cash: last.payment?.method === "cash",
+            earnings: Number(last.fare?.driverEarnings) || 0,
+          }
+        : null,
+    };
+  }
   if (p === "/api/drivers/me/operator" && method === "PATCH") {
     const current = required(await admin.from("drivers").select("vehicle").eq("user_id", uid).single());
     const operator = sanitizeOperator(body.operator);
@@ -1700,7 +1766,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     // Préférences de course : écrites uniquement par le serveur, après nettoyage.
     const cur = required(await db.from("drivers").select("trip_prefs").eq("user_id", uid).single());
     const next = sanitizeTripPrefs({ ...tripPrefsOf(cur), ...(body.tripPrefs || {}) });
-    required(await admin.from("drivers").update({ trip_prefs: next }).eq("user_id", uid));
+    required(await admin.from("drivers").update({ trip_prefs: { ...next, ...(cur.trip_prefs?.goals ? { goals: cur.trip_prefs.goals } : {}) } }).eq("user_id", uid));
     return { driver: driverShape(required(await db.from("drivers").select("*").eq("user_id", uid).single())) };
   }
   if (p === "/api/drivers/me/documents") {

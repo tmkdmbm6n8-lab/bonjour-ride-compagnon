@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { WARNING_DEGREES, calculateWarningExpiry, countActiveWarnings, shouldSuspendDriver } from "./driver-warnings";
+import { WARNING_DEGREES, WARNING_REASONS, calculateWarningExpiry, countActiveWarnings, shouldSuspendDriver } from "./driver-warnings";
 import { newSupportThread } from "./vtc-support";
 
 const required = (r) => {
@@ -62,7 +62,7 @@ export async function driverAccess(admin, driverId, driver, knownDecisions) {
   return { suspended: manual?.accessSuspended === true || shouldSuspendDriver(decisions) };
 }
 
-export async function recordAdminDecision(admin, { rideId, degree: degreeId, comment, isDismissed = false }) {
+export async function recordAdminDecision(admin, { rideId, degree: degreeId, reason, comment, isDismissed = false }) {
   if (!rideId) throw new Error("Identifiant de course requis");
   const ride = required(await admin.from("rides").select("id, driver_id, rider_id").eq("id", rideId).single());
   if (!ride.driver_id) throw new Error("Chauffeur introuvable pour cette course");
@@ -83,6 +83,7 @@ export async function recordAdminDecision(admin, { rideId, degree: degreeId, com
     isDismissed: Boolean(isDismissed),
     decidedAt: nowIso,
     expiresAt,
+    reason: !isDismissed && WARNING_REASONS.includes(reason) ? reason : null,
     comment: typeof comment === "string" ? comment.trim() : "",
   };
 

@@ -1,5 +1,5 @@
 import { parisDay, validDay, shiftDay } from './vtc-dates';
-import { parseAirportBoard, parseTrainSchedule, mergeTrainRealtime, withOtherPlatforms, AIRPORT, STATION } from './vtc-transport';
+import { parseAirportBoard, withFlightDuration, parseTrainSchedule, mergeTrainRealtime, withOtherPlatforms, AIRPORT, STATION } from './vtc-transport';
 import { haversineDistance } from './utils/geo';
 import { airportReturnHint, stationReturnHint } from './vtc-opportunities';
 const cache = new Map();
@@ -29,7 +29,7 @@ export async function flightsForDay(day) {
       if (!pages.length) throw new Error('Tableau aéroport indisponible');
       return { pages, partial: pages.length < 2 };
     });
-    const items = [...new Map(source.pages.flatMap((html) => parseAirportBoard(html, day, fetchedAt)).map((item) => [item.id, item])).values()];
+    const items = [...new Map(source.pages.flatMap((html) => parseAirportBoard(html, day, fetchedAt)).map((item) => [item.id, withFlightDuration(item)])).values()];
     if (!items.length && source.pages.every((html) => !html.includes('all_vols'))) throw new Error('Format aéroport indisponible');
     return { items, source: 'Aéroport de Strasbourg', sourceUrl: 'https://www.strasbourg.aeroport.fr/passagers/voyager/vols-du-jour-en-temps-reel/', fetchedAt, warning: items.length ? source.partial ? 'Une partie du tableau aéroport est indisponible ; les vols accessibles restent affichés.' : 'Tableau public : certains détails ne sont pas publiés par l’aéroport.' : 'L’aéroport ne publie pas les horaires de cette date dans son tableau public actuel.' };
   });

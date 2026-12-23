@@ -428,10 +428,11 @@ export async function handleAdminReportAction(admin, body) {
   }
 
   if (action === "classify_report") {
-    const { rideId, degree, comment, warningText, dismiss } = body;
+    const { rideId, degree, reason, comment, warningText, dismiss } = body;
     const result = await recordAdminDecision(admin, {
       rideId,
       degree,
+      reason,
       comment,
       isDismissed: Boolean(dismiss),
     });

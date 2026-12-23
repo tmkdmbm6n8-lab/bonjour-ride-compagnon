@@ -85,3 +85,37 @@ export function withOtherPlatforms(items, boards, day, now = Date.now()) {
     return passage ? { ...item, otherPlatform: String(passage.v) } : item;
   });
 }
+
+/** Durée habituelle d'un vol avec Strasbourg : l'aéroport ne publie pas l'heure à l'autre bout. */
+const FLIGHT_MINUTES = [
+  [/ajaccio|bastia|calvi|figari/i, 90], [/lyon/i, 60], [/paris/i, 70], [/bordeaux|nantes|toulouse|nice|marseille|montpellier|biarritz|perpignan|toulon|brest|rennes/i, 85],
+  [/londres|london|bruxelles|amsterdam/i, 80], [/barcelone|palma|rome|venise|naples|madrid|valence/i, 120], [/lisbonne|porto|faro|malaga|s[ée]ville|alicante/i, 155],
+  [/alger|oran|constantine|b[ée]ja[iï]a|tunis|djerba|monastir/i, 135], [/marrakech|casablanca|agadir|f[èe]s|oujda|nador|tanger|rabat/i, 190], [/istanbul|izmir|ankara|antalya|kayseri/i, 185],
+];
+export function withFlightDuration(item) {
+  if (item.kind !== 'flight') return item;
+  return { ...item, durationMinutes: FLIGHT_MINUTES.find(([city]) => city.test(item.city || ''))?.[1] || 110 };
+}
+
+/** Place de l'avion sur la ligne (0 au départ, 1 à l'arrivée) et phrase à afficher dessous. */
+export function flightProgress(item, now = Date.now()) {
+  if (item.status === 'cancelled') return { at: null, text: 'Ce vol est annulé' };
+  const here = Date.parse(item.actual || item.estimated || item.scheduled);
+  const duration = (item.durationMinutes || 110) * 60000;
+  const minutes = Math.max(1, Math.round((here - now) / 60000));
+  const wait = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+  if (item.direction === 'departure') {
+    if (now < here) return { at: 0, text: `Décolle dans ${wait}` };
+    return { at: Math.min(1, (now - here) / duration), text: 'En vol' };
+  }
+  if (now >= here || item.status === 'completed') return { at: 1, text: 'Atterri' };
+  if (now < here - duration) return { at: 0, text: 'Pas encore parti' };
+  return { at: 1 - (here - now) / duration, text: `Atterrit dans ${wait}` };
+}
+
+/** Trafic encore utile : à venir, et les vols jusqu'à 20 minutes après. */
+export function stillShown(item, now = Date.now()) {
+  const at = Date.parse(item.actual || item.estimated || item.scheduled);
+  if (item.kind === 'flight') return at > now - 20 * 60000;
+  return item.status !== 'completed' && at > now;
+}

@@ -47,6 +47,25 @@ export const WARNING_DEGREES = {
   },
 };
 
+/** Motifs montrés au chauffeur ; le commentaire de l'admin reste privé. */
+export const WARNING_REASONS = [
+  "Retard répété", "Annulations répétées", "Conduite dangereuse", "Comportement déplacé", "Véhicule sale ou non conforme",
+  "Mauvais véhicule", "Trajet non respecté", "Prix ou paiement demandé en plus", "Refus d’un client ou d’un animal", "Autre manquement aux règles",
+];
+
+/** Ce que le chauffeur voit de ses avertissements actifs, du plus récent au plus ancien. */
+export function visibleWarnings(decisions, now = Date.now()) {
+  return (decisions || []).filter((d) => isWarningActive(d, now)).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).map((d) => ({
+    id: d.id || d.rideId,
+    reason: WARNING_REASONS.includes(d.reason) ? d.reason : "Manquement aux règles",
+    degree: d.degree,
+    label: WARNING_DEGREES[d.degree].label,
+    color: WARNING_DEGREES[d.degree].color,
+    receivedAt: d.decidedAt,
+    expiresAt: d.expiresAt || null,
+  }));
+}
+
 export function calculateWarningExpiry(degreeId, decidedAt = new Date()) {
   const degree = WARNING_DEGREES[degreeId];
   if (!degree || !degree.durationDays) return null;

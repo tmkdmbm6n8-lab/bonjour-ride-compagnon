@@ -414,9 +414,13 @@ struct MenuCard: View {
 // MARK: - Revenus
 
 struct WebEarningsView: View {
+    @State private var period = "day"
     @State private var day = WebEarningsView.parisDay()
-    @State private var selectedDay = WebEarningsView.parisDay()
-    @State private var data: JSON?
+    @State private var view = String(WebEarningsView.parisDay().prefix(7))
+    @State private var open = false
+    @State private var editing = false
+    @State private var main: JSON?
+    @State private var years: [String: JSON] = [:]
     @State private var error = ""
     @State private var push: String?
 
@@ -434,156 +438,497 @@ struct WebEarningsView: View {
     }
     static func work(_ seconds: Double) -> String { let m = Int(max(0, seconds) / 60); return "\(m / 60) h \(String(format: "%02d", m % 60))" }
 
+    private static func date(_ day: String) -> Date {
+        let f = DateFormatter(); f.timeZone = TimeZone(identifier: "Europe/Paris"); f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f.date(from: day + " 12:00") ?? Date()
+    }
+    private static func text(_ day: String, _ pattern: String) -> String { webFormat(date(day), pattern) }
+    private static func upper(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+    private static func weekday(_ day: String) -> Int {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Paris") ?? .current
+        return (cal.component(.weekday, from: date(day)) + 5) % 7
+    }
+    private static func monday(_ day: String) -> String { parisDay(-weekday(day), from: day) }
+    private static func month(_ view: String, _ n: Int) -> String {
+        let y = Int(view.prefix(4)) ?? 2026, m = (Int(view.suffix(2)) ?? 1) - 1 + n
+        return String(format: "%04d-%02d", y + Int(floor(Double(m) / 12)), ((m % 12) + 12) % 12 + 1)
+    }
+    private static func range(_ period: String, _ day: String) -> (String, String) {
+        if period == "week" { let m = monday(day); return (m, parisDay(7, from: m)) }
+        if period == "month" { return (String(day.prefix(7)) + "-01", month(String(day.prefix(7)), 1) + "-01") }
+        return (day, parisDay(1, from: day))
+    }
+    /// Une ligne par jour : [gain, courses, secondes en ligne].
+    private static func sum(_ days: JSON, _ from: String, _ to: String) -> (total: Double, trips: Int, seconds: Double) {
+        var total = 0.0, trips = 0.0, seconds = 0.0
+        for (day, value) in days where day >= from && day < to {
+            guard let row = value as? [Any], row.count > 2 else { continue }
+            total += (row[0] as? NSNumber)?.doubleValue ?? 0; trips += (row[1] as? NSNumber)?.doubleValue ?? 0; seconds += (row[2] as? NSNumber)?.doubleValue ?? 0
+        }
+        return (total, Int(trips), seconds)
+    }
+    private static func round(_ value: Double) -> String { let s = euro(value.rounded()); return s.replacingOccurrences(of: ",00", with: "") }
+    private static func weekText(_ start: String) -> String {
+        let end = parisDay(6, from: start)
+        return text(start, start.prefix(7) == end.prefix(7) ? "d" : "d MMM") + " – " + text(end, "d MMM")
+    }
+
     var body: some View {
         WebScreen(links: AnyView(Group {
             NavigationLink(destination: WalletView(), tag: "wallet", selection: $push) { EmptyView() }
-            NavigationLink(destination: RatingsView(), tag: "ratings", selection: $push) { EmptyView() }
+            NavigationLink(destination: DriverTripsView(), tag: "trips", selection: $push) { EmptyView() }
         })) {
-            WebTitle(text: "Revenus")
-            if let d = data {
-                content(d)
-            } else if !error.isEmpty {
-                ErrorText(message: error)
-                WebButton(title: "Réessayer", full: false) { Task { await load() } }
-            } else { ProgressView().frame(maxWidth: .infinity) }
+            HStack {
+                WebTitle(text: "Revenus")
+                Spacer()
+                Button { editing = true } label: {
+                    HStack(spacing: 7) { Image(systemName: "pencil").font(.system(size: 14, weight: .semibold)); Text("Objectif").font(.system(size: 14, weight: .bold)) }
+                        .foregroundColor(.white).padding(.horizontal, 14).frame(height: 42).background(Capsule().fill(Theme.raised)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+                }.buttonStyle(TapStyle()).disabled(main == nil)
+            }
+            ErrorText(message: error)
+            if let d = main { content(d) }
+            else if !error.isEmpty { WebButton(title: "Réessayer", full: false) { Task { await load() } } }
+            else { ProgressView().frame(maxWidth: .infinity) }
         }
-        .task(id: day) { await load() }
+        .task(id: String(view.prefix(4))) {
+            while !Task.isCancelled { await load(); try? await Task.sleep(nanoseconds: 30_000_000_000) }
+        }
+        .sheet(isPresented: $editing) { if let d = main { RevenueGoals(goals: d.o("goals")) { goals in main?["goals"] = goals; editing = false } } }
     }
 
     private func load() async {
-        do { data = try await NativeAPI.shared.call("GET", "/drivers/me/earnings?day=\(day)"); error = "" }
-        catch { self.error = error.localizedDescription }
+        let year = String(view.prefix(4))
+        do {
+            let res = try await NativeAPI.shared.call("GET", "/drivers/me/revenue?year=\(year)")
+            years[year] = res; error = ""
+            // Le total choisi reste affiché pendant qu'on feuillette une autre année.
+            if main == nil || year == day.prefix(4) { main = res }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func tab(_ key: String, _ title: String) -> some View {
+        let on = period == key
+        return Button {
+            withAnimation(.easeOut(duration: 0.18)) {
+                if open && on { open = false; return }
+                if !on { period = key; day = WebEarningsView.parisDay(); view = String(day.prefix(7)) }
+                open = true
+            }
+        } label: {
+            Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? .white : Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 42).background(Capsule().fill(on ? Color(sd: 0x2A2A2E) : Color.clear)).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
     }
 
     @ViewBuilder private func content(_ d: JSON) -> some View {
-        let week = d.o("week")
-        let byDay = week.a("byDay")
-        let selected = byDay.first(where: { $0.s("_id") == selectedDay })
-        let faint = Color(sd: 0xFFFFFF, alpha: 0.62)
-        HStack {
-            circle("chevron.left") { day = WebEarningsView.parisDay(-7, from: day); selectedDay = day }
-            Spacer()
-            Text("\(WebEarningsView.label(week.s("start"))) – \(week.s("end").isEmpty ? "" : WebEarningsView.label(WebEarningsView.parisDay(-1, from: week.s("end"))))")
-                .font(.system(size: 15, weight: .semibold)).foregroundColor(Color(sd: 0xFFFFFF))
-            Spacer()
-            circle("chevron.right") { day = WebEarningsView.parisDay(7, from: day); selectedDay = day }
-                .opacity(week.s("end") <= WebEarningsView.parisDay() ? 1 : 0.35)
-                .disabled(week.s("end") > WebEarningsView.parisDay())
+        let today = WebEarningsView.parisDay()
+        let span = WebEarningsView.range(period, day)
+        let now = span.0 <= today && today < span.1
+        let sum = WebEarningsView.sum(d.o("days"), span.0, span.1)
+        HStack(spacing: 0) {
+            tab("day", period == "day" && !now ? WebEarningsView.text(day, "d MMM") : "Aujourd’hui")
+            tab("week", period == "week" && !now ? WebEarningsView.weekText(span.0) : "Semaine")
+            tab("month", period == "month" && !now ? WebEarningsView.upper(WebEarningsView.text(day, "MMMM")) : "Mois")
         }
-        .padding(.horizontal, 7).frame(height: 52)
-        .background(Capsule().fill(WebTheme.stone))
-        .overlay(Capsule().stroke(Color(sd: 0xFFFFFF, alpha: 0.07), lineWidth: 1))
-
-        VStack(alignment: .leading, spacing: 4) {
-            Text((selected.map { WebEarningsView.label($0.s("_id")) } ?? "Cette semaine").uppercased()).font(.system(size: 12, weight: .semibold)).tracking(1).foregroundColor(faint)
-            Text(euro(selected?.d("earnings") ?? week.d("total"))).font(.system(size: 39, weight: .bold)).tracking(-1).foregroundColor(Color(sd: 0xFFFFFF))
-            let maxE = max(1, byDay.map { $0.d("earnings") }.max() ?? 1)
-            HStack(alignment: .bottom) {
-                ForEach(Array(byDay.enumerated()), id: \.offset) { i, row in
-                    let on = row.s("_id") == selectedDay
-                    Button { day = row.s("_id"); selectedDay = row.s("_id") } label: {
-                        VStack(spacing: 4) {
-                            Spacer(minLength: 0)
-                            if row.d("earnings") > 0 {
-                                RoundedRectangle(cornerRadius: 3).fill(Color(sd: 0xFFFFFF, alpha: on ? 1 : 0.5)).frame(width: 6, height: 24 * CGFloat(max(0.03, row.d("earnings") / maxE)))
-                            }
-                            Text(["L", "M", "M", "J", "V", "S", "D"][min(i, 6)])
-                                .font(.system(size: 12, weight: on ? .heavy : .medium))
-                                .foregroundColor(on ? Color(sd: 0xFFFFFF) : faint)
-                                .frame(width: 30, height: 30)
-                                .background(Circle().fill(on ? Color(sd: 0xFFFFFF, alpha: 0.15) : Color.clear))
-                                .overlay(Circle().stroke(on ? Color(sd: 0xFFFFFF) : Color.clear, lineWidth: 1))
-                        }.frame(maxWidth: .infinity)
-                    }.buttonStyle(TapStyle())
-                }
-            }.frame(height: 64).padding(.top, 14)
-        }
-        .padding(.horizontal, 21).padding(.vertical, 22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(sd: 0x2F2F33), WebTheme.stone], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(WebTheme.cardLine, lineWidth: 1))
-
+        .padding(4).background(Capsule().fill(Theme.card)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        Group {
+            if open { picker(d, today) } else { ring(sum.total, d.o("goals").d(period, 100), now, title(now, span.0, today)) }
+        }.frame(minHeight: 316)
         HStack(spacing: 10) {
-            stat("Temps de connexion", WebEarningsView.work(selected?.d("onlineSeconds") ?? week.d("onlineSeconds")))
-            stat("Courses", "\(selected?.i("trips") ?? week.i("trips"))")
-            Button { push = "ratings" } label: { stat("Note chauffeur", String(format: "%.2f", d.o("stats").d("averageRating", 5))) }.buttonStyle(TapStyle())
-        }
-
-        let comps = d.a("cancellationCompensations")
-        if !comps.isEmpty {
-            Text("Dédommagements d’annulation").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-            ForEach(Array(comps.enumerated()), id: \.offset) { _, c in
-                HStack {
-                    Text("\(c.s("reason") == "no_show" ? "Absence du passager" : "Annulation du passager") · \(c.s("status") == "succeeded" ? "Crédité" : "En cours de vérification")").font(.system(size: 13.5)).foregroundColor(.white)
-                    Spacer()
-                    Text(euro(c.d("driver_cents") / 100)).font(.system(size: 13.5, weight: .bold)).foregroundColor(.white)
-                }
-            }
-        }
-        let rides = d.a("recentRides")
-        if rides.isEmpty { Text("Aucune course terminée le \(WebEarningsView.label(day)).").foregroundColor(Theme.muted).font(.system(size: 14)) }
-        ForEach(Array(rides.enumerated()), id: \.offset) { _, r in
-            WebCard {
-                HStack {
-                    Text(webFormatIso(r.s("completedAt"), "d MMM, HH:mm")).font(.system(size: 12)).foregroundColor(Theme.muted)
-                    Spacer()
-                    WebDotBadge(text: "Terminée", color: Color(sd: 0x3FBF87))
-                }
-                HStack(spacing: 8) {
-                    Image(systemName: "circle").font(.system(size: 10)).foregroundColor(WebTheme.accent)
-                    Text("Prise en charge à \(r.o("pickup").s("city", r.o("pickup").s("address", "Départ")))").font(.system(size: 13.6)).foregroundColor(.white)
-                }.padding(.top, 12)
-                HStack(spacing: 8) {
-                    Image(systemName: "mappin.circle").font(.system(size: 11)).foregroundColor(WebTheme.accent)
-                    Text("Dépose à \(r.o("dropoff").s("city", r.o("dropoff").s("address", "Destination")))").font(.system(size: 13.6)).foregroundColor(.white)
-                }.padding(.top, 4)
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 12)
-                HStack {
-                    Text("Vous avez gagné").font(.system(size: 12)).foregroundColor(Theme.muted)
-                    Spacer()
-                    Text("+\(euro(r.o("fare").d("driverEarnings")))").font(.system(size: 13.6, weight: .bold)).foregroundColor(Color(sd: 0x3FBF87))
-                }.padding(.top, 10)
-            }
+            number(WebEarningsView.work(sum.seconds), "en ligne")
+            number("\(sum.trips)", sum.trips > 1 ? "courses" : "course")
+            number(sum.seconds >= 600 ? euro(sum.total / sum.seconds * 3600) : "—", "par heure")
         }
         Button { push = "wallet" } label: {
-            HStack {
-                Text("Solde").font(.system(size: 16, weight: .medium)).foregroundColor(.white)
-                Spacer()
-                let bal = d.o("wallet").d("balance")
-                Text(euro(bal)).font(.system(size: 16, weight: .bold)).foregroundColor(bal < 0 ? WebTheme.accent : .white)
-                Image(systemName: "chevron.right").foregroundColor(WebTheme.grey).padding(.leading, 12)
-            }
-            .padding(18).background(WebTheme.stone).clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
+            HStack(spacing: 12) {
+                Image(systemName: "wallet.pass").font(.system(size: 18)).foregroundColor(.white)
+                RPText(title: "Solde", detail: "Virement lundi " + webFormatIso(d.s("nextPayoutAt"), "d"))
+                Text(euro(d.d("balance"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+                Image(systemName: "chevron.right").font(.system(size: 14)).foregroundColor(Theme.muted)
+            }.padding(.horizontal, 14).frame(minHeight: 66).background(box).contentShape(Rectangle())
         }.buttonStyle(TapStyle())
-        Button { push = "wallet" } label: {
+        if d.has("last") {
+            let last = d.o("last")
+            let sameDay = webFormatIso(last.s("at"), "yyyy-MM-dd") == today
+            Button { push = "trips" } label: {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Dernière course").font(.system(size: 13)).foregroundColor(Theme.muted)
+                    HStack(spacing: 12) {
+                        RPIcon(icon: last.b("cash") ? "banknote" : "creditcard")
+                        RPText(title: last.s("title"), detail: webFormatIso(last.s("at"), sameDay ? "HH:mm" : "d MMM, HH:mm") + (last.i("minutes") > 0 ? " · \(last.i("minutes")) min" : "") + (last.b("cash") ? " · Espèces" : " · Carte"))
+                        Text("+" + euro(last.d("earnings"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.ok)
+                    }
+                }.padding(14).background(box).contentShape(Rectangle())
+            }.buttonStyle(TapStyle())
+        }
+    }
+
+    private var box: some View { RoundedRectangle(cornerRadius: 18).fill(Theme.card).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1)) }
+
+    private func title(_ now: Bool, _ from: String, _ today: String) -> String {
+        if period == "week" { return now ? "Cette semaine" : WebEarningsView.weekText(from) }
+        if period == "month" { return WebEarningsView.upper(WebEarningsView.text(day, day.prefix(4) == today.prefix(4) ? "MMMM" : "MMMM yyyy")) }
+        return now ? "Aujourd’hui" : WebEarningsView.upper(WebEarningsView.text(day, "EEEE d MMM"))
+    }
+
+    private func number(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(value).font(.system(size: 18, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.system(size: 13)).foregroundColor(Theme.muted)
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 18).fill(Theme.raised).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1)))
+    }
+
+    private func ring(_ total: Double, _ goal: Double, _ now: Bool, _ name: String) -> some View {
+        let missing = goal - total
+        return VStack(spacing: 14) {
+            ZStack {
+                Circle().stroke(Color(sd: 0x242428), lineWidth: 17)
+                if total > 0 { Circle().trim(from: 0, to: CGFloat(min(1, total / max(1, goal)))).stroke(Color.white, style: StrokeStyle(lineWidth: 17, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                VStack(spacing: 3) {
+                    Text(name).font(.system(size: 13)).foregroundColor(Theme.muted)
+                    Text(total < 1000 ? euro(total) : WebEarningsView.round(total)).font(.system(size: 35, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
+                    Text("sur " + WebEarningsView.round(goal)).font(.system(size: 13)).foregroundColor(Theme.muted)
+                }.padding(.horizontal, 26)
+            }.frame(width: 210, height: 210).padding(8)
+            message(missing, now).font(.system(size: 15)).foregroundColor(.white)
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func message(_ missing: Double, _ now: Bool) -> Text {
+        if missing <= 0 { return Text("Objectif atteint").bold() }
+        let amount = Text(euro(missing)).bold()
+        if now { return Text("Encore ") + amount + Text(" pour votre objectif") }
+        return Text("Il manquait ") + amount
+    }
+
+    // Le choix prend la place de l'anneau et se referme tout seul.
+    private func choose(_ next: String) { withAnimation(.easeOut(duration: 0.18)) { day = next; view = String(next.prefix(7)); open = false }; Task { await load() } }
+
+    private func arrows(_ title: String, _ last: Bool, _ back: @escaping () -> Void, _ next: @escaping () -> Void) -> some View {
+        func round(_ icon: String, _ action: @escaping () -> Void) -> some View {
+            Button(action: action) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundColor(.white).frame(width: 40, height: 40).background(Circle().fill(Color.white.opacity(0.08))) }.buttonStyle(TapStyle())
+        }
+        return HStack {
+            round("chevron.left", back)
+            Text(title).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).frame(maxWidth: .infinity)
+            round("chevron.right", next).disabled(last).opacity(last ? 0.35 : 1)
+        }.padding(.bottom, 8)
+    }
+
+    @ViewBuilder private func picker(_ d: JSON, _ today: String) -> some View {
+        let days = years[String(view.prefix(4))]?.o("days") ?? [:]
+        let grey = Color(sd: 0x54545C)
+        Group {
+            if period == "week" {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 2) {
+                        ForEach(0..<12, id: \.self) { i in
+                            let start = WebEarningsView.parisDay(-7 * i, from: WebEarningsView.monday(today))
+                            Button { choose(start) } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(WebEarningsView.weekText(start)).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                                        if i < 2 { Text(i == 0 ? "Cette semaine" : "Semaine dernière").font(.system(size: 13)).foregroundColor(Color(sd: 0xC9CCD4)) }
+                                    }
+                                    Spacer()
+                                    Text(euro(WebEarningsView.sum((years[String(today.prefix(4))] ?? d).o("days"), start, WebEarningsView.parisDay(7, from: start)).total)).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                                }.padding(.horizontal, 12).frame(minHeight: 54).background(RoundedRectangle(cornerRadius: 14).fill(WebEarningsView.monday(day) == start ? grey : Color.clear)).contentShape(Rectangle())
+                            }.buttonStyle(TapStyle())
+                        }
+                    }
+                }.frame(height: 288)
+            } else if period == "month" {
+                VStack(spacing: 6) {
+                    arrows(String(view.prefix(4)), String(view.prefix(4)) >= String(today.prefix(4)), { view = WebEarningsView.month(view, -12) }, { view = WebEarningsView.month(view, 12) })
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                        ForEach(1..<13, id: \.self) { m in
+                            let first = String(view.prefix(4)) + String(format: "-%02d-01", m)
+                            let span = WebEarningsView.range("month", first)
+                            let total = WebEarningsView.sum(days, span.0, span.1).total
+                            Button { choose(first) } label: {
+                                VStack(spacing: 1) {
+                                    Text(["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."][m - 1]).font(.system(size: 15, weight: .bold)).foregroundColor(total > 0 ? .white : Color(sd: 0x8A8D96))
+                                    if total > 0 { Text(WebEarningsView.round(total)).font(.system(size: 12)).foregroundColor(Color(sd: 0xC9CCD4)) }
+                                }.frame(maxWidth: .infinity, minHeight: 54).background(RoundedRectangle(cornerRadius: 14).fill(day.prefix(7) == first.prefix(7) ? grey : Color.clear)).contentShape(Rectangle())
+                            }.buttonStyle(TapStyle()).disabled(first > today)
+                        }
+                    }
+                }
+            } else {
+                let first = view + "-01"
+                let shift = WebEarningsView.weekday(first)
+                let count = Calendar(identifier: .gregorian).range(of: .day, in: .month, for: WebEarningsView.date(first))?.count ?? 30
+                VStack(spacing: 4) {
+                    arrows(WebEarningsView.upper(WebEarningsView.text(first, "MMMM yyyy")), view >= String(today.prefix(7)), { view = WebEarningsView.month(view, -1) }, { view = WebEarningsView.month(view, 1) })
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 7), spacing: 3) {
+                        ForEach(0..<7, id: \.self) { i in Text(["L", "M", "M", "J", "V", "S", "D"][i]).font(.system(size: 12)).foregroundColor(Theme.muted) }
+                        ForEach(100..<(100 + shift), id: \.self) { _ in Color.clear.frame(height: 38) }
+                        ForEach(201..<(201 + count), id: \.self) { n in
+                            let value = view + String(format: "-%02d", n - 200)
+                            let rode = ((days[value] as? [Any])?.dropFirst().first as? NSNumber)?.intValue ?? 0 > 0
+                            Button { choose(value) } label: {
+                                VStack(spacing: 3) {
+                                    Text("\(n - 200)").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                                    Circle().fill(rode ? Color.white : Color.clear).frame(width: 5, height: 5)
+                                }.frame(maxWidth: .infinity, minHeight: 38).background(RoundedRectangle(cornerRadius: 11).fill(value == day ? grey : Color.clear)).opacity(value > today ? 0.4 : 1).contentShape(Rectangle())
+                            }.buttonStyle(TapStyle()).disabled(value > today)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, minHeight: 316).background(RoundedRectangle(cornerRadius: 22).fill(Color(sd: 0x2A2A2E)))
+    }
+}
+
+/// Objectifs par jour, par semaine et par mois.
+private struct RevenueGoals: View {
+    let onSaved: (JSON) -> Void
+    @Environment(\.presentationMode) private var presentation
+    @State private var values: [String: String]
+    @State private var busy = false
+    @State private var error = ""
+    init(goals: JSON, onSaved: @escaping (JSON) -> Void) {
+        self.onSaved = onSaved
+        _values = State(initialValue: ["day": "\(goals.i("day"))", "week": "\(goals.i("week"))", "month": "\(goals.i("month"))"])
+    }
+    var body: some View {
+        ZStack {
+            Theme.card.ignoresSafeArea()
+            VStack(spacing: 12) {
+                HStack { Text("Vos objectifs").font(.system(size: 21, weight: .bold)).foregroundColor(.white); Spacer(); CloseX { presentation.wrappedValue.dismiss() } }
+                ForEach([("day", "Par jour"), ("week", "Par semaine"), ("month", "Par mois")], id: \.0) { key, label in
+                    HStack {
+                        Text(label).font(.system(size: 15)).foregroundColor(.white)
+                        Spacer()
+                        TextField("0", text: Binding(get: { values[key] ?? "" }, set: { values[key] = String($0.filter { $0.isNumber }.prefix(5)) }))
+                            .keyboardType(.numberPad).multilineTextAlignment(.trailing).font(.system(size: 20, weight: .bold)).foregroundColor(.white).frame(width: 110)
+                        Text("€").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                    }.padding(.horizontal, 14).frame(minHeight: 56).background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
+                }
+                ErrorText(message: error)
+                RPButton(title: "Enregistrer", busy: busy, action: save)
+                Spacer()
+            }.padding(18)
+        }.preferredColorScheme(.dark)
+    }
+    private func save() {
+        busy = true; error = ""
+        let goals: JSON = values.mapValues { Int($0) ?? 0 }
+        Task {
+            do { onSaved(try await NativeAPI.shared.call("PATCH", "/drivers/me/revenue", body: ["goals": goals]).o("goals")) }
+            catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+// MARK: - Mes courses
+
+struct DriverTripsView: View {
+    @State private var month = String(WebEarningsView.parisDay().prefix(7))
+    @State private var filter = "all"
+    @State private var trips: [JSON]?
+    @State private var error = ""
+    @State private var picking = false
+    @State private var opened: JSON?
+
+    private var months: [String] {
+        let today = WebEarningsView.parisDay()
+        let y = Int(today.prefix(4)) ?? 2026, m = Int(today.dropFirst(5).prefix(2)) ?? 1
+        return (0..<12).map { i in let n = y * 12 + m - 1 - i; return String(format: "%04d-%02d", n / 12, n % 12 + 1) }
+    }
+    private func name(_ month: String) -> String { let s = webFormatIso(month + "-15T12:00:00Z", "MMMM yyyy"); return s.prefix(1).uppercased() + s.dropFirst() }
+    private func when(_ iso: String) -> String {
+        let day = webFormatIso(iso, "yyyy-MM-dd"), hour = webFormatIso(iso, "HH:mm")
+        if day == WebEarningsView.parisDay() { return "Aujourd’hui, " + hour }
+        if day == WebEarningsView.parisDay(-1) { return "Hier, " + hour }
+        let s = webFormatIso(iso, day > WebEarningsView.parisDay(-7) ? "EEEE" : "EEE d MMM")
+        return s.prefix(1).uppercased() + s.dropFirst() + ", " + hour
+    }
+
+    var body: some View {
+        Screen("Mes courses") {
             HStack(spacing: 10) {
-                Image(systemName: "play.fill").font(.system(size: 11)).foregroundColor(.white)
-                Text("Versements et retraits").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                Spacer()
+                RPButton(title: name(month), icon: "calendar", white: false, height: 44) { withAnimation { picking.toggle() } }
+                RPButton(title: ["completed": "Terminées", "cancelled": "Annulées"][filter] ?? "Toutes", white: false, height: 44) {
+                    filter = filter == "all" ? "completed" : (filter == "completed" ? "cancelled" : "all")
+                }.frame(width: 118)
             }
-            .padding(18).background(WebTheme.stone).clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
-        }.buttonStyle(TapStyle())
-    }
-
-    private func circle(_ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(Color(sd: 0xFFFFFF))
-                .frame(width: 38, height: 38).background(Circle().fill(Color(sd: 0x242428)))
-        }.buttonStyle(TapStyle())
-    }
-
-    private func stat(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading) {
-            Text(value).font(.system(size: 20, weight: .bold)).foregroundColor(Color(sd: 0xFFFFFF))
-            Spacer()
-            Text(label).font(.system(size: 12)).foregroundColor(Color(sd: 0xFFFFFF, alpha: 0.62))
+            if picking {
+                RPBox {
+                    ForEach(Array(months.enumerated()), id: \.offset) { i, value in
+                        if i > 0 { RPLine() }
+                        Button { month = value; withAnimation { picking = false } } label: {
+                            HStack { Text(name(value)).font(.system(size: 15, weight: .bold)); Spacer(); if value == month { Image(systemName: "checkmark") } }.foregroundColor(.white).frame(minHeight: 48).contentShape(Rectangle())
+                        }.buttonStyle(TapStyle())
+                    }
+                }
+            }
+            ErrorText(message: error)
+            if trips == nil && error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+            if trips?.isEmpty == true { RPHero(icon: "car", title: "Aucune course", text: "Rien pour \(name(month).lowercased()).") { EmptyView() } }
+            ForEach(Array((trips ?? []).enumerated()), id: \.offset) { _, trip in
+                Button { opened = trip } label: {
+                    HStack(spacing: 14) {
+                        TripShape(shape: trip["shape"]).frame(width: 86, height: 86).clipShape(RoundedRectangle(cornerRadius: 16))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(when(trip.s("at"))).font(.system(size: 13)).foregroundColor(Theme.muted)
+                            Text(trip.s("from")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                            Text(trip.s("to")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 8) {
+                            if trip.s("status") == "completed" { Text("+" + euro(trip.d("earnings"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.ok) }
+                            else { Text("Annulée").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.muted) }
+                            Image(systemName: trip.b("cash") ? "banknote" : "creditcard").font(.system(size: 14)).foregroundColor(Theme.muted)
+                        }
+                    }.padding(12).background(RoundedRectangle(cornerRadius: 18).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1)).contentShape(Rectangle())
+                }.buttonStyle(TapStyle())
+            }
         }
-        .padding(14).frame(maxWidth: .infinity, minHeight: 114, alignment: .leading)
-        .background(WebTheme.stone).clipShape(RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
+        .task(id: month + filter) {
+            trips = nil
+            do { trips = try await NativeAPI.shared.call("GET", "/drivers/me/trips?month=\(month)&status=\(filter)").a("trips"); error = "" }
+            catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
+        .sheet(item: Binding(get: { opened.map { IdentifiedJSON(json: $0) } }, set: { opened = $0?.json })) { DriverTripDetail(trip: $0.json) }
+    }
+}
+
+/// Le trajet en petit : sa forme seulement, sur un fond dessiné.
+struct TripShape: View {
+    let shape: Any?
+    private var points: [(CGFloat, CGFloat)] {
+        ((shape as? [Any]) ?? []).compactMap { item in
+            guard let p = item as? [Any], p.count > 1, let x = (p[0] as? NSNumber)?.doubleValue, let y = (p[1] as? NSNumber)?.doubleValue else { return nil }
+            return (CGFloat(x), CGFloat(y))
+        }
+    }
+    var body: some View {
+        GeometryReader { g in
+            let side = min(g.size.width, g.size.height), left = (g.size.width - side) / 2
+            let road = Path { p in
+                for (a, b) in [(0.16, 0.30), (0.74, 0.66), (-0.5, -0.35), (1.35, 1.25)] as [(CGFloat, CGFloat)] {
+                    p.move(to: CGPoint(x: left + a * side, y: -5)); p.addLine(to: CGPoint(x: left + b * side, y: g.size.height + 5))
+                }
+                for (a, b) in [(0.38, 0.22), (0.82, 0.68)] as [(CGFloat, CGFloat)] {
+                    p.move(to: CGPoint(x: -5, y: a * g.size.height)); p.addLine(to: CGPoint(x: g.size.width + 5, y: b * g.size.height))
+                }
+            }
+            let line = Path { p in
+                for (i, point) in points.enumerated() {
+                    let at = CGPoint(x: left + side * (0.14 + point.0 * 0.0072), y: side * (0.14 + point.1 * 0.0072))
+                    if i == 0 { p.move(to: at) } else { p.addLine(to: at) }
+                }
+            }
+            ZStack {
+                Color(sd: 0x1C1D20)
+                road.stroke(Color(sd: 0x303237), lineWidth: 5)
+                line.stroke(Color.black.opacity(0.5), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                line.stroke(Color.white, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
+
+private struct DriverTripDetail: View {
+    let trip: JSON
+    @Environment(\.presentationMode) private var presentation
+    @State private var write: TeamNote?
+
+    var body: some View {
+        let done = trip.s("status") == "completed", at = trip.s("at")
+        let about = "Course \(trip.s("from")) → \(trip.s("to")), le \(webFormatIso(at, "d MMMM 'à' HH:mm")) (réf. \(trip.s("id").prefix(8)))."
+        let day = webFormatIso(at, "EEEE d MMMM")
+        return Screen("\(trip.s("from")) → \(trip.s("to"))", onClose: { presentation.wrappedValue.dismiss() }) {
+            TripShape(shape: trip["shape"]).frame(height: 170).clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            RPBox {
+                DPRow(label: day.prefix(1).uppercased() + day.dropFirst(), value: done ? webFormatIso(trip.s("startAt"), "HH:mm") + " → " + webFormatIso(at, "HH:mm") : webFormatIso(at, "HH:mm"))
+                if trip.d("km") > 0 { RPLine(); DPRow(label: "Distance", value: String(format: "%.1f km", trip.d("km")).replacingOccurrences(of: ".", with: ",")) }
+                RPLine(); DPRow(label: "Payée par", value: trip.b("cash") ? "Espèces" : "Carte")
+            }
+            if done {
+                RPBox {
+                    DPRow(label: "Prix de la course", value: euro(trip.d("price")))
+                    if trip.d("commission") > 0 { RPLine(); DPRow(label: "Commission StrasDrive (\(trip.i("commissionRate")) %)", value: "−" + euro(trip.d("commission"))) }
+                    RPLine(); DPRow(label: "Vous gagnez", value: euro(trip.d("earnings")), tint: Theme.ok)
+                }
+            } else { Text("Cette course a été annulée.").font(.system(size: 14)).foregroundColor(Theme.muted) }
+            RPBox {
+                RPLink(icon: "shippingbox", title: "Un objet a été oublié") { write = TeamNote(subject: "Objet oublié", title: "Un objet a été oublié", intro: about, hint: "Décrivez l’objet trouvé…") }
+                RPLine()
+                RPLink(icon: "flag", title: "Signaler un problème") { write = TeamNote(subject: "Course et prise en charge", title: "Signaler un problème", intro: about) }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .sheet(item: $write) { WriteTeam(note: $0) }
+    }
+}
+
+/// Libellé à gauche, valeur à droite.
+struct DPRow: View {
+    let label: String
+    let value: String
+    var tint: Color = .white
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(label).font(.system(size: 14.5)).foregroundColor(Theme.muted)
+            Spacer(minLength: 0)
+            Text(value).font(.system(size: 15, weight: .bold)).foregroundColor(tint).multilineTextAlignment(.trailing)
+        }.frame(minHeight: 48)
+    }
+}
+
+/// Écrire à l'équipe : l'objet est déjà choisi, il ne reste que le message.
+struct TeamNote: Identifiable {
+    var id: String { subject + title }
+    let subject: String, title: String
+    var intro = ""
+    var hint = "Expliquez en quelques mots…"
+}
+
+struct WriteTeam: View {
+    let note: TeamNote
+    var onSent: () -> Void = {}
+    @Environment(\.presentationMode) private var presentation
+    @State private var text = ""
+    @State private var busy = false
+    @State private var sent = false
+    @State private var error = ""
+    var body: some View {
+        ZStack {
+            Theme.card.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack { Text(note.title).font(.system(size: 21, weight: .bold)).foregroundColor(.white); Spacer(); CloseX { presentation.wrappedValue.dismiss() } }
+                if sent {
+                    Text("Message envoyé. La réponse arrive dans Inbox.").font(.system(size: 15.5)).foregroundColor(.white)
+                    RPButton(title: "Fermer") { presentation.wrappedValue.dismiss() }
+                } else {
+                    ZStack(alignment: .topLeading) {
+                        TextEditor(text: $text).foregroundColor(.white).font(.system(size: 16)).frame(height: 150).padding(8)
+                        if text.isEmpty { Text(note.hint).font(.system(size: 16)).foregroundColor(Theme.muted).padding(.horizontal, 14).padding(.vertical, 16).allowsHitTesting(false) }
+                    }.background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
+                    ErrorText(message: error)
+                    RPButton(title: "Envoyer", busy: busy, action: send).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).opacity(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
+                }
+                Spacer()
+            }.padding(18)
+        }
+        .preferredColorScheme(.dark)
+        .onAppear { UITextView.appearance().backgroundColor = .clear }
+    }
+    private func send() {
+        busy = true; error = ""
+        let message = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(3800)
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("POST", "/drivers/me/inbox/support", body: ["subject": note.subject, "text": note.intro.isEmpty ? String(message) : note.intro + "\n" + message])
+                sent = true; onSent()
+            } catch { self.error = error.localizedDescription }
+            busy = false
+        }
     }
 }
 
@@ -609,10 +954,10 @@ struct WebInboxView: View {
     @State private var page = 1
     @State private var hasMore = false
     @State private var error = ""
-    @State private var warnings = 0
+    @State private var warnings: [JSON] = []
+    @State private var write: TeamNote?
     @State private var read: [String: String] = [:]
     @State private var selected: JSON?
-    @State private var compose = false
     @State private var warningOpen = false
     @State private var deleteTarget: JSON?
     @State private var tick = 0
@@ -624,44 +969,27 @@ struct WebInboxView: View {
             HStack {
                 WebTitle(text: "Inbox")
                 Spacer()
-                WebSquareIcon(icon: "plus") { selected = nil; compose = true }
-            }
-            Text("Administration").font(.system(size: 13.6, weight: .semibold)).foregroundColor(WebTheme.accent)
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .background(Capsule().fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
-                .overlay(Capsule().stroke(Color(sd: 0xFFFFFF, alpha: 0.35), lineWidth: 1))
-            if warnings > 0 {
                 Button { warningOpen = true } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "checkmark.shield").font(.system(size: 19)).foregroundColor(Theme.warning)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(warnings) avertissement\(warnings > 1 ? "s" : "") actif\(warnings > 1 ? "s" : "")").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.warning)
-                            Text("Appuyez pour voir les informations").font(.system(size: 13)).foregroundColor(Theme.muted)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundColor(Theme.warning)
-                    }
-                    .padding(16).background(Color(sd: 0x1A1A1D)).clipShape(RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.warning.opacity(0.45), lineWidth: 1))
-                }.buttonStyle(TapStyle())
+                    Image(systemName: worst == nil ? "checkmark.shield" : "exclamationmark.shield").font(.system(size: 19, weight: .semibold)).foregroundColor(worst.map { warningTint($0) } ?? Theme.ok)
+                        .frame(width: 44, height: 44).background(Circle().fill(Theme.raised)).overlay(Circle().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+                }.buttonStyle(TapStyle()).accessibilityLabel(warnings.isEmpty ? "Aucun avertissement" : "Avertissements : \(warnings.count)")
+            }
+            RPTitle(text: "De quoi s’agit-il ?")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(WebInboxView.topics, id: \.0) { title, subject, icon in
+                    DPTile(icon: icon, title: title) { write = TeamNote(subject: subject, title: title) }
+                }
             }
             if !error.isEmpty { ErrorText(message: error); WebButton(title: "Réessayer", full: false) { tick += 1 } }
             if threads == nil && error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
-            if let list = threads, list.isEmpty, warnings == 0 {
-                VStack(spacing: 12) {
-                    Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 34)).foregroundColor(WebTheme.grey)
-                    Text("Aucun message dans cette section.").font(.system(size: 14)).foregroundColor(WebTheme.grey)
-                    Button { compose = true } label: {
-                        Text("Écrire à l'administration").font(.system(size: 14, weight: .semibold)).foregroundColor(WebTheme.page)
-                            .padding(.horizontal, 18).padding(.vertical, 10).background(Capsule().fill(WebTheme.accent))
-                    }.buttonStyle(TapStyle())
-                }.frame(maxWidth: .infinity).padding(.top, 40)
-            }
-            ForEach(Array((threads ?? []).enumerated()), id: \.offset) { _, t in
-                card(t)
-                    .contextMenu {
-                        Button(role: .destructive) { deleteTarget = t } label: { Label("Supprimer", systemImage: "trash") }
+            if let list = threads, !list.isEmpty {
+                RPTitle(text: "Vos échanges")
+                RPBox {
+                    ForEach(Array(list.enumerated()), id: \.offset) { i, t in
+                        if i > 0 { RPLine() }
+                        card(t).contextMenu { Button(role: .destructive) { deleteTarget = t } label: { Label("Supprimer", systemImage: "trash") } }
                     }
+                }
             }
             if hasMore { WebButton(title: "Charger les échanges plus anciens") { page += 1 } }
         }
@@ -672,19 +1000,23 @@ struct WebInboxView: View {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
         }
-        .sheet(isPresented: Binding(get: { compose || selected != nil }, set: { if !$0 { compose = false; selected = nil } })) {
-            WebConversationView(thread: compose ? nil : selected) { thread in
+        .background(Color.clear.sheet(isPresented: $warningOpen) {
+            WarningsSheet(warnings: warnings) { note in
+                warningOpen = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { write = note }
+            }
+        })
+        .background(Color.clear.sheet(item: $write) { WriteTeam(note: $0) { tick += 1 } })
+        .sheet(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
+            WebConversationView(thread: selected) { thread in
                 if let thread = thread {
                     threads = [thread] + (threads ?? []).filter { $0.s("id") != thread.s("id") }
                     markRead(thread)
                 }
-                compose = false; selected = nil; tick += 1
+                selected = nil; tick += 1
             }
         }
-        .alert(isPresented: Binding(get: { deleteTarget != nil || warningOpen }, set: { if !$0 { deleteTarget = nil; warningOpen = false } })) {
-            if warningOpen {
-                return Alert(title: Text("Avertissements"), message: Text("Un avertissement peut être attribué après vérification d’un signalement par l’administration. Les signalements très légers ne comptent pas comme avertissement.\n\nSelon les faits, un avertissement peut compter pendant 14 jours, pendant 30 jours ou sans expiration automatique. Le nombre affiché comprend uniquement les avertissements actifs.\n\nÀ trois avertissements actifs, votre compte chauffeur est suspendu définitivement. Des faits extrêmement graves peuvent entraîner une suspension immédiate après vérification par l’administration.\n\nLa suspension concerne votre activité chauffeur. Pour toute question ou si vous pensez qu’une erreur a été commise, contactez l’assistance."), dismissButton: .default(Text("Fermer")))
-            }
+        .alert(isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } })) {
             let target = deleteTarget ?? [:]
             return Alert(
                 title: Text("Supprimer cette conversation ?"),
@@ -710,7 +1042,7 @@ struct WebInboxView: View {
             threads = merged.values.sorted { (webParseIso($0.s("updatedAt")) ?? .distantPast) > (webParseIso($1.s("updatedAt")) ?? .distantPast) }
             hasMore = res.b("hasMore"); error = ""
         } catch { self.error = error.localizedDescription }
-        if let me = try? await NativeAPI.shared.call("GET", "/drivers/me") { warnings = me.o("driver").i("activeWarningsCount") }
+        if let res = try? await NativeAPI.shared.call("GET", "/drivers/me/warnings") { warnings = res.a("warnings") }
     }
 
     private func markRead(_ t: JSON) {
@@ -718,37 +1050,132 @@ struct WebInboxView: View {
         UserDefaults.standard.set(read, forKey: readKey)
     }
 
+    static let topics: [(String, String, String)] = [
+        ("Une course", "Course et prise en charge", "point.topleft.down.curvedto.point.bottomright.up"), ("Un virement", "Portefeuille et virement", "wallet.pass"),
+        ("Mes documents", "Documents professionnels", "doc.text"), ("Mon véhicule", "Véhicule et gamme", "car"),
+        ("Un passager", "Comportement d’un passager", "person"), ("Autre chose", "Autre demande", "plus"),
+    ]
+    private var worst: JSON? { warnings.max { WebInboxView.rank($0) < WebInboxView.rank($1) } }
+    private static func rank(_ w: JSON) -> Int { ["mild", "medium", "severe", "critical"].firstIndex(of: w.s("degree")) ?? 0 }
+
+    private func icon(_ subject: String) -> String {
+        if subject.lowercased().contains("avertissement") { return "exclamationmark.shield" }
+        if subject.lowercased().contains("oubli") { return "mappin.and.ellipse" }
+        if let topic = WebInboxView.topics.first(where: { $0.1 == subject }) { return topic.2 }
+        if subject.lowercased().contains("paiement") { return "wallet.pass" }
+        return subject.lowercased().contains("course") ? WebInboxView.topics[0].2 : "bubble.left.and.bubble.right"
+    }
+
     private func card(_ t: JSON) -> some View {
-        let unread = read["support:\(t.s("id"))"] != t.s("updatedAt")
-        let msgs = t.a("messages")
+        let last = t.a("messages").last ?? [:]
+        let answered = last.s("from") == "admin"
+        let done = t.s("status") == "resolved"
+        let unread = answered && read["support:\(t.s("id"))"] != t.s("updatedAt")
         return Button { markRead(t); selected = t } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "checkmark.shield").font(.system(size: 12))
-                        Text("Administration").font(.system(size: 12, weight: .semibold))
+            HStack(spacing: 12) {
+                RPIcon(icon: icon(t.s("subject")))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
+                        Text(t.s("subject")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        if unread { Circle().fill(Color.white).frame(width: 8, height: 8) }
                     }
-                    .foregroundColor(WebTheme.accent).padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(sd: 0xFFFFFF, alpha: 0.15)))
-                    if unread { Circle().fill(WebTheme.accent).frame(width: 8, height: 8) }
-                    Spacer()
-                    Text(webFormatIso(t.s("updatedAt"), "d MMM, HH:mm")).font(.system(size: 11.5)).foregroundColor(WebTheme.grey)
-                }
-                Text(t.s("subject")).font(.system(size: 15, weight: .bold)).foregroundColor(.white).lineLimit(1).padding(.top, 12)
-                Text(msgs.last?.s("text").isEmpty == false ? msgs.last!.s("text") : "Nouvelle discussion ouverte").font(.system(size: 13.5)).foregroundColor(Color(sd: 0xA4A9B4)).lineLimit(1).padding(.top, 6)
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 12)
-                HStack {
-                    let n = max(1, msgs.count)
-                    Text("\(n) message\(n > 1 ? "s" : "")").font(.system(size: 11.5)).foregroundColor(WebTheme.grey)
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 13)).foregroundColor(WebTheme.grey)
-                }.padding(.top, 10)
-            }
-            .padding(.horizontal, 17).padding(.vertical, 16)
-            .background(unread ? Color(sd: 0x1A1A1D) : WebTheme.stone)
-            .clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(unread ? Color(sd: 0xFFFFFF, alpha: 0.35) : WebTheme.cardLine, lineWidth: 1))
+                    Text((last.s("from") == "driver" ? "Vous : " : "") + last.s("text", "Nouvel échange")).font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Text(done ? "Terminé" : (answered ? "Répondu" : "En attente")).font(.system(size: 13, weight: .semibold)).foregroundColor(!done && answered ? Theme.ok : Theme.muted).fixedSize()
+            }.padding(.vertical, 10).contentShape(Rectangle())
         }.buttonStyle(TapStyle())
+    }
+}
+
+func warningTint(_ w: JSON) -> Color {
+    switch w.s("degree") {
+    case "mild": return Color(sd: 0xEAB308)
+    case "medium": return Color(sd: 0xF97316)
+    case "critical": return Color(sd: 0xB91C1C)
+    default: return Color(sd: 0xEF4444)
+    }
+}
+
+/// Tuile : icône en haut, titre en bas.
+struct DPTile: View {
+    let icon: String, title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: icon).font(.system(size: 19)).foregroundColor(.white).frame(height: 24)
+                Spacer(minLength: 12)
+                Text(title).font(.system(size: 14.5, weight: .bold)).foregroundColor(.white).multilineTextAlignment(.leading)
+            }
+            .padding(14).frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1)).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+    }
+}
+
+/// Trois boucliers, chacun de la couleur de son avertissement, puis toutes les informations.
+struct WarningsSheet: View {
+    let warnings: [JSON]
+    let onContest: (TeamNote) -> Void
+    @Environment(\.presentationMode) private var presentation
+    @State private var picked: JSON?
+
+    var body: some View {
+        let shown = warnings.count == 1 ? warnings.first : picked
+        let stopped = warnings.contains { $0.s("degree") == "critical" }
+        let order = Array(warnings.reversed())
+        return ZStack {
+            Theme.card.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text(warnings.isEmpty ? "Aucun avertissement" : (warnings.count > 1 && shown == nil ? "Avertissements" : "Avertissement")).font(.system(size: 21, weight: .bold)).foregroundColor(.white)
+                        Spacer()
+                        CloseX { presentation.wrappedValue.dismiss() }
+                    }
+                    HStack(spacing: 10) {
+                        ForEach(0..<3, id: \.self) { i in
+                            shield(stopped ? Color(sd: 0xB91C1C) : (i < order.count ? warningTint(order[i]) : nil))
+                        }
+                    }
+                    Text(stopped ? "Compte suspendu" : "\(min(3, warnings.count)) sur 3. À 3, le compte est suspendu.").font(.system(size: 14)).foregroundColor(Theme.muted)
+                    if let w = shown {
+                        RPBox {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(w.s("reason")).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                                Text("Un signalement a été vérifié par notre équipe.").font(.system(size: 14)).foregroundColor(Color(sd: 0xC9CCD4))
+                            }.padding(.vertical, 13)
+                            RPLine(); DPRow(label: "Reçu le", value: webFormatIso(w.s("receivedAt"), "d MMMM"))
+                            RPLine(); DPRow(label: "Gravité", value: w.s("label"), tint: warningTint(w))
+                            RPLine(); DPRow(label: w.s("expiresAt").isEmpty ? "Durée" : "Disparaît le", value: w.s("expiresAt").isEmpty ? "Sans limite" : webFormatIso(w.s("expiresAt"), "d MMMM"))
+                        }
+                        RPButton(title: "Contester") {
+                            onContest(TeamNote(subject: "Contester un avertissement", title: "Contester", intro: "Avertissement « \(w.s("reason")) » (\(w.s("label"))) reçu le \(webFormatIso(w.s("receivedAt"), "d MMMM")).", hint: "Expliquez pourquoi…"))
+                        }
+                        if warnings.count > 1 { RPButton(title: "Tous les avertissements", icon: "chevron.left", white: false) { picked = nil } }
+                    } else if !warnings.isEmpty {
+                        RPBox {
+                            ForEach(Array(warnings.enumerated()), id: \.offset) { i, w in
+                                if i > 0 { RPLine() }
+                                Button { picked = w } label: {
+                                    HStack(spacing: 12) {
+                                        shield(warningTint(w))
+                                        RPText(title: w.s("reason"), detail: webFormatIso(w.s("receivedAt"), "d MMM") + " · " + (w.s("expiresAt").isEmpty ? "sans limite" : "jusqu’au " + webFormatIso(w.s("expiresAt"), "d MMM")))
+                                        Text(w.s("label")).font(.system(size: 14, weight: .bold)).foregroundColor(warningTint(w)).fixedSize()
+                                        Image(systemName: "chevron.right").font(.system(size: 13)).foregroundColor(Theme.muted)
+                                    }.padding(.vertical, 10).contentShape(Rectangle())
+                                }.buttonStyle(TapStyle())
+                            }
+                        }
+                    }
+                }.padding(18)
+            }
+        }.preferredColorScheme(.dark)
+    }
+
+    private func shield(_ tint: Color?) -> some View {
+        Image(systemName: tint == nil ? "shield" : "exclamationmark.shield").font(.system(size: 19)).foregroundColor(tint ?? Color(sd: 0x55585F))
+            .frame(width: 46, height: 46).background(Circle().fill(tint?.opacity(0.2) ?? Color(sd: 0x1F1F23)))
     }
 }
 
@@ -1164,6 +1591,48 @@ struct WebPrivateClientsView: View {
 
 // MARK: - Trafic (StrasDrive Gold)
 
+/// L'avion glisse du départ jusqu'à sa place à l'ouverture, puis avance avec le temps.
+private struct FlightLine: View {
+    let item: JSON
+    @State private var shown: CGFloat = 0
+
+    /// Place de l'avion (nil : vol annulé) et phrase dessous ; même calcul que le site.
+    private var state: (CGFloat?, String) {
+        if item.s("status") == "cancelled" { return (nil, "Ce vol est annulé") }
+        let here = webParseIso(item.s("actual", item.s("estimated", item.s("scheduled")))) ?? Date()
+        let duration = max(1, item.d("durationMinutes", 110)) * 60
+        let left = here.timeIntervalSinceNow
+        let minutes = max(1, Int((left / 60).rounded()))
+        let wait = minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(String(format: "%02d", minutes % 60))"
+        if item.s("direction") == "departure" {
+            return left > 0 ? (0, "Décolle dans \(wait)") : (CGFloat(min(1, -left / duration)), "En vol")
+        }
+        if left <= 0 || item.s("status") == "completed" { return (1, "Atterri") }
+        if left > duration { return (0, "Pas encore parti") }
+        return (CGFloat(1 - left / duration), "Atterrit dans \(wait)")
+    }
+
+    var body: some View {
+        let now = state
+        return VStack(alignment: .leading, spacing: 2) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(sd: 0x2F2F33)).frame(height: 3)
+                    if now.0 != nil {
+                        Capsule().fill(Color.white).frame(width: max(0, g.size.width * shown), height: 3)
+                        Image(systemName: "airplane").font(.system(size: 17)).foregroundColor(.white).frame(width: 28, height: 24)
+                            .background(Color(sd: 0x141416)).offset(x: (g.size.width - 28) * shown)
+                    }
+                }.frame(height: 24)
+            }.frame(height: 24)
+            Text(now.1).font(.system(size: 13)).foregroundColor(now.0 == nil ? Color(sd: 0xFF5C5C) : .white)
+        }
+        .padding(.vertical, 3)
+        .onAppear { withAnimation(.easeOut(duration: 1.6)) { shown = now.0 ?? 0 } }
+        .onChange(of: now.1) { _ in withAnimation(.easeOut(duration: 1.6)) { shown = state.0 ?? 0 } }
+    }
+}
+
 struct WebTrafficView: View {
     @EnvironmentObject var session: Session
     @State private var gold: Bool?
@@ -1248,8 +1717,9 @@ struct WebTrafficView: View {
     @ViewBuilder private var traffic: some View {
         let now = Date()
         let items = (data?.a("items") ?? []).filter {
-            $0.s("kind") == kind && $0.s("direction") == direction && $0.s("status") != "completed" &&
-                (webParseIso($0.s("actual", $0.s("estimated", $0.s("scheduled")))) ?? .distantPast) > now
+            // Les vols restent 20 minutes de plus, le temps de voir l'avion arrivé.
+            $0.s("kind") == kind && $0.s("direction") == direction && (kind == "flight" || $0.s("status") != "completed") &&
+                (webParseIso($0.s("actual", $0.s("estimated", $0.s("scheduled")))) ?? .distantPast) > now.addingTimeInterval(kind == "flight" ? -1200 : 0)
         }
         HStack {
             WebTitle(text: "Trafic")
@@ -1298,7 +1768,7 @@ struct WebTrafficView: View {
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         }
         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-            if item.s("kind") == "train" { trainCard(item) } else { flightCard(item) }
+            trainCard(item)
         }
     }
 
@@ -1319,14 +1789,21 @@ struct WebTrafficView: View {
         }
     }
 
-    /// Train : départ et arrivée, chacun avec sa voie. Strasbourg en blanc.
+    /// « Air France 7748 » : le code de la compagnie n'est pas répété.
+    private func transportNumber(_ item: JSON) -> String {
+        let number = item.s("number")
+        guard item.s("kind") == "flight", !item.s("carrier").isEmpty else { return number }
+        return number.replacingOccurrences(of: "^[A-Z0-9]{2}\\s*(?=\\d)", with: "", options: .regularExpression)
+    }
+
+    /// Train ou avion : départ et arrivée. Strasbourg en blanc.
     private func trainCard(_ item: JSON) -> some View {
         Button { selected = item } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(systemName: "tram.fill").font(.system(size: 17)).foregroundColor(.white)
+                    Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").font(.system(size: 17)).foregroundColor(.white)
                         .frame(width: 38, height: 38).background(RoundedRectangle(cornerRadius: 11).fill(Color.white.opacity(0.1)))
-                    Text([item.s("carrier"), item.s("number")].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                    Text([item.s("carrier"), transportNumber(item)].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
                     Spacer(minLength: 4)
                     Text(statusLabel(item)).font(.system(size: 12, weight: .semibold)).foregroundColor(statusColor(item)).lineLimit(1).fixedSize()
                         .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(statusColor(item).opacity(0.13)))
@@ -1334,9 +1811,10 @@ struct WebTrafficView: View {
                 Rectangle().fill(Color(sd: 0x242428)).frame(height: 1).padding(.top, 12).padding(.bottom, 6)
                 VStack(spacing: 0) {
                     trainEnd(item, from: true)
+                    if item.s("kind") == "flight" { FlightLine(item: item).id(item.s("id")) }
                     trainEnd(item, from: false)
                 }
-                .background(Rectangle().fill(Color(sd: 0x3A3A40)).frame(width: 2).padding(.vertical, 28).padding(.leading, 4), alignment: .leading)
+                .background(Rectangle().fill(item.s("kind") == "flight" ? Color.clear : Color(sd: 0x3A3A40)).frame(width: 2).padding(.vertical, 28).padding(.leading, 4), alignment: .leading)
                 noteLines(item).padding(.top, 4)
             }
             .padding(14)
@@ -1351,7 +1829,8 @@ struct WebTrafficView: View {
     private func trainEnd(_ item: JSON, from: Bool) -> some View {
         let here = from == (item.s("direction") == "departure") // cette ligne est Strasbourg
         let late = here && item.s("status") != "cancelled" && !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled")
-        let voie = here ? item.s("platform") : item.s("otherPlatform")
+        let flight = item.s("kind") == "flight"
+        let voie = flight ? item.s("gate") : (here ? item.s("platform") : item.s("otherPlatform"))
         let on = here && !voie.isEmpty
         return HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: from ? 5 : 2).fill(from ? Color(sd: 0x3FBF87) : Color(sd: 0xFF5C5C)).frame(width: 10, height: 10)
@@ -1366,43 +1845,13 @@ struct WebTrafficView: View {
                     Text(clock(late ? item.s("estimated") : item.s("scheduled"))).font(.system(size: 17, weight: .bold)).foregroundColor(late ? Color(sd: 0xE9A23B) : .white)
                 }.fixedSize()
             }
-            VStack(spacing: 0) {
-                Text("Voie").font(.system(size: 10)).foregroundColor(on ? Color(sd: 0x55585F) : Color(sd: 0xA4A9B4))
+            if !flight || (here && !voie.isEmpty) { VStack(spacing: 0) {
+                Text(flight ? "Porte" : "Voie").font(.system(size: 10)).foregroundColor(on ? Color(sd: 0x55585F) : Color(sd: 0xA4A9B4))
                 Text(voie.isEmpty ? "–" : voie).font(.system(size: 17, weight: .bold)).foregroundColor(on ? .black : (voie.isEmpty ? Color(sd: 0x6F737C) : .white)).lineLimit(1)
             }
             .padding(.horizontal, 6).frame(minWidth: 52, minHeight: 46)
-            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.white : (voie.isEmpty ? Color(sd: 0x1A1A1D) : Color(sd: 0x242428))))
+            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.white : (voie.isEmpty ? Color(sd: 0x1A1A1D) : Color(sd: 0x242428)))) }
         }.frame(minHeight: 56)
-    }
-
-    private func flightCard(_ item: JSON) -> some View {
-        HStack(spacing: 0) {
-            Button { selected = item } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").foregroundColor(WebTheme.accent)
-                        .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 12).fill(Color(sd: 0xFFFFFF, alpha: 0.1)))
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(clock(item.s("scheduled"))).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                            if item.s("status") != "cancelled" && !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled") {
-                                Text("→ \(clock(item.s("estimated")))").font(.system(size: 15, weight: .bold)).foregroundColor(Color(sd: 0xE9A23B))
-                            }
-                            Spacer()
-                            Text(statusLabel(item)).font(.system(size: 11.5, weight: .semibold)).foregroundColor(statusColor(item))
-                        }
-                        Text("\(item.s("number")) · \(item.s("city", "Strasbourg"))").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
-                        Text([item.s("carrier"), item.s("platform").isEmpty ? "" : "Voie \(item.s("platform"))", item.s("terminal").isEmpty ? "" : "T\(item.s("terminal"))", item.s("gate").isEmpty ? "" : "Porte \(item.s("gate"))"].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
-                        ForEach((notes[item.s("id")] ?? [:]).values.sorted(), id: \.self) { note in
-                            Text(note).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(sd: 0xE9A23B))
-                        }
-                    }
-                }.padding(14)
-            }.buttonStyle(TapStyle())
-            bookmark(item).padding(.trailing, 10)
-        }
-        .background(RoundedRectangle(cornerRadius: 18).fill(WebTheme.stone))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(WebTheme.cardLine, lineWidth: 1))
     }
 
     private func detail(_ sel: JSON) -> some View {

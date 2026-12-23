@@ -80,10 +80,10 @@ fun InboxView() {
     var page by remember { mutableIntStateOf(1) }
     var hasMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var warnings by remember { mutableIntStateOf(0) }
+    var warnings by remember { mutableStateOf<List<Json>>(emptyList()) }
+    var write by remember { mutableStateOf<TeamNote?>(null) }
     var read by remember { mutableStateOf(InboxRead.load().toMap()) }
     var selectedId by remember { mutableStateOf<String?>(null) }
-    var compose by remember { mutableStateOf(false) }
     var warningOpen by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Json?>(null) }
     var deleting by remember { mutableStateOf(false) }
@@ -101,7 +101,7 @@ fun InboxView() {
             threads = merged.values.filter { hidden[it.s("id")] != it.s("updatedAt") }.sortedByDescending { parseIso(it.s("updatedAt"))?.time ?: 0L }
             hasMore = res.b("hasMore"); error = ""
         } catch (e: Exception) { error = e.userMessage() }
-        try { warnings = NativeAPI.call("GET", "/drivers/me").o("driver").i("activeWarningsCount") } catch (_: Exception) { }
+        try { warnings = NativeAPI.call("GET", "/drivers/me/warnings").a("warnings") } catch (_: Exception) { }
     }
     // Actualisation toutes les 15 s, comme le site.
     LaunchedEffect(page, tick) { while (true) { load(); delay(15_000) } }
@@ -111,68 +111,32 @@ fun InboxView() {
         val next = read.toMutableMap(); next["support:${t.s("id")}"] = t.s("updatedAt"); read = next; InboxRead.save(next)
     }
 
-    Column(
-        Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Inbox", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9f).sp()), modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
-                    .clickable { compose = true; selectedId = null },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Lucide.Plus, "Écrire à l'administration", tint = Color.White, modifier = Modifier.size(20.dp)) }
+    val worst = warnings.maxByOrNull { DEGREES.indexOf(it.s("degree")) }
+    DriverTab("Inbox", action = {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Theme.raised).border(1.dp, rgb(0x2F2F33), CircleShape).clickable { warningOpen = true }, contentAlignment = Alignment.Center) {
+            Icon(if (worst == null) Lucide.ShieldCheck else Lucide.ShieldAlert, if (worst == null) "Aucun avertissement" else "Avertissements", tint = worst?.let { warningTint(it) } ?: Theme.ok, modifier = Modifier.size(21.dp))
         }
-        Text(
-            "Administration", style = txt(13.6f, FontWeight.SemiBold, rgb(0xFFFFFF)),
-            modifier = Modifier.clip(CircleShape).background(rgb(0xFFFFFF, 0.12f)).border(1.dp, rgb(0xFFFFFF, 0.35f), CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        if (warnings > 0) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1A1A1D)).border(1.dp, Theme.warning.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
-                    .clickable { warningOpen = true }.padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Icon(Lucide.ShieldCheck, null, tint = Theme.warning, modifier = Modifier.size(20.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("$warnings avertissement${if (warnings > 1) "s" else ""} actif${if (warnings > 1) "s" else ""}", style = txt(15f, FontWeight.Bold, Theme.warning))
-                    Text("Appuyez pour voir les informations", style = txt(13f, color = Theme.muted))
-                }
-                Icon(Lucide.ChevronRight, null, tint = Theme.warning, modifier = Modifier.size(18.dp))
-            }
+    }) {
+        RpTitle("De quoi s’agit-il ?")
+        for (pair in INBOX_TOPICS.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((title, subject, icon) in pair) DpTile(icon, title, Modifier.weight(1f)) { write = TeamNote(subject, title) }
         }
-        if (error.isNotEmpty()) {
-            ErrorText(error)
-            GoldButton("Réessayer", filled = false, fill = false) { tick++ }
-        }
+        if (error.isNotEmpty()) { ErrorText(error); RpSmall("Réessayer") { tick++ } }
         val list = threads
         if (list == null && error.isEmpty()) LoadingBox()
-        if (list != null && list.isEmpty() && warnings == 0) {
-            Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Lucide.MessagesSquare, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(36.dp))
-                Text("Aucun message dans cette section.", style = txt(14f, color = rgb(0xA4A9B4)))
-                Text(
-                    "Écrire à l'administration", style = txt(14f, FontWeight.SemiBold, rgb(0x000000)),
-                    modifier = Modifier.clip(CircleShape).background(rgb(0xFFFFFF)).clickable { compose = true; selectedId = null }.padding(horizontal = 18.dp, vertical = 10.dp),
-                )
+        if (!list.isNullOrEmpty()) {
+            RpTitle("Vos échanges")
+            RpBox {
+                list.forEachIndexed { i, t ->
+                    if (i > 0) RpLine()
+                    SwipeDelete(onDelete = { deleteTarget = t; deleteError = "" }) { InboxRow(t, read["support:${t.s("id")}"] != t.s("updatedAt")) { open(t) } }
+                }
             }
         }
-        list?.forEach { t ->
-            SwipeDelete(onDelete = { deleteTarget = t; deleteError = "" }) {
-                InboxCard(t, read["support:${t.s("id")}"] != t.s("updatedAt")) { open(t) }
-            }
-        }
-        if (hasMore) GoldButton("Charger les échanges plus anciens", filled = false) { page++ }
+        if (hasMore) RpButton("Voir les échanges plus anciens", white = false) { page++ }
     }
-
-    if (warningOpen) WebModal("Avertissements", { warningOpen = false }) {
-        Text("Un avertissement peut être attribué après vérification d’un signalement par l’administration. Les signalements très légers ne comptent pas comme avertissement.", style = txt(14f))
-        Text("Selon les faits, un avertissement peut compter pendant 14 jours, pendant 30 jours ou sans expiration automatique. Le nombre affiché comprend uniquement les avertissements actifs.", style = txt(14f))
-        Text("À trois avertissements actifs, votre compte chauffeur est suspendu définitivement. Des faits extrêmement graves peuvent entraîner une suspension immédiate après vérification par l’administration.", style = txt(14f))
-        Text("La suspension concerne votre activité chauffeur. Pour toute question ou si vous pensez qu’une erreur a été commise, contactez l’assistance.", style = txt(14f))
-        GoldButton("Fermer", filled = false) { warningOpen = false }
-    }
+    if (warningOpen) WarningsSheet(warnings, { warningOpen = false }) { warningOpen = false; write = it }
+    write?.let { WriteTeam(it, { write = null }) { tick++ } }
     deleteTarget?.let { target ->
         WebModal("Supprimer cette conversation ?", { if (!deleting) deleteTarget = null }) {
             Text("Êtes-vous sûr de vouloir retirer cette conversation de votre Inbox ?", style = txt(14.5f))
@@ -197,49 +161,85 @@ fun InboxView() {
         }
     }
     val selected = threads?.firstOrNull { it.s("id") == selectedId }
-    if (compose || selected != null) {
-        ConversationSheet(selected, compose, onClose = { selectedId = null; compose = false }) { thread ->
+    if (selected != null) {
+        ConversationSheet(selected, false, onClose = { selectedId = null }) { thread ->
             if (thread != null) {
                 threads = listOf(thread) + (threads ?: emptyList()).filter { it.s("id") != thread.s("id") }
                 selectedId = thread.s("id")
                 val next = read.toMutableMap(); next["support:${thread.s("id")}"] = thread.s("updatedAt"); read = next; InboxRead.save(next)
             }
-            compose = false; tick++
+            tick++
         }
     }
 }
 
-private fun Float.sp() = androidx.compose.ui.unit.TextUnit(this, androidx.compose.ui.unit.TextUnitType.Sp)
+private val DEGREES = listOf("mild", "medium", "severe", "critical")
+private val INBOX_TOPICS = listOf(
+    Triple("Une course", "Course et prise en charge", Lucide.Route), Triple("Un virement", "Portefeuille et virement", Lucide.Wallet),
+    Triple("Mes documents", "Documents professionnels", Lucide.FileText), Triple("Mon véhicule", "Véhicule et gamme", Lucide.Car),
+    Triple("Un passager", "Comportement d’un passager", Lucide.UserRound), Triple("Autre chose", "Autre demande", Lucide.Plus),
+)
+fun warningTint(w: Json) = when (w.s("degree")) { "mild" -> rgb(0xEAB308); "medium" -> rgb(0xF97316); "critical" -> rgb(0xB91C1C); else -> rgb(0xEF4444) }
 
-/** .drv-inbox-card : en-tête « Administration » + point non lu, objet, dernier message, nombre de messages. */
+private fun subjectIcon(subject: String) = when {
+    subject.contains("avertissement", true) -> Lucide.ShieldAlert
+    subject.contains("oubli", true) -> Lucide.MapPin
+    else -> INBOX_TOPICS.firstOrNull { it.second == subject }?.third ?: if (subject.contains("paiement", true)) Lucide.Wallet else if (subject.contains("course", true)) Lucide.Route else Lucide.MessagesSquare
+}
+
 @Composable
-private fun InboxCard(t: Json, unread: Boolean, onClick: () -> Unit) {
-    val msgs = t.a("messages")
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (unread) rgb(0x1A1A1D) else rgb(0x1A1A1D))
-            .border(1.dp, if (unread) rgb(0xFFFFFF, 0.35f) else Theme.cardLine, RoundedCornerShape(24.dp)).clickable(onClick = onClick)
-            .padding(horizontal = 17.dp, vertical = 16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.clip(RoundedCornerShape(6.dp)).background(rgb(0xFFFFFF, 0.15f)).padding(horizontal = 9.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(Lucide.ShieldCheck, null, tint = rgb(0xFFFFFF), modifier = Modifier.size(13.dp))
-                Text("Administration", style = txt(12f, FontWeight.SemiBold, rgb(0xFFFFFF)))
+private fun InboxRow(t: Json, changed: Boolean, onClick: () -> Unit) {
+    val last = t.a("messages").lastOrNull() ?: Json()
+    val answered = last.s("from") == "admin"; val done = t.s("status") == "resolved"
+    Row(Modifier.fillMaxWidth().background(Theme.card).clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        RpIcon(subjectIcon(t.s("subject")))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(t.s("subject"), style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (answered && changed) Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
             }
-            if (unread) Box(Modifier.size(8.dp).clip(CircleShape).background(rgb(0xFFFFFF)))
-            Spacer(Modifier.weight(1f))
-            Text(inboxTime(t.s("updatedAt"), "d MMM, HH:mm"), style = txt(11.5f, color = rgb(0xA4A9B4)))
+            Text((if (last.s("from") == "driver") "Vous : " else "") + last.s("text", "Nouvel échange"), style = txt(13f, color = Theme.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(t.s("subject"), style = txt(15f, FontWeight.Bold, Color.White), modifier = Modifier.padding(top = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(msgs.lastOrNull()?.s("text")?.ifEmpty { null } ?: "Nouvelle discussion ouverte", style = txt(13.5f, color = rgb(0xA4A9B4)),
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            val n = maxOf(1, msgs.size)
-            Text("$n message${if (n > 1) "s" else ""}", style = txt(11.5f, color = rgb(0xA4A9B4)), modifier = Modifier.weight(1f))
-            Icon(Lucide.ChevronRight, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(15.dp))
+        Text(if (done) "Terminé" else if (answered) "Répondu" else "En attente", style = txt(13f, FontWeight.SemiBold, if (!done && answered) Theme.ok else Theme.muted))
+    }
+}
+
+/** Trois boucliers, chacun de la couleur de son avertissement, puis toutes les informations. */
+@Composable
+private fun WarningsSheet(warnings: List<Json>, onDismiss: () -> Unit, onContest: (TeamNote) -> Unit) {
+    var picked by remember { mutableStateOf<Json?>(null) }
+    val shown = if (warnings.size == 1) warnings.first() else picked
+    val stopped = warnings.any { it.s("degree") == "critical" }
+    @Composable
+    fun shield(tint: Color?) = Box(Modifier.size(46.dp).clip(CircleShape).background(tint?.copy(alpha = 0.2f) ?: rgb(0x1F1F23)), contentAlignment = Alignment.Center) {
+        Icon(if (tint == null) Lucide.ShieldCheck else Lucide.ShieldAlert, null, tint = tint ?: rgb(0x55585F), modifier = Modifier.size(21.dp))
+    }
+    RpSheet(if (warnings.isEmpty()) "Aucun avertissement" else if (warnings.size > 1 && shown == null) "Avertissements" else "Avertissement", onDismiss) {
+        val order = warnings.reversed()
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (i in 0 until 3) shield(if (stopped) rgb(0xB91C1C) else order.getOrNull(i)?.let { warningTint(it) }) }
+        Text(if (stopped) "Compte suspendu" else "${minOf(3, warnings.size)} sur 3. À 3, le compte est suspendu.", style = txt(14f, color = Theme.muted))
+        if (shown != null) {
+            val tint = warningTint(shown); val ends = shown.s("expiresAt")
+            RpBox {
+                Column(Modifier.padding(vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(shown.s("reason"), style = txt(16f, FontWeight.Bold)); Text("Un signalement a été vérifié par notre équipe.", style = txt(14f, color = rgb(0xC9CCD4)))
+                }
+                RpLine(); DpRow("Reçu le", isoFormat(shown.s("receivedAt"), "d MMMM"))
+                RpLine(); DpRow("Gravité", shown.s("label"), tint)
+                RpLine(); DpRow(if (ends.isEmpty()) "Durée" else "Disparaît le", if (ends.isEmpty()) "Sans limite" else isoFormat(ends, "d MMMM"))
+            }
+            RpButton("Contester") { onContest(TeamNote("Contester un avertissement", "Contester", "Avertissement « ${shown.s("reason")} » (${shown.s("label")}) reçu le ${isoFormat(shown.s("receivedAt"), "d MMMM")}.", "Expliquez pourquoi…")) }
+            if (warnings.size > 1) RpButton("Tous les avertissements", icon = Lucide.ChevronLeft, white = false) { picked = null }
+        } else if (warnings.isNotEmpty()) RpBox {
+            warnings.forEachIndexed { i, w ->
+                if (i > 0) RpLine()
+                Row(Modifier.fillMaxWidth().clickable { picked = w }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    shield(warningTint(w))
+                    RpText(w.s("reason"), isoFormat(w.s("receivedAt"), "d MMM") + " · " + if (w.s("expiresAt").isEmpty()) "sans limite" else "jusqu’au " + isoFormat(w.s("expiresAt"), "d MMM"), Modifier.weight(1f))
+                    Text(w.s("label"), style = txt(14f, FontWeight.Bold, warningTint(w)))
+                    Icon(Lucide.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(17.dp))
+                }
+            }
         }
     }
 }

@@ -1,14 +1,52 @@
 import SwipeInboxItem from "@/components/driver/SwipeInboxItem";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { MessagesSquare, Plus, Send, ShieldCheck, ChevronRight } from "lucide-react";
+import { Car, ChevronLeft, ChevronRight, FileText, MapPin, MessagesSquare, Plus, Route as RouteIcon, Send, Shield, ShieldAlert, ShieldCheck, UserRound, Wallet } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import useDriverData from "@/hooks/useDriverData";
 import { apiFetch } from "@/lib/archive-fetch";
 import { useSession } from "@/lib/archive-auth";
 import Modal from "@/components/ui/Modal";
 import { Loading } from "@/components/ui/bits";
+import WriteTeam from "@/components/driver/WriteTeam";
+import "@/styles/rider-pages.css";
+import "@/styles/driver-pages.css";
 
+const TOPICS = [
+  ["Une course", "Course et prise en charge", RouteIcon], ["Un virement", "Portefeuille et virement", Wallet], ["Mes documents", "Documents professionnels", FileText],
+  ["Mon véhicule", "Véhicule et gamme", Car], ["Un passager", "Comportement d’un passager", UserRound], ["Autre chose", "Autre demande", Plus],
+];
+const iconFor = (subject) => /avertissement/i.test(subject) ? ShieldAlert : /oubli/i.test(subject) ? MapPin : TOPICS.find(([, value]) => value === subject)?.[2] || (/virement|paiement|portefeuille/i.test(subject) ? Wallet : /course|annulation/i.test(subject) ? RouteIcon : MessagesSquare);
+const stateOf = (entry) => entry.status === "resolved" ? ["Terminé", ""] : entry.messages?.at(-1)?.from === "admin" ? ["Répondu", "rp-ok"] : ["En attente", ""];
+const ORDER = ["mild", "medium", "severe", "critical"];
+const day = (iso, month = "long") => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month }).format(new Date(iso));
+
+/** Trois boucliers, chacun de la couleur de son avertissement, puis toutes les informations. */
+function Warnings({ open, warnings, onClose, onContest }) {
+  const [picked, setPicked] = useState(null);
+  useEffect(() => { if (open) setPicked(null); }, [open]);
+  const shown = warnings.length === 1 ? warnings[0] : picked;
+  const count = Math.min(3, warnings.length), stopped = warnings.some((item) => item.degree === "critical");
+  const slots = Array.from({ length: 3 }, (_, i) => stopped ? "#b91c1c" : [...warnings].reverse()[i]?.color);
+  return <Modal open={open} onClose={onClose} title={!warnings.length ? "Aucun avertissement" : warnings.length > 1 && !shown ? "Avertissements" : "Avertissement"} portal>
+    <div className="rp-modal wn">
+      <div className="wn-row">{slots.map((color, i) => <span key={i} style={color ? { color, background: `${color}33` } : undefined}>{color ? <ShieldAlert size={21} /> : <Shield size={21} />}</span>)}</div>
+      <p className="wn-count">{stopped ? "Compte suspendu" : `${count} sur 3. À 3, le compte est suspendu.`}</p>
+      {!shown && warnings.length > 1 && <div className="rp-box">{warnings.map((item) => <button type="button" key={item.id} className="rp-row" onClick={() => setPicked(item)}>
+        <span className="wn-dot" style={{ color: item.color, background: `${item.color}33` }}><ShieldAlert size={20} /></span>
+        <span className="rp-grow"><b>{item.reason}</b><small>{day(item.receivedAt, "short")} · {item.expiresAt ? `jusqu’au ${day(item.expiresAt, "short")}` : "sans limite"}</small></span>
+        <b style={{ color: item.color, fontSize: 14 }}>{item.label}</b><ChevronRight size={17} />
+      </button>)}</div>}
+      {shown && <>
+        <div className="rp-box wn-info"><b>{shown.reason}</b><p>Un signalement a été vérifié par notre équipe.</p>
+          <dl className="dp-list"><div><dt>Reçu le</dt><dd>{day(shown.receivedAt)}</dd></div><div><dt>Gravité</dt><dd style={{ color: shown.color }}>{shown.label}</dd></div><div><dt>{shown.expiresAt ? "Disparaît le" : "Durée"}</dt><dd>{shown.expiresAt ? day(shown.expiresAt) : "Sans limite"}</dd></div></dl>
+        </div>
+        <button type="button" className="rp-btn white" onClick={() => onContest(shown)}>Contester</button>
+        {warnings.length > 1 && <button type="button" className="rp-btn text" onClick={() => setPicked(null)}><ChevronLeft size={17} />Tous les avertissements</button>}
+      </>}
+    </div>
+  </Modal>;
+}
 
 function InboxPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -19,9 +57,6 @@ function InboxPage() {
   const [entries, setEntries] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [text, setText] = useState("");
-  const [subject, setSubject] = useState("");
-  const [subjectCategory, setSubjectCategory] = useState("");
-  const [compose, setCompose] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const [read, setRead] = useState({});
@@ -30,9 +65,10 @@ function InboxPage() {
   const { data: session } = useSession();
   const readKey = `strasdrive:inbox-read:${session?.user?.id || "account"}`;
   const { data, error, reload } = useDriverData(`/api/drivers/me/inbox?page=${page}`, 15000);
-  const { data: driverData } = useDriverData('/api/drivers/me', 15000);
-  const activeWarnings = driverData?.driver?.activeWarningsCount || 0;
-  const requestSubject = subjectCategory === "other" ? subject.trim() : subjectCategory;
+  const { data: warningData } = useDriverData("/api/drivers/me/warnings", 15000);
+  const warnings = warningData?.warnings || [];
+  const worst = [...warnings].sort((a, b) => ORDER.indexOf(b.degree) - ORDER.indexOf(a.degree))[0];
+  const [write, setWrite] = useState(null);
 
   useEffect(() => {
     try {
@@ -88,17 +124,13 @@ function InboxPage() {
   async function send(event) {
     event.preventDefault();
     if (!text.trim() || sending) return;
-    if (compose && !requestSubject) { setSendError("Choisissez un objet ou précisez votre demande dans Autre."); return; }
     setSending(true);
     setSendError("");
     try {
-      const path =
-        compose || selected?.kind === "support"
-          ? "/api/drivers/me/inbox/support"
-          : `/api/rides/${selected.targetId}/messages`;
+      const path = "/api/drivers/me/inbox/support";
       const response = await apiFetch(path, {
         method: "POST",
-        body: JSON.stringify({ text, ...(compose ? { subject: requestSubject } : { id: selected.targetId }) }),
+        body: JSON.stringify({ text, id: selected.targetId }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Envoi impossible");
@@ -120,7 +152,6 @@ function InboxPage() {
       }
       followTail.current = true;
       setText("");
-      setCompose(false);
       reload();
     } catch (e) {
       setSendError(e.message);
@@ -146,117 +177,30 @@ function InboxPage() {
   }
 
   return (
-    <div className="driver-tab-page inbox-page drv-cockpit-page">
-      {/* ── En-tête ── */}
-      <div className="driver-tab-title">
-        <div>
-          <h1>Inbox</h1>
-        </div>
-        <button
-          className="driver-icon-button"
-          onClick={() => {
-            setCompose(true);
-            setSelectedId(null);
-            setText("");
-            setSubject("");
-            setSubjectCategory("");
-            setSendError("");
-          }}
-          aria-label="Nouvelle demande d'assistance"
-        >
-          <Plus size={22} />
-        </button>
+    <main className="rp drv-rp">
+      <div className="rp-head"><h1>Inbox</h1>
+        <button type="button" className="rp-round" aria-label={warnings.length ? `${warnings.length} avertissement${warnings.length > 1 ? "s" : ""}` : "Aucun avertissement"} style={{ color: worst?.color || "#3fbf87" }} onClick={() => setWarningOpen(true)}>{worst ? <ShieldAlert size={21} /> : <ShieldCheck size={21} />}</button>
       </div>
-
-      <div className="drv-inbox-filters"><span className="drv-inbox-pill active">Administration</span></div>
-
-      {activeWarnings > 0 && <button type="button" className="driver-warning-summary" onClick={() => setWarningOpen(true)}>
-        <ShieldCheck size={20} /> <span><strong>{activeWarnings} avertissement{activeWarnings > 1 ? 's' : ''} actif{activeWarnings > 1 ? 's' : ''}</strong><small>Appuyez pour voir les informations</small></span><ChevronRight size={18} />
-      </button>}
-      <Modal open={warningOpen} onClose={() => setWarningOpen(false)} title="Vos avertissements" portal keyboardSafe sheetOnMobile={false}>
-        <p>Vous avez {activeWarnings} avertissement{activeWarnings > 1 ? 's' : ''} actif{activeWarnings > 1 ? 's' : ''}.</p>
-        <p className="mt-3">Un avertissement peut être attribué après vérification d’un signalement par l’administration. Les signalements très légers ne comptent pas comme avertissement.</p>
-        <p className="mt-3">Selon les faits, un avertissement peut compter pendant 14 jours, pendant 30 jours ou sans expiration automatique. Le nombre affiché comprend uniquement les avertissements actifs.</p>
-        <p className="mt-3">À trois avertissements actifs, votre compte chauffeur est suspendu définitivement. Des faits extrêmement graves peuvent entraîner une suspension immédiate après vérification par l’administration.</p>
-        <p className="mt-3">La suspension concerne votre activité chauffeur. Pour toute question ou si vous pensez qu’une erreur a été commise, contactez l’assistance.</p>
-        <button type="button" className="btn btn-secondary btn-full mt-4" onClick={() => setWarningOpen(false)}>Fermer</button>
-      </Modal>
-
-      {error && (
-        <p className="driver-notice" role="alert">
-          {error}
-          <button className="driver-chip" onClick={reload}>
-            Réessayer
-          </button>
-        </p>
-      )}
-
-      {!data && !entries.length && !error && <Loading label="Chargement des conversations…" />}
-
-      {data && !visible.length && activeWarnings === 0 && (
-        <div className="drv-inbox-empty">
-          <MessagesSquare size={36} />
-          <p>Aucun message dans cette section.</p>
-          <button
-            className="drv-action-pill"
-            onClick={() => {
-              setCompose(true);
-              setSelectedId(null);
-              setSubjectCategory(""); setSubject(""); setSendError("");
-            }}
-          >
-            Écrire à l'administration
-          </button>
-        </div>
-      )}
-
-      {/* ── Liste des cartes de conversations ── */}
-      <div className="drv-inbox-cards">
-        {visible.map((entry) => {
-          const isUnread = read[entry.id] !== entry.updatedAt;
-          const lastMsg = entry.messages?.at(-1);
-
-          return (
-            <SwipeInboxItem key={entry.id} label={entry.subject} onDelete={() => { setDeleteTarget(entry); setDeleteError(''); }}>
-            <button className={`drv-inbox-card ${isUnread ? "unread" : ""}`} onClick={() => open(entry)}>
-              <div className="drv-inbox-card-header">
-                <div className="drv-inbox-source">
-                  <span className="drv-badge-support"><ShieldCheck size={13} /> Administration</span>
-                  {isUnread && <span className="drv-unread-dot" aria-label="Non lu" />}
-                </div>
-                <time className="drv-inbox-time">
-                  {new Intl.DateTimeFormat("fr-FR", {
-                    timeZone: "Europe/Paris",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    day: "numeric",
-                    month: "short",
-                  }).format(new Date(entry.updatedAt))}
-                </time>
-              </div>
-
-              <div className="drv-inbox-card-body">
-                <strong>{entry.subject}</strong>
-                <p>{lastMsg?.text || "Nouvelle discussion ouverte"}</p>
-              </div>
-
-              <div className="drv-inbox-card-footer">
-                <span>
-                  {entry.messages?.length || 1} message{(entry.messages?.length || 1) > 1 ? "s" : ""}
-                </span>
-                <ChevronRight size={15} />
-              </div>
+      <h2 className="rp-title">De quoi s’agit-il ?</h2>
+      <div className="dp-tiles">{TOPICS.map(([title, value, Icon]) => <button type="button" key={title} onClick={() => setWrite({ subject: value, title })}><Icon size={21} aria-hidden="true" /><b>{title}</b></button>)}</div>
+      {error && <p className="rp-bad" role="alert">{error} <button type="button" className="rp-btn" onClick={reload}>Réessayer</button></p>}
+      {!data && !entries.length && !error && <Loading label="Chargement des échanges…" />}
+      {visible.length > 0 && <>
+        <h2 className="rp-title">Vos échanges</h2>
+        <div className="rp-box ib-list">{visible.map((entry) => {
+          const Icon = iconFor(entry.subject), last = entry.messages?.at(-1), [state, tone] = stateOf(entry), unread = read[entry.id] !== entry.updatedAt && last?.from === "admin";
+          return <SwipeInboxItem key={entry.id} label={entry.subject} onDelete={() => { setDeleteTarget(entry); setDeleteError(""); }}>
+            <button type="button" className={`rp-row${unread ? " unread" : ""}`} onClick={() => open(entry)}>
+              <span className="rp-ic"><Icon size={20} /></span>
+              <span className="rp-grow"><b>{entry.subject}</b><small>{last?.from === "driver" ? "Vous : " : ""}{last?.text || "Nouvel échange"}</small></span>
+              <small className={tone}>{state}</small>
             </button>
-            </SwipeInboxItem>
-          );
-        })}
-      </div>
-
-      {data?.hasMore && (
-        <button className="drv-load-more-btn" onClick={() => setPage((n) => n + 1)}>
-          Charger les échanges plus anciens
-        </button>
-      )}
+          </SwipeInboxItem>;
+        })}</div>
+      </>}
+      {data?.hasMore && <button type="button" className="rp-btn" onClick={() => setPage((n) => n + 1)}>Voir les échanges plus anciens</button>}
+      <Warnings open={warningOpen} warnings={warnings} onClose={() => setWarningOpen(false)} onContest={(item) => { setWarningOpen(false); setWrite({ subject: "Contester un avertissement", title: "Contester", intro: `Avertissement « ${item.reason} » (${item.label}) reçu le ${day(item.receivedAt)}.`, placeholder: "Expliquez pourquoi…" }); }} />
+      <WriteTeam {...(write || {})} onClose={() => setWrite(null)} onSent={reload} />
 
       <Modal open={Boolean(deleteTarget)} onClose={() => { if (!deleting) setDeleteTarget(null); }} title="Supprimer cette conversation ?" portal keyboardSafe sheetOnMobile={false} closable={!deleting}>
         <p>Êtes-vous sûr de vouloir retirer cette conversation de votre Inbox ?</p>
@@ -270,37 +214,24 @@ function InboxPage() {
 
       {/* ── Volet de conversation ── */}
       <Modal
-        open={Boolean(selected || compose)}
-        onClose={() => {
-          setSelectedId(null);
-          setCompose(false);
-        }}
-        title={compose ? "Nouvel échange avec l'administration" : selected?.subject}
+        open={Boolean(selected)}
+        onClose={() => setSelectedId(null)}
+        title={selected?.subject}
         maxWidth={620}
-        fullScreen={Boolean(selected) && !compose}
+        fullScreen
         portal
         keyboardSafe
       >
         <div
-          className={`inbox-conversation ${compose ? 'inbox-new-request' : 'admin-inbox-conversation'}`}
+          className="inbox-conversation admin-inbox-conversation"
         >
-          {compose && <div className="inbox-request-subject">
-            <label htmlFor="support-subject">Objet de la demande</label>
-            <select id="support-subject" className="input drv-input" value={subjectCategory} onChange={event => { setSubjectCategory(event.target.value); setSendError(''); }} required>
-              <option value="" disabled>Choisissez un objet</option>
-              {['Course et prise en charge','Annulation de course','Paiement d’une course','Portefeuille et virement','Documents professionnels','Véhicule et gamme','Comportement d’un passager','Objet oublié','Problème de GPS ou d’application','Compte et accès'].map(option => <option value={option} key={option}>{option}</option>)}
-              <option value="other">Autre</option>
-            </select>
-            {subjectCategory === 'other' && <input className="input drv-input" aria-label="Précisez l’objet" placeholder="Précisez l’objet de votre demande…" value={subject} onChange={event => setSubject(event.target.value)} maxLength={160} required />}
-          </div>}
-
-          {!compose && <div className="inbox-messages drv-chat-box" ref={historyRef} onScroll={event => { const list = event.currentTarget; followTail.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48; }} tabIndex={0} aria-label="Messages de la conversation">
+          <div className="inbox-messages drv-chat-box" ref={historyRef} onScroll={event => { const list = event.currentTarget; followTail.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48; }} tabIndex={0} aria-label="Messages de la conversation">
             {selected?.messages.map((message) => (
               <div key={message.id} className={`drv-chat-bubble ${message.from === "driver" ? "mine" : "theirs"}`}>
                 <div className="drv-chat-meta">
                   <span>
                     {message.from === "admin"
-                      ? "StrasDrive Régulation"
+                      ? "StrasDrive"
                       : message.from === "driver"
                         ? "Vous"
                         : "Passager"}
@@ -318,7 +249,7 @@ function InboxPage() {
                 <p>{message.text}</p>
               </div>
             ))}
-          </div>}
+          </div>
 
           {sendError && (
             <p role="alert" className="driver-notice">
@@ -326,9 +257,6 @@ function InboxPage() {
             </p>
           )}
 
-          {compose ||
-          selected?.kind === "support" ||
-          ["accepted", "arrived", "in_progress"].includes(selected?.status) ? (
             <form className="inbox-compose drv-chat-compose" onSubmit={send}>
               <textarea
                 className="input drv-textarea"
@@ -336,23 +264,18 @@ function InboxPage() {
                 placeholder="Écrivez votre message…"
                 rows={2}
                 required
-                maxLength={selected?.kind === "ride" ? 500 : 4000}
+                maxLength={4000}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
-              <button className="drv-cta-btn" aria-label={sending ? "Envoi en cours" : "Envoyer"} disabled={sending || !text.trim() || (compose && !requestSubject)}>
+              <button className="drv-cta-btn" aria-label={sending ? "Envoi en cours" : "Envoyer"} disabled={sending || !text.trim()}>
                 <Send size={16} />
                 <span>{sending ? "Envoi…" : "Envoyer"}</span>
               </button>
             </form>
-          ) : (
-            <p className="driver-muted text-center" style={{ fontSize: "13px", padding: "10px 0" }}>
-              Cette course est clôturée. L’historique des échanges reste sécurisé.
-            </p>
-          )}
         </div>
       </Modal>
-    </div>
+    </main>
   );
 }
 

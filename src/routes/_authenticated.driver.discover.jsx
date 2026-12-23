@@ -9,7 +9,24 @@ import { Loading } from "@/components/ui/bits";
 import useDriverData from "@/hooks/useDriverData";
 import { useSession } from "@/lib/archive-auth";
 import { clock, parisDay } from "@/lib/vtc-dates";
-import { transportNotes } from "@/lib/vtc-transport";
+import { flightProgress, stillShown, transportNotes } from "@/lib/vtc-transport";
+import "@/styles/driver-pages.css";
+
+/** L’avion glisse du départ jusqu’à sa place à l’ouverture, puis avance avec le temps. */
+function FlightLine({ item }) {
+  const { at, text } = flightProgress(item);
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(at || 0), 60);
+    return () => clearTimeout(timer);
+  }, [at]);
+  return (
+    <span className="fl-line">
+      <span className="fl-track" aria-hidden="true" style={{ "--at": shown }}>{at !== null && <><i /><Plane size={20} /></>}</span>
+      <small className={at === null ? "cancelled" : ""}>{text}</small>
+    </span>
+  );
+}
 
 function DiscoverPage() {
   const day = parisDay(); // Uniquement la journée actuelle en temps réel
@@ -52,7 +69,7 @@ function DiscoverPage() {
   }
 
   const selected = data?.items.find((item) => item.id === selectedId);
-  const items = (data?.items || []).filter((item) => item.kind === kind && item.direction === direction && item.status !== "completed" && Date.parse(item.actual || item.estimated || item.scheduled) > Date.now());
+  const items = (data?.items || []).filter((item) => item.kind === kind && item.direction === direction && stillShown(item));
 
   const formattedDay = new Intl.DateTimeFormat("fr-FR", {
     weekday: "long",
@@ -136,25 +153,27 @@ function DiscoverPage() {
 
       {/* ── Liste des événements en cartes cockpit ── */}
       <div className="discover-events">
-        {items.map((item) => item.kind === "train" ? (
+        {items.map((item) => (
           <article key={item.id} className="drv-train-card">
             <button type="button" className="drv-train-main" onClick={() => setSelectedId(item.id)}>
               <span className="drv-train-head">
-                <span className="drv-train-icon"><TrainFront size={20} aria-hidden="true" /></span>
-                <strong>{[item.carrier, item.number].filter(Boolean).join(" ")}</strong>
+                <span className="drv-train-icon">{item.kind === "flight" ? <Plane size={20} aria-hidden="true" /> : <TrainFront size={20} aria-hidden="true" />}</span>
+                <strong>{[item.carrier, item.kind === "flight" && item.carrier ? item.number.replace(/^[A-Z0-9]{2}\s*(?=\d)/, "") : item.number].filter(Boolean).join(" ")}</strong>
                 <em className={item.status === "cancelled" ? "cancelled" : item.status === "delayed" ? "delayed" : item.live && item.statusText !== "Prévu" ? "on-time" : ""}>{item.statusText}</em>
               </span>
-              <span className="drv-train-way">
-                {["from", "to"].map((end) => {
+              <span className={`drv-train-way${item.kind === "flight" ? " flight" : ""}`}>
+                {["from", ...(item.kind === "flight" ? ["plane"] : []), "to"].map((end) => {
+                  if (end === "plane") return <FlightLine key={end} item={item} />;
                   const here = (end === "from") === (item.direction === "departure"); // cette ligne est Strasbourg
                   const late = here && item.status !== "cancelled" && item.estimated && item.estimated !== item.scheduled;
-                  const platform = here ? item.platform : item.otherPlatform;
+                  const flight = item.kind === "flight";
+                  const platform = flight ? item.gate : here ? item.platform : item.otherPlatform;
                   return (
                     <span key={end} className="drv-train-end">
                       <i className={end} aria-hidden="true" />
                       <span className="drv-train-city"><small>{end === "from" ? "Départ" : "Arrivée"}</small><b>{here ? "Strasbourg" : item.city || "—"}</b></span>
                       {here && <span className="drv-train-time">{late && <s>{clock(item.scheduled)}</s>}<b className={late ? "late" : ""}>{clock(late ? item.estimated : item.scheduled)}</b></span>}
-                      <span className={`drv-train-voie${platform ? here ? " here" : "" : " none"}`}><small>Voie</small><b>{platform || "–"}</b></span>
+                      {(!flight || (here && platform)) && <span className={`drv-train-voie${platform ? here ? " here" : "" : " none"}`}><small>{flight ? "Porte" : "Voie"}</small><b>{platform || "–"}</b></span>}
                     </span>
                   );
                 })}
@@ -162,48 +181,6 @@ function DiscoverPage() {
               {Object.values(notes[item.id] || {}).map((note) => (
                 <span key={note} className="drv-traffic-note" role="status">{note}</span>
               ))}
-            </button>
-            <button
-              className={`drv-bookmark-btn ${saved.includes(item.id) ? "saved" : ""}`}
-              onClick={() => toggleSave(item.id)}
-              aria-label={saved.includes(item.id) ? "Retirer" : "Enregistrer"}
-            >
-              <Bookmark size={16} fill={saved.includes(item.id) ? "currentColor" : "none"} />
-            </button>
-          </article>
-        ) : (
-          <article key={item.id} className="drv-traffic-card">
-            <button className="drv-traffic-main" onClick={() => setSelectedId(item.id)}>
-              <div className="drv-traffic-icon-box">
-                {item.kind === "flight" ? <Plane size={22} /> : <TrainFront size={22} />}
-              </div>
-              <div className="drv-traffic-info">
-                <div className="drv-traffic-header-line">
-                  <span className="drv-traffic-time">
-                    {clock(item.scheduled)}
-                    {item.status !== "cancelled" && item.estimated && item.estimated !== item.scheduled ? (
-                      <span className="drv-traffic-delay"> → {clock(item.estimated)}</span>
-                    ) : null}
-                  </span>
-                  <span
-                    className={`transport-status ${item.status === "cancelled" ? "cancelled" : item.status === "delayed" ? "delayed" : item.live && item.statusText !== "Prévu" ? "on-time" : ""}`}
-                  >
-                    {item.statusText}
-                  </span>
-                </div>
-                <h3>
-                  {item.number} · {item.city || "Strasbourg"}
-                </h3>
-                <p className="drv-traffic-sub">
-                  {item.carrier} {item.platform ? `· Voie ${item.platform}` : ""}{" "}
-                  {item.terminal ? `· T${item.terminal}` : ""} {item.gate ? `· Porte ${item.gate}` : ""}
-                </p>
-                {Object.values(notes[item.id] || {}).map((note) => (
-                  <p key={note} className="drv-traffic-note" role="status">
-                    {note}
-                  </p>
-                ))}
-              </div>
             </button>
             <button
               className={`drv-bookmark-btn ${saved.includes(item.id) ? "saved" : ""}`}

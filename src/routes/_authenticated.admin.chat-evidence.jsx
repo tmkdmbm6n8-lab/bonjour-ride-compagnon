@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/archive-fetch";
 import ChatMedia from "@/components/ride/ChatMedia";
 import { useToast } from "@/components/ui/Toast";
 import AdminRideMap from "@/components/admin/AdminRideMap";
+import { WARNING_REASONS } from "@/lib/driver-warnings";
 
 function EvidencePage() {
   const toast = useToast();
@@ -16,6 +17,7 @@ function EvidencePage() {
   const [busy, setBusy] = useState(false);
   const [warningTarget, setWarningTarget] = useState("driver");
   const [warningText, setWarningText] = useState("");
+  const [warningReason, setWarningReason] = useState("");
   const [showWarningBox, setShowWarningBox] = useState(false);
 
   const load = useCallback(async () => {
@@ -324,6 +326,12 @@ function EvidencePage() {
               </div>
             )}
 
+            {/* Motif montré au chauffeur */}
+            <select className="input mb-3" aria-label="Motif montré au chauffeur" value={warningReason} onChange={(e) => setWarningReason(e.target.value)}>
+              <option value="">Motif montré au chauffeur…</option>
+              {WARNING_REASONS.map((reason) => <option key={reason} value={reason}>{reason}</option>)}
+            </select>
+
             {/* Sélecteur de degré */}
             <div className="flex gap-2 wrap mb-3">
               {[
@@ -349,8 +357,9 @@ function EvidencePage() {
                       d.id === "critical"
                         ? "Attention : un signalement extrêmement grave suspend immédiatement et définitivement le compte chauffeur. Confirmer ?"
                         : `Classer ce signalement comme « ${d.label} » ?`;
+                    if (d.id !== "very_mild" && !warningReason) { window.alert("Choisissez d’abord le motif : c’est lui que le chauffeur verra."); return; }
                     if (window.confirm(confirmMsg)) {
-                      handleAction("classify_report", { degree: d.id, warningText });
+                      handleAction("classify_report", { degree: d.id, reason: warningReason, warningText });
                     }
                   }}
                 >
