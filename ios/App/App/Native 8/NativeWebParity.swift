@@ -930,18 +930,65 @@ struct WriteTeam: View {
 /// Bulle « en train d'écrire » : trois points qui montent l'un après l'autre.
 struct TypingDots: View {
     var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 5) {
-                ForEach(0..<3, id: \.self) { i in
-                    let wave = max(0, sin(t * 5.2 - Double(i) * 0.75))
-                    Circle().fill(Color.white).frame(width: 7, height: 7).opacity(0.35 + 0.65 * wave).offset(y: -4 * wave)
-                }
+        DotsLayer().frame(width: 34, height: 18)
+            .accessibilityElement(children: .ignore).accessibilityLabel("L’assistant automatique écrit")
+    }
+}
+
+/// Animation confiée au système : elle ne redessine pas la conversation à chaque image, donc ne gêne pas son défilement.
+private struct DotsLayer: UIViewRepresentable {
+    func makeUIView(context: Context) -> DotsView { DotsView() }
+    func updateUIView(_ view: DotsView, context: Context) {}
+
+    final class DotsView: UIView {
+        private let dots = (0..<3).map { _ in CALayer() }
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            for dot in dots { dot.backgroundColor = UIColor.white.cgColor; dot.cornerRadius = 3.5; dot.opacity = 0.35; layer.addSublayer(dot) }
+        }
+        required init?(coder: NSCoder) { nil }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            for (i, dot) in dots.enumerated() { dot.frame = CGRect(x: 1.5 + CGFloat(i) * 12, y: bounds.midY - 3.5, width: 7, height: 7) }
+        }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            let start = layer.convertTime(CACurrentMediaTime(), from: nil)
+            for (i, dot) in dots.enumerated() {
+                let up = CAKeyframeAnimation(keyPath: "transform.translation.y"); up.values = [0, -4, 0, 0]
+                let light = CAKeyframeAnimation(keyPath: "opacity"); light.values = [0.35, 1, 0.35, 0.35]
+                let group = CAAnimationGroup()
+                for step in [up, light] { step.keyTimes = [0, 0.25, 0.5, 1]; step.duration = 1.2 }
+                group.animations = [up, light]; group.duration = 1.2; group.repeatCount = .infinity
+                group.beginTime = start + Double(i) * 0.16; group.isRemovedOnCompletion = false
+                dot.add(group, forKey: "dots")
             }
         }
-        .frame(width: 34, height: 18)
-        .accessibilityElement(children: .ignore).accessibilityLabel("L’assistant automatique écrit")
     }
+}
+
+/// Vide pour de bon le champ après l'envoi : à la fin d'une dictée, iOS y remet le texte que l'on vient d'envoyer.
+@MainActor
+func clearTyped(_ message: String) {
+    func focused(_ view: UIView) -> UIView? {
+        if view.isFirstResponder { return view }
+        for sub in view.subviews { if let found = focused(sub) { return found } }
+        return nil
+    }
+    func field() -> UIView? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.lazy.compactMap { focused($0) }.first
+    }
+    func wipe() {
+        guard let view = field() else { return }
+        func same(_ text: String?) -> Bool { (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == message }
+        if let input = view as? UITextField, same(input.text) { input.text = ""; input.sendActions(for: .editingChanged) }
+        if let input = view as? UITextView, same(input.text) { input.text = ""; input.delegate?.textViewDidChange?(input) }
+    }
+    // Quitter puis reprendre le champ termine la dictée ; le clavier reste en place.
+    if let view = field() { view.resignFirstResponder(); view.becomeFirstResponder() }
+    wipe()
+    for delay in [0.05, 0.3, 0.8, 1.6] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { wipe() } }
 }
 
 /// Un responsable suit déjà cette demande : l'assistant automatique n'écrira pas.
@@ -1262,7 +1309,8 @@ struct WebConversationView: View {
                             }
                             .onAppear { proxy.scrollTo("end", anchor: .bottom) }
                             .onChange(of: "\(messages.count)-\(pending)") { _ in
-                                DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) } }
+                                // Plusieurs fois : la hauteur change encore juste après l'ajout de la bulle et des trois points.
+                                for delay in [0.0, 0.12, 0.4] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { proxy.scrollTo("end", anchor: .bottom) } }
                             }
                         }
                     }
@@ -1322,6 +1370,7 @@ struct WebConversationView: View {
         guard !message.isEmpty, !sending else { return }
         // Le message s'affiche et le champ se vide tout de suite ; l'envoi continue derrière.
         sending = true; error = ""; pending = message; text = ""
+        clearTyped(message)
         var path = "/drivers/me/inbox/support"
         var body: JSON = ["text": message]
         if let open = shown { body["id"] = open.s("id") }

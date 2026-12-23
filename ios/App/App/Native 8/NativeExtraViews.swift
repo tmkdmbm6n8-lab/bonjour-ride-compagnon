@@ -2326,6 +2326,7 @@ struct HelpDeskView: View {
         if step == .thread { body["id"] = openId } else { body["subject"] = rideText.isEmpty ? subject : "\(subject) — \(rideText)" }
         // Le message s'affiche et le champ se vide tout de suite ; l'envoi continue derrière.
         sending = true; error = ""; pending = message; text = ""
+        clearTyped(message)
         let from = step, opened = openId
         Task {
             do {
