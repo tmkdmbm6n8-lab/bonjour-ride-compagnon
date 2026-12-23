@@ -977,7 +977,10 @@ func clearTyped(_ message: String) {
         return nil
     }
     func field() -> UIView? {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.lazy.compactMap { focused($0) }.first
+        for scene in UIApplication.shared.connectedScenes {
+            for window in (scene as? UIWindowScene)?.windows ?? [] { if let found = focused(window) { return found } }
+        }
+        return nil
     }
     func wipe() {
         guard let view = field() else { return }
@@ -988,7 +991,9 @@ func clearTyped(_ message: String) {
     // Quitter puis reprendre le champ termine la dictée ; le clavier reste en place.
     if let view = field() { view.resignFirstResponder(); view.becomeFirstResponder() }
     wipe()
-    for delay in [0.05, 0.3, 0.8, 1.6] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { wipe() } }
+    Task { @MainActor in
+        for wait in [50, 250, 500, 800] { try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000); wipe() }
+    }
 }
 
 /// Un responsable suit déjà cette demande : l'assistant automatique n'écrira pas.
@@ -1370,7 +1375,7 @@ struct WebConversationView: View {
         guard !message.isEmpty, !sending else { return }
         // Le message s'affiche et le champ se vide tout de suite ; l'envoi continue derrière.
         sending = true; error = ""; pending = message; text = ""
-        clearTyped(message)
+        Task { @MainActor in clearTyped(message) }
         var path = "/drivers/me/inbox/support"
         var body: JSON = ["text": message]
         if let open = shown { body["id"] = open.s("id") }
