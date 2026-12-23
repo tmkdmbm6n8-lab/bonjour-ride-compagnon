@@ -201,6 +201,15 @@ enum InstallKey {
 final class NativeAPI {
     static let shared = NativeAPI()
     static let base = "https://strasdrive.fr/api/public/native"
+    /// Connexion propre à l'API : ni cookie ni cache, pour ne jamais rester lié à une ancienne copie du serveur.
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }()
 
     private let lock = NSLock()
     private var tokens: Tokens? = TokenStore.load()
@@ -355,7 +364,7 @@ final class NativeAPI {
         var data = Data()
         var response: URLResponse = URLResponse()
         do {
-            (data, response) = try await URLSession.shared.data(for: req)
+            (data, response) = try await NativeAPI.session.data(for: req)
         } catch {
             // Écran fermé pendant la requête : ce n'est pas une panne de réseau.
             let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
@@ -367,6 +376,11 @@ final class NativeAPI {
             if let d = obj as? JSON { parsed = d } else if let arr = obj as? [Any] { parsed = ["items": arr] }
         }
         if status >= 200 && status < 300 { return parsed }
+        // Quelle copie du serveur a refusé : version, déploiement et centre Cloudflare.
+        if let http = response as? HTTPURLResponse {
+            let from = ["x-strasdrive-api", "x-deployment-id", "cf-ray"].map { http.value(forHTTPHeaderField: $0) ?? "absent" }.joined(separator: " | ")
+            AppLog.log("refus \(status) : \(method) \(path.split(separator: "?").first ?? "") [\(from)]")
+        }
         // Panne du serveur (et non un refus normal).
         if status >= 500, !path.hasPrefix("/app-logs") { AppLog.log("serveur \(status) : \(method) \(path.split(separator: "?").first ?? "")", level: "error") }
         throw NativeError(message: parsed.s("error", "Une erreur est survenue"), code: parsed.has("code") ? parsed.s("code") : nil)
