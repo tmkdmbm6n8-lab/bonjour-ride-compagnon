@@ -698,7 +698,7 @@ private struct VoyagerPanel: View {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .bold))
                         Text("Où allez-vous ?").font(.system(size: 16, weight: .bold))
-                    }.foregroundColor(.black).frame(maxWidth: .infinity, minHeight: 50).background(Capsule().fill(Color.white))
+                    }.foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 50).background(Capsule().fill(panelBg)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
                 }.buttonStyle(TapStyle())
             }
         }

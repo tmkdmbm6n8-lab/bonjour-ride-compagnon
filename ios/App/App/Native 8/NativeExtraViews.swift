@@ -1073,11 +1073,11 @@ enum NativePush {
                 guard let token = note.object as? String else { return }
                 lastToken = token
                 send(token)
-                if #available(iOS 16.2, *) { OfferIsland.shared.register() }
+                registerOfferIsland()
             }
         }
         if let token = lastToken { send(token) }
-        if #available(iOS 16.2, *) { OfferIsland.shared.register() }
+        registerOfferIsland()
     }
 
     private static func send(_ token: String) {
@@ -1132,6 +1132,12 @@ enum OfferLink {
         if url.path == "/accept", let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "ride" })?.value { accept(id) }
         return true
     }
+}
+
+/// Fait connaître ce téléphone au serveur pour les cartes de course.
+func registerOfferIsland() {
+    guard #available(iOS 16.2, *) else { return }
+    Task { @MainActor in OfferIsland.shared.register() }
 }
 
 /// Ferme la carte d'une course (réponse donnée, course partie).

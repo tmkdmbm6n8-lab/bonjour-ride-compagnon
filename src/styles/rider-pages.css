@@ -138,8 +138,8 @@
 .rp-big { color: #fff !important; margin: 2px 0; font-size: 40px; font-weight: 700; letter-spacing: -1.2px; line-height: 1.15; }
 
 /* Voyager */
-.voy-go { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; border: 0; border-radius: 99px; background: #fff; color: #000; font-size: 16px; font-weight: 700; cursor: pointer; }
-.voy-go.is-busy { border: 1px solid #2f2f33; background: #000; color: #fff; font-size: 15px; cursor: default; }
+.voy-go { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; border: 1px solid #2f2f33; border-radius: 99px; background: #000; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+.voy-go.is-busy { font-size: 15px; cursor: default; }
 .voy-panel { padding: 10px; border: 1px solid #2f2f33; border-radius: 24px; background: #000; color: #fff; }
 .voy-trip { display: flex; align-items: flex-start; gap: 4px; }
 .voy-trip .rp-route { flex: 1; min-width: 0; padding: 0 0 0 10px; border: 0; background: none; }

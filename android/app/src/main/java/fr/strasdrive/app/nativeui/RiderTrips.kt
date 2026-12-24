@@ -69,8 +69,8 @@ fun VoyagerPanel(
     if (busy) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(Theme.bg).border(1.dp, frameLine, CircleShape), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
         Spinner(Color.White, 18.dp); Text("Calcul de votre trajet…", style = txt(15f, FontWeight.SemiBold))
     }
-    else if (!opened) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(Color.White).clickable { problem = ""; onOpen(true) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-        Icon(Lucide.Search, null, tint = Color.Black, modifier = Modifier.size(19.dp)); Text("Où allez-vous ?", style = txt(16f, FontWeight.Bold, Color.Black))
+    else if (!opened) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(Theme.bg).border(1.dp, frameLine, CircleShape).clickable { problem = ""; onOpen(true) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+        Icon(Lucide.Search, null, tint = Color.White, modifier = Modifier.size(19.dp)); Text("Où allez-vous ?", style = txt(16f, FontWeight.Bold))
     }
     else Column(Modifier.fillMaxWidth().clip(block).background(Theme.bg).border(1.dp, frameLine, block).blockTouches().padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (setting.isEmpty()) RpRoute(b.pickup, b.dropoff, { if (it != null) onPickup(it) else b.pickup = null }, { if (it != null) onGo(it) else b.dropoff = null },
