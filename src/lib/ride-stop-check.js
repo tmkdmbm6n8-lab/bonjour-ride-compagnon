@@ -7,19 +7,34 @@ export const STOP_RADIUS_METERS = 60;
 /** Arrêt normal près de l'arrivée prévue (dépose, stationnement). */
 export const STOP_ARRIVAL_METERS = 300;
 const RETRY_MS = 60000;
+/** Un seul point loin de là est un saut du GPS : la voiture est repartie après trois positions de suite, sur 10 secondes au moins. */
+const LEAVE_FIXES = 3, LEAVE_MS = 10000;
+/** Un départ commencé puis plus rien : c'était un saut du GPS. */
+const LEAVE_FORGET_MS = 60000;
 
 const meters = (a, b) => haversineDistance(a.lat, a.lng, b.lat, b.lng) * 1000;
 const point = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
 
-/** Point d'arrêt gardé avec la position du chauffeur : le même tant qu'il n'a pas bougé, un nouveau sinon. */
+/** Point d'arrêt gardé avec la position du chauffeur : le même tant qu'il n'a pas vraiment bougé, un nouveau sinon. */
 export function nextStill(previous, fix, rideId, now = Date.now()) {
-  if (previous?.ride === rideId && point(previous) && Number.isFinite(previous.since) && meters(previous, fix) <= STOP_RADIUS_METERS) return previous;
+  if (previous?.ride === rideId && point(previous) && Number.isFinite(previous.since)) {
+    const { away, ...same } = previous;
+    if (meters(previous, fix) <= STOP_RADIUS_METERS) return same;
+    const leaving = away && now - away.last < LEAVE_FORGET_MS ? { ...away, count: away.count + 1, last: now } : { count: 1, first: now, last: now };
+    if (leaving.count < LEAVE_FIXES || now - leaving.first < LEAVE_MS) return { ...same, away: leaving };
+  }
   return { ride: rideId, lat: fix.lat, lng: fix.lng, since: now };
 }
 
 /** Faut-il relire la course maintenant ? (une seule question par arrêt, un essai par minute) */
 export function stopDue(still, now = Date.now()) {
+  if (still.away && now - still.away.last < LEAVE_FORGET_MS) return false; // elle est peut-être en train de repartir
   return !still.asked && now - still.since >= STOP_MS && now - (still.tried || 0) >= RETRY_MS;
+}
+
+/** La question de cet arrêt a déjà été posée. */
+export function askedFor(check, still) {
+  return Boolean(check && Number.isFinite(still?.since) && check.since === new Date(still.since).toISOString());
 }
 
 /** Décision finale avec la course sous les yeux. */

@@ -11,9 +11,14 @@ export const Route = createFileRoute('/api/public/jobs/live-activity-expiry')({
 
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
         // Réservations et trajets récurrents : même rendez-vous d'une minute.
-        const { runReservations, refreshDestinationOffers } = await import('@/lib/vtc.server');
+        const { runReservations, refreshDestinationOffers, serverBusy } = await import('@/lib/vtc.server');
         await runReservations(supabaseAdmin).catch((error: unknown) => console.error('Réservations', error));
         await refreshDestinationOffers(supabaseAdmin).catch((error: unknown) => console.error('Recherches en cours', error));
+        // Voiture arrêtée pendant une course : vérifié ici aussi, un téléphone immobile n'envoie presque rien. Serveur chargé : au prochain tour.
+        if (!serverBusy()) {
+          const { checkStops } = await import('@/lib/ride-stop-check.server');
+          await checkStops(supabaseAdmin).catch((error: unknown) => console.error('Arrêts prolongés', error));
+        }
         const { endRideOfferLiveActivities } = await import('@/lib/vtc-push.server');
         const { data: activities, error } = await supabaseAdmin
           .from('live_activity_update_tokens')

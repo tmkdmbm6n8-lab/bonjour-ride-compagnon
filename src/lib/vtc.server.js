@@ -1,4 +1,4 @@
-import { nextStill, stopDue, visibleStopCheck } from "./ride-stop-check";
+import { nextStill, STOP_MS, stopDue, visibleStopCheck } from "./ride-stop-check";
 import { paymentEnvironment, paymentConfiguration, changePaymentEnvironment, withPaymentLease } from "./payment-mode.server";
 import {
   cancellationPolicy,
@@ -322,7 +322,7 @@ async function serialize(db, r, actor, raw = false, memo = null) {
 
   const out = {
     ...r,
-    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined, stopCheck: visibleStopCheck(r, actor), endCheck: r.fare.endCheck && r.rider_id === actor ? { meters: r.fare.endCheck.meters } : undefined } : r.fare,
+    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined, stopCheck: visibleStopCheck(r, actor), stopChecks: undefined, endCheck: r.fare.endCheck && r.rider_id === actor ? { meters: r.fare.endCheck.meters } : undefined } : r.fare,
     pickup: pickupClean,
     dropoff: dropoffClean,
     rating: cleanRating,
@@ -1975,7 +1975,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       patch: {
         is_online: body.online,
         // Le téléphone peut donner ici un endroit gardé en mémoire : la première position reçue ensuite la remplace.
-        location: body.online ? { ...body.location, observedAt: new Date().toISOString(), unconfirmed: true } : null,
+        // Course en cours : le compteur d'arrêt continue, repasser en ligne ne le remet pas à zéro.
+        location: body.online
+          ? { ...body.location, observedAt: new Date().toISOString(), unconfirmed: true, ...(current.length && d.location?.still ? { still: d.location.still } : {}) }
+          : null,
         updated_at: new Date().toISOString(),
       },
     });
@@ -2088,7 +2091,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         const { askAboutStop } = await import("./ride-stop-check.server");
         if (await askAboutStop(admin, moving.id, still).catch((error) => console.error("Arrêt prolongé", error?.message || error))) still.asked = true;
       }
-      if (before?.asked && before.ride === moving.id && still.since !== before.since) {
+      if (before?.ride === moving.id && still.since !== before.since && (before.asked || Date.now() - before.since >= STOP_MS)) {
         const { endStop } = await import("./ride-stop-check.server");
         await endStop(admin, moving.id).catch((error) => console.error("Fin d’arrêt", error?.message || error));
       }
