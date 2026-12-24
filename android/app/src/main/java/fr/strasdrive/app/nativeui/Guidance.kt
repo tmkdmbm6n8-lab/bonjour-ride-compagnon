@@ -350,13 +350,13 @@ class NavEngine(private val context: Context) {
 
     private fun drawRoute() {
         val style = map?.mapboxMap?.style ?: return
-        try { RouteInk.install(style, line); RouteInk.progress(style, shownTraveled, routeMeters) } catch (_: Exception) { }
+        try { RouteInk.install(style, line); RouteInk.progress(style, shownTraveled) } catch (_: Exception) { }
     }
 
     private val progressObserver = RouteProgressObserver { progress: RouteProgress ->
         routeMeters = max(1.0, (progress.distanceTraveled + progress.distanceRemaining).toDouble())
         traveled = progress.distanceTraveled / routeMeters
-        if (!ownCamera || shownTraveled > traveled + 0.02) { shownTraveled = traveled; map?.mapboxMap?.style?.let { RouteInk.progress(it, shownTraveled, routeMeters) } }
+        if (!ownCamera || shownTraveled > traveled + 0.02) { shownTraveled = traveled; map?.mapboxMap?.style?.let { RouteInk.progress(it, shownTraveled) } }
         val m = model ?: return@RouteProgressObserver
         m.remainingSeconds = max(0.0, progress.durationRemaining)
         m.remainingMeters = max(0.0, progress.distanceRemaining.toDouble())
@@ -569,7 +569,7 @@ class NavEngine(private val context: Context) {
         // La ligne raccourcit en continu derrière le curseur, entre deux positions GPS.
         val estimated = min(0.99, traveled + if (speed > 0.8) speed * min(1.2, (now - lastFixAt) / 1e9) / routeMeters else 0.0)
         shownTraveled = max(shownTraveled, shownTraveled + (estimated - shownTraveled) * (1 - exp(-dt / 0.12)))
-        if (now - lastPaint > 100_000_000L) { lastPaint = now; map.mapboxMap.style?.let { RouteInk.progress(it, shownTraveled, routeMeters) } }
+        if (now - lastPaint > 100_000_000L) { lastPaint = now; map.mapboxMap.style?.let { RouteInk.progress(it, shownTraveled) } }
     }
 
     fun stop() {

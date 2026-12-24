@@ -132,7 +132,7 @@ object RouteInk {
         return (1..5).any { i -> val p = new[(new.size - 1) * i / 5]; ahead(old, p).size == old.size && meters(old.first(), p) > 40 }
     }
 
-    // MARK: Carte du guidage : une seule couche, dégradée et raccourcie derrière la voiture
+    // MARK: Carte du guidage : une seule couche, blanche et raccourcie derrière la voiture
 
     private const val SOURCE = "sd-route"
     private fun json(text: String): Value = Value.fromJson(text).value ?: Value.nullValue()
@@ -149,19 +149,18 @@ object RouteInk {
             style.addStyleLayer(json("{\"id\":\"$id\",\"type\":\"line\",\"source\":\"$SOURCE\",\"layout\":{\"line-join\":\"round\",\"line-cap\":\"round\"},\"paint\":{\"line-width\":[\"interpolate\",[\"exponential\",1.5],[\"zoom\"],$width],$paint}}"), position)
         }
         layer("sd-route-edge", 4.0, "\"line-opacity\":0.55,\"line-gradient\":[\"interpolate\",[\"linear\"],[\"line-progress\"],0,\"#000000\",1,\"#000000\"]")
-        layer("sd-route-line", 0.0, "\"line-opacity\":1,\"line-gradient\":[\"interpolate\",[\"linear\"],[\"line-progress\"],0,\"#ffffff\",0.45,\"#d5d7dc\",1,\"#6c6f78\"]")
+        layer("sd-route-line", 0.0, "\"line-opacity\":1,\"line-gradient\":[\"interpolate\",[\"linear\"],[\"line-progress\"],0,\"#ffffff\",1,\"#ffffff\"]")
     }
 
     /** `done` : part du trajet déjà parcourue ; elle devient transparente. */
-    fun progress(style: Style, done: Double, totalMeters: Double) {
+    fun progress(style: Style, done: Double) {
         if (!style.styleLayerExists("sd-route-line")) return
         val at = done.coerceIn(0.0, 0.99)
-        val far = min(1.0, at + max(0.01, min(1.0, 1500 / max(1.0, totalMeters))))
-        fun gradient(near: String, middle: String, end: String): Value {
+        fun gradient(color: String): Value {
             val gone = if (at > 0.0005) "0,\"rgba(0,0,0,0)\",${at - 0.0001},\"rgba(0,0,0,0)\"," else ""
-            return json("[\"interpolate\",[\"linear\"],[\"line-progress\"],$gone$at,\"$near\",${at + (far - at) * 0.45},\"$middle\",$far,\"$end\"]")
+            return json("[\"interpolate\",[\"linear\"],[\"line-progress\"],$gone$at,\"$color\",1,\"$color\"]")
         }
-        style.setStyleLayerProperty("sd-route-line", "line-gradient", gradient("#ffffff", "#d5d7dc", "#6c6f78"))
-        style.setStyleLayerProperty("sd-route-edge", "line-gradient", gradient("#000000", "#000000", "#000000"))
+        style.setStyleLayerProperty("sd-route-line", "line-gradient", gradient("#ffffff"))
+        style.setStyleLayerProperty("sd-route-edge", "line-gradient", gradient("#000000"))
     }
 }

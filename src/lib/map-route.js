@@ -4,6 +4,9 @@ const drawing = new WeakSet();
 const WIDTH = ['interpolate', ['exponential', 1.5], ['zoom'], 10, 1.5, 13, 2.5, 15, 4, 16, 6, 17, 9, 18, 14, 19, 22, 20, 32, 22, 60];
 /** Nette près de la voiture, douce au loin. */
 const GRADIENT = ['interpolate', ['linear'], ['line-progress'], 0, '#ffffff', 0.45, '#d5d7dc', 1, '#6c6f78'];
+const plain = new WeakSet();
+/** Page de course du chauffeur : ligne blanche partout, sans dégradé, comme dans le guidage de l'app. */
+export const plainRoute = (map) => plain.add(map);
 const layers = [
   { id: 'route-line', paint: { 'line-color': '#ffffff', 'line-gradient': GRADIENT, 'line-width': WIDTH, 'line-opacity': 1, 'line-opacity-transition': { duration: 350, delay: 0 } } },
 ];
@@ -90,7 +93,8 @@ export function drawRoute(map, geometry) {
     }
     for (const layer of layers) {
       if (map.getLayer(layer.id)) continue;
-      map.addLayer({ ...layer, type: 'line', source: 'route',
+      const { 'line-gradient': gradient, ...paint } = layer.paint;
+      map.addLayer({ ...layer, paint: plain.has(map) ? paint : { ...paint, 'line-gradient': gradient }, type: 'line', source: 'route',
         layout: { 'line-join': 'round', 'line-cap': 'round' } });
     }
     return true;

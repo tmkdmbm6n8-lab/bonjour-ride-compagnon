@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { projectRoute, predictPosition } from "@/lib/navigation-progress";
-import { drawRoute, fadeRoute, glideLeft, glidePath, roundRoute, routeChanged } from "@/lib/map-route";
+import { drawRoute, fadeRoute, glideLeft, glidePath, plainRoute, roundRoute, routeChanged } from "@/lib/map-route";
 
 const { Map: MLMap, Marker, LngLatBounds } = mapboxgl;
 const MAPBOX_PUBLIC_TOKEN =
@@ -66,6 +66,7 @@ export default function MapView({
   const routeGeometry = useMemo(() => roundRoute(rawRoute), [rawRoute]);
   const routeRef = useRef(routeGeometry);
   routeRef.current = routeGeometry;
+  const lineRef = useRef(null); // guidage : la ligne raccourcie affichée en ce moment
   const navFixRef = useRef(userPosition);
   navFixRef.current = valid(followPosition) ? followPosition : userPosition;
   const carRef = useRef(null);
@@ -114,7 +115,7 @@ export default function MapView({
     map.on("rotate", markUserMove);
     map.on("pitch", markUserMove);
 
-    const applyRoute = () => drawRoute(map, routeRef.current);
+    const applyRoute = () => drawRoute(map, lineRef.current || routeRef.current);
     map.on("load", applyRoute);
     map.on("style.load", applyRoute);
     const click = (e) => onClickRef.current?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
@@ -125,6 +126,7 @@ export default function MapView({
     requestAnimationFrame(() => map.resize());
 
     mapRef.current = map;
+    if (navigationMode) plainRoute(map);
 
     return () => {
       if (viewCacheKey) savedViews.set(viewCacheKey, { center: map.getCenter().toArray(), zoom: map.getZoom() });
@@ -360,7 +362,8 @@ export default function MapView({
         lastDraw = time;
         // Ligne redessinée seulement si la voiture a bougé : sans arrêt, un téléphone lent n'avait jamais le temps de l'afficher.
         const moved = !drawn || drawn.route !== route || drawn.onRoute !== Boolean(onRoute) || Math.hypot((pos.lng - drawn.lng) * 74000, (pos.lat - drawn.lat) * 110540) > 0.5;
-        if (moved && drawRoute(map, onRoute ? [[pos.lng, pos.lat], ...route.slice(snap.index + 1)] : route))
+        if (moved) lineRef.current = onRoute ? [[pos.lng, pos.lat], ...route.slice(snap.index + 1)] : route;
+        if (moved && drawRoute(map, lineRef.current))
           drawn = { lng: pos.lng, lat: pos.lat, route, onRoute: Boolean(onRoute) };
         if (Date.now() >= zoomAnimUntilRef.current && Date.now() - lastUserMoveRef.current >= 6000)
           // Accueil : la carte avance et tourne avec la voiture, la route vers le haut et le curseur sous le milieu.

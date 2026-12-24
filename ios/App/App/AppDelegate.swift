@@ -849,12 +849,11 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             }
             guard id.contains("route"), !id.contains("case"), !id.contains("casing"),
                   !id.contains("alt"), !id.contains("restricted") else { continue }
-            // Nette près de la voiture, douce au loin ; la partie déjà parcourue devient transparente.
+            // Blanche partout ; la partie déjà parcourue devient transparente.
             let traveled = max(0, min(0.99, shownFraction))
-            let far = min(1, traveled + max(0.01, min(1, 1500 / max(1, routeMeters))))
             var gradient: [Any] = ["interpolate", ["linear"], ["line-progress"]]
             if traveled > 0.0005 { gradient += [0, "rgba(255,255,255,0)", traveled - 0.0001, "rgba(255,255,255,0)"] as [Any] }
-            gradient += [traveled, "#ffffff", traveled + (far - traveled) * 0.45, "#d5d7dc", far, "#6c6f78"] as [Any]
+            gradient += [traveled, "#ffffff", 1, "#ffffff"] as [Any]
             try? map.setLayerProperty(for: info.id, property: "line-gradient", value: gradient)
             try? map.setLayerProperty(for: info.id, property: "line-color", value: "#ffffff")
         }
