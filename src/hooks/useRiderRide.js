@@ -90,6 +90,11 @@ export default function useRiderRide({ onEvent } = {}) {
     return () => clearInterval(interval);
   }, [ride?.id, ride?.status]);
 
+  // Le relais suit la course affichée, même s'il ne l'a pas encore lue lui-même.
+  useEffect(() => {
+    if (socket && ride?.id) socket.emit("ride:follow", { id: ride.id, status: ride.status, messages: ride.messages });
+  }, [socket, ride?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Socket wiring ──
   useEffect(() => {
     if (!socket) return undefined;
@@ -122,6 +127,14 @@ export default function useRiderRide({ onEvent } = {}) {
         setRide(null);
         setOffersSent(0);
         notify("no-drivers", data);
+      },
+      // Annulée ailleurs (l'app, un autre appareil) : la page se libère aussi.
+      "ride:cancelled": (data) => {
+        if (rideRef.current && data?.rideId && rideRef.current.id !== data.rideId) return;
+        setRide(null);
+        setOffersSent(0);
+        setDriverPosition(null);
+        notify("cancelled", data);
       },
       "ride:driver-arrived": () => {
         setRide((r) => (r ? { ...r, status: "arrived" } : r));

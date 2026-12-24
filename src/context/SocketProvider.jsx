@@ -38,6 +38,12 @@ export function SocketProvider({ children }) {
       emit: (event, data) => {
         if (event === "driver:location")
           apiFetch("/api/drivers/location", { method: "POST", body: JSON.stringify(data) });
+        // La page affiche une course que ce relais n'a pas encore lue (réservée à l'instant) :
+        // sans cela, sa fin passerait inaperçue et « Recherche en cours » resterait affiché.
+        if (event === "ride:follow" && view !== "driver" && data?.id && previous?.id !== data.id) {
+          previous = data;
+          stopRefresh.wake();
+        }
       },
     };
     setSocket(instance);
@@ -110,6 +116,11 @@ export function SocketProvider({ children }) {
         } else if (previous) {
           const detail = await apiFetch(`/api/rides/${previous.id}`, { signal });
           const j = await detail.json();
+          // Lecture partie avant la réservation, ou réponse manquée : la course reste suivie et se relit vite.
+          if (view !== "driver" && !["completed", "no_drivers", "cancelled"].includes(j.ride?.status)) {
+            nextAt = new Date(Date.now() + 2000).toISOString();
+            return;
+          }
           if (j.ride?.status === "completed")
             fire("ride:completed", { fare: j.ride.fare, payment: j.ride.payment });
           else if (j.ride?.status === "no_drivers") fire("ride:no-drivers", {});

@@ -143,6 +143,7 @@ function RiderDashboard() {
         completed: "completed",
       }[type];
       if (sound) playSound(sound);
+      if (type === "cancelled" || type === "no-drivers") setCancelOpen(false);
       if (type === "accepted") toast("Chauffeur trouvé — il est en route !", "success");
       if (type === "arrived") toast("Votre chauffeur est arrivé", "success", 5000);
       if (type === "started") toast("Course démarrée — bon trajet", "info");

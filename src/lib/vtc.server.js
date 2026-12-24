@@ -2534,6 +2534,9 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       if (!participant) throw new Error("Course inaccessible");
       return cancellationPolicy(admin, r, uid);
     }
+    // Le client annule une recherche déjà finie : rien à annuler, son écran doit juste se libérer.
+    if (action === "cancel" && r.rider_id === uid && ["cancelled", "no_drivers"].includes(r.status))
+      return { ride: await serialize(admin, r, uid) };
     if (action === "cancel_no_show" && noShowTooEarly(r))
       throw new Error("Le client a réservé pour plus tard : attendez 7 minutes après l’heure prévue.");
     if (
