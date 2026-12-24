@@ -49,8 +49,12 @@ final class DriverModel: ObservableObject {
     private var savedObserver: NSObjectProtocol?
 
     private var endObserver: NSObjectProtocol?
+    /// Accueil chauffeur en service : un seul à la fois, même après une reconnexion ou un changement de mode.
+    private static weak var running: DriverModel?
 
     func start() {
+        if let old = DriverModel.running, old !== self { old.stop() }
+        DriverModel.running = self
         loop?.cancel()
         if endObserver == nil {
             // Fin de course signalée par le guidage : l'accueil oublie la course tout de suite et se met à jour.
@@ -76,6 +80,8 @@ final class DriverModel: ObservableObject {
             var tick = 0
             var profileAt = Date.distantPast
             while !Task.isCancelled {
+                // Compte déconnecté : plus rien à demander au serveur, ni position à suivre.
+                guard NativeAPI.shared.hasSession else { signedOut(); return }
                 await refreshRide()
                 // Course en cours : le chargement reste affiché jusqu'à la carte du guidage, sans passer par l'accueil.
                 if tick == 0 {
@@ -106,6 +112,15 @@ final class DriverModel: ObservableObject {
     func stop() {
         loop?.cancel()
         NativeLocation.shared.onFix = nil
+    }
+
+    private func signedOut() {
+        stopRing?(); stopRing = nil
+        offer = nil; ride = nil; nextRide = nil
+        clearReservation()
+        online = false
+        updateTracking()
+        stop()
     }
 
     private func refreshProfile() async {
