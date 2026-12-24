@@ -787,7 +787,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         syncSoundIcon()
         if let web = bridge?.webView {
             NavPassThrough.soundView = mine
-            NavPassThrough.soundFrame = mine.convert(mine.bounds, to: web).insetBy(dx: -4, dy: -4)
+            // Guidage natif : le bouton visible est en haut à droite, l'ancienne place reste de la carte.
+            NavPassThrough.soundFrame = StrasDriveNavigationPlugin.nativeControlled ? .zero : mine.convert(mine.bounds, to: web).insetBy(dx: -4, dy: -4)
         }
     }
 
@@ -920,7 +921,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         }
     }
 
-    /// Carte et curseur aux couleurs du site : itinéraire blanc, curseur doré.
+    /// Carte et curseur aux couleurs du site : itinéraire blanc, flèche blanche dans un rond noir.
     @MainActor private func styleMap() {
         guard embedded, !styledMap, let map = navigationController?.navigationMapView else { return }
         styledMap = true
@@ -948,19 +949,16 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         if map.ornaments.options.attributionButton.margins != away { map.ornaments.options.attributionButton.margins = away }
     }
 
-    /// Flèche dorée du chauffeur (même dessin pour le curseur fixe et pour le curseur du SDK).
+    /// Flèche blanche dans un rond noir (même dessin pour le curseur fixe et pour le curseur du SDK).
     private func makeArrowImage() -> UIImage {
-        let gold = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
-        return UIGraphicsImageRenderer(size: CGSize(width: 36, height: 36)).image { _ in
+        UIGraphicsImageRenderer(size: CGSize(width: 48, height: 48)).image { _ in
+            let disc = UIBezierPath(ovalIn: CGRect(x: 2.5, y: 2.5, width: 43, height: 43))
+            UIColor.black.setFill(); disc.fill()
+            UIColor.white.setStroke(); disc.lineWidth = 2.6; disc.stroke()
             let path = UIBezierPath()
-            path.move(to: CGPoint(x: 18, y: 3))
-            path.addLine(to: CGPoint(x: 31, y: 32))
-            path.addLine(to: CGPoint(x: 18, y: 24))
-            path.addLine(to: CGPoint(x: 5, y: 32))
-            path.close()
-            gold.setFill(); path.fill()
-            UIColor(red: 8 / 255, green: 9 / 255, blue: 12 / 255, alpha: 1).setStroke()
-            path.lineWidth = 2.5; path.lineJoinStyle = .round; path.stroke()
+            path.move(to: CGPoint(x: 24, y: 12)); path.addLine(to: CGPoint(x: 33.4, y: 32.9))
+            path.addLine(to: CGPoint(x: 24, y: 27.1)); path.addLine(to: CGPoint(x: 14.6, y: 32.9)); path.close()
+            UIColor.white.setFill(); path.fill()
         }
     }
 
@@ -1203,7 +1201,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             fixedArrow = view
         }
         if let nav = navigationController?.view, let arrow = fixedArrow, arrow.superview !== nav {
-            arrow.frame = CGRect(x: 0, y: 0, width: 36, height: 36)
+            arrow.frame = CGRect(x: 0, y: 0, width: 48, height: 48)
             nav.addSubview(arrow)
         }
         let link = CADisplayLink(target: self, selector: #selector(driveCamera(_:)))
@@ -1402,7 +1400,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 controller.view.frame = self.embeddedFrame(in: presenter)
                 self.trimFloatingButtons()
                 self.applyCamera()
-                if self.slotRect != .zero { holes.append(self.slotRect.insetBy(dx: -4, dy: -4)) }
+                if self.slotRect != .zero, !StrasDriveNavigationPlugin.nativeControlled { holes.append(self.slotRect.insetBy(dx: -4, dy: -4)) }
                 self.applyPassThrough(interactive: interactive, holes: holes)
             }
             done()

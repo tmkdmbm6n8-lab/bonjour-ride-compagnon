@@ -157,19 +157,19 @@ func frenchInstruction(_ text: String) -> String {
     return t.contains("will") || t.contains("arriverez") ? "Arrivée à destination" : "Vous êtes arrivé"
 }
 
-/// Limitation de vitesse : languette noire collée au bord gauche, rouge quand on roule trop vite.
+/// Limitation de vitesse : languette noire collée au bord gauche ; l'écriture passe au rouge des panneaux quand on roule trop vite.
 private struct SpeedLimitTab: View {
     let limit: Int
     let tooFast: Bool
     var body: some View {
-        let shape = RightRounded(radius: 24)
+        let shape = RightRounded(radius: 26), red = GuidanceOverlayView.rgb(0xE8112D)
         VStack(spacing: -1) {
-            Text("\(limit)").font(.system(size: 23, weight: .heavy)).foregroundColor(.white).monospacedDigit()
-            Text("km/h").font(.system(size: 10.5, weight: .semibold)).foregroundColor(tooFast ? .white : GuidanceOverlayView.rgb(0xA4A9B4))
+            Text("\(limit)").font(.system(size: 24, weight: .heavy)).foregroundColor(tooFast ? red : .white).monospacedDigit()
+            Text("km/h").font(.system(size: 12, weight: .bold)).foregroundColor(tooFast ? red : GuidanceOverlayView.rgb(0xA4A9B4))
         }
-        .padding(.leading, 9).padding(.trailing, 13).frame(minWidth: 58, minHeight: 48)
-        .background(shape.fill(tooFast ? GuidanceOverlayView.rgb(0xFF5C5C) : Color.black))
-        .overlay(shape.stroke(tooFast ? Color.clear : GuidanceOverlayView.rgb(0x2F2F33), lineWidth: 1.5))
+        .padding(.leading, 9).padding(.trailing, 14).frame(minWidth: 62, minHeight: 52)
+        .background(shape.fill(Color.black))
+        .overlay(shape.stroke(GuidanceOverlayView.rgb(0x2F2F33), lineWidth: 1.5))
         .offset(x: -1.5)
         .animation(.easeInOut(duration: 0.25), value: tooFast)
         .accessibilityElement(children: .ignore).accessibilityLabel("Limitation \(limit) kilomètres heure\(tooFast ? ", vous roulez trop vite" : "")")
@@ -242,22 +242,8 @@ struct GuidanceOverlayView: View {
     var body: some View {
         VStack(spacing: 0) {
             banner.reportsOverlayRect()
-            if model.speedLimit > 0 {
-                HStack { SpeedLimitTab(limit: model.speedLimit, tooFast: model.tooFast); Spacer(minLength: 0) }.padding(.top, 36).allowsHitTesting(false)
-            }
-            Spacer(minLength: 0)
-            // Boutons son + recentrer dessinés ici, juste au-dessus du volet : ils montent et descendent avec lui,
-            // exactement en même temps (le bouton du son du module de navigation est masqué et piloté par celui-ci).
-            HStack {
-                Button { waybillOpen = true } label: {
-                    Image(systemName: "doc.text").font(.system(size: roundSize * 0.4, weight: .semibold)).foregroundColor(.black)
-                        .frame(width: roundSize, height: roundSize).background(Color.white).clipShape(Circle())
-                }
-                .accessibilityLabel("Feuille de route")
-                .reportsOverlayRect()
-                Spacer()
-            }
-            .padding(.leading, 12).padding(.bottom, 10)
+            // Son et recentrer : en haut à droite, sous le bandeau. Ils ne bougent plus avec le volet
+            // (le bouton du son du module de navigation est masqué et piloté par celui-ci).
             HStack {
                 Button(action: toggleSound) {
                     Group {
@@ -275,9 +261,8 @@ struct GuidanceOverlayView: View {
                 }
                 .accessibilityLabel("Son du guidage")
                 .reportsOverlayRect()
-                Spacer()
             }
-            .padding(.leading, 12).padding(.bottom, 10)
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 12).padding(.top, 14)
             HStack {
                 Button(action: { model.userMoved = false; recenter() }) {
                     Image(systemName: "scope").font(.system(size: roundSize * 0.42, weight: .semibold)).foregroundColor(.white)
@@ -287,7 +272,13 @@ struct GuidanceOverlayView: View {
                 }
                 .accessibilityLabel("Recentrer la carte")
                 .reportsOverlayRect()
-                Spacer()
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 12).padding(.top, 10)
+            Spacer(minLength: 0)
+            // Juste au-dessus du volet : la limitation à gauche, l'application GPS à droite.
+            HStack(alignment: .bottom) {
+                if model.speedLimit > 0 { SpeedLimitTab(limit: model.speedLimit, tooFast: model.tooFast).allowsHitTesting(false) }
+                Spacer(minLength: 0)
                 // L'application GPS choisie dans Préférences, de l'acceptation à la fin de la course.
                 if let app = NavApp(rawValue: navApp) {
                     Button { app.open(target) { missingApp = app.title } } label: { NavAppIcon(app: app) }
@@ -299,7 +290,7 @@ struct GuidanceOverlayView: View {
                         } message: { Text("Vérifiez que l’application est installée sur ce téléphone, ou choisissez-en une autre dans Préférences de course.") }
                 }
             }
-            .padding(.leading, 12).padding(.bottom, 6)
+            .padding(.bottom, 8)
             sheet.reportsOverlayRect()
                 .background(GeometryReader { g in
                     Color.clear.preference(key: SheetTopKey.self, value: g.frame(in: .global).minY)
@@ -462,6 +453,18 @@ struct GuidanceOverlayView: View {
         return f.string(from: now.addingTimeInterval(s))
     }
 
+    /// Carré à droite des adresses, dans le volet ouvert.
+    private func sideTile(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 20, weight: .semibold))
+                Text(title).font(.system(size: 11, weight: .bold)).multilineTextAlignment(.center)
+            }
+            .foregroundColor(plain).frame(width: 76).frame(minHeight: 58).padding(.vertical, 5)
+            .background(surface).clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(line, lineWidth: 1))
+        }
+    }
+
     private var sheet: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
@@ -492,7 +495,7 @@ struct GuidanceOverlayView: View {
                 .accessibilityLabel(detailsOpen ? "Masquer les détails" : "Afficher les détails")
             }
 
-            // Adresses cachées : elles n'apparaissent qu'en ouvrant le volet (flèche), avec le bouton Sécurité.
+            // Adresses cachées : elles n'apparaissent qu'en ouvrant le volet (flèche), avec la feuille de route et Sécurité.
             if detailsOpen {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -502,17 +505,10 @@ struct GuidanceOverlayView: View {
                                     value: model.ride.o("dropoff").s("address", "Non renseignée"))
                     }
                     Spacer(minLength: 0)
-                    Button { safetyOpen = true } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "checkmark.shield").font(.system(size: 24, weight: .semibold))
-                            Text("Sécurité").font(.system(size: 11, weight: .bold))
-                        }
-                        .foregroundColor(plain)
-                        .frame(width: 70).frame(maxHeight: .infinity).padding(.vertical, 10)
-                        .background(surface).clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(line, lineWidth: 1))
+                    VStack(spacing: 8) {
+                        sideTile("doc.text", "Feuille\nde route") { waybillOpen = true }.accessibilityLabel("Feuille de route")
+                        sideTile("checkmark.shield", "Sécurité") { safetyOpen = true }.accessibilityLabel("Sécurité et assistance")
                     }
-                    .accessibilityLabel("Sécurité et assistance")
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)

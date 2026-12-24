@@ -93,12 +93,12 @@ object MapImages {
         if (stroke > 0) { style = Paint.Style.STROKE; strokeWidth = stroke; strokeJoin = Paint.Join.ROUND }
     }
 
-    /** Flèche dorée (chauffeur en ligne, guidage). */
+    /** Flèche blanche dans un rond noir (chauffeur en ligne, guidage). */
     val arrow: Bitmap by lazy {
-        bitmap(36) { c, _ ->
-            val p = Path().apply { moveTo(18f, 3f); lineTo(31f, 32f); lineTo(18f, 24f); lineTo(5f, 32f); close() }
-            c.drawPath(p, paint(GOLD_ARGB))
-            c.drawPath(p, paint(0xFF08090C.toInt(), 2.5f))
+        bitmap(48) { c, _ ->
+            c.drawCircle(24f, 24f, 21.5f, paint(0xFF000000.toInt()))
+            c.drawCircle(24f, 24f, 21.5f, paint(PIN_WHITE, 2.6f))
+            c.drawPath(Path().apply { moveTo(24f, 12f); lineTo(33.4f, 32.9f); lineTo(24f, 27.1f); lineTo(14.6f, 32.9f); close() }, paint(PIN_WHITE))
         }
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -681,30 +682,28 @@ fun GuidanceScreen(model: GuidanceModel) {
                 newMapView(ctx, here?.latitude ?: STRASBOURG_LAT, here?.longitude ?: STRASBOURG_LNG, 17.0).also { engine.setupMap(it) }
             },
         )
-        // Flèche dorée fixe à l'écran pendant que la caméra suit.
+        // Flèche blanche dans son rond noir, fixe à l'écran pendant que la caméra suit.
         if (engine.ownCamera && engine.focusY > 0f) {
-            val px = with(density) { 36.dp.roundToPx() }
+            val px = with(density) { 48.dp.roundToPx() }
             Image(
                 MapImages.arrow.asImageBitmap(), null,
-                modifier = Modifier.size(36.dp).align(Alignment.TopCenter).offset { IntOffset(0, (engine.focusY - px / 2f).roundToInt()) },
+                modifier = Modifier.size(48.dp).align(Alignment.TopCenter).offset { IntOffset(0, (engine.focusY - px / 2f).roundToInt()) },
             )
         }
         Column(Modifier.fillMaxSize()) {
             GuidanceBanner(model, Modifier.onGloballyPositioned { engine.bannerBottom = it.positionInRoot().y + it.size.height }, onChat = { showChat = true }, onProfile = { profileOpen = true })
-            if (model.speedLimit > 0) SpeedLimitTab(model.speedLimit, model.tooFast)
-            Spacer(Modifier.weight(1f))
-            // Boutons son + recentrer juste au-dessus du volet : ils montent et descendent avec lui.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.padding(start = 12.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(49.dp).clip(CircleShape).background(Color.White).clickable { waybillOpen = true }, contentAlignment = Alignment.Center) {
-                    Icon(Lucide.FileText, "Feuille de route", tint = Color.Black, modifier = Modifier.size(22.dp))
-                }
+            // Son et recentrer : en haut à droite, sous le bandeau. Ils ne bougent plus avec le volet.
+            Column(Modifier.align(Alignment.End).padding(end = 12.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 RoundNavButton(if (model.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "Son du guidage") {
                     model.muted = !model.muted
                     Prefs.setBool("sd-native-guidance-muted", model.muted)
                 }
                 RoundNavButton(Icons.Filled.GpsFixed, "Recentrer la carte", highlight = model.userMoved) { engine.recenter() }
             }
+            Spacer(Modifier.weight(1f))
+            // Juste au-dessus du volet : la limitation à gauche, l'application GPS à droite.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            if (model.speedLimit > 0) SpeedLimitTab(model.speedLimit, model.tooFast)
             Spacer(Modifier.weight(1f))
             // L'application GPS choisie dans Préférences, de l'acceptation à la fin de la course.
             NavApp.chosen?.let { app ->
@@ -718,6 +717,7 @@ fun GuidanceScreen(model: GuidanceModel) {
                 Modifier.onGloballyPositioned { engine.sheetTop = it.positionInRoot().y },
                 toggleDetails = { detailsOpen = !detailsOpen },
                 onSafety = { safetyOpen = true },
+                onWaybill = { waybillOpen = true },
                 onNoShow = { confirmNoShow = true },
                 onMain = {
                     when (model.status) {
@@ -764,18 +764,19 @@ fun frenchInstruction(text: String): String {
     }
 }
 
-/** Limitation de vitesse : languette noire collée au bord gauche, rouge quand on roule trop vite. */
+/** Limitation de vitesse : languette noire collée au bord gauche ; l'écriture passe au rouge des panneaux quand on roule trop vite. */
 @Composable
 private fun SpeedLimitTab(limit: Int, tooFast: Boolean) {
-    val shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
-    val color by androidx.compose.animation.animateColorAsState(if (tooFast) rgb(0xFF5C5C) else Color.Black, label = "limitation")
+    val shape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
+    val number by androidx.compose.animation.animateColorAsState(if (tooFast) rgb(0xE8112D) else Color.White, label = "limitation")
+    val unit by androidx.compose.animation.animateColorAsState(if (tooFast) rgb(0xE8112D) else rgb(0xA4A9B4), label = "unité")
     Column(
-        Modifier.padding(top = 36.dp).offset(x = (-2).dp).clip(shape).background(color).border(1.5.dp, if (tooFast) color else rgb(0x2F2F33), shape)
-            .widthIn(min = 58.dp).height(48.dp).padding(start = 9.dp, end = 13.dp),
+        Modifier.padding(bottom = 8.dp).offset(x = (-2).dp).clip(shape).background(Color.Black).border(1.5.dp, rgb(0x2F2F33), shape)
+            .widthIn(min = 62.dp).height(52.dp).padding(start = 9.dp, end = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Text("$limit", style = txt(23f, FontWeight.Black, Color.White).copy(lineHeight = 24.sp))
-        Text("km/h", style = txt(10.5f, FontWeight.SemiBold, if (tooFast) Color.White else rgb(0xA4A9B4)).copy(lineHeight = 12.sp))
+        Text("$limit", style = txt(24f, FontWeight.Black, number).copy(lineHeight = 25.sp))
+        Text("km/h", style = txt(12f, FontWeight.Bold, unit).copy(lineHeight = 13.sp))
     }
 }
 
@@ -828,11 +829,21 @@ private fun GuidanceBanner(model: GuidanceModel, modifier: Modifier, onChat: () 
     }
 }
 
+/** Carré à droite des adresses, dans le volet ouvert. */
+@Composable
+private fun SideTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, onClick: () -> Unit) = Column(
+    Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).background(surface).border(1.dp, lineColor, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 7.dp),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+) {
+    Icon(icon, null, tint = plain, modifier = Modifier.size(21.dp))
+    Text(title, style = txt(11f, FontWeight.Bold, plain).copy(lineHeight = 13.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}
+
 /** Volet du bas (comme sur le site). */
 @Composable
 private fun GuidanceSheet(
     model: GuidanceModel, now: Long, detailsOpen: Boolean, modifier: Modifier,
-    toggleDetails: () -> Unit, onSafety: () -> Unit, onNoShow: () -> Unit, onMain: () -> Unit, onCancel: () -> Unit,
+    toggleDetails: () -> Unit, onSafety: () -> Unit, onWaybill: () -> Unit, onNoShow: () -> Unit, onMain: () -> Unit, onCancel: () -> Unit,
 ) {
     val cash = model.ride.o("payment").s("method") == "cash"
     Column(
@@ -856,20 +867,16 @@ private fun GuidanceSheet(
                 Icon(if (detailsOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, "Détails", tint = plain)
             }
         }
-        // Adresses cachées : elles n'apparaissent qu'en ouvrant le volet (flèche), avec le bouton Sécurité.
+        // Adresses cachées : elles n'apparaissent qu'en ouvrant le volet (flèche), avec la feuille de route et Sécurité.
         if (detailsOpen) {
             Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AddressDetail(Icons.Filled.Circle, payGreen, "Prise en charge", model.ride.o("pickup").s("address", "Non renseignée"), 10)
                     AddressDetail(Icons.Filled.Flag, cancelRed, "Dépôt", model.ride.o("dropoff").s("address", "Non renseignée"), 14)
                 }
-                Column(
-                    Modifier.width(70.dp).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(surface).border(1.dp, lineColor, RoundedCornerShape(16.dp))
-                        .clickable(onClick = onSafety).padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                ) {
-                    Icon(Icons.Outlined.VerifiedUser, "Sécurité et assistance", tint = plain, modifier = Modifier.size(24.dp))
-                    Text("Sécurité", style = txt(11f, FontWeight.Bold, plain))
+                Column(Modifier.width(76.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SideTile(Lucide.FileText, "Feuille\nde route", onWaybill)
+                    SideTile(Icons.Outlined.VerifiedUser, "Sécurité", onSafety)
                 }
             }
         }

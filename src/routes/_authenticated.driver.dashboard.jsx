@@ -600,15 +600,6 @@ function DriverDashboard() {
           return (
             <>
               <button
-                data-hole
-                type="button"
-                aria-label="Feuille de route"
-                onClick={() => setWaybillOpen(true)}
-                style={{ ...base, color: "#000", background: "#fff", border: 0, top: y - (slot ? 2 : 1) * (w + 11) }}
-              >
-                <FileText size={21} />
-              </button>
-              <button
                 ref={recenterRef}
                 data-hole
                 type="button"
@@ -626,11 +617,6 @@ function DriverDashboard() {
         })()}
 
       <div className="drv-ride-dock" ref={dockRef}>
-        {!nativeNav && (
-          <button type="button" className="drv-waybill-button" aria-label="Feuille de route" onClick={() => setWaybillOpen(true)}>
-            <FileText size={21} />
-          </button>
-        )}
         {navApp && (
           <button data-hole type="button" className="drv-nav-app" aria-label={`Ouvrir le trajet dans ${NAV_APPS[navApp]}`} onClick={() => openNavigation(navApp, target)}>
             <NavAppIcon app={navApp} />
@@ -674,10 +660,16 @@ function DriverDashboard() {
 
           {detailsOpen && (
             <div className="drv-sheet-details">
-              <p className="drv-sheet-address">Destination : {ride.dropoff?.address}</p>
-              <div className="flex gap-2 items-center">
-                {!navApp && !nativeNav && <ExternalNavigationButton destination={target} />}
-                <RideSafety ride={ride} />
+              <div className="drv-detail-row">
+                <div className="drv-detail-addresses">
+                  <p><small>Prise en charge</small>{ride.pickup?.address}</p>
+                  <p><small>Dépôt</small>{ride.dropoff?.address}</p>
+                  {!navApp && !nativeNav && <ExternalNavigationButton destination={target} />}
+                </div>
+                <div className="drv-detail-tiles">
+                  <button type="button" className="drv-detail-tile" onClick={() => setWaybillOpen(true)}><FileText size={21} />Feuille de route</button>
+                  <RideSafety ride={ride} label="Sécurité" className="drv-detail-tile" />
+                </div>
               </div>
             </div>
           )}

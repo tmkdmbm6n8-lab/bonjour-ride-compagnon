@@ -151,17 +151,16 @@ struct MapPane: UIViewRepresentable {
         map.location.options.puckType = .puck2D(Puck2DConfiguration(topImage: image, bearingImage: online ? image : nil, scale: .constant(1.0)))
     }
 
-    private static let goldUI = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
-
-    /// Flèche dorée (chauffeur en ligne).
+    /// Flèche blanche dans un rond noir (chauffeur en ligne), la même que dans le guidage.
     private static func arrowImage() -> UIImage {
-        UIGraphicsImageRenderer(size: CGSize(width: 36, height: 36)).image { _ in
+        UIGraphicsImageRenderer(size: CGSize(width: 48, height: 48)).image { _ in
+            let disc = UIBezierPath(ovalIn: CGRect(x: 2.5, y: 2.5, width: 43, height: 43))
+            UIColor.black.setFill(); disc.fill()
+            UIColor.white.setStroke(); disc.lineWidth = 2.6; disc.stroke()
             let path = UIBezierPath()
-            path.move(to: CGPoint(x: 18, y: 3)); path.addLine(to: CGPoint(x: 31, y: 32))
-            path.addLine(to: CGPoint(x: 18, y: 24)); path.addLine(to: CGPoint(x: 5, y: 32)); path.close()
-            goldUI.setFill(); path.fill()
-            UIColor(red: 8 / 255, green: 9 / 255, blue: 12 / 255, alpha: 1).setStroke()
-            path.lineWidth = 2.5; path.lineJoinStyle = .round; path.stroke()
+            path.move(to: CGPoint(x: 24, y: 12)); path.addLine(to: CGPoint(x: 33.4, y: 32.9))
+            path.addLine(to: CGPoint(x: 24, y: 27.1)); path.addLine(to: CGPoint(x: 14.6, y: 32.9)); path.close()
+            UIColor.white.setFill(); path.fill()
         }
     }
 
