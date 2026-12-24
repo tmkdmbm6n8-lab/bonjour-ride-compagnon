@@ -28,6 +28,18 @@ export function directionsUrl(a, b, token, { steps = false } = {}) {
   return u.toString();
 }
 
+/** Voies au carrefour de la manœuvre, de gauche à droite : { ways, on, go }. Rien s'il n'y a pas de choix à faire. */
+function roadLanes(list) {
+  if (!Array.isArray(list) || list.length < 2) return {};
+  const marked = list.some((l) => l.active);
+  const lanes = list.map((l) => ({
+    ways: l.indications?.length && l.indications[0] !== "none" ? l.indications : ["straight"],
+    on: Boolean(marked ? l.active : l.valid),
+    ...(l.valid_indication ? { go: l.valid_indication } : {}),
+  }));
+  return lanes.some((l) => l.on) ? { lanes } : {};
+}
+
 /** Limitations du trajet, seulement là où elles changent : [[premier segment, km/h ou 0 si inconnue], …]. */
 function speedLimits(list) {
   const out = [];
@@ -55,6 +67,7 @@ export function routeFromMapbox(json) {
       type: s.maneuver.type,
       ...(s.name ? { name: s.name } : {}),
       ...(s.maneuver.exit ? { exit: s.maneuver.exit } : {}),
+      ...roadLanes(s.intersections?.[0]?.lanes),
     }));
   const limits = steps.length ? speedLimits((r.legs || []).flatMap((leg) => leg.annotation?.maxspeed || [])) : [];
   return {

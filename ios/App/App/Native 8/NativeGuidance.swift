@@ -40,6 +40,8 @@ final class GuidanceModel: ObservableObject {
     /// Limitation de vitesse de la route (0 : inconnue ou sans limite) et vitesse actuelle, en km/h.
     @Published var speedLimit = 0
     @Published var tooFast = false
+    /// Voies du prochain carrefour, de gauche à droite (vide : inconnues ou encore loin).
+    @Published var lanes: [RoadLane] = []
     var onStatusChange: ((String) -> Void)?
     var onEnd: (() -> Void)?
     private var loop: Task<Void, Never>?
@@ -106,6 +108,8 @@ final class GuidanceModel: ObservableObject {
         speedLimit = Int(((data["limit"] as? NSNumber)?.doubleValue ?? 0).rounded())
         // 3 km/h de marge : la vitesse du GPS varie un peu.
         tooFast = speedLimit > 0 && ((data["speed"] as? NSNumber)?.doubleValue ?? 0) > Double(speedLimit) + 3
+        let next = RoadLane.list(data["lanes"] as? [[String: Any]] ?? [])
+        if next != lanes { withAnimation(.easeOut(duration: 0.25)) { lanes = next } }
     }
 
     func apply(banner data: [String: Any]) {
@@ -173,6 +177,99 @@ private struct SpeedLimitTab: View {
         .offset(x: -1.5)
         .animation(.easeInOut(duration: 0.25), value: tooFast)
         .accessibilityElement(children: .ignore).accessibilityLabel("Limitation \(limit) kilomètres heure\(tooFast ? ", vous roulez trop vite" : "")")
+    }
+}
+
+/// Une voie de la chaussée : les directions permises, et celle à suivre si c'est une bonne voie.
+struct RoadLane: Equatable {
+    let ways: [String]
+    let on: Bool
+    let go: String
+
+    static func list(_ raw: [[String: Any]]) -> [RoadLane] {
+        let all = raw.map { d -> RoadLane in
+            let ways = d["ways"] as? [String] ?? []
+            return RoadLane(ways: ways.isEmpty ? ["straight"] : ways, on: d["on"] as? Bool ?? false, go: d["go"] as? String ?? "")
+        }
+        // Une seule voie, ou aucune conseillée : rien à choisir.
+        return all.count > 1 && all.contains(where: { $0.on }) ? all : []
+    }
+}
+
+/// Flèche d'une voie, dessinée dans une case de 24 × 30.
+private struct LaneArrow: Shape {
+    let way: String
+    /// Voie à plusieurs directions : le virage part plus bas et plus loin, pour ne pas toucher la flèche tout droit.
+    var shared = false
+
+    func path(in rect: CGRect) -> Path {
+        let left = way.contains("left")
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + (left ? 24 - x : x) * rect.width / 24, y: rect.minY + y * rect.height / 30)
+        }
+        var path = Path()
+        func head(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) { path.move(to: a); path.addLine(to: b); path.addLine(to: c) }
+        switch way {
+        case "right" where shared, "left" where shared:
+            path.move(to: p(12, 28)); path.addLine(to: p(12, 24)); path.addQuadCurve(to: p(17, 19), control: p(12, 19)); path.addLine(to: p(24, 19))
+            head(p(20, 14), p(25, 19), p(20, 24))
+        case "slight right" where shared, "slight left" where shared:
+            path.move(to: p(12, 28)); path.addLine(to: p(12, 24)); path.addQuadCurve(to: p(14, 20), control: p(12, 22)); path.addLine(to: p(22, 12.5))
+            head(p(16, 12), p(23, 12), p(23, 19))
+        case "right", "left":
+            path.move(to: p(12, 28)); path.addLine(to: p(12, 17)); path.addQuadCurve(to: p(17, 12), control: p(12, 12)); path.addLine(to: p(21, 12))
+            head(p(16.5, 6.5), p(22, 12), p(16.5, 17.5))
+        case "slight right", "slight left":
+            path.move(to: p(12, 28)); path.addLine(to: p(12, 18)); path.addQuadCurve(to: p(14, 13), control: p(12, 15)); path.addLine(to: p(20, 7))
+            head(p(13, 6), p(21, 6), p(21, 14))
+        case "sharp right", "sharp left":
+            path.move(to: p(12, 28)); path.addLine(to: p(12, 11)); path.addQuadCurve(to: p(15, 10), control: p(12, 7)); path.addLine(to: p(20.5, 16))
+            head(p(21, 9), p(21, 16.5), p(13.5, 16.5))
+        case "uturn":
+            path.move(to: p(17, 28)); path.addLine(to: p(17, 11)); path.addCurve(to: p(7, 11), control1: p(17, 4.5), control2: p(7, 4.5)); path.addLine(to: p(7, 18))
+            head(p(2, 13.5), p(7, 18.5), p(12, 13.5))
+        default:
+            path.move(to: p(12, 28)); path.addLine(to: p(12, 4.5))
+            head(p(6, 10), p(12, 4), p(18, 10))
+        }
+        return path
+    }
+}
+
+/// Voies à prendre : en blanc, la bonne direction ; en gris, les autres.
+private struct LaneRow: View {
+    let lanes: [RoadLane]
+
+    var body: some View {
+        HStack(spacing: lanes.count > 5 ? 12 : 26) {
+            ForEach(Array(lanes.enumerated()), id: \.offset) { _, lane in
+                let go = !lane.on ? "" : lane.go.isEmpty ? (lane.ways.first ?? "") : lane.go
+                ZStack {
+                    ForEach(lane.ways.filter { $0 != go }, id: \.self) { arrow($0, on: false, shared: lane.ways.count > 1) }
+                    if !go.isEmpty { arrow(go, on: true, shared: lane.ways.count > 1) }
+                }
+                // Une flèche seule est recentrée dans sa case.
+                .offset(x: shift(lane))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
+    private func shift(_ lane: RoadLane) -> CGFloat {
+        guard lane.ways.count == 1, let way = lane.ways.first else { return 0 }
+        if way.contains("right") { return -5 }
+        return way.contains("left") ? 5 : 0
+    }
+
+    private func arrow(_ way: String, on: Bool, shared: Bool) -> some View {
+        LaneArrow(way: way, shared: shared).stroke(on ? Color.white : GuidanceOverlayView.rgb(0x5C5F66), style: StrokeStyle(lineWidth: on ? 4.2 : 3.6, lineCap: .butt, lineJoin: .miter))
+            .frame(width: 29, height: 36)
+    }
+
+    private var label: String {
+        "Voies à prendre, en partant de la gauche : " + lanes.indices.filter { lanes[$0].on }.map { String($0 + 1) }.joined(separator: ", ") + " sur \(lanes.count)"
     }
 }
 
@@ -343,6 +440,20 @@ struct GuidanceOverlayView: View {
     private var initial: String { String(riderName.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased() }
 
     private var banner: some View {
+        VStack(spacing: 0) {
+            instructionRow
+            if !model.lanes.isEmpty {
+                Rectangle().fill(GuidanceOverlayView.rgb(0x26262A)).frame(height: 1).padding(.vertical, 12)
+                LaneRow(lanes: model.lanes)
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, topInset + 10).padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+        .background(sheetBg)
+        .clipShape(BottomRounded(radius: 26))
+    }
+
+    private var instructionRow: some View {
         HStack(spacing: 12) {
             if let img = model.arrow {
                 Image(uiImage: img).resizable().scaledToFit().frame(width: 40, height: 40)
@@ -365,10 +476,6 @@ struct GuidanceOverlayView: View {
             Button { profileOpen = true } label: { avatar(size: 46) }
                 .accessibilityLabel("Informations du passager")
         }
-        .padding(.horizontal, 16).padding(.top, topInset + 10).padding(.bottom, 14)
-        .frame(maxWidth: .infinity)
-        .background(sheetBg)
-        .clipShape(BottomRounded(radius: 26))
     }
 
     /// Photo de profil du passager (ou son initiale), cerclée de doré.

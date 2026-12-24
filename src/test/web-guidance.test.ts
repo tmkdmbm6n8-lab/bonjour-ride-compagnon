@@ -37,4 +37,13 @@ describe("guidage du site", () => {
     expect(r.limits).toEqual([[0, 50], [2, 0], [3, 30]]);
     expect(r.steps[0]).toEqual({ instruction: "Tournez", modifier: "left", location: line[1], type: "turn", name: "Rue A" });
   });
+  it("donne les voies à l'approche, seulement s'il y a un choix", () => {
+    const build = (lanes) => routeFromMapbox({ code: "Ok", routes: [{ distance: 1, duration: 2, geometry: { coordinates: line }, legs: [{ steps: [{ maneuver: { type: "turn", modifier: "right", instruction: "Tournez", location: line[2] }, intersections: [{ lanes }] }] }] }] });
+    const r = build([{ valid: false, active: false, indications: ["straight"] }, { valid: true, active: true, valid_indication: "right", indications: ["straight", "right"] }]);
+    expect(r.steps[0].lanes).toEqual([{ ways: ["straight"], on: false }, { ways: ["straight", "right"], on: true, go: "right" }]);
+    const p = prepareRoute(r);
+    expect(guidanceAt(p, locate(p, { lat: 48.58, lng: 7.7068 })).next.lanes).toEqual([]);
+    expect(guidanceAt(p, locate(p, { lat: 48.58, lng: 7.71 })).next.lanes).toHaveLength(2);
+    expect(build([{ valid: true, active: true, indications: ["left"] }]).steps[0].lanes).toBeUndefined();
+  });
 });

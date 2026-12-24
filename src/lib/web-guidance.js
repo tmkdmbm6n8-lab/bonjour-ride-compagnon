@@ -65,6 +65,8 @@ export function guidanceAt(ready, place) {
       arrive,
       street: arrive ? "" : step.name || step.instruction || "",
       distance: spoken(Math.max(0, step.at - place.done)),
+      // Voies : à l'approche seulement, comme dans l'app.
+      lanes: step.at - place.done <= 400 ? step.lanes || [] : [],
       exit: round && step.exit ? `${step.exit === 1 ? "1re" : `${step.exit}e`} sortie` : "",
     };
   }

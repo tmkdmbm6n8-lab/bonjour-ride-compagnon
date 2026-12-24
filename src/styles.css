@@ -12950,8 +12950,11 @@ body:has(.sd-in-app) { background: #000; }
 /* Site, pendant une course : bandeau, recentrer et limitation, comme dans l'app. */
 .drv-web-top { position: absolute; top: 0; left: 0; right: 0; z-index: 19; pointer-events: none; }
 .drv-web-top button { pointer-events: auto; }
-.drv-web-banner { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 14px; background: #141416; border-radius: 0 0 26px 26px; }
-.drv-web-banner > svg { flex: none; }
+.drv-web-banner { pointer-events: auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 14px; background: #141416; border-radius: 0 0 26px 26px; }
+.drv-web-row { display: flex; align-items: center; gap: 12px; }
+.drv-web-row > svg { flex: none; }
+.drv-web-lanes { display: flex; justify-content: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid #26262a; }
+.drv-web-lanes svg { overflow: visible; }
 .drv-web-turn { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .drv-web-turn strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: #fff; font-size: 19px; font-weight: 800; line-height: 1.15; }
 .drv-web-turn span { color: #fff; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }

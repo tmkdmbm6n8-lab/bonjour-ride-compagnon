@@ -1196,6 +1196,14 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let fraction = progress.fractionTraveled
         let remainingSeconds = progress.durationRemaining
         let remainingMeters = progress.distanceRemaining
+        // Voies à l'approche du prochain carrefour (Mapbox ne les donne qu'à l'approche, et seulement quand il les connaît).
+        var lanes: [[String: Any]] = []
+        for component in progress.currentLegProgress.currentStepProgress.currentVisualInstruction?.tertiaryInstruction?.components ?? [] {
+            if case .lane(let indications, let isUsable, let preferred) = component {
+                lanes.append(["ways": indications.descriptions, "on": isUsable, "go": preferred?.rawValue ?? ""])
+            }
+        }
+        let laneList = lanes
         Task { @MainActor in
             self.lastFix = location
             self.lastFixAt = CACurrentMediaTime()
@@ -1206,7 +1214,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             let now = CACurrentMediaTime()
             if now - self.lastProgressEmit >= 1 {
                 self.lastProgressEmit = now
-                var data: [String: Any] = ["durationRemaining": remainingSeconds, "distanceRemaining": remainingMeters, "speed": max(0, location.speed) * 3.6]
+                var data: [String: Any] = ["durationRemaining": remainingSeconds, "distanceRemaining": remainingMeters, "speed": max(0, location.speed) * 3.6, "lanes": laneList]
                 if let limit = self.navigationController?.navigationView.speedLimitView.speedLimit?.converted(to: .kilometersPerHour).value,
                    limit.isFinite, limit > 0 { data["limit"] = limit }
                 self.emit("progress", data: data)

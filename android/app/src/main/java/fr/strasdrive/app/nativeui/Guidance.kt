@@ -3,6 +3,9 @@ package fr.strasdrive.app.nativeui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.Choreographer
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -144,6 +147,9 @@ import kotlin.math.sin
 
 // MARK: Modèle de la course guidée
 
+/** Une voie de la chaussée : les directions permises, et celle à suivre si c'est une bonne voie. */
+data class RoadLane(val ways: List<String>, val on: Boolean, val go: String)
+
 class GuidanceModel(ride: Json) {
     var ride by mutableStateOf(ride)
     var street by mutableStateOf("")
@@ -161,6 +167,8 @@ class GuidanceModel(ride: Json) {
     /** Limitation de vitesse de la route (0 : inconnue ou sans limite) et vitesse actuelle, en km/h. */
     var speedLimit by mutableStateOf(0)
     var tooFast by mutableStateOf(false)
+    /** Voies du prochain carrefour, de gauche à droite (vide : inconnues ou encore loin). */
+    var lanes by mutableStateOf(emptyList<RoadLane>())
     var muted by mutableStateOf(Prefs.bool("sd-native-guidance-muted"))
     var onStatusChange: ((String) -> Unit)? = null
     var onEnd: (() -> Unit)? = null
@@ -366,6 +374,9 @@ class NavEngine(private val context: Context) {
             val icon = turnIcons.generateTurnIcon(maneuver.primary.type, maneuver.primary.degrees?.toFloat(), maneuver.primary.modifier, maneuver.primary.drivingSide).value
             m.turnIcon = icon?.icon
             m.turnFlip = icon?.shouldFlipIcon ?: false
+            val lanes = maneuver.laneGuidance?.allLanes.orEmpty().map { RoadLane(it.directions.ifEmpty { listOf("straight") }, it.isActive, it.activeDirection.orEmpty()) }
+            // Une seule voie, ou aucune conseillée : rien à choisir.
+            m.lanes = if (lanes.size > 1 && lanes.any { it.on }) lanes else emptyList()
         }
     }
 
@@ -807,11 +818,11 @@ private fun RiderAvatar(model: GuidanceModel, size: androidx.compose.ui.unit.Dp)
 /** Bandeau de manœuvre (en haut) : pictogramme, rue, distance, chat, passager. */
 @Composable
 private fun GuidanceBanner(model: GuidanceModel, modifier: Modifier, onChat: () -> Unit, onProfile: () -> Unit) {
-    Row(
+    Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)).background(sheetBg)
-            .windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .windowInsetsPadding(WindowInsets.statusBars).animateContentSize().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
     ) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val icon = model.turnIcon
         if (icon != null) {
             Image(painterResource(icon), null, colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(40.dp).scale(if (model.turnFlip) -1f else 1f, 1f))
@@ -827,7 +838,41 @@ private fun GuidanceBanner(model: GuidanceModel, modifier: Modifier, onChat: () 
         }
         Box(Modifier.clip(CircleShape).clickable(onClick = onProfile)) { RiderAvatar(model, 46.dp) }
     }
+    if (model.lanes.isNotEmpty()) {
+        Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(1.dp).background(rgb(0x26262A)))
+        LaneRow(model.lanes)
+    }
+    }
 }
+
+/** Voies à prendre : en blanc, la bonne direction ; en gris, les autres. */
+@Composable
+private fun LaneRow(lanes: List<RoadLane>) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (lanes.size > 5) 12.dp else 26.dp, Alignment.CenterHorizontally)) {
+    lanes.forEach { lane ->
+        val go = if (!lane.on) "" else lane.go.ifEmpty { lane.ways.first() }
+        val shift = if (lane.ways.size > 1) 0 else if ("right" in lane.ways[0]) -5 else if ("left" in lane.ways[0]) 5 else 0
+        androidx.compose.foundation.Canvas(Modifier.offset(x = shift.dp).size(29.dp, 36.dp)) {
+            fun arrow(way: String, on: Boolean) = withTransform({ scale(size.width / 24f * (if ("left" in way) -1f else 1f), size.height / 30f, androidx.compose.ui.geometry.Offset.Zero) }) {
+                translate(left = if ("left" in way) -24f else 0f) {
+                    drawPath(lanePath(way, lane.ways.size > 1), if (on) Color.White else rgb(0x5C5F66), style = androidx.compose.ui.graphics.drawscope.Stroke(if (on) 3.5f else 3f))
+                }
+            }
+            lane.ways.filter { it != go }.forEach { arrow(it, false) }
+            if (go.isNotEmpty()) arrow(go, true)
+        }
+    }
+}
+
+/** Flèche d'une voie dans une case de 24 × 30 (les « left » sont le miroir des « right »). Voie à plusieurs directions : le virage part plus bas et plus loin. */
+private fun lanePath(way: String, shared: Boolean) = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+    when (way) {
+        "right", "left" -> if (shared) "M12 28V24Q12 19 17 19H24M20 14L25 19L20 24" else "M12 28V17Q12 12 17 12H21M16.5 6.5L22 12L16.5 17.5"
+        "slight right", "slight left" -> if (shared) "M12 28V24Q12 22 14 20L22 12.5M16 12H23V19" else "M12 28V18Q12 15 14 13L20 7M13 6H21V14"
+        "sharp right", "sharp left" -> "M12 28V11Q12 7 15 10L20.5 16M21 9V16.5H13.5"
+        "uturn" -> "M17 28V11C17 4.5 7 4.5 7 11V18M2 13.5L7 18.5L12 13.5"
+        else -> "M12 28V4.5M6 10L12 4L18 10"
+    }
+).toPath()
 
 /** Carré à droite des adresses, dans le volet ouvert. */
 @Composable
