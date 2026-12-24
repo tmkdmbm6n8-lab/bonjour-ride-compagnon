@@ -90,11 +90,11 @@ fun RiderMenuView() {
     Column(
         Modifier.fillMaxSize().background(Theme.bg).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 94.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416, 0.7f))
-                .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { RiderAccountView() } }.padding(16.dp),
+            Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416, 0.7f))
+                .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { RiderAccountView() } }.padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Avatar(u.s("name"), u.s("avatar"), 56)
@@ -109,10 +109,10 @@ fun RiderMenuView() {
         }
         if (Session.canDrive) GoldButton("Passer en mode Chauffeur", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(true) }
         // 5 appuis : journal de l'app.
-        Text("MON ESPACE", style = txt(13f, FontWeight.SemiBold).copy(letterSpacing = 1.3.sp), modifier = Modifier.padding(top = 10.dp).tap { titleTaps++; if (titleTaps >= 5) { titleTaps = 0; logsOpen = true } })
+        Text("MON ESPACE", style = txt(13f, FontWeight.SemiBold).copy(letterSpacing = 1.3.sp), modifier = Modifier.padding(top = 2.dp).tap { titleTaps++; if (titleTaps >= 5) { titleTaps = 0; logsOpen = true } })
         ErrorText(error)
         // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (user != null && !Session.canDrive && u.s("role") != "driver") MenuCard(Lucide.CarFront, "Devenir chauffeur", "Rejoindre StrasDrive", highlighted = true) { nav.push { BecomeDriverView() } }
             MenuCard(Lucide.Clock, "Mes courses", "Historique et reçus") { nav.push { RiderRidesView() } }
             MenuCard(Lucide.CreditCard, "Portefeuille", "Cartes et paiements") { nav.push { RiderWalletView() } }
@@ -123,9 +123,9 @@ fun RiderMenuView() {
             MenuCard(Lucide.FileText, "Conditions d’utilisation", "Règles, prix et annulation") { Browser.open("https://strasdrive.fr/terms") }
             MenuCard(Lucide.Info, "Mentions légales", "Informations sur StrasDrive") { Browser.open("https://strasdrive.fr/mentions-legales") }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(top = 2.dp), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.clip(CircleShape).background(rgb(0xFF5C5C, 0.10f)).border(1.dp, rgb(0xFF5C5C, 0.35f), CircleShape).clickable { confirmSignOut = true }.padding(horizontal = 36.dp, vertical = 14.dp),
+                Modifier.clip(CircleShape).background(rgb(0xFF5C5C, 0.10f)).border(1.dp, rgb(0xFF5C5C, 0.35f), CircleShape).clickable { confirmSignOut = true }.padding(horizontal = 36.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(Lucide.LogOut, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(16.dp))

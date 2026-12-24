@@ -195,15 +195,17 @@ fun SlidingTabs(keys: List<String>, value: String, onSelect: (String) -> Unit, m
 @Composable
 fun RpLabel(text: String) = Text(text, style = txt(13.5f, color = Theme.muted), modifier = Modifier.padding(start = 2.dp, top = 4.dp))
 
-/** Départ et arrivée l'un sous l'autre ; chaque ligne ouvre la recherche d'adresse. */
+/** Départ et arrivée l'un sous l'autre ; on écrit directement dans chaque ligne. [start] : ligne où le clavier s'ouvre dès l'affichage. */
 @Composable
-fun RpRoute(pickup: Place?, dropoff: Place?, onPickup: (Place) -> Unit, onDropoff: (Place) -> Unit, onError: (String) -> Unit) {
+fun RpRoute(pickup: Place?, dropoff: Place?, onPickup: (Place?) -> Unit, onDropoff: (Place?) -> Unit, modifier: Modifier = Modifier, start: String? = null, onError: (String) -> Unit) = Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
     val scope = rememberCoroutineScope()
-    var picking by remember { mutableStateOf<String?>(null) }
+    val finder = rememberAddressFinder()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var locating by remember { mutableStateOf(false) }
-    @Composable
-    fun line(place: Place?, hint: String, modifier: Modifier, key: String) = Box(modifier.heightIn(min = 52.dp).clickable { picking = key }, contentAlignment = Alignment.CenterStart) {
-        Text(place?.address ?: hint, style = txt(15.5f, if (place == null) FontWeight.Normal else FontWeight.SemiBold, if (place == null) Theme.muted else Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val pick = { place: Place ->
+        val key = finder.active
+        finder.active = null; finder.clear(); focus.clearFocus()
+        if (key == "pickup") onPickup(place) else onDropoff(place)
     }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, frameLine, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -214,19 +216,17 @@ fun RpRoute(pickup: Place?, dropoff: Place?, onPickup: (Place) -> Unit, onDropof
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                line(pickup, "Lieu de départ", Modifier.weight(1f), "pickup")
+                AddressInput("pickup", "Lieu de départ", pickup, finder, Modifier.weight(1f), start == "pickup", { onPickup(null) }, pick)
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !locating) {
                     locating = true
-                    scope.launch { val here = riderHere(); if (here != null) onPickup(here) else onError("Impossible d’obtenir votre position. Autorisez la localisation."); locating = false }
+                    scope.launch { val here = riderHere(); if (here != null) { if (finder.active == "pickup") { finder.active = null; finder.clear(); focus.clearFocus() }; onPickup(here) } else onError("Impossible d’obtenir votre position. Autorisez la localisation."); locating = false }
                 }, contentAlignment = Alignment.Center) { if (locating) Spinner(Color.White, 18.dp) else Icon(Lucide.LocateFixed, "Partir de ma position", tint = Color.White, modifier = Modifier.size(19.dp)) }
             }
             RpLine()
-            line(dropoff, "Où allez-vous ?", Modifier.fillMaxWidth(), "dropoff")
+            AddressInput("dropoff", "Où allez-vous ?", dropoff, finder, Modifier.fillMaxWidth(), start == "dropoff", { onDropoff(null) }, pick)
         }
     }
-    picking?.let { key ->
-        PlaceSearchSheet(if (key == "pickup") "Lieu de départ" else "Où allez-vous ?", { picking = null }) { if (key == "pickup") onPickup(it) else onDropoff(it) }
-    }
+    AddressHits(finder, onPick = pick)
 }
 
 fun pickDay(start: LocalDate, onPick: (LocalDate) -> Unit) {

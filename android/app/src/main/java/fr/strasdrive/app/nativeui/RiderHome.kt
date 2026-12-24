@@ -156,7 +156,7 @@ fun RiderHomeView(model: RiderModel) {
         ) {
             when {
                 ride == null && !model.loaded -> RiderPanel { Skeleton(22.dp, 0.55f); Gap(12); Skeleton(46.dp); Gap(10); Skeleton(46.dp) }
-                ride == null -> BookingPanel(model, booking)
+                ride == null -> Box(if (booking.picking != null) Modifier.alpha(0f).blockTouches() else Modifier) { BookingPanel(model, booking) }
                 ride.s("status") == "searching" -> SearchingPanel { cancelOpen = true }
                 else -> ActivePanel(model, ride, onCancel = { cancelOpen = true }, onChat = { chatOpen = true; model.unread = 0; model.lastMessage = null })
             }
@@ -164,6 +164,14 @@ fun RiderHomeView(model: RiderModel) {
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (ride != null) {
                 TripCard(ride.o("pickup").s("address"), ride.o("dropoff").s("address"))
+            } else if (booking.picking != null && booking.estimate != null && !booking.estimating) {
+                // On écrit la nouvelle adresse sur place ; l'ancienne reste valable tant qu'aucune autre n'est choisie.
+                androidx.compose.runtime.key(booking.picking) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RpRoute(booking.pickup, booking.dropoff, { if (it != null) { booking.pickup = it; booking.edited() } }, { if (it != null) { booking.dropoff = it; booking.edited() } }, Modifier.weight(1f), booking.picking) { }
+                        CloseCircle { booking.picking = null }
+                    }
+                }
             } else if (model.loaded && booking.estimate != null && !booking.estimating) {
                 TripCard(booking.pickup?.address ?: "Départ", booking.dropoff?.address ?: "Destination", onPickup = { booking.picking = "pickup" }, onDropoff = { booking.picking = "dropoff" }) {
                     booking.dropoff = null; booking.estimate = null; booking.favoriteSelected = false
@@ -195,6 +203,9 @@ class BookingState {
     var favoriteSelected by mutableStateOf(false)
     /** Adresse en cours de modification : « pickup » ou « dropoff ». */
     var picking by mutableStateOf<String?>(null)
+    /** Une adresse vient d'être changée : les prix se recalculent. */
+    var edits by mutableIntStateOf(0)
+    fun edited() { favoriteSelected = false; picking = null; edits++ }
 }
 
 /** Volet du bas. Le pied (paiement, réserver) reste visible ; au-delà de la hauteur permise, seul le haut défile. */
@@ -423,14 +434,8 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
     }, onSet = { setting = it; planning = true })
     if (planning) TripPage(b, places, setting, onPlaces = { places = it }, onDismiss = { planning = false }) { estimate() }
 
-    b.picking?.let { kind ->
-        PlaceSearchSheet(if (kind == "pickup") "Lieu de prise en charge" else "Quelle est votre destination ?", onDismiss = { b.picking = null }) { place ->
-            if (kind == "pickup") b.pickup = place else b.dropoff = place
-            b.picking = null
-            b.favoriteSelected = false
-            estimate()
-        }
-    }
+    val seen = remember { b.edits }
+    LaunchedEffect(b.edits) { if (b.edits != seen) estimate() }
 }
 
 @Composable

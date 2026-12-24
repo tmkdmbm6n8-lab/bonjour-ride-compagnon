@@ -119,7 +119,23 @@ fun TripPage(b: BookingState, places: Json, setting: String, onPlaces: (Json) ->
             RpPill("Plus tard", Lucide.Clock) { val trip = RiderFlow.Trip(b.pickup, b.dropoff); onDismiss(); RiderFlow.book(trip) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            RpRoute(b.pickup, b.dropoff, { b.pickup = it }, { b.dropoff = it }) { error = it }
+            val key = saving
+            if (key != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RpIcon(if (key == "home") Lucide.House else Lucide.Building2)
+                    RpText(if (key == "home") "Adresse de la maison" else "Adresse du travail", modifier = Modifier.weight(1f))
+                    RpSmall("Annuler") { saving = null }
+                }
+                AddressField("Écrivez l’adresse", start = true) { place ->
+                    if (place != null) {
+                        saving = null; error = ""
+                        scope.launch { try { onPlaces(NativeAPI.call("POST", "/riders/me/places", json("key" to key, "place" to place.payload))); b.dropoff = place } catch (e: Exception) { error = e.userMessage() } }
+                    }
+                }
+                ErrorText(error)
+                return@Column
+            }
+            RpRoute(b.pickup, b.dropoff, { b.pickup = it }, { b.dropoff = it }, start = if (b.dropoff == null) "dropoff" else null) { error = it }
             ErrorText(error)
             RpBox { savedRow("home", "Maison", Lucide.House); RpLine(); savedRow("work", "Travail", Lucide.Building2) }
             val recent = places.a("recent")
@@ -128,12 +144,6 @@ fun TripPage(b: BookingState, places: Json, setting: String, onPlaces: (Json) ->
                 RpBox { recent.forEachIndexed { i, item -> if (i > 0) RpLine(); RpLink(Lucide.Clock, shortAddress(item.s("address")), item.s("address").substringAfter(",", "").trim()) { placeOf(item)?.let { b.dropoff = it } } } }
             }
             RpButton("Choisir sur la carte", icon = Lucide.MapPin, white = false) { picking = true }
-        }
-    }
-    saving?.let { key ->
-        PlaceSearchSheet(if (key == "home") "Adresse de la maison" else "Adresse du travail", { saving = null }) { place ->
-            error = ""
-            scope.launch { try { onPlaces(NativeAPI.call("POST", "/riders/me/places", json("key" to key, "place" to place.payload))); b.dropoff = place } catch (e: Exception) { error = e.userMessage() } }
         }
     }
     if (picking) MapPickSheet({ picking = false }) { b.dropoff = it }
@@ -545,7 +555,6 @@ private fun NewTripForm(onSaved: () -> Unit) {
             }
         }
         if (back) { RpLabel("Heure du retour"); RpHour(backTime) { backTime = it } }
-        RpNote("${days.size} jour${if (days.size > 1) "s" else ""} par semaine · $count", Lucide.Repeat2)
         ErrorText(error)
         RpButton("Voir le prix") {
             error = if (pickup == null) "Il manque le départ. Dites-nous d’où vous partez." else if (dropoff == null) "Il manque l’arrivée. Dites-nous où vous allez." else if (days.isEmpty()) "Il manque les jours. Choisissez au moins un jour." else if (back && backTime <= time) "Le retour est trop tôt. Choisissez une heure après l’aller." else ""

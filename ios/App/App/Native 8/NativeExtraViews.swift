@@ -1133,6 +1133,8 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // Réservation annulée pendant que l'app est ouverte : l'onglet « Réserv » se relit tout de suite.
+        if notification.request.content.userInfo["type"] as? String == "reservation_canceled" { Saved.publish("PUSH", "/drivers/me/accepted-reservations", nil, [:]) }
         if let next, next.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))) {
             next.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler)
         } else {
@@ -1398,54 +1400,212 @@ struct RPSegment: View {
     }
 }
 
-/// Départ et arrivée l'un sous l'autre ; chaque ligne ouvre la recherche d'adresse.
-struct RPRoute: View {
-    @Binding var pickup: Place?
-    @Binding var dropoff: Place?
-    var onError: (String) -> Void = { _ in }
-    @State private var picking: Pick?
-    @State private var locating = false
-    private struct Pick: Identifiable { let id: String }
-    var body: some View {
-        HStack(spacing: 13) {
-            VStack(spacing: 4) {
-                Circle().fill(Color.white).frame(width: 10, height: 10)
-                Rectangle().fill(Color(sd: 0x3A3A40)).frame(width: 2, height: 34)
-                RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 10, height: 10)
+/// Recherche d'adresse pendant la frappe (même service que le site : /geo/search).
+final class AddressFinder: ObservableObject {
+    @Published var query = ""
+    @Published var results: [Place] = []
+    @Published var busy = false
+    @Published var message = ""
+    private var task: Task<Void, Never>?
+
+    func clear() { task?.cancel(); query = ""; results = []; busy = false; message = "" }
+
+    func type(_ text: String) {
+        query = text; message = ""; task?.cancel()
+        let q = text.trimmingCharacters(in: .whitespaces)
+        if q.count < 2 { results = []; busy = false; return }
+        var safe = CharacterSet.urlQueryAllowed
+        safe.remove(charactersIn: "&+=#")
+        let path = "/geo/search?q=" + (q.addingPercentEncoding(withAllowedCharacters: safe) ?? "")
+        task = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if Task.isCancelled { return }
+            self?.busy = true
+            do {
+                let found = try await NativeAPI.shared.call("GET", path).a("results").map(Place.init)
+                if Task.isCancelled { return }
+                self?.results = Array(found.prefix(5))
+                self?.message = found.isEmpty ? "Aucune adresse trouvée." : ""
+            } catch {
+                if Task.isCancelled { return }
+                self?.results = []; self?.message = error.localizedDescription
             }
-            VStack(spacing: 0) {
-                HStack(spacing: 4) {
-                    line(pickup, "Lieu de départ") { picking = Pick(id: "pickup") }
-                    Button { locate() } label: {
-                        Group { if locating { ProgressView().tint(.white) } else { Image(systemName: "scope").font(.system(size: 18)).foregroundColor(.white) } }
-                            .frame(width: 44, height: 44)
-                    }.buttonStyle(TapStyle()).disabled(locating).accessibilityLabel("Partir de ma position")
-                }
-                RPLine()
-                line(dropoff, "Où allez-vous ?") { picking = Pick(id: "dropoff") }
+            self?.busy = false
+        }
+    }
+}
+
+/// Une adresse qui s'écrit sur place : toucher la ligne ouvre seulement le clavier.
+struct AddressInput: View {
+    let id: String
+    let hint: String
+    let place: Place?
+    @ObservedObject var finder: AddressFinder
+    @Binding var active: String?
+    var focus: FocusState<String?>.Binding
+    /// Le texte change : l'ancienne adresse ne vaut plus.
+    let onClear: () -> Void
+    let onDone: () -> Void
+    private var on: Bool { active == id }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            TextField("", text: Binding(get: { on ? finder.query : (place?.address ?? "") }, set: { typed($0) }),
+                      prompt: Text(on ? (place?.address ?? hint) : hint).foregroundColor(Theme.muted))
+                .font(.system(size: 15.5, weight: place == nil || on ? .regular : .semibold)).foregroundColor(.white).tint(.white)
+                .disableAutocorrection(true).submitLabel(.done).focused(focus, equals: id).onSubmit(onDone)
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            if on && !finder.query.isEmpty {
+                Button { finder.clear(); focus.wrappedValue = id } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundColor(Theme.muted).frame(width: 40, height: 44) }
+                    .buttonStyle(TapStyle()).accessibilityLabel("Effacer")
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-        .sheet(item: $picking) { kind in
-            PlaceSearchView(title: kind.id == "pickup" ? "Lieu de départ" : "Où allez-vous ?") { place in
-                if kind.id == "pickup" { pickup = place } else { dropoff = place }
+        .background(Color.clear.contentShape(Rectangle()).onTapGesture { focus.wrappedValue = id })
+        .onChange(of: focus.wrappedValue) { now in
+            if now == id { if active != id { active = id; finder.clear() } }
+            else if active == id && finder.query.isEmpty { active = nil }
+        }
+    }
+
+    private func typed(_ text: String) {
+        if !on {
+            guard focus.wrappedValue == id, text != (place?.address ?? "") else { return }
+            active = id
+        }
+        guard text != finder.query else { return }
+        finder.type(text)
+        if place != nil && !text.isEmpty { onClear() }
+    }
+}
+
+/// Les adresses proposées, juste sous le champ.
+struct AddressHits: View {
+    @ObservedObject var finder: AddressFinder
+    /// Propose aussi la position du téléphone tant que rien n'est écrit.
+    var here = false
+    let onPick: (Place) -> Void
+    @State private var locating = false
+    var body: some View {
+        if !finder.results.isEmpty || finder.busy || !finder.message.isEmpty || (here && finder.query.isEmpty) {
+            RPBox {
+                if here && finder.query.isEmpty {
+                    row("Ma position actuelle", "") { locate() }.disabled(locating).opacity(locating ? 0.5 : 1)
+                } else if finder.results.isEmpty {
+                    HStack(spacing: 10) {
+                        if finder.busy { ProgressView().tint(.white) }
+                        Text(finder.busy ? "Recherche…" : finder.message).font(.system(size: 14)).foregroundColor(Theme.muted)
+                    }.frame(minHeight: 52)
+                }
+                ForEach(Array(finder.results.enumerated()), id: \.offset) { i, place in
+                    if i > 0 { RPLine() }
+                    row(place.name.isEmpty ? place.address : place.name, place.name.isEmpty ? "" : place.address) { onPick(place) }
+                }
             }
         }
     }
-    private func line(_ place: Place?, _ hint: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(place?.address ?? hint).font(.system(size: 15.5, weight: place == nil ? .regular : .semibold))
-                .foregroundColor(place == nil ? Theme.muted : .white).lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(Rectangle())
-        }.buttonStyle(TapStyle())
+    private func row(_ title: String, _ detail: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { RPText(title: title, detail: detail).frame(minHeight: 56).contentShape(Rectangle()) }.buttonStyle(TapStyle())
+    }
+    private func locate() {
+        locating = true
+        Task { @MainActor in
+            if let place = await riderHere() { onPick(place) } else { finder.message = "Impossible d’obtenir votre position. Autorisez la localisation." }
+            locating = false
+        }
+    }
+}
+
+/// Faire défiler la page ferme le clavier : ce qui est dessous redevient visible.
+struct DragHidesKeyboard: UIViewRepresentable {
+    final class Probe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var parent = superview
+            while let view = parent {
+                if let scroll = view as? UIScrollView { scroll.keyboardDismissMode = .onDrag; return }
+                parent = view.superview
+            }
+        }
+    }
+    func makeUIView(context: Context) -> Probe { let view = Probe(); view.isUserInteractionEnabled = false; return view }
+    func updateUIView(_ uiView: Probe, context: Context) {}
+}
+
+/// Un seul champ d'adresse, avec les propositions dessous.
+struct AddressField: View {
+    let hint: String
+    var place: Place? = nil
+    /// Ouvre le clavier dès l'affichage.
+    var auto = false
+    let onPick: (Place?) -> Void
+    @StateObject private var finder = AddressFinder()
+    @State private var active: String?
+    @FocusState private var focus: String?
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 11) {
+                Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundColor(Theme.muted)
+                AddressInput(id: "one", hint: hint, place: place, finder: finder, active: $active, focus: $focus, onClear: { onPick(nil) }, onDone: { if let first = finder.results.first { pick(first) } })
+            }
+            .padding(.leading, 16).padding(.trailing, 8).background(Capsule().fill(Theme.card)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            if active != nil { AddressHits(finder: finder, here: true, onPick: pick) }
+        }
+        .background(DragHidesKeyboard())
+        .task { if auto { for _ in 0..<8 where focus == nil && active == nil { focus = "one"; try? await Task.sleep(nanoseconds: 120_000_000) } } }
+    }
+    private func pick(_ place: Place) { active = nil; focus = nil; finder.clear(); onPick(place) }
+}
+
+/// Départ et arrivée l'un sous l'autre ; on écrit directement dans chaque ligne.
+struct RPRoute: View {
+    @Binding var pickup: Place?
+    @Binding var dropoff: Place?
+    /// Ligne où le clavier s'ouvre dès l'affichage : « pickup » ou « dropoff ».
+    var start: String? = nil
+    var onError: (String) -> Void = { _ in }
+    @StateObject private var finder = AddressFinder()
+    @State private var active: String?
+    @FocusState private var focus: String?
+    @State private var locating = false
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 13) {
+                VStack(spacing: 4) {
+                    Circle().fill(Color.white).frame(width: 10, height: 10)
+                    Rectangle().fill(Color(sd: 0x3A3A40)).frame(width: 2, height: 34)
+                    RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 10, height: 10)
+                }
+                VStack(spacing: 0) {
+                    HStack(spacing: 4) {
+                        AddressInput(id: "pickup", hint: "Lieu de départ", place: pickup, finder: finder, active: $active, focus: $focus, onClear: { pickup = nil }, onDone: first)
+                        Button { locate() } label: {
+                            Group { if locating { ProgressView().tint(.white) } else { Image(systemName: "scope").font(.system(size: 18)).foregroundColor(.white) } }
+                                .frame(width: 44, height: 44)
+                        }.buttonStyle(TapStyle()).disabled(locating).accessibilityLabel("Partir de ma position")
+                    }
+                    RPLine()
+                    AddressInput(id: "dropoff", hint: "Où allez-vous ?", place: dropoff, finder: finder, active: $active, focus: $focus, onClear: { dropoff = nil }, onDone: first)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            if active != nil { AddressHits(finder: finder, onPick: pick) }
+        }
+        .background(DragHidesKeyboard())
+        .task { if let start = start { for _ in 0..<8 where focus == nil && active == nil { focus = start; try? await Task.sleep(nanoseconds: 120_000_000) } } }
+    }
+    private func first() { if let place = finder.results.first { pick(place) } }
+    private func pick(_ place: Place) {
+        let key = active
+        active = nil; focus = nil; finder.clear()
+        if key == "pickup" { pickup = place } else { dropoff = place }
     }
     private func locate() {
         locating = true
         Task {
             let here = await riderHere()
-            if let here = here { pickup = here } else { onError("Impossible d’obtenir votre position. Autorisez la localisation.") }
+            if let here = here { if active == "pickup" { active = nil; focus = nil; finder.clear() }; pickup = here } else { onError("Impossible d’obtenir votre position. Autorisez la localisation.") }
             locating = false
         }
     }

@@ -132,6 +132,15 @@ class OfferMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         if (data["type"] == "ride_call" || data["type"] == "ride_call_end") { Host.ensure(applicationContext); CallNotifications.received(applicationContext, data); return }
+        if (data["type"] == "reservation_canceled") {
+            // Appli ouverte : Android n'affiche pas la notification lui-même, et l'onglet « Réserv » se relit tout de suite.
+            Host.ensure(applicationContext)
+            message.notification?.let { note ->
+                sendBroadcast(Intent(applicationContext, ReminderReceiver::class.java).putExtra("id", "annulation-${System.currentTimeMillis()}").putExtra("title", note.title).putExtra("body", note.body))
+            }
+            Saved.publish("PUSH", "/drivers/me/accepted-reservations", null, Json())
+            return
+        }
         if (data["type"] != "ride_offer" || data["display"] != "app") return
         Host.ensure(applicationContext)
         // Appli ouverte au premier plan : l'offre s'affiche déjà en plein écran.

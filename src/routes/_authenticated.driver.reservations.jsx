@@ -12,6 +12,7 @@ import "@/styles/driver-pages.css";
 
 function DriverReservations() {
   const [items, setItems] = useState([]);
+  const [canceled, setCanceled] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [picked, setPicked] = useState("");
@@ -28,6 +29,12 @@ function DriverReservations() {
       return;
     }
     setItems((current) => current.filter((item) => item.id !== id));
+  }
+  async function dismiss() {
+    const ids = canceled.map((item) => item.id);
+    setCanceled([]);
+    // Non enregistré : la liste revient toute seule à la prochaine lecture.
+    await apiFetch("/api/drivers/me/accepted-reservations/seen", { method: "POST", body: JSON.stringify({ ids }) }).catch(() => {});
   }
   async function acceptChange(id) {
     try {
@@ -52,6 +59,7 @@ function DriverReservations() {
         if (!response.ok) throw new Error(data.error || "Chargement impossible");
         if (active) {
           setItems(data.reservations || []);
+          setCanceled(data.canceled || []);
           setError("");
           // Rappel sur l'iPhone 30 minutes avant chaque réservation acceptée.
           scheduleReminders((data.reservations || [])
@@ -92,7 +100,21 @@ function DriverReservations() {
         <h1>Réservations</h1>
         {loading && <p className="rp-note" role="status">Chargement…</p>}
         {error && <p className="rp-bad" role="alert">{error}</p>}
-        {!loading && !error && !next && (
+        {canceled.length > 0 && (
+          <section className="rp-box resa-canceled" role="status">
+            {canceled.map((item) => (
+              <div key={item.id} className="rp-row">
+                <span className="rp-date"><b>{dateText(item.scheduled_at, { day: "numeric" })}</b><span>{dateText(item.scheduled_at, { month: "short" })}</span></span>
+                <span className="rp-grow">
+                  <b className="resa-title">{dateText(item.scheduled_at, { hour: "2-digit", minute: "2-digit" })} · {String(item.dropoff_address || "").split(",")[0]}</b>
+                  <small className="rp-bad">Annulée par le client</small>
+                </span>
+              </div>
+            ))}
+            <button type="button" className="rp-btn" onClick={dismiss}>Compris</button>
+          </section>
+        )}
+        {!loading && !error && !next && !canceled.length && (
           <div className="rp-hero" style={{ marginTop: 16 }}>
             <span className="rp-ring"><CalendarDays size={32} /></span>
             <h2>Aucune réservation</h2>

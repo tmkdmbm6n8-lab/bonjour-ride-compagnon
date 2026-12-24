@@ -296,6 +296,9 @@ final class BookingDraft: ObservableObject {
     @Published var favoriteSelected = false
     /// Adresse en cours de modification : « pickup » ou « dropoff ».
     @Published var picking: String?
+    /// Une adresse vient d'être changée : les prix se recalculent.
+    @Published var edits = 0
+    func edited() { favoriteSelected = false; picking = nil; edits += 1 }
 }
 
 struct WebRiderHomeView: View {
@@ -314,13 +317,20 @@ struct WebRiderHomeView: View {
                     if ride.s("status") == "searching" { SearchingPanel(ride: ride) { cancelOpen = true } }
                     else { ActivePanel(ride: ride, onCancel: { cancelOpen = true }, onChat: openChat) }
                 } else {
-                    BookingPanel(draft: draft)
+                    BookingPanel(draft: draft).opacity(draft.picking == nil ? 1 : 0).allowsHitTesting(draft.picking == nil)
                 }
             }
             .padding(.horizontal, 12).padding(.bottom, 22)
             VStack {
                 if let ride = model.ride {
                     TripCard(pickup: ride.o("pickup").s("address"), dropoff: ride.o("dropoff").s("address"))
+                } else if let key = draft.picking, draft.estimate != nil, !draft.estimating {
+                    // On écrit la nouvelle adresse sur place ; l'ancienne reste valable tant qu'aucune autre n'est choisie.
+                    HStack(alignment: .top, spacing: 8) {
+                        RPRoute(pickup: Binding(get: { draft.pickup }, set: { if let place = $0 { draft.pickup = place; draft.edited() } }),
+                                dropoff: Binding(get: { draft.dropoff }, set: { if let place = $0 { draft.dropoff = place; draft.edited() } }), start: key)
+                        CloseX { draft.picking = nil }
+                    }
                 } else if model.loaded && draft.estimate != nil && !draft.estimating {
                     TripCard(pickup: draft.pickup?.address ?? "Départ", dropoff: draft.dropoff?.address ?? "Destination",
                              onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" }) {
@@ -436,17 +446,8 @@ private struct BookingPanel: View {
         .onChange(of: flow.tab) { if $0 == 0 { arrive() } }
         .fullScreenCover(isPresented: $planning) { TripPage(draft: draft, places: $places, setting: setting) { estimate() } }
         .sheet(item: $cardForm) { f in PaySheet(form: f) { id in saveCard(id) } }
-        .sheet(item: Binding(get: { draft.picking.map { PickTarget(id: $0) } }, set: { draft.picking = $0?.id })) { target in
-            PlaceSearchView(title: target.id == "pickup" ? "Lieu de prise en charge" : "Quelle est votre destination ?") { place in
-                if target.id == "pickup" { draft.pickup = place } else { draft.dropoff = place }
-                draft.favoriteSelected = false
-                draft.picking = nil
-                estimate()
-            }
-        }
+        .onChange(of: draft.edits) { _ in estimate() }
     }
-
-    private struct PickTarget: Identifiable { let id: String }
 
     /// Un véhicule par ligne : icône, nom, temps d'arrivée, prix.
     private func vehicleRow(_ item: (String, String, String), _ est: JSON, favoriteChosen: Bool) -> some View {
@@ -773,11 +774,11 @@ private struct TripPage: View {
     let setting: String
     let onReady: () -> Void
     @Environment(\.presentationMode) private var presentation
-    @State private var saving: PlaceKey?
+    /// Adresse en cours d'enregistrement : « home » ou « work ».
+    @State private var saving: String?
     @State private var picking = false
     @State private var error = ""
     @State private var opened = false
-    private struct PlaceKey: Identifiable { let id: String }
 
     var body: some View {
         ZStack {
@@ -797,17 +798,27 @@ private struct TripPage: View {
         }
         .preferredColorScheme(.dark)
         .onChange(of: "\(draft.pickup?.id ?? "")|\(draft.dropoff?.id ?? "")") { _ in finish() }
-        .onAppear { if !opened { opened = true; if !setting.isEmpty { saving = PlaceKey(id: setting) } } }
+        .onAppear { if !opened { opened = true; if !setting.isEmpty { saving = setting } } }
         .task { if draft.pickup == nil, let here = await riderHere(), draft.pickup == nil { draft.here = here; draft.hereAt = Date(); draft.pickup = here } }
-        .sheet(item: $saving) { key in
-            PlaceSearchView(title: key.id == "home" ? "Adresse de la maison" : "Adresse du travail") { place in save(key.id, place) }
-        }
         .sheet(isPresented: $picking) { MapPickSheet { place in draft.dropoff = place } }
     }
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 12) {
-            RPRoute(pickup: $draft.pickup, dropoff: $draft.dropoff) { error = $0 }
+            if let key = saving {
+                HStack(spacing: 12) {
+                    RPIcon(icon: key == "home" ? "house" : "briefcase")
+                    RPText(title: key == "home" ? "Adresse de la maison" : "Adresse du travail")
+                    RPSmall(title: "Annuler") { saving = nil }
+                }
+                AddressField(hint: "Écrivez l’adresse", auto: true) { if let place = $0 { saving = nil; save(key, place) } }.id(key)
+                ErrorText(message: error)
+            } else { trip }
+        }
+    }
+
+    @ViewBuilder private var trip: some View {
+            RPRoute(pickup: $draft.pickup, dropoff: $draft.dropoff, start: draft.dropoff == nil ? "dropoff" : nil) { error = $0 }
             ErrorText(message: error)
             RPBox {
                 savedRow("home", "Maison", "house")
@@ -824,16 +835,15 @@ private struct TripPage: View {
                 }
             }
             RPButton(title: "Choisir sur la carte", icon: "mappin.and.ellipse", white: false) { picking = true }
-        }
     }
 
     private func savedRow(_ key: String, _ name: String, _ icon: String) -> some View {
         let place = RiderFlow.place(places.o(key))
         return HStack(spacing: 8) {
-            Button { if let place = place { draft.dropoff = place } else { saving = PlaceKey(id: key) } } label: {
+            Button { if let place = place { draft.dropoff = place } else { saving = key } } label: {
                 HStack(spacing: 12) { RPIcon(icon: icon); RPText(title: name, detail: place?.address ?? "") }.contentShape(Rectangle())
             }.buttonStyle(TapStyle())
-            RPSmall(title: place == nil ? "Ajouter" : "Changer") { saving = PlaceKey(id: key) }
+            RPSmall(title: place == nil ? "Ajouter" : "Changer") { saving = key }
         }.padding(.vertical, 9)
     }
 

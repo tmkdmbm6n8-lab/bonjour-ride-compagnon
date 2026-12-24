@@ -149,9 +149,29 @@ export async function cancelReservations(admin, uid, ids) {
   if (!before.length) return [];
   const done = required(await admin.from(TABLE).update({ status: "canceled" }).eq("rider_id", uid).in("id", before.map((row) => row.id)).in("status", OPEN).select("id"));
   const closed = new Set(done.map((row) => row.id));
-  await Promise.all(before.filter((row) => closed.has(row.id) && row.favorite_driver_id && Date.parse(row.scheduled_at) > Date.now()).map((row) =>
-    notify(admin, row.favorite_driver_id, "Réservation annulée", `Le client a annulé la course du ${when(row.scheduled_at)}.`, "reservation_canceled", "/driver/reservations")));
+  // Une seule notification par chauffeur, même quand un trajet récurrent entier est supprimé.
+  const told = new Map();
+  for (const row of before) if (closed.has(row.id) && row.favorite_driver_id && Date.parse(row.scheduled_at) > Date.now())
+    told.set(row.favorite_driver_id, [...(told.get(row.favorite_driver_id) || []), row.scheduled_at]);
+  await Promise.all([...told].map(([driver, dates]) => {
+    const first = when(dates.sort((a, b) => Date.parse(a) - Date.parse(b))[0]);
+    return notify(admin, driver, dates.length > 1 ? "Réservations annulées" : "Réservation annulée",
+      dates.length > 1 ? `Le client a annulé ${dates.length} courses, dont celle du ${first}.` : `Le client a annulé la course du ${first}.`, "reservation_canceled", "/driver/reservations");
+  }));
   return done;
+}
+
+/** Courses acceptées puis annulées par le client : montrées au chauffeur jusqu’à « Compris » ou jusqu’à l’heure prévue. */
+export async function canceledForDriver(admin, uid) {
+  return required(await admin.from(TABLE).select("id,scheduled_at,pickup_address,dropoff_address,estimated_price").eq("favorite_driver_id", uid).eq("status", "canceled")
+    .gte("scheduled_at", new Date().toISOString()).order("scheduled_at", { ascending: true }).limit(50));
+}
+
+/** « Compris » : la course annulée n’est plus rattachée au chauffeur. */
+export async function dismissCanceled(admin, uid, ids) {
+  const list = (Array.isArray(ids) ? ids : []).filter((id) => UUID.test(String(id))).slice(0, 50);
+  if (list.length) required(await admin.from(TABLE).update({ favorite_driver_id: null }).eq("favorite_driver_id", uid).eq("status", "canceled").in("id", list));
+  return { ok: true };
 }
 
 export async function updateRecurring(admin, uid, body) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
@@ -474,9 +475,13 @@ fun WebTabHost(tabs: List<WebTab>, pages: List<@Composable () -> Unit>, selected
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.tabLine))
+        // Clavier ouvert : la barre lui laisse la place au lieu de monter au-dessus.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val ime = WindowInsets.ime
+        val typing by remember(density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
+        if (!typing) Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.tabLine))
         val driver = Theme.driver
-        Row(
+        if (!typing) Row(
             Modifier.fillMaxWidth().background(Theme.tabBar).windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 8.dp, vertical = 6.dp).height(if (driver) 60.dp else 54.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),

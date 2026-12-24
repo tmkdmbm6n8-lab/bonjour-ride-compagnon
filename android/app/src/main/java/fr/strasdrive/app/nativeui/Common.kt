@@ -1,5 +1,18 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.border
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -71,62 +84,103 @@ data class Place(val name: String, val address: String, val lat: Double, val lng
     val payload: Json get() = json("address" to address.ifEmpty { name }, "lat" to lat, "lng" to lng)
 }
 
-/** Recherche d'adresse (même service que le site : /geo/search). */
-@Composable
-fun PlaceSearchSheet(title: String, onDismiss: () -> Unit, onPick: (Place) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf(listOf<Place>()) }
-    var searching by remember { mutableStateOf(false) }
-    var job by remember { mutableStateOf<Job?>(null) }
+/** Recherche d'adresse pendant la frappe (même service que le site : /geo/search). */
+class AddressFinder(private val scope: kotlinx.coroutines.CoroutineScope) {
+    var query by mutableStateOf(""); private set
+    var results by mutableStateOf(listOf<Place>()); private set
+    var busy by mutableStateOf(false); private set
+    var message by mutableStateOf("")
+    /** Ligne en cours d'écriture. */
+    var active by mutableStateOf<String?>(null)
+    private var job: Job? = null
 
-    fun schedule(q0: String) {
-        job?.cancel()
-        val q = q0.trim()
-        if (q.length < 2) { results = emptyList(); return }
+    fun clear() { job?.cancel(); query = ""; results = emptyList(); busy = false; message = "" }
+
+    fun type(text: String) {
+        query = text; message = ""; job?.cancel()
+        val q = text.trim()
+        if (q.length < 2) { results = emptyList(); busy = false; return }
         job = scope.launch {
-            delay(350)
-            searching = true
-            val res = try { NativeAPI.call("GET", "/geo/search?q=${enc(q)}") } catch (_: Exception) { null }
-            results = res?.a("results")?.map { Place(it) } ?: emptyList()
-            searching = false
+            delay(300)
+            busy = true
+            try {
+                results = NativeAPI.call("GET", "/geo/search?q=${enc(q)}").a("results").map { Place(it) }.take(5)
+                message = if (results.isEmpty()) "Aucune adresse trouvée." else ""
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { results = emptyList(); message = e.userMessage() }
+            busy = false
         }
     }
+}
 
-    FullSheet(onDismiss, title = title) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BasicTextField(
-                value = query, onValueChange = { query = it; schedule(it) }, singleLine = true,
-                textStyle = txt(16f, color = Color.White), cursorBrush = SolidColor(Theme.accent),
-                decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.card).padding(14.dp)) {
-                        if (query.isEmpty()) Text("Rechercher une adresse", style = txt(16f, color = Theme.muted))
-                        inner()
-                    }
-                },
-            )
-            val here = NativeLocation.last
-            if (here != null) {
-                GoldButton("Ma position actuelle", filled = false, icon = Icons.Filled.MyLocation) {
-                    scope.launch {
-                        val res = try { NativeAPI.call("GET", "/geo/search?reverse=1&lat=${here.latitude}&lng=${here.longitude}") } catch (_: Exception) { null }
-                        val place = res?.a("results")?.firstOrNull()?.let { Place(it) } ?: Place("Ma position", "Ma position", here.latitude, here.longitude)
-                        onPick(place); onDismiss()
-                    }
+@Composable
+fun rememberAddressFinder(): AddressFinder { val scope = rememberCoroutineScope(); return remember { AddressFinder(scope) } }
+
+/** Une adresse qui s'écrit sur place : toucher la ligne ouvre seulement le clavier. [onClear] : le texte change, l'ancienne adresse ne vaut plus. */
+@Composable
+fun AddressInput(id: String, hint: String, place: Place?, finder: AddressFinder, modifier: Modifier = Modifier, start: Boolean = false, onClear: () -> Unit, onPick: (Place) -> Unit) {
+    val on = finder.active == id
+    val requester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { if (start) { delay(200); try { requester.requestFocus(); keyboard?.show() } catch (_: IllegalStateException) { } } }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            value = if (on) finder.query else place?.address.orEmpty(),
+            onValueChange = { if (on && it != finder.query) { finder.type(it); if (place != null && it.isNotEmpty()) onClear() } },
+            singleLine = true, textStyle = txt(15.5f, color = Color.White), cursorBrush = SolidColor(Color.White),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
+            keyboardActions = KeyboardActions(onDone = { finder.results.firstOrNull()?.let(onPick) ?: keyboard?.hide() }),
+            modifier = Modifier.weight(1f).focusRequester(requester).onFocusChanged {
+                if (it.isFocused) { if (finder.active != id) { finder.clear(); finder.active = id } }
+                else if (finder.active == id && finder.query.isEmpty()) finder.active = null
+            },
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.CenterStart) {
+                    if (on) { if (finder.query.isEmpty()) Text(place?.address ?: hint, style = txt(15.5f, color = Theme.muted), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    else Text(place?.address ?: hint, style = txt(15.5f, if (place == null) FontWeight.Normal else FontWeight.SemiBold, if (place == null) Theme.muted else Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.alpha(if (on) 1f else 0f)) { inner() }
                 }
-            }
-            if (searching) Box(Modifier.fillMaxWidth().padding(top = 20.dp), contentAlignment = Alignment.Center) { Spinner() }
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(results) { p ->
-                    Column(Modifier.fillMaxWidth().clickable { onPick(p); onDismiss() }.padding(vertical = 12.dp)) {
-                        Text(p.name, style = txt(16f, FontWeight.SemiBold, Color.White))
-                        Text(p.address, style = txt(13f, color = Theme.muted))
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
-                }
-            }
+            },
+        )
+        if (on && finder.query.isNotEmpty()) Box(Modifier.size(40.dp, 44.dp).clip(CircleShape).clickable { finder.clear() }, contentAlignment = Alignment.Center) { Icon(Lucide.X, "Effacer", tint = Theme.muted, modifier = Modifier.size(17.dp)) }
+    }
+}
+
+/** Les adresses proposées, juste sous le champ. [here] propose aussi la position du téléphone tant que rien n'est écrit. */
+@Composable
+fun AddressHits(finder: AddressFinder, here: Boolean = false, onPick: (Place) -> Unit) {
+    val offer = here && finder.query.isEmpty()
+    if (finder.active == null || (finder.results.isEmpty() && !finder.busy && finder.message.isEmpty() && !offer)) return
+    val scope = rememberCoroutineScope()
+    var locating by remember { mutableStateOf(false) }
+    @Composable
+    fun row(title: String, detail: String, onClick: () -> Unit) = Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = !locating, onClick = onClick), contentAlignment = Alignment.CenterStart) { RpText(title, detail) }
+    RpBox {
+        if (offer) row(if (locating) "Recherche de votre position…" else "Ma position actuelle", "") {
+            locating = true
+            scope.launch { val place = riderHere(); locating = false; if (place != null) onPick(place) else finder.message = "Impossible d’obtenir votre position. Autorisez la localisation." }
+        }
+        if (finder.results.isEmpty() && (finder.busy || finder.message.isNotEmpty())) Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (finder.busy) Spinner(Color.White, 18.dp)
+            Text(if (finder.busy) "Recherche…" else finder.message, style = txt(14f, color = Theme.muted))
+        }
+        finder.results.forEachIndexed { i, place ->
+            if (i > 0) RpLine()
+            row(place.name.ifEmpty { place.address }, if (place.name.isEmpty()) "" else place.address) { onPick(place) }
         }
     }
+}
+
+/** Un seul champ d'adresse, avec les propositions dessous. */
+@Composable
+fun AddressField(hint: String, place: Place? = null, start: Boolean = false, onPick: (Place?) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val finder = rememberAddressFinder()
+    val focus = LocalFocusManager.current
+    val pick = { found: Place -> finder.active = null; finder.clear(); focus.clearFocus(); onPick(found) }
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(Theme.card).border(1.dp, rgb(0x2F2F33), CircleShape).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Icon(Lucide.Search, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
+        AddressInput("one", hint, place, finder, Modifier.weight(1f), start, onClear = { onPick(null) }, onPick = pick)
+    }
+    AddressHits(finder, here = true, onPick = pick)
 }
 
 // MARK: Image distante (photo de profil, photo du chat)

@@ -51,35 +51,66 @@ private fun until(iso: String): String {
     }
 }
 
+/** Réservations du chauffeur, lues même onglet fermé : une annulation du client allume la pastille de « Réserv ». */
+object ReservationNews {
+    var items by mutableStateOf<List<Json>>(emptyList())
+    /** Acceptées puis annulées par le client : affichées jusqu'à « Compris ». */
+    var canceled by mutableStateOf<List<Json>>(emptyList())
+    var loading by mutableStateOf(true)
+    var error by mutableStateOf("")
+    val count get() = canceled.size + items.count { it.s("status") == "modified_pending" }
+
+    suspend fun refresh() {
+        try {
+            val res = NativeAPI.call("GET", "/drivers/me/accepted-reservations")
+            val fresh = res.a("reservations"); val gone = res.a("canceled")
+            if (fresh.toString() != items.toString()) items = fresh
+            if (gone.toString() != canceled.toString()) canceled = gone
+            NativePush.scheduleReminders(fresh)
+            error = ""
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
+        loading = false
+    }
+
+    /** Si l'envoi échoue, la liste revient toute seule à la prochaine lecture. */
+    suspend fun dismiss() {
+        val ids = org.json.JSONArray(canceled.map { it.s("id") })
+        canceled = emptyList()
+        try { NativeAPI.call("POST", "/drivers/me/accepted-reservations/seen", json("ids" to ids)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    }
+}
+
+/** Relit les réservations toutes les 30 secondes et dès qu'un changement est annoncé. */
+@Composable
+fun WatchReservations() {
+    LaunchedEffect(Unit) { ReservationNews.items = emptyList(); ReservationNews.canceled = emptyList(); ReservationNews.loading = true; while (true) { ReservationNews.refresh(); delay(30_000) } }
+    OnSaved("/drivers/me/accepted-reservations", "/drivers/me/advance-reservations", "/rides/") { ReservationNews.refresh() }
+}
+
 /** Onglet Réserv : la prochaine course en grand, le reste dessous. */
 @Composable
 fun ReservationsView() {
     val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<Json>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
+    var items by ReservationNews::items
+    val loading = ReservationNews.loading
+    var error by ReservationNews::error
+    val canceled = ReservationNews.canceled
     var picked by remember { mutableStateOf("") }
     var cancelId by remember { mutableStateOf<String?>(null) }
-    var changes by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    OnSaved("/drivers/me/accepted-reservations", "/drivers/me/advance-reservations", "/rides/") { changes++ }
-    LaunchedEffect(changes) {
-        while (true) {
-            try {
-                items = NativeAPI.call("GET", "/drivers/me/accepted-reservations").a("reservations")
-                NativePush.scheduleReminders(items)
-                error = ""
-            } catch (e: Exception) { error = e.userMessage() }
-            loading = false
-            delay(30_000)
-        }
-    }
     val sorted = items.sortedBy { parseIso(it.s("scheduled_at"))?.time ?: Long.MAX_VALUE }
     val next = sorted.firstOrNull { it.s("id") == picked } ?: sorted.firstOrNull()
     val later = sorted.filter { it !== next }
     DriverTab("Réservations") {
         ErrorText(error)
         if (loading) LoadingBox()
-        if (!loading && error.isEmpty() && next == null) RpHero(Lucide.CalendarDays, "Aucune réservation", "Vos courses acceptées à l’avance arrivent ici.") {}
+        if (canceled.isNotEmpty()) RpBox {
+            for (item in canceled) Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RpDate(item.s("scheduled_at"))
+                RpText(isoFormat(item.s("scheduled_at"), "HH:mm") + " · " + item.s("dropoff_address").substringBefore(","), "Annulée par le client", Modifier.weight(1f), tint = rgb(0xFF6B6B))
+            }
+            RpButton("Compris", Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), white = false, small = true) { scope.launch { ReservationNews.dismiss() } }
+        }
+        if (!loading && error.isEmpty() && next == null && canceled.isEmpty()) RpHero(Lucide.CalendarDays, "Aucune réservation", "Vos courses acceptées à l’avance arrivent ici.") {}
         if (next != null) {
             val changed = next.s("status") == "modified_pending"
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.card).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(20.dp))) {

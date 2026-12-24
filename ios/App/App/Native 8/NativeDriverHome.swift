@@ -403,7 +403,8 @@ struct WebModal<Content: View>: View {
                     VStack(alignment: .leading, spacing: 14) { content }.padding(20)
                         .background(GeometryReader { Color.clear.preference(key: ModalHeightKey.self, value: $0.size.height) })
                 }
-                .frame(height: min(max(contentHeight, 60), UIScreen.main.bounds.height * 0.62))
+                // Maximum et non hauteur fixe : clavier ouvert, la fenêtre se réduit et son titre reste visible.
+                .frame(maxHeight: min(max(contentHeight, 60), UIScreen.main.bounds.height * 0.62))
                 .onPreferenceChange(ModalHeightKey.self) { contentHeight = $0 }
             }
             .background(modalBg)
@@ -479,8 +480,10 @@ struct DestinationModal: View {
     @State private var error = ""
     @State private var busy = false
     @State private var target: Place?
-    @State private var picking = false
+    /// Raccourci dont on écrit l'adresse : « home » ou « favorite ».
     @State private var editing: String?
+    /// Un raccourci touché vide le champ d'adresse.
+    @State private var chosen = 0
 
     private struct Shortcut { let id: String; let label: String; let icon: String; let place: Place? }
     private func place(_ name: String, _ lat: Double, _ lng: Double) -> Place {
@@ -514,13 +517,13 @@ struct DestinationModal: View {
                 RPButton(title: "Arrêter", white: false, busy: busy) { change("deactivate") }
             } else {
                 Text(remaining > 0 ? "\(remaining) fois restante\(remaining > 1 ? "s" : "") aujourd’hui" : "Déjà utilisé deux fois aujourd’hui").font(.system(size: 14)).foregroundColor(modalLabel)
-                Button { editing = nil; picking = true } label: {
-                    HStack(spacing: 11) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundColor(modalLabel)
-                        Text(custom ?? "Une autre adresse").font(.system(size: 16)).foregroundColor(custom == nil ? modalLabel : .white).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }.padding(.horizontal, 16).frame(minHeight: 50).background(Capsule().fill(modalField)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-                }.buttonStyle(TapStyle())
+                if let id = editing {
+                    AddressField(hint: id == "home" ? "Adresse de la maison" : "Adresse favorite", auto: true) { if let p = $0 { keep(id, p) } }.id(id)
+                } else {
+                    AddressField(hint: "Une autre adresse", place: custom.flatMap { _ in target }) { p in
+                        target = p.map { (found: Place) -> Place in let address = found.address.isEmpty ? found.name : found.address; return Place(name: address, address: address, lat: found.lat, lng: found.lng) }
+                    }.id("autre\(chosen)")
+                }
                 VStack(spacing: 0) {
                     ForEach(Array(shortcuts.enumerated()), id: \.offset) { index, s in
                         let on = s.place != nil && target?.address == s.place?.address
@@ -533,7 +536,7 @@ struct DestinationModal: View {
                                 }.contentShape(Rectangle())
                             }.buttonStyle(TapStyle())
                             if s.id == "home" || s.id == "favorite" {
-                                Button { editing = s.id; picking = true } label: { Image(systemName: "pencil").font(.system(size: 16)).foregroundColor(modalLabel).frame(width: 40, height: 44) }.buttonStyle(TapStyle()).accessibilityLabel("Modifier \(s.label)")
+                                Button { editing = s.id } label: { Image(systemName: "pencil").font(.system(size: 16)).foregroundColor(modalLabel).frame(width: 40, height: 44) }.buttonStyle(TapStyle()).accessibilityLabel("Modifier \(s.label)")
                             }
                             if on { Image(systemName: "checkmark.circle").font(.system(size: 20)).foregroundColor(.white) }
                         }.frame(minHeight: 64)
@@ -544,24 +547,20 @@ struct DestinationModal: View {
             }
             if status != nil { ErrorText(message: error) }
         }
-        .sheet(isPresented: $picking) {
-            PlaceSearchView(title: editing == nil ? "Ma destination" : "Adresse") { p in
-                let address = p.address.isEmpty ? p.name : p.address
-                if let id = editing {
-                    UserDefaults.standard.set(["address": address, "lat": p.lat, "lng": p.lng], forKey: storeKey + id)
-                    editing = nil
-                } else {
-                    target = Place(["name": address, "address": address, "lat": p.lat, "lng": p.lng])
-                }
-            }
-        }
         .onAppear(perform: load)
     }
 
     private func use(_ s: Shortcut) {
         error = ""
-        guard let p = s.place else { editing = s.id; picking = true; return }
-        target = p
+        guard let p = s.place else { editing = s.id; return }
+        editing = nil; chosen += 1; target = p
+    }
+    /// Adresse de Maison ou Favori : enregistrée sur ce téléphone et choisie tout de suite.
+    private func keep(_ id: String, _ p: Place) {
+        let address = p.address.isEmpty ? p.name : p.address
+        UserDefaults.standard.set(["address": address, "lat": p.lat, "lng": p.lng], forKey: storeKey + id)
+        target = Place(name: address, address: address, lat: p.lat, lng: p.lng)
+        editing = nil
     }
     /// Adresse cherchée à la main, affichée dans le champ.
     private var custom: String? {

@@ -194,16 +194,18 @@ struct WebInputBox: View {
 /// Page défilante des onglets (fond du site, marges 18 px).
 struct WebScreen<Content: View>: View {
     var rider = false
+    /// Espace entre les blocs.
+    var gap: CGFloat = 16
     /// Liens de navigation invisibles : hors de la colonne, sinon chacun laisse un vide en haut de la page.
     let links: AnyView?
     let content: Content
-    init(rider: Bool = false, links: AnyView? = nil, @ViewBuilder _ content: () -> Content) { self.rider = rider; self.links = links; self.content = content() }
+    init(rider: Bool = false, gap: CGFloat = 16, links: AnyView? = nil, @ViewBuilder _ content: () -> Content) { self.rider = rider; self.gap = gap; self.links = links; self.content = content() }
     var body: some View {
         ZStack {
             (rider ? WebTheme.riderPage : WebTheme.page).ignoresSafeArea()
             if let links = links { ZStack { links }.frame(width: 0, height: 0) }
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) { content }
+                VStack(alignment: .leading, spacing: gap) { content }
                     .padding(.horizontal, rider ? 16 : 18).padding(.top, 12).padding(.bottom, 28)
             }
         }
@@ -235,7 +237,7 @@ struct SDTabBar: View {
                         Image(systemName: tabs[i].icon).font(.system(size: rider ? 19 : 20))
                             .foregroundColor(on ? (rider ? Color(sd: 0xFFFFFF) : Color(sd: 0xFFFFFF)) : (rider ? Color(sd: 0xA4A9B4) : Color(sd: 0xFFFFFF, alpha: 0.42)))
                             .frame(height: 24)
-                            .overlay(Group { if !rider, i == tabs.count - 1, badge.count > 0 { RedCount(count: badge.count).offset(x: 13, y: -8) } }, alignment: .topTrailing)
+                            .overlay(Group { if !rider, i == tabs.count - 1 || i == 1 { let n = i == 1 ? badge.reservations : badge.count; if n > 0 { RedCount(count: n).offset(x: 13, y: -8) } } }, alignment: .topTrailing)
                         Text(tabs[i].title).font(.system(size: rider ? 9.75 : 11.2, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                             .foregroundColor(on ? (rider ? Color(sd: 0xFFFFFF) : Color(sd: 0xFFFFFF)) : (rider ? Color(sd: 0xA4A9B4) : Color(sd: 0xFFFFFF, alpha: 0.42)))
                     }
@@ -268,6 +270,8 @@ struct SDTabHost: View {
     let rider: Bool
     let pages: [AnyView]
     @Binding var selected: Int
+    /// Clavier ouvert : la barre lui laisse la place au lieu de monter au-dessus.
+    @State private var typing = false
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
@@ -279,8 +283,10 @@ struct SDTabHost: View {
                         .allowsHitTesting(i == selected)
                 }
             }
-            SDTabBar(tabs: tabs, selected: $selected, rider: rider)
+            if !typing { SDTabBar(tabs: tabs, selected: $selected, rider: rider) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
     }
 }
 
@@ -299,7 +305,8 @@ struct WebDriverMenuView: View {
     @State private var logsOpen = false
 
     var body: some View {
-        WebScreen(links: AnyView(Group {
+        // Menu entier au-dessus de la barre : aucune ligne coupée sur un iPhone courant.
+        WebScreen(gap: 10, links: AnyView(Group {
             NavigationLink(destination: DriverProfileView(), tag: "profile", selection: $push) { EmptyView() }
             NavigationLink(destination: VehiclesView(), tag: "cars", selection: $push) { EmptyView() }
             NavigationLink(destination: GoldView(), tag: "gold", selection: $push) { EmptyView() }
@@ -327,7 +334,7 @@ struct WebDriverMenuView: View {
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Capsule().fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
                 }
-                .padding(16).frame(minHeight: 94)
+                .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 76)
                 .background(Color(sd: 0x141416, alpha: 0.7))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
@@ -335,7 +342,7 @@ struct WebDriverMenuView: View {
 
             WebButton(title: "Passer en mode Passager", icon: "arrow.left.arrow.right") { session.setDriverMode(false) }
             // 5 appuis rapides : journal de l'app (comme avant).
-            Text("ESPACE DE CONDUITE").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 10)
+            Text("ESPACE DE CONDUITE").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 2)
                 .onTapGesture {
                     let now = Date()
                     taps = now.timeIntervalSince(lastTap) < 1.2 ? taps + 1 : 1
@@ -343,7 +350,7 @@ struct WebDriverMenuView: View {
                     if taps >= 5 { taps = 0; logsOpen = true }
                 }
                 .sheet(isPresented: $logsOpen) { AppLogView() }
-            VStack(spacing: 10) {
+            VStack(spacing: 7) {
                 MenuCard("crown", "StrasDrive Gold", "Gérer mon abonnement") { push = "gold" }
                 MenuCard("creditcard", "Portefeuille & Virements", "Solde et retraits automatiques") { push = "wallet" }
                 MenuCard("slider.horizontal.3", "Préférences de course", "Espèces, note minimum") { push = "prefs" }
@@ -365,12 +372,12 @@ struct WebDriverMenuView: View {
                         Text("Se déconnecter").font(.system(size: 15, weight: .medium))
                     }
                     .foregroundColor(Color(sd: 0xFF5C5C))
-                    .padding(.horizontal, 36).padding(.vertical, 14)
+                    .padding(.horizontal, 36).padding(.vertical, 11)
                     .background(Capsule().fill(Color(sd: 0xFF5C5C, alpha: 0.10)))
                     .overlay(Capsule().stroke(Color(sd: 0xFF5C5C, alpha: 0.35), lineWidth: 1))
                 }.buttonStyle(TapStyle())
                 Spacer()
-            }.padding(.top, 18)
+            }.padding(.top, 2)
         }
         .alert(isPresented: $confirmSignOut) {
             Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
@@ -396,6 +403,8 @@ final class MenuBadge: ObservableObject {
     @Published var role = ""
     @Published var name = ""
     @Published var count = 0
+    /// Réservations modifiées ou annulées par le client, pas encore vues : pastille sur « Réserv ».
+    @Published var reservations = 0
     @MainActor func refresh() async {
         guard let res = try? await NativeAPI.shared.call("GET", "/drivers/me/fleet") else { return }
         role = res.s("role"); name = res.s("name"); count = res.i("count")
@@ -418,9 +427,9 @@ struct MenuCard: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: icon).font(.system(size: 17)).foregroundColor(highlighted ? .black : .white)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 38, height: 38)
                     .background(RoundedRectangle(cornerRadius: 12).fill(highlighted ? Color.white : Color.white.opacity(0.11)))
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.leading)
                     Text(subtitle).font(.system(size: 13, weight: danger ? .semibold : .regular)).foregroundColor(danger ? Theme.danger : WebTheme.grey).multilineTextAlignment(.leading)
                 }
@@ -428,7 +437,7 @@ struct MenuCard: View {
                 if count > 0 { RedCount(count: count) }
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(highlighted ? .white : WebTheme.grey)
             }
-            .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 66)
+            .padding(.horizontal, 14).padding(.vertical, 7).frame(minHeight: 56)
             .background(WebTheme.card)
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(highlighted ? Color.white.opacity(0.6) : WebTheme.cardLine, lineWidth: 1))
@@ -561,7 +570,7 @@ struct WebEarningsView: View {
         .padding(4).background(Capsule().fill(Theme.card)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
         Group {
             if open { picker(d, today) } else { ring(sum.total, d.o("goals").d(period, 100), now, title(now, span.0, today)) }
-        }.frame(minHeight: 316)
+        }.frame(minHeight: ringArea)
         HStack(spacing: 10) {
             number(WebEarningsView.work(sum.seconds), "en ligne")
             number("\(sum.trips)", sum.trips > 1 ? "courses" : "course")
@@ -606,6 +615,9 @@ struct WebEarningsView: View {
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 18).fill(Theme.raised).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1)))
     }
 
+    /// L'anneau s'adapte à la hauteur du téléphone : la dernière course tient entière au-dessus de la barre.
+    private var ringArea: CGFloat { min(284, max(226, UIScreen.main.bounds.height - 602)) }
+
     private func ring(_ total: Double, _ goal: Double, _ now: Bool, _ name: String) -> some View {
         let missing = goal - total
         return VStack(spacing: 14) {
@@ -616,8 +628,8 @@ struct WebEarningsView: View {
                     Text(name).font(.system(size: 13)).foregroundColor(Theme.muted)
                     Text(total < 1000 ? euro(total) : WebEarningsView.round(total)).font(.system(size: 35, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
                     Text("sur " + WebEarningsView.round(goal)).font(.system(size: 13)).foregroundColor(Theme.muted)
-                }.padding(.horizontal, 26)
-            }.frame(width: 210, height: 210).padding(8)
+                }.padding(.horizontal, 22)
+            }.frame(width: ringArea - 74, height: ringArea - 74).padding(8)
             message(missing, now).font(.system(size: 15)).foregroundColor(.white)
         }.frame(maxWidth: .infinity)
     }
@@ -1401,6 +1413,8 @@ struct WebConversationView: View {
 
 struct WebDriverReservationsView: View {
     @State private var items: [JSON] = []
+    /// Acceptées puis annulées par le client : affichées jusqu'à « Compris ».
+    @State private var canceled: [JSON] = []
     @State private var loading = true
     @State private var error = ""
     @State private var picked = ""
@@ -1414,7 +1428,19 @@ struct WebDriverReservationsView: View {
             WebTitle(text: "Réservations")
             ErrorText(message: error)
             if loading { ProgressView().frame(maxWidth: .infinity) }
-            if !loading && error.isEmpty && next == nil {
+            if !canceled.isEmpty {
+                RPBox {
+                    ForEach(canceled.map { IdentifiedJSON(json: $0) }) { wrap in
+                        HStack(spacing: 12) {
+                            RPDate(iso: wrap.json.s("scheduled_at"))
+                            RPText(title: "\(webFormatIso(wrap.json.s("scheduled_at"), "HH:mm")) · \(wrap.json.s("dropoff_address").components(separatedBy: ",").first ?? "")", detail: "Annulée par le client", tint: Color(sd: 0xFF6B6B))
+                            Spacer(minLength: 0)
+                        }.padding(.vertical, 9)
+                    }
+                    RPButton(title: "Compris", white: false, height: 44) { dismissCanceled() }.padding(.top, 4).padding(.bottom, 14)
+                }
+            }
+            if !loading && error.isEmpty && next == nil && canceled.isEmpty {
                 RPHero(icon: "calendar", title: "Aucune réservation", text: "Vos courses acceptées à l’avance arrivent ici.") { EmptyView() }
             }
             if let next = next { big(next, first: next.s("id") == sorted.first?.s("id")) }
@@ -1449,12 +1475,23 @@ struct WebDriverReservationsView: View {
 
     private func load() async {
         do {
-            let fresh = try await NativeAPI.shared.call("GET", "/drivers/me/accepted-reservations").a("reservations")
+            let res = try await NativeAPI.shared.call("GET", "/drivers/me/accepted-reservations")
+            let fresh = res.a("reservations"), gone = res.a("canceled")
+            if !sameJSON(["list": canceled], ["list": gone]) { canceled = gone }
+            let count = gone.count + fresh.filter { $0.s("status") == "modified_pending" }.count
+            if MenuBadge.shared.reservations != count { MenuBadge.shared.reservations = count }
             if !sameJSON(["list": items], ["list": fresh]) { items = fresh }
             NativePush.scheduleReminders(items)
             error = ""
         } catch { self.error = error.localizedDescription }
         loading = false
+    }
+
+    private func dismissCanceled() {
+        let ids = canceled.map { $0.s("id") }
+        canceled = []
+        // L'envoi relit la liste ; s'il échoue, elle revient toute seule à la prochaine lecture.
+        Task { _ = try? await NativeAPI.shared.call("POST", "/drivers/me/accepted-reservations/seen", body: ["ids": ids]) }
     }
 
     private func confirmChange(_ id: String) {
@@ -2702,7 +2739,6 @@ struct NewTripForm: View {
                     RPHour(date: $backTime).padding(.top, -10)
                 }
             }
-            Label("\(days.count) jour\(days.count > 1 ? "s" : "") par semaine · \(rides) course\(rides > 1 ? "s" : "")", systemImage: "repeat").font(.system(size: 14)).foregroundColor(Theme.muted)
             ErrorText(message: error)
             RPButton(title: "Voir le prix") { check() }
         }
@@ -2757,7 +2793,7 @@ struct WebRiderMenuView: View {
 
     var body: some View {
         let u = user ?? session.user
-        return WebScreen(rider: true, links: AnyView(Group {
+        return WebScreen(rider: true, gap: 10, links: AnyView(Group {
             NavigationLink(destination: RiderAccountView(), tag: "account", selection: $push) { EmptyView() }
             NavigationLink(destination: BecomeDriverView(), tag: "become", selection: $push) { EmptyView() }
             NavigationLink(destination: SupportView(), tag: "support", selection: $push) { EmptyView() }
@@ -2781,7 +2817,7 @@ struct WebRiderMenuView: View {
                     .foregroundColor(.white).padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Capsule().fill(Color(sd: 0xFFFFFF, alpha: 0.12)))
                 }
-                .padding(16).frame(minHeight: 94)
+                .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 76)
                 .background(Color(sd: 0x141416, alpha: 0.7))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(WebTheme.cardLine, lineWidth: 1))
@@ -2789,7 +2825,7 @@ struct WebRiderMenuView: View {
             }.buttonStyle(TapStyle())
             if session.canDrive { WebButton(title: "Passer en mode Chauffeur", icon: "arrow.left.arrow.right") { session.setDriverMode(true) } }
             // 5 appuis rapides : journal de l'app.
-            Text("MON ESPACE").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 10)
+            Text("MON ESPACE").font(.system(size: 13, weight: .semibold)).tracking(1.3).foregroundColor(.white).padding(.top, 2)
                 .onTapGesture {
                     let now = Date()
                     taps = now.timeIntervalSince(lastTap) < 1.2 ? taps + 1 : 1
@@ -2799,7 +2835,7 @@ struct WebRiderMenuView: View {
                 .sheet(isPresented: $logsOpen) { AppLogView() }
             ErrorText(message: error)
             // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
-            VStack(spacing: 10) {
+            VStack(spacing: 7) {
                 if user != nil && !session.canDrive && u.s("role") != "driver" {
                     MenuCard("car", "Devenir chauffeur", "Rejoindre StrasDrive", highlighted: true) { push = "become" }
                 }
@@ -2819,12 +2855,12 @@ struct WebRiderMenuView: View {
                         Image(systemName: "rectangle.portrait.and.arrow.right").font(.system(size: 15))
                         Text("Se déconnecter").font(.system(size: 15, weight: .medium))
                     }
-                    .foregroundColor(Color(sd: 0xFF5C5C)).padding(.horizontal, 36).padding(.vertical, 14)
+                    .foregroundColor(Color(sd: 0xFF5C5C)).padding(.horizontal, 36).padding(.vertical, 11)
                     .background(Capsule().fill(Color(sd: 0xFF5C5C, alpha: 0.10)))
                     .overlay(Capsule().stroke(Color(sd: 0xFF5C5C, alpha: 0.35), lineWidth: 1))
                 }.buttonStyle(TapStyle())
                 Spacer()
-            }.padding(.top, 18)
+            }.padding(.top, 2)
         }
         // Relu à chaque retour sur le menu : nom, photo et note à jour.
         .onSaved("/users/me") { _ in Task { if let res = try? await NativeAPI.shared.call("GET", "/users/me?view=rider") { user = res.o("user") } } }

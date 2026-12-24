@@ -156,8 +156,9 @@ fun EarningsView() {
 }
 
 @Composable
-private fun Ring(total: Double, goal: Double, now: Boolean, name: String) = Column(Modifier.fillMaxWidth().heightIn(min = 316.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-    Box(Modifier.size(226.dp), contentAlignment = Alignment.Center) {
+private fun Ring(total: Double, goal: Double, now: Boolean, name: String, area: Int = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 602).coerceIn(226, 284)) = Column(Modifier.fillMaxWidth().heightIn(min = area.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+    // L'anneau s'adapte à la hauteur du téléphone : la dernière course tient entière au-dessus de la barre.
+    Box(Modifier.size((area - 58).dp), contentAlignment = Alignment.Center) {
         val part = androidx.compose.animation.core.animateFloatAsState((total / goal).coerceIn(0.0, 1.0).toFloat(), androidx.compose.animation.core.tween(600), label = "goal").value
         Canvas(Modifier.fillMaxSize().padding(9.dp)) {
             val w = 17.dp.toPx()

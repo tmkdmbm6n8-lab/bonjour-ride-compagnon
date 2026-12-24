@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -179,7 +180,8 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf<Place?>(null) }
     var name by remember { mutableStateOf("") }
-    var picking by remember { mutableStateOf(false) }
+    /** Un raccourci touché vide le champ d'adresse. */
+    var chosen by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Shortcut?>(null) }
     var savedTick by remember { mutableStateOf(0) }
     val places = remember(savedTick) { shortcuts() }
@@ -211,13 +213,20 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
             RpButton("Arrêter", white = false, busy = busy) { change("deactivate") }
         } else {
             val other = target?.takeIf { t -> places.none { it.place?.address == t.address } }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(modalField).border(1.dp, if (other != null) Color.White else frameLine, CircleShape)
-                    .clickable { editing = null; picking = true }.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
-            ) {
-                Icon(Lucide.Search, null, tint = Theme.muted, modifier = Modifier.size(19.dp))
-                Text(other?.address ?: "Une autre adresse", style = txt(16f, color = if (other == null) Theme.muted else Color.White), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            val s = editing
+            androidx.compose.runtime.key(s?.id, chosen) {
+                if (s != null) AddressField(if (s.id == "home") "Adresse de la maison" else "Adresse favorite", start = true) { p ->
+                    if (p != null) {
+                        val address = p.address.ifEmpty { p.name }
+                        Prefs.setJson(destinationKey(s.id), json("address" to address, "lat" to p.lat, "lng" to p.lng))
+                        target = Place(address, address, p.lat, p.lng); name = s.label
+                        editing = null; savedTick++
+                    }
+                }
+                else AddressField("Une autre adresse", other) { p ->
+                    val address = p?.let { it.address.ifEmpty { it.name } }.orEmpty()
+                    target = p?.let { Place(address, address, it.lat, it.lng) }; name = shortAddress(address)
+                }
             }
             Column {
                 places.forEachIndexed { index, s ->
@@ -226,13 +235,13 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled = !busy) {
                             error = ""
-                            if (s.place == null) { editing = s; picking = true } else { target = s.place; name = s.label }
+                            if (s.place == null) editing = s else { editing = null; chosen++; target = s.place; name = s.label }
                         },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         PlaceCircle(s.icon, on)
                         RpText(s.label, s.place?.address ?: "Ajouter une adresse", Modifier.weight(1f))
-                        if (s.editable) Box(Modifier.size(40.dp).clip(CircleShape).clickable { editing = s; picking = true }, contentAlignment = Alignment.Center) { Icon(Lucide.Pencil, "Modifier ${s.label}", tint = Theme.muted, modifier = Modifier.size(17.dp)) }
+                        if (s.editable) Box(Modifier.size(40.dp).clip(CircleShape).clickable { editing = s }, contentAlignment = Alignment.Center) { Icon(Lucide.Pencil, "Modifier ${s.label}", tint = Theme.muted, modifier = Modifier.size(17.dp)) }
                         if (on) Icon(Lucide.CircleCheck, null, tint = Color.White, modifier = Modifier.size(21.dp))
                     }
                 }
@@ -240,15 +249,6 @@ fun DestinationModal(onClose: () -> Unit, onChanged: () -> Unit) {
             RpButton(if (target == null) "Activer" else "Activer vers $name", busy = busy, enabled = target != null && remaining > 0) { change("activate") }
         }
         ErrorText(error)
-    }
-    if (picking) PlaceSearchSheet(editing?.label ?: "Où allez-vous ?", onDismiss = { picking = false }) { p ->
-        val address = p.address.ifEmpty { p.name }
-        val s = editing
-        if (s != null) {
-            Prefs.setJson(destinationKey(s.id), json("address" to address, "lat" to p.lat, "lng" to p.lng))
-            target = Place(address, address, p.lat, p.lng); name = s.label
-            editing = null; savedTick++
-        } else { target = Place(address, address, p.lat, p.lng); name = shortAddress(address) }
     }
 }
 

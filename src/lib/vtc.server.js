@@ -1126,8 +1126,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         .limit(100),
     );
     // Points de départ et d’arrivée pour la carte ; la route seulement pour la prochaine course.
-    const { readPlans } = await import("./scheduled-rides.server");
-    const plans = rows.length ? await readPlans(admin, rows.map((row) => row.id)) : new Map();
+    const { canceledForDriver, readPlans } = await import("./scheduled-rides.server");
+    const [plans, canceled] = await Promise.all([rows.length ? readPlans(admin, rows.map((row) => row.id)) : new Map(), canceledForDriver(admin, uid)]);
     const reservations = rows.map((row) => ({ ...row, pickup: plans.get(row.id)?.pickup || null, dropoff: plans.get(row.id)?.dropoff || null }));
     const next = reservations[0];
     if (next?.pickup && next.dropoff) {
@@ -1135,7 +1135,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       const route = await briefly(`resaRoute:${next.id}:${lat},${lng}:${next.dropoff.lat},${next.dropoff.lng}`, 21600000, () => mapboxRoute(next.pickup, next.dropoff));
       next.routeGeometry = route?.geometry || null;
     }
-    return { reservations };
+    return { reservations, canceled };
+  }
+  if (p === "/api/drivers/me/accepted-reservations/seen" && method === "POST") {
+    if (!canDrive) throw new Error("Accès chauffeur requis");
+    return (await import("./scheduled-rides.server")).dismissCanceled(admin, uid, body.ids);
   }
   if (p === "/api/drivers/me/accepted-reservations/cancel" && method === "POST") {
     if (!canDrive) throw new Error("Accès chauffeur requis");

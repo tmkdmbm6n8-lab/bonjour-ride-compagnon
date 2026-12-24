@@ -140,14 +140,14 @@ fun OutsideToggle(on: Boolean, onChange: (Boolean) -> Unit) {
 fun MenuCard(icon: ImageVector, title: String, subtitle: String, highlighted: Boolean = false, danger: Boolean = false, count: Int = 0, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(shape).background(Theme.card).border(1.dp, if (highlighted) Color.White.copy(alpha = 0.6f) else Theme.cardLine, shape)
-            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(shape).background(Theme.card).border(1.dp, if (highlighted) Color.White.copy(alpha = 0.6f) else Theme.cardLine, shape)
+            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (highlighted) Color.White else Color.White.copy(alpha = 0.11f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(if (highlighted) Color.White else Color.White.copy(alpha = 0.11f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = if (highlighted) Color.Black else Color.White, modifier = Modifier.size(20.dp))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = txt(16f, FontWeight.SemiBold))
             Text(subtitle, style = if (danger) txt(13f, FontWeight.SemiBold, Theme.danger) else txt(13f, color = Theme.muted))
         }

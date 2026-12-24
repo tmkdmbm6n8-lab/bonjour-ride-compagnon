@@ -53,7 +53,6 @@ function NewTrip({ onSaved, onClose }) {
     <div className="rp-box" style={{ marginTop: 14 }}><div className="rp-row"><ArrowLeftRight size={20} /><span className="rp-grow"><b>Ajouter le retour</b><small>Même trajet dans l’autre sens</small></span>
       <button type="button" role="switch" aria-checked={back} aria-label="Ajouter le retour" className="rp-switch" onClick={() => setBack(!back)} /></div></div>
     {back && <><h2 className="rp-label">Heure du retour</h2><HourWheel value={backTime} onChange={setBackTime} label="Heure du retour" /></>}
-    <p className="rp-note"><Repeat2 size={19} /><span><b style={{ color: "#fff" }}>{days.length} jour{days.length > 1 ? "s" : ""} par semaine</b> · {rides} course{rides > 1 ? "s" : ""}</span></p>
     {error && <ErrorCard text={error} />}
     <button type="button" className="rp-btn white" onClick={check}>Voir le prix</button>
     <PriceSheet open={price} onClose={() => setPrice(false)} pickup={from.point} dropoff={to.point} summary={`Prix d’une course. ${rides} course${rides > 1 ? "s" : ""} par semaine, vous pouvez arrêter quand vous voulez.`} confirmLabel="Enregistrer ce trajet" onConfirm={save} />

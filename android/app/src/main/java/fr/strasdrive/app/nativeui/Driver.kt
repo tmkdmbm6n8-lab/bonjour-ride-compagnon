@@ -450,9 +450,10 @@ fun DriverRootView(model: DriverModel) {
     val tab = remember { mutableIntStateOf(0) }
     // Invitation de flotte ou document refusé : pastille rouge sur Menu, visible de tous les onglets.
     LaunchedEffect(Unit) { while (true) { MenuBadge.refresh(); kotlinx.coroutines.delay(60_000) } }
+    WatchReservations()
     WebTabHost(
         tabs = listOf(
-            WebTab("Accueil", Lucide.Gauge), WebTab("Réserv", Lucide.CalendarDays),
+            WebTab("Accueil", Lucide.Gauge), WebTab("Réserv", Lucide.CalendarDays) { ReservationNews.count },
             WebTab("Clients", Lucide.QrCode), WebTab("Trafic", Lucide.Route),
             WebTab("Revenus", Lucide.Wallet), WebTab("Inbox", Lucide.MessagesSquare),
             WebTab("Menu", Lucide.Menu) { MenuBadge.count },
@@ -852,13 +853,13 @@ fun DriverMenuView() {
 
     Column(
         Modifier.fillMaxSize().background(rgb(0x000000)).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Gap(6)
+        Gap(2)
         // Carte chauffeur (.drv-hero-card) : ouvre le profil et les distinctions.
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 94.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416, 0.7f))
-                .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { DriverProfileView() } }.padding(horizontal = 16.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(20.dp)).background(rgb(0x141416, 0.7f))
+                .border(1.dp, Theme.cardLine, RoundedCornerShape(20.dp)).clickable { nav.push { DriverProfileView() } }.padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Avatar(Session.name, Session.user.s("avatar"), 56)
@@ -885,7 +886,7 @@ fun DriverMenuView() {
             }
         }
         GoldButton("Passer en mode Passager", filled = false, icon = Lucide.ArrowLeftRight) { Session.switchDriverMode(false) }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             MenuCard(Lucide.Crown, "StrasDrive Gold", "Gérer mon abonnement") { nav.push { GoldView() } }
             MenuCard(Lucide.CreditCard, "Portefeuille & Virements", "Solde et retraits automatiques") { nav.push { PayoutsView() } }
             MenuCard(Lucide.SlidersHorizontal, "Préférences de course", "Espèces, note minimum") { nav.push { DriverPrefsView() } }
@@ -902,10 +903,10 @@ fun DriverMenuView() {
         }
         // L’administration n’est accessible que depuis un navigateur (jamais dans l’appli).
         // .drv-logout-btn : pilule rouge centrée.
-        Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(top = 2.dp), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.clip(CircleShape).background(rgb(0xFF5C5C, 0.10f)).border(1.dp, rgb(0xFF5C5C, 0.35f), CircleShape)
-                    .clickable { confirmSignOut = true }.padding(horizontal = 36.dp, vertical = 14.dp),
+                    .clickable { confirmSignOut = true }.padding(horizontal = 36.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(Lucide.LogOut, null, tint = rgb(0xFF5C5C), modifier = Modifier.size(16.dp))
