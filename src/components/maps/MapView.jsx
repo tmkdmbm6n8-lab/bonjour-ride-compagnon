@@ -28,6 +28,8 @@ const SQUARE =
   '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 const USER =
   '<svg width="40" height="40" viewBox="0 0 40 40" fill="#fff" stroke="#000" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke"><path d="M7 34.5V31C7 25.5 11 22 16 22H24C29 22 33 25.5 33 31V34.5Z"/><circle cx="20" cy="12" r="6.6"/></svg>';
+const RADAR =
+  '<svg width="34" height="34" viewBox="0 0 46 46"><circle cx="23" cy="23" r="20" fill="#dc2626" stroke="#fff" stroke-width="3"/><rect x="12" y="13" width="22" height="14" rx="3" fill="#fff"/><path d="M21 27h4v7h-4z" fill="#fff"/><circle cx="23" cy="20" r="4" fill="#dc2626"/></svg>';
 const valid = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
 
 const savedViews = new Map();
@@ -51,6 +53,8 @@ export default function MapView({
   navigationMode = false,
   hideUser = false,
   homeZoomTransition = false,
+  radars,
+  recenterKey,
   onClick,
   className = "",
   style,
@@ -202,6 +206,32 @@ export default function MapView({
     }
   }, [drivers]);
 
+  // Radars du trajet (page de course du site).
+  const radarRef = useRef(new Map());
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const shown = radarRef.current, seen = new Set((radars || []).map((c) => String(c.id)));
+    for (const [id, marker] of shown) if (!seen.has(id)) { marker.remove(); shown.delete(id); }
+    for (const c of radars || []) {
+      if (shown.has(String(c.id)) || !valid(c)) continue;
+      const node = document.createElement("div");
+      node.className = "marker-radar";
+      node.setAttribute("aria-label", "Radar");
+      node.innerHTML = RADAR;
+      shown.set(String(c.id), new Marker({ element: node }).setLngLat([c.lng, c.lat]).addTo(map));
+    }
+  }, [radars]);
+
+  // Bouton « Recentrer » : la carte se remet tout de suite à suivre la voiture.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !recenterKey) return;
+    lastUserMoveRef.current = 0;
+    map.stop();
+    map.setZoom(15.5);
+  }, [recenterKey]);
+
   useEffect(() => {
     const map = mapRef.current;
     if (navigationMode || !map) return;
@@ -284,6 +314,7 @@ export default function MapView({
       bearing = map.getBearing(),
       previousRoute,
       previousIndex = 0,
+      drawn = null,
       offRouteSince = null;
     const tick = (time) => {
       frame = requestAnimationFrame(tick);
@@ -324,9 +355,13 @@ export default function MapView({
       if (Number.isFinite(fix.heading) && fix.speed > 0.7)
         bearing += (((fix.heading - bearing + 540) % 360) - 180) * alpha;
       marker.setRotation(bearing);
+      besideCursor(map, pos, markersRef.current.get("pickup") || markersRef.current.get("dropoff"));
       if (time - lastDraw >= 65) {
         lastDraw = time;
-        drawRoute(map, onRoute ? [[pos.lng, pos.lat], ...route.slice(snap.index + 1)] : route);
+        // Ligne redessinée seulement si la voiture a bougé : sans arrêt, un téléphone lent n'avait jamais le temps de l'afficher.
+        const moved = !drawn || drawn.route !== route || drawn.onRoute !== Boolean(onRoute) || Math.hypot((pos.lng - drawn.lng) * 74000, (pos.lat - drawn.lat) * 110540) > 0.5;
+        if (moved && drawRoute(map, onRoute ? [[pos.lng, pos.lat], ...route.slice(snap.index + 1)] : route))
+          drawn = { lng: pos.lng, lat: pos.lat, route, onRoute: Boolean(onRoute) };
         if (Date.now() >= zoomAnimUntilRef.current && Date.now() - lastUserMoveRef.current >= 6000)
           // Accueil : la carte avance et tourne avec la voiture, la route vers le haut et le curseur sous le milieu.
           map.jumpTo({ center: [pos.lng, pos.lat], bearing, pitch: 0, padding: cursorPadding(map) });
@@ -460,12 +495,24 @@ function keepApart(map, markers) {
   if (side) node.classList.add(side);
 }
 
+/** Client juste à côté de la voiture : son point se décale au bord de la flèche au lieu de disparaître dessous. */
+function besideCursor(map, pos, pin) {
+  if (!pin) return;
+  const a = map.project([pos.lng, pos.lat]), b = map.project(pin.getLngLat());
+  const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y), away = 34;
+  const move = d >= away ? [0, 0] : d < 1 ? [0, -away] : [(x / d) * (away - d), (y / d) * (away - d)];
+  const now = pin.getOffset();
+  if (Math.abs(now.x - move[0]) > 0.5 || Math.abs(now.y - move[1]) > 0.5) pin.setOffset(move);
+}
+
 /** Où se place le curseur : sous le milieu de la carte ; pendant une course, aux deux tiers de la partie visible au-dessus du volet. */
 function cursorPadding(map) {
   const box = map.getContainer().getBoundingClientRect();
   const dock = document.querySelector(".drv-ride-dock")?.getBoundingClientRect();
   if (!dock || dock.height === 0 || dock.width < box.width / 2) return { top: box.height * 0.2, bottom: 0, left: 0, right: 0 };
-  const y = Math.max(80, (dock.top - box.top) * 0.68);
+  const banner = document.querySelector(".drv-web-banner")?.getBoundingClientRect();
+  const top = banner ? banner.bottom - box.top : 0;
+  const y = Math.max(80, top + (dock.top - box.top - top) * 0.7);
   return { top: Math.max(0, 2 * y - box.height), bottom: Math.max(0, box.height - 2 * y), left: 0, right: 0 };
 }
 

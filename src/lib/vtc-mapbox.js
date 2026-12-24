@@ -22,9 +22,20 @@ export function directionsUrl(a, b, token, { steps = false } = {}) {
   u.searchParams.set("geometries", "geojson");
   u.searchParams.set("overview", "full");
   u.searchParams.set("steps", String(steps));
+  if (steps) u.searchParams.set("annotations", "maxspeed");
   u.searchParams.set("language", "fr");
   u.searchParams.set("access_token", token);
   return u.toString();
+}
+
+/** Limitations du trajet, seulement là où elles changent : [[premier segment, km/h ou 0 si inconnue], …]. */
+function speedLimits(list) {
+  const out = [];
+  list.forEach((v, i) => {
+    const kmh = Number.isFinite(v?.speed) ? Math.round(v.unit === "mph" ? v.speed * 1.609 : v.speed) : 0;
+    if (!out.length || out.at(-1)[1] !== kmh) out.push([i, kmh]);
+  });
+  return out.some((l) => l[1]) ? out : [];
 }
 
 /** Directions JSON → route in the app's shape, or null when unusable. */
@@ -41,9 +52,14 @@ export function routeFromMapbox(json) {
       instruction: s.maneuver.instruction,
       modifier: s.maneuver.modifier,
       location: s.maneuver.location,
+      type: s.maneuver.type,
+      ...(s.name ? { name: s.name } : {}),
+      ...(s.maneuver.exit ? { exit: s.maneuver.exit } : {}),
     }));
+  const limits = steps.length ? speedLimits((r.legs || []).flatMap((leg) => leg.annotation?.maxspeed || [])) : [];
   return {
     ...(steps.length ? { steps } : {}),
+    ...(limits.length ? { limits } : {}),
     distanceMeters: Number.isFinite(r.distance) ? r.distance : 0,
     durationSeconds: r.duration,
     trafficDelaySeconds: typical == null ? 0 : Math.max(0, Math.round(r.duration - typical)),

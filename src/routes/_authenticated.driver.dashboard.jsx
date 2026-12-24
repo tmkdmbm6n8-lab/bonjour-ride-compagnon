@@ -42,6 +42,8 @@ import { useDriverActivity } from "@/context/DriverActivityProvider";
 import { formatDistance, formatDuration } from "@/lib/utils/geo";
 import { playSound } from "@/lib/sounds";
 import MapView from "@/components/maps/MapView";
+import WebRideBanner, { WebSpeedLimit } from "@/components/driver/WebRideBanner";
+import { guidanceAt, locate, prepareRoute } from "@/lib/web-guidance";
 import NavAppIcon from "@/components/driver/NavAppIcon";
 import { NAV_APPS, getNavApp, openNavigation } from "@/lib/navigation";
 import ExternalNavigationButton from "@/components/driver/ExternalNavigationButton";
@@ -142,6 +144,17 @@ function DriverDashboard() {
   const liveRoute = useLiveRoute(ride?.id, status);
   const route = liveRoute || (status === "in_progress" ? ride?.route : null);
   const target = status === "in_progress" ? ride?.dropoff : ride?.pickup;
+  // Site seulement : consigne, limitation et reste à faire, calculés ici (l'app a son guidage natif).
+  const webRoute = useMemo(() => (NATIVE_NAV ? null : prepareRoute(route)), [route]);
+  const webDone = useRef({ route: null, done: 0 });
+  const guide = useMemo(() => {
+    if (!webRoute) return null;
+    if (webDone.current.route !== webRoute) webDone.current = { route: webRoute, done: 0 };
+    const place = locate(webRoute, currentPosition, webDone.current.done);
+    if (place) webDone.current.done = place.done;
+    return guidanceAt(webRoute, place);
+  }, [webRoute, currentPosition]);
+  const [recenter, setRecenter] = useState(0);
 
   async function run(action, success) {
     if (actionBusy) return false;
@@ -332,7 +345,7 @@ function DriverDashboard() {
   // Radars : récupérés auprès du serveur, puis gardés seulement s'ils sont sur le chemin restant.
   const [radarCameras, setRadarCameras] = useState([]);
   useEffect(() => {
-    if (!nativeNav || !ride?.id || !["accepted", "in_progress"].includes(status)) {
+    if ((NATIVE_NAV && !nativeNav) || !ride?.id || !["accepted", "in_progress"].includes(status)) {
       setRadarCameras([]);
       return undefined;
     }
@@ -518,7 +531,7 @@ function DriverDashboard() {
       <style>{`html.native-nav, html.native-nav body, html.native-nav :has(.drv-active-ride-page), html.native-nav .drv-active-ride-page { background: transparent !important; } html.native-nav .drv-active-ride-page { bottom: 0 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + 12px) !important; background-color: #000000 !important; } html.native-nav .drv-ride-dock .drv-bottom-sheet.drv-b { padding: 10px 14px calc(78px + env(safe-area-inset-bottom, 0px) + 10px) !important; border-radius: 24px 24px 0 0 !important; } .drv-b-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .drv-b-eta { display: flex; flex-direction: column; line-height: 1.15; } .drv-b-eta strong { font-size: 26px; font-weight: 800; color: #fff; } .drv-b-eta span { font-size: 13px; color: #a4a9b4; } .drv-b-price { display: flex; align-items: center; gap: 8px; } .drv-b-price strong { font-size: 20px; font-weight: 800; color: #ffffff; } .drv-b-toggle { width: 30px; height: 30px; border-radius: 50%; background: #1a1a1d; border: 0; color: #a4a9b4; display: grid; place-items: center; padding: 0; } .drv-b .drv-sheet-address { margin: 4px 0 8px; font-size: 13px; color: #a4a9b4; text-align: left; } .drv-b-actions { display: flex; gap: 8px; align-items: center; } .drv-b-actions > :first-child:not(.drv-b-cancel) { flex: 1; } .drv-b-arrive { flex: 1; height: 44px; border-radius: 12px; background: #ffffff; border: 1px solid #ffffff; color: #000000; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; } .drv-b-actions .btn-success { background: #ffffff; border-color: #ffffff; color: #000000; box-shadow: none; } .drv-b-cancel { width: 44px; height: 44px; border-radius: 50%; background: #1a1a1d; border: 1px solid #2f2f33; color: #ff5c5c; display: grid; place-items: center; padding: 0; flex: 0 0 auto; } .drv-b-top { position: absolute; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 14px; background: #000000; border-radius: 0 0 26px 26px; } .drv-b-top-main { display: flex; align-items: center; gap: 12px; min-width: 0; } .drv-b-arrow { width: 38px; height: 38px; object-fit: contain; flex: 0 0 auto; } .drv-b-turn { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; } .drv-b-turn strong { font-size: 19px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .drv-b-turn span { font-size: 16px; font-weight: 800; color: #ffffff; } .drv-b-top-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; } .drv-b-round, .drv-b-avatar { position: relative; width: 42px; height: 42px; border-radius: 50%; padding: 0; display: grid; place-items: center; color: #fff; } .drv-b-round { background: #1a1a1d; border: 1.5px solid #2f2f33; } .drv-b-avatar { background: #1a1a1d; border: 1.5px solid #2f2f33; overflow: hidden; } .drv-b-badge { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; border-radius: 8px; background: #ff5c5c; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; } .drv-b-actions .drv-b-pause, .drv-b-actions .drv-b-cancel { width: 44px; height: 44px; flex: 0 0 44px; } .drv-b-pause { border-radius: 50%; background: #1a1a1d; border: 1px solid #2f2f33; color: #ffffff; display: grid; place-items: center; padding: 0; font-size: 11px; font-weight: 700; } .drv-b-arrive { height: 44px !important; }`}</style>
       {/* Site : carte avec le trajet et la position en direct (le guidage avec consignes n'existe que dans l'app). */}
       {!NATIVE_NAV && (
-        <div className="drv-ride-map driver-dark-map">
+        <div className="drv-ride-map">
           <MapView
             center={currentPosition || target || undefined}
             zoom={15.5}
@@ -529,8 +542,22 @@ function DriverDashboard() {
             followPosition={currentPosition || undefined}
             navigationMode
             hideUser
+            radars={radarCameras}
+            recenterKey={recenter}
           />
         </div>
+      )}
+      {!NATIVE_NAV && (
+        <WebRideBanner
+          next={status === "arrived" ? null : guide?.next}
+          stage={status === "accepted" ? "En route vers le passager" : status === "arrived" ? "Arrivé chez le passager" : "Course en cours"}
+          target={status === "in_progress" ? "Arrivée à destination" : "Arrivée chez le passager"}
+          rider={ride.rider}
+          unread={unread}
+          onChat={openChat}
+          onProfile={() => setInfoOpen(true)}
+          onRecenter={() => setRecenter((n) => n + 1)}
+        />
       )}
       {NATIVE_NAV && nativeFailed && (
         <div role="alert" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", padding: 24, textAlign: "center" }}>
@@ -620,6 +647,7 @@ function DriverDashboard() {
         })()}
 
       <div className="drv-ride-dock" ref={dockRef}>
+        {!NATIVE_NAV && status !== "arrived" && <WebSpeedLimit limit={guide?.limit} speed={currentPosition?.speed} />}
         {navApp && (
           <button data-hole type="button" className="drv-nav-app" aria-label={`Ouvrir le trajet dans ${NAV_APPS[navApp]}`} onClick={() => openNavigation(navApp, target)}>
             <NavAppIcon app={navApp} />
@@ -630,9 +658,9 @@ function DriverDashboard() {
             <div className="drv-b-eta">
               {(status === "accepted" || status === "in_progress") && route?.durationSeconds > 0 ? (
                 <>
-                  <strong>{formatDuration(route.durationSeconds)}</strong>
+                  <strong>{formatDuration(guide ? guide.seconds : route.durationSeconds)}</strong>
                   <span>
-                    {formatDistance(route.distanceMeters || 0)} · {arrivalClock(route.durationSeconds)}
+                    {formatDistance(guide ? guide.meters : route.distanceMeters || 0)} · {arrivalClock(guide ? guide.seconds : route.durationSeconds)}
                   </span>
                 </>
               ) : (
