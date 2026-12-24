@@ -1,5 +1,6 @@
 
 import SwiftUI
+import Combine
 import MapKit
 import MapboxMaps
 import CoreLocation
@@ -902,7 +903,7 @@ enum ReservationRoute {
         guard var comps = URLComponents(string: "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/\(coords)") else { return nil }
         comps.queryItems = [URLQueryItem(name: "geometries", value: "geojson"), URLQueryItem(name: "overview", value: "full"),
                             URLQueryItem(name: "access_token", value: token)]
-        guard let url = comps.url, let result = try? await URLSession.shared.data(from: url),
+        guard let url = comps.url, let result = try? await URLSession.shared.data(from: url, delegate: nil),
               (result.1 as? HTTPURLResponse)?.statusCode == 200,
               let json = (try? JSONSerialization.jsonObject(with: result.0)) as? JSON,
               let route = (json["routes"] as? [JSON])?.first,

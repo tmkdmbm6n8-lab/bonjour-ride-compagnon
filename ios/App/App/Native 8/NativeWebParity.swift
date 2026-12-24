@@ -106,7 +106,7 @@ struct WebButton: View {
 }
 
 /// Forme effacée (AnyShape n'existe qu'à partir d'iOS 16).
-struct SDShape: Shape {
+struct SDShape: Shape, @unchecked Sendable {
     private let make: (CGRect) -> Path
     init<S: Shape>(_ shape: S) { make = { shape.path(in: $0) } }
     func path(in rect: CGRect) -> Path { make(rect) }
@@ -2357,7 +2357,7 @@ struct WebTransportView: View {
                 RPButton(title: t.s("kind") == "flight" ? "Retirer ce vol" : "Retirer ce train", white: false, height: 44) { transport = nil }
             }.transportBox()
         }
-        RPRoute(pickup: $pickup, dropoff: $dropoff) { error = $0 }
+        RPRoute(pickup: $pickup, dropoff: $dropoff, onError: { error = $0 })
         RPLabel(text: "Jour")
         RPDays(date: $date).padding(.top, -6)
         RPLabel(text: "Heure")
@@ -2694,7 +2694,7 @@ struct NewTripForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             RPSegment(options: [("Travail", "Travail", ""), ("École", "École", ""), ("Loisirs", "Loisirs", ""), ("Autre", "Autre", "")], value: $label)
-            RPRoute(pickup: $pickup, dropoff: $dropoff) { error = $0 }
+            RPRoute(pickup: $pickup, dropoff: $dropoff, onError: { error = $0 })
             RPLabel(text: "Jours")
             HStack(spacing: 7) { ForEach(weekDays, id: \.0) { day in dayButton(day) } }.padding(.top, -6)
             RPLabel(text: back ? "Heure de l’aller" : "Heure")

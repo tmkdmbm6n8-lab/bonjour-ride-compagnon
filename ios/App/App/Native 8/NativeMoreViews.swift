@@ -362,7 +362,7 @@ struct CarDrawing: View {
         if has("gris", "argent", "silver", "grey", "gray") { return (Color(sd: 0xA4A8B0), Color(sd: 0x6D7078)) }
         return (Color(sd: 0x4A4B51), Color(sd: 0x2B2C30))
     }
-    private struct Part: Shape {
+    private struct Part: Shape, @unchecked Sendable {
         let draw: (inout Path) -> Void
         func path(in rect: CGRect) -> Path {
             var p = Path(); draw(&p)
@@ -814,7 +814,7 @@ enum StorageUpload {
         req.setValue(mime, forHTTPHeaderField: "Content-Type")
         req.httpBody = data
         req.timeoutInterval = 60
-        guard let (_, response) = try? await URLSession.shared.data(for: req) else {
+        guard let (_, response) = try? await URLSession.shared.data(for: req, delegate: nil) else {
             throw NativeError(message: "Connexion indisponible. Vérifiez votre réseau.", code: "OFFLINE")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -828,7 +828,7 @@ enum StorageUpload {
         req.httpMethod = "DELETE"
         req.setValue(key, forHTTPHeaderField: "apikey")
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        _ = try? await URLSession.shared.data(for: req)
+        _ = try? await URLSession.shared.data(for: req, delegate: nil)
     }
 }
 

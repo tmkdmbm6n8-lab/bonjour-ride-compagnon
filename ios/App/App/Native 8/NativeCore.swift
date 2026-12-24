@@ -76,6 +76,26 @@ enum Formats {
     }
 }
 
+/// Réglages du son : ils peuvent bloquer un instant, donc jamais sur le fil de l'écran. Une seule file, dans l'ordre des demandes.
+enum AppAudio {
+    static let queue = DispatchQueue(label: "fr.strasdrive.audio", qos: .userInitiated)
+
+    /// Réglage habituel : les sons passent même en mode silencieux, sans couper la musique. Rien pendant un appel.
+    static func playback(activate: Bool = false) {
+        queue.async {
+            if callInProgress { return }
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            if activate { try? session.setActive(true) }
+        }
+    }
+}
+
+/// Temps accordé par iOS en arrière-plan.
+final class BackgroundTime: @unchecked Sendable {
+    var id = UIBackgroundTaskIdentifier.invalid
+}
+
 /// Même contenu qu'avant : rien à redessiner.
 func sameJSON(_ a: JSON?, _ b: JSON?) -> Bool {
     switch (a, b) {
@@ -327,7 +347,7 @@ final class NativeAPI {
         if let running = refreshing { return running }
         let task = Task<Bool, Never> { [weak self] in
             guard let self = self else { return true }
-            defer { self.lock.lock(); self.refreshing = nil; self.lock.unlock() }
+            defer { self.renewalDone() }
             guard let t = self.currentTokens() else { return false }
             // Déjà renouvelée entre-temps par une autre requête.
             if let rejected = rejected { if t.access != rejected { return true } }
@@ -345,6 +365,10 @@ final class NativeAPI {
         }
         refreshing = task
         return task
+    }
+
+    private func renewalDone() {
+        lock.lock(); refreshing = nil; lock.unlock()
     }
 
     private func refreshIfNeeded(rejected: String? = nil) async -> Bool {
@@ -406,7 +430,7 @@ final class NativeAPI {
         var data = Data()
         var response: URLResponse = URLResponse()
         do {
-            (data, response) = try await NativeAPI.session.data(for: req)
+            (data, response) = try await NativeAPI.session.data(for: req, delegate: nil)
         } catch {
             // Écran fermé pendant la requête : ce n'est pas une panne de réseau.
             let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
@@ -1090,7 +1114,8 @@ struct SheetID: Identifiable { let id: String }
 /// Toutes les étapes importantes de l'app sont notées ici. Les lignes sont gardées dans un fichier
 /// (elles survivent à un crash) et envoyées au serveur par petits paquets espacés, erreurs et crashs seulement (POST /app-logs).
 /// Un crash est noté au moment où il arrive, puis envoyé au redémarrage suivant.
-final class AppLog {
+/// Tout son état passe par `queue`.
+final class AppLog: @unchecked Sendable {
     static let shared = AppLog()
 
     private let queue = DispatchQueue(label: "fr.strasdrive.applog")
@@ -1294,21 +1319,36 @@ final class VolumeCombo: NSObject {
     private var presses: [(up: Bool, at: Date)] = []
     private let pattern: [Bool] = [true, true, true, false, false, true]
 
+    private var started = false
+
     func start() {
-        guard observation == nil else { return }
-        let audio = AVAudioSession.sharedInstance()
-        // Catégorie « ambiante, mélangée » : n'interrompt ni la musique ni la voix du guidage.
-        if audio.category == .soloAmbient { try? audio.setCategory(.ambient, options: [.mixWithOthers]) }
-        try? audio.setActive(true, options: [])
-        last = audio.outputVolume
-        AppLog.log("combinaison volume prête (volume actuel \(Int(last * 100)) %)")
-        observation = audio.observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
-            DispatchQueue.main.async { self?.changed(session.outputVolume) }
+        guard !started else { return }
+        started = true
+        AppAudio.queue.async {
+            let audio = AVAudioSession.sharedInstance()
+            // Catégorie « ambiante, mélangée » : n'interrompt ni la musique ni la voix du guidage.
+            if audio.category == .soloAmbient { try? audio.setCategory(.ambient, options: [.mixWithOthers]) }
+            try? audio.setActive(true, options: [])
+            let volume = audio.outputVolume
+            DispatchQueue.main.async { self.listen(volume) }
         }
         // Le guidage (voix) peut désactiver la session audio : on la réactive au retour dans l'app.
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            try? AVAudioSession.sharedInstance().setActive(true, options: [])
-            self?.last = AVAudioSession.sharedInstance().outputVolume
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            AppAudio.queue.async {
+                let audio = AVAudioSession.sharedInstance()
+                try? audio.setActive(true, options: [])
+                let volume = audio.outputVolume
+                DispatchQueue.main.async { VolumeCombo.shared.last = volume }
+            }
+        }
+    }
+
+    private func listen(_ volume: Float) {
+        last = volume
+        AppLog.log("combinaison volume prête (volume actuel \(Int(volume * 100)) %)")
+        observation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
+            let now = session.outputVolume
+            DispatchQueue.main.async { self?.changed(now) }
         }
     }
 

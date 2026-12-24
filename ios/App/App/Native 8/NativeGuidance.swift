@@ -1,5 +1,7 @@
 
 import SwiftUI
+import Combine
+import WebKit
 import UIKit
 import Capacitor
 import CoreLocation
@@ -978,11 +980,15 @@ final class NativeGuidance {
         completion(message)
     }
 
+    private static func showPage(_ page: WKWebView?, _ visible: Bool) {
+        page?.evaluateJavaScript("document.documentElement.style.visibility='\(visible ? "visible" : "hidden")'", completionHandler: nil)
+    }
+
     private func showOverlay(window: UIWindow) {
         AppLog.log("guidage : écran affiché")
         guard let model = model, let bridge = bridgeVC else { return }
         // La page web est masquée : seule la carte (derrière) et l'écran natif (devant) restent visibles.
-        (plugin?.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
+        Self.showPage(plugin?.bridge?.webView, false)
         let root = GuidanceOverlayView(model: model, bottomInset: window.safeAreaInsets.bottom, topInset: window.safeAreaInsets.top,
                                        recenter: { [weak self] in self?.plugin?.performRecenter {} },
                                        quit: { [weak self] in self?.closeByUser() })
@@ -1095,7 +1101,7 @@ final class NativeGuidance {
                     plugin.applyLayout(top: 0, bottom: mapOverscan, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {
                         Task { @MainActor in
                             StrasDriveNavigationPlugin.nativeControlled = true
-                            (plugin.bridge?.webView)?.evaluateJavaScript("document.documentElement.style.visibility='hidden'", completionHandler: nil)
+                            Self.showPage(plugin.bridge?.webView, false)
                             self.changing = false
                             self.passView.map { $0.superview?.bringSubviewToFront($0) }
                             self.hideSdkBottomBanner()
@@ -1147,7 +1153,7 @@ final class NativeGuidance {
             NativeHost.backToNative()
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 600_000_000)
-                web?.evaluateJavaScript("document.documentElement.style.visibility='visible'", completionHandler: nil)
+                Self.showPage(web, true)
             }
         }
         if let plugin = plugin {

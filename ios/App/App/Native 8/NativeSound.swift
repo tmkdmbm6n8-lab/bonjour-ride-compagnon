@@ -23,13 +23,14 @@ enum NativeSound {
     ]
 
     private static let rate = 44100.0
+    // Lus et modifiés seulement dans `AppAudio.queue`.
     private static var cache: [String: Data] = [:]
     private static var players: [AVAudioPlayer] = []
-    private static var vibrations: [String: [Int]] = [:]
 
     static func play(_ kind: String) {
-        guard let data = wav(for: kind) else { return }
-        DispatchQueue.main.async {
+        // Calcul du son et réglages hors du fil de l'écran : aucun à-coup quand un son part.
+        AppAudio.queue.async {
+            guard let data = wav(for: kind) else { return }
             let session = AVAudioSession.sharedInstance()
             if !callInProgress {
                 if session.category != .playback { try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers]) }
@@ -40,13 +41,17 @@ enum NativeSound {
             players.removeAll { !$0.isPlaying }
             players.append(player)
             player.play()
-            switch kind {
-            case "offer", "reservation-offer", "destination-offer": UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            case "driver-found", "arrived": UINotificationFeedbackGenerator().notificationOccurred(.success)
-            case "cancelled": UINotificationFeedbackGenerator().notificationOccurred(.error)
-            case "message": UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            default: break
-            }
+            DispatchQueue.main.async { vibrate(kind) }
+        }
+    }
+
+    @MainActor private static func vibrate(_ kind: String) {
+        switch kind {
+        case "offer", "reservation-offer", "destination-offer": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        case "driver-found", "arrived": UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case "cancelled": UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case "message": UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        default: break
         }
     }
 
@@ -56,7 +61,7 @@ enum NativeSound {
         let timer = Timer.scheduledTimer(withTimeInterval: 2.99, repeats: true) { _ in play(kind) }
         return {
             timer.invalidate()
-            DispatchQueue.main.async { players.forEach { $0.stop() }; players.removeAll() }
+            AppAudio.queue.async { players.forEach { $0.stop() }; players.removeAll() }
         }
     }
 

@@ -70,10 +70,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 // Controller unique pour enregistrer les plugins Capacitor
 class StrasDriveBridgeViewController: CAPBridgeViewController {
     static func configureAudioSession() {
-        if callInProgress { return }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-        try? session.setActive(true)
+        AppAudio.playback(activate: true)
     }
 
     /// L'app est entièrement native : le conteneur ouvre une page vide et transparente rangée dans l'app, jamais le site.
@@ -445,7 +442,7 @@ private final class StrasDriveOfferManager {
                 request.timeoutInterval = 15
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await URLSession.shared.data(for: request, delegate: nil)
                 guard endpoint == url, generation == currentGeneration else { return }
                 if let http = response as? HTTPURLResponse {
                     if (200...299).contains(http.statusCode) {
@@ -655,14 +652,14 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
 
     /// App en arrière-plan : le guidage continue (GPS actif) mais la voix est coupée.
     @MainActor private func muteForBackground() {
-        guard mutedBeforeBackground == nil, var synth = provider?.routeVoiceController.speechSynthesizer else { return }
+        guard mutedBeforeBackground == nil, let synth = provider?.routeVoiceController.speechSynthesizer else { return }
         mutedBeforeBackground = synth.muted
         synth.muted = true
     }
 
     /// Retour dans l'app : la voix retrouve son état d'avant (actif ou coupé par le chauffeur).
     @MainActor private func unmuteFromBackground() {
-        guard var synth = provider?.routeVoiceController.speechSynthesizer, let before = mutedBeforeBackground else { return }
+        guard let synth = provider?.routeVoiceController.speechSynthesizer, let before = mutedBeforeBackground else { return }
         synth.muted = before
         mutedBeforeBackground = nil
     }
@@ -1078,6 +1075,39 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         performRecenter { call.resolve() }
     }
 
+    /// Dix fois par seconde pendant le guidage : couleurs du site, caméra, radars et bandeau.
+    @MainActor private func startThemeTimer() {
+        themeTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.themeTicks += 1
+                self.applyCamera()
+                if self.ownCamera { self.navigationController?.navigationMapView?.navigationCamera.stop() }
+                self.trimFloatingButtons()
+                if self.themeTicks == 5 { self.styleMap() }
+                if self.nearTarget && [3, 10, 25, 50].contains(self.themeTicks) { self.centerOnUser() }
+                if self.themeTicks == 8 || self.themeTicks % 60 == 0 { self.renderRadars() }
+                if self.themeTicks >= 5 && self.themeTicks % 4 == 0 { self.publishBanner() }
+                if self.themeTicks > 5 && self.themeTicks % 2 == 0 { self.paintRoute() }
+                if abs(self.slotRect.minY - self.sentSlot.minY) > 2 || abs(self.slotRect.minX - self.sentSlot.minX) > 2 {
+                    self.sentSlot = self.slotRect
+                    self.emit("slot", data: self.slotPayload())
+                }
+                if !self.themeRevealed {
+                    let themed = self.themeNavigationUI()
+                    if (themed && self.themeTicks >= 6) || self.themeTicks >= 40 {
+                        self.themeRevealed = true
+                        // La carte apparaît sous l'écran de chargement, qui s'efface ensuite.
+                        UIView.animate(withDuration: 0.2) { self.navigationController?.view.alpha = 1 }
+                        StartupCover.shared.finish()
+                    }
+                } else if self.themeTicks % 8 == 0 {
+                    self.themeNavigationUI()
+                }
+            }
+        }
+    }
+
     func performRecenter(_ resolve: @escaping () -> Void) {
         Task { @MainActor in
             self.ownCamera = true
@@ -1086,8 +1116,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.applyCamera()
             self.trimFloatingButtons()
             for delay in [0.1, 0.4, 1.0] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    Task { @MainActor in self?.trimFloatingButtons() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    Task { @MainActor in self.trimFloatingButtons() }
                 }
             }
             resolve()
@@ -1481,43 +1511,15 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                     self.themeTimer?.invalidate()
                     self.themeTicks = 0
                     self.themeRevealed = false
-                    self.themeTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                        Task { @MainActor in
-                            guard let self else { return }
-                            self.themeTicks += 1
-                            self.applyCamera()
-                            if self.ownCamera { self.navigationController?.navigationMapView?.navigationCamera.stop() }
-                            self.trimFloatingButtons()
-                            if self.themeTicks == 5 { self.styleMap() }
-                            if self.nearTarget && [3, 10, 25, 50].contains(self.themeTicks) { self.centerOnUser() }
-                            if self.themeTicks == 8 || self.themeTicks % 60 == 0 { self.renderRadars() }
-                            if self.themeTicks >= 5 && self.themeTicks % 4 == 0 { self.publishBanner() }
-                            if self.themeTicks > 5 && self.themeTicks % 2 == 0 { self.paintRoute() }
-                            if abs(self.slotRect.minY - self.sentSlot.minY) > 2 || abs(self.slotRect.minX - self.sentSlot.minX) > 2 {
-                                self.sentSlot = self.slotRect
-                                self.emit("slot", data: self.slotPayload())
-                            }
-                            if !self.themeRevealed {
-                                let themed = self.themeNavigationUI()
-                                if (themed && self.themeTicks >= 6) || self.themeTicks >= 40 {
-                                    self.themeRevealed = true
-                                    // La carte apparaît sous l'écran de chargement, qui s'efface ensuite.
-                                    UIView.animate(withDuration: 0.2) { self.navigationController?.view.alpha = 1 }
-                                    StartupCover.shared.finish()
-                                }
-                            } else if self.themeTicks % 8 == 0 {
-                                self.themeNavigationUI()
-                            }
-                        }
-                    }
+                    self.startThemeTimer()
                     self.startOwnCamera()
                     self.displayLink?.invalidate()
                     let link = CADisplayLink(target: self, selector: #selector(self.pinSound))
                     link.add(to: .main, forMode: .common)
                     self.displayLink = link
                     for delay in [0.3, 1.0, 2.5, 5.0] {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                            Task { @MainActor in self?.trimFloatingButtons() }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                            Task { @MainActor in self.trimFloatingButtons() }
                         }
                     }
                     controller.didMove(toParent: presenter)

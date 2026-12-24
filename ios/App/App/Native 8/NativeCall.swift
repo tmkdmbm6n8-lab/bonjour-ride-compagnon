@@ -126,11 +126,16 @@ final class CallCenter: NSObject, ObservableObject {
                 let c = Call(uuid: UUID(), rideId: ride, name: name, outgoing: true, id: "")
                 self.begin(c, "Appel…")
                 self.showPanel()
-                let action = CXStartCallAction(call: c.uuid, handle: CXHandle(type: .generic, value: name))
-                self.controller.request(CXTransaction(action: action)) { error in
-                    if error != nil { Task { @MainActor in self.finish("Appel impossible", reason: nil) } }
-                }
+                self.announce(c)
             }
+        }
+    }
+
+    /// Demande au système d'ouvrir l'appel sortant.
+    private func announce(_ c: Call) {
+        let action = CXStartCallAction(call: c.uuid, handle: CXHandle(type: .generic, value: c.name))
+        controller.request(CXTransaction(action: action)) { error in
+            if error != nil { Task { @MainActor in self.finish("Appel impossible", reason: nil) } }
         }
     }
 
@@ -266,7 +271,8 @@ final class CallCenter: NSObject, ObservableObject {
 
     func toggleSpeaker() {
         speaker.toggle()
-        try? AVAudioSession.sharedInstance().overrideOutputAudioPort(speaker ? .speaker : .none)
+        let port: AVAudioSession.PortOverride = speaker ? .speaker : .none
+        AppAudio.queue.async { try? AVAudioSession.sharedInstance().overrideOutputAudioPort(port) }
     }
 
     /// `reason` : fin annoncée au système ; nil quand c'est lui qui l'a demandée.
@@ -280,13 +286,13 @@ final class CallCenter: NSObject, ObservableObject {
         old?.bye()
         if let reason { provider.reportCall(with: c.uuid, endedAt: nil, reason: reason) }
         // L'app peut être en arrière-plan : iOS lui laisse le temps de prévenir le serveur.
-        var background = UIBackgroundTaskIdentifier.invalid
-        background = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(background) }
+        let background = BackgroundTime()
+        background.id = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(background.id) }
         Task {
             if tell, !c.id.isEmpty { _ = try? await api(c.rideId, ["action": "end", "callId": c.id]) }
             try? await Task.sleep(nanoseconds: 300_000_000)
             old?.close()
-            UIApplication.shared.endBackgroundTask(background)
+            UIApplication.shared.endBackgroundTask(background.id)
         }
         hidePanelSoon()
     }
@@ -388,7 +394,7 @@ extension CallCenter: CXProviderDelegate {
         audio.isAudioEnabled = false
         audio.audioSessionDidDeactivate(audioSession)
         // Les sons de l'app reprennent leur réglage habituel.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        AppAudio.playback()
     }
 }
 
@@ -449,7 +455,8 @@ final class CallPeer: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
     private var relay = false
 
     static func prepareAudio() {
-        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth])
+        // Terminé avant de rendre la main : le système ouvre le micro juste après.
+        AppAudio.queue.sync { try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP]) }
     }
 
     init(servers: [JSON]) throws {

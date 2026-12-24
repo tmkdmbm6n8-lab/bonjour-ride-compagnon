@@ -52,14 +52,17 @@ final class AudioPlayback: ObservableObject {
     func toggle(_ url: URL?) {
         if playing { player?.pause(); playing = false; return }
         guard let url = url else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
         let item = AVPlayerItem(url: url)
-        player = AVPlayer(playerItem: item)
+        let voice = AVPlayer(playerItem: item)
+        player = voice
+        if let old = observer { NotificationCenter.default.removeObserver(old) }
         observer = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             self?.playing = false
         }
-        player?.play()
         playing = true
+        AppAudio.playback()
+        // Le vocal part dès que le son est réglé, sauf s'il a été arrêté entre-temps.
+        AppAudio.queue.async { DispatchQueue.main.async { if self.playing, self.player === voice { voice.play() } } }
     }
 }
 
@@ -77,44 +80,64 @@ final class VoiceRecorder: NSObject, ObservableObject {
     private var recorder: AVAudioRecorder?
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent("vocal.m4a")
 
+    /// Faux si l'enregistrement a été annulé avant même d'avoir démarré.
+    private var wanted = false
+    private var attempt = 0
+
     func start() {
+        wanted = true
+        attempt += 1
+        let mine = attempt
+        let file = self.file
         AVAudioSession.sharedInstance().requestRecordPermission { granted in
-            DispatchQueue.main.async {
-                guard granted else { return }
+            guard granted else { return }
+            AppAudio.queue.async {
                 try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker])
                 try? AVAudioSession.sharedInstance().setActive(true)
                 let settings: [String: Any] = [
                     AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 22050,
                     AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32000,
                 ]
-                self.recorder = try? AVAudioRecorder(url: self.file, settings: settings)
-                self.recorder?.isMeteringEnabled = true
-                self.recorder?.record(forDuration: 60)
-                self.startedAt = Date(); self.lastLevel = Date()
-                self.levels = []; self.loud = 0; self.full = false
-                self.recording = true
-                let meter = Timer(timeInterval: VoiceRecorder.every, repeats: true) { [weak self] _ in self?.measure() }
-                self.meter = meter
-                RunLoop.main.add(meter, forMode: .common)
+                let recorder = try? AVAudioRecorder(url: file, settings: settings)
+                recorder?.isMeteringEnabled = true
+                recorder?.record(forDuration: 60)
+                DispatchQueue.main.async { self.began(recorder, mine) }
             }
         }
     }
 
+    private func began(_ recorder: AVAudioRecorder?, _ mine: Int) {
+        guard wanted, mine == attempt else {
+            recorder?.stop()
+            if !wanted { AppAudio.playback() }
+            return
+        }
+        self.recorder = recorder
+        startedAt = Date(); lastLevel = Date()
+        levels = []; loud = 0; full = false
+        recording = true
+        let meter = Timer(timeInterval: VoiceRecorder.every, repeats: true) { [weak self] _ in self?.measure() }
+        self.meter = meter
+        RunLoop.main.add(meter, forMode: .common)
+    }
+
     /// Arrête l'enregistrement et renvoie (données, durée en secondes).
     func stop() -> (Data, Double)? {
+        wanted = false
         guard recording else { return nil }
         close()
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        AppAudio.playback()
         let duration = max(1, min(60, Date().timeIntervalSince(startedAt)))
         guard let data = try? Data(contentsOf: file), data.count > 0, data.count <= 1_000_000 else { return nil }
         return (data, duration.rounded())
     }
 
     func cancel() {
+        wanted = false
         guard recording else { return }
         close()
         recorder?.deleteRecording()
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        AppAudio.playback()
     }
 
     private func close() {

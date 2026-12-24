@@ -1206,7 +1206,7 @@ final class OfferIsland {
         request.timeoutInterval = 10
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["id": rideId, "activityId": activityId, "token": token])
-        guard let answer = try? await URLSession.shared.data(for: request) else { return }
+        guard let answer = try? await URLSession.shared.data(for: request, delegate: nil) else { return }
         // La course est déjà partie pendant l'affichage.
         if ((try? JSONSerialization.jsonObject(with: answer.0)) as? JSON)?.b("closing") == true { closeOfferIsland(rideId) }
     }
@@ -1271,14 +1271,14 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         guard !offerId.isEmpty else { completionHandler(); return }
-        var task = UIBackgroundTaskIdentifier.invalid
-        task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
+        let background = BackgroundTime()
+        background.id = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(background.id) }
         Task {
             // Refus non transmis : l'offre expire toute seule côté serveur.
             _ = try? await NativeAPI.shared.call("POST", "/rides/\(offerId)/decline", body: [:])
             await MainActor.run {
                 completionHandler()
-                UIApplication.shared.endBackgroundTask(task)
+                UIApplication.shared.endBackgroundTask(background.id)
             }
         }
     }
