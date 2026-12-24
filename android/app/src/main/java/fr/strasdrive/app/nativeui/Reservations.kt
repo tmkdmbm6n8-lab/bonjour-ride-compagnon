@@ -1,7 +1,5 @@
 package fr.strasdrive.app.nativeui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -97,6 +95,7 @@ fun ReservationsView() {
     val canceled = ReservationNews.canceled
     var picked by remember { mutableStateOf("") }
     var cancelId by remember { mutableStateOf<String?>(null) }
+    var starting by remember { mutableStateOf(false) }
     val sorted = items.sortedBy { parseIso(it.s("scheduled_at"))?.time ?: Long.MAX_VALUE }
     val next = sorted.firstOrNull { it.s("id") == picked } ?: sorted.firstOrNull()
     val later = sorted.filter { it !== next }
@@ -148,7 +147,14 @@ fun ReservationsView() {
                                     error = ""
                                 } catch (e: Exception) { error = e.userMessage() }
                             }
-                        } else RpButton("Itinéraire", Modifier.weight(3f), icon = Lucide.Navigation) { openRoute(next) }
+                        } else RpButton(if (canStart(next)) "Démarrer" else startText(next), Modifier.weight(3f), icon = Lucide.Play, white = canStart(next), busy = starting, enabled = canStart(next)) {
+                            // Même écran que pour une course normale ; le client est prévenu.
+                            starting = true; error = ""
+                            scope.launch {
+                                try { NativeAPI.call("POST", "/drivers/me/accepted-reservations/start", json("id" to next.s("id"))) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
+                                starting = false
+                            }
+                        }
                         RpButton(if (changed) "Refuser" else "Annuler", Modifier.weight(2f), white = false) { cancelId = next.s("id") }
                     }
                 }
@@ -180,9 +186,10 @@ fun ReservationsView() {
     }
 }
 
-/** L'app GPS du téléphone, jamais une page web. */
-private fun openRoute(item: Json) {
-    val p = item.o("pickup")
-    val target = if (p.present("lat")) "${p.d("lat")},${p.d("lng")}" else Uri.encode(item.s("pickup_address"))
-    try { Host.activity?.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$target"))) } catch (_: Exception) { }
+/** « Démarrer » s'ouvre 45 minutes avant l'heure (START_BEFORE_MS du site). */
+private const val START_BEFORE = 45 * 60 * 1000L
+private fun canStart(item: Json) = (parseIso(item.s("scheduled_at"))?.time ?: Long.MAX_VALUE) - START_BEFORE <= System.currentTimeMillis()
+private fun startText(item: Json): String {
+    val opens = (parseIso(item.s("scheduled_at"))?.time ?: return "Démarrer") - START_BEFORE
+    return if (opens - System.currentTimeMillis() < 12 * 3600000L) "Dès " + formatDate(java.util.Date(opens), "HH:mm") else "45 min avant"
 }

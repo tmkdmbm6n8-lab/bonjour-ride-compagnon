@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { geoSearch } from "./vtc-geocoding.server";
 import { pushUsers } from "./vtc-push.server";
 import {
-  DAY_NAMES, LAUNCH_BEFORE_MS, RECURRING_NUMBER, REMIND_BEFORE_MS, SEARCH_AFTER_MS,
-  groupTrips, reservationStep, validTime, weekOccurrences,
+  DAY_NAMES, LAUNCH_BEFORE_MS, RECURRING_NUMBER, REMIND_BEFORE_MS, SEARCH_AFTER_MS, START_BEFORE_MS,
+  canStart, groupTrips, reservationStep, validTime, weekOccurrences,
 } from "./scheduled-rides";
 
 const required = (result) => { if (result.error) throw new Error(result.error.message); return result.data; };
@@ -96,9 +96,12 @@ export async function listReservations(admin, uid, now = Date.now()) {
   if (recurring.length) await fillWeek(admin, recurring, recurringPlans, now);
   const rows = required(await admin.from(TABLE).select("*").eq("rider_id", uid).eq("kind", "transport")
     .gte("scheduled_at", new Date(now - SEARCH_AFTER_MS).toISOString()).order("scheduled_at", { ascending: true }).limit(200));
-  const plans = await readPlans(admin, rows.map((row) => row.id));
+  const [plans, started] = await Promise.all([readPlans(admin, rows.map((row) => row.id)), startedRides(admin, rows, now)]);
+  // Réservation déjà partie : elle se suit comme une course, plus dans les réservations.
+  const gone = (row) => started.has(row.id) && started.get(row.id).status !== "searching";
   const occurrences = new Map();
   for (const row of rows) {
+    if (gone(row)) continue;
     const parent = plans.get(row.id)?.recurringId;
     if (!parent) continue;
     const list = occurrences.get(parent) || [];
@@ -107,7 +110,7 @@ export async function listReservations(admin, uid, now = Date.now()) {
   }
   return {
     requests: [
-      ...rows.filter((row) => row.status !== "canceled").map((row) => ({ ...row, vehicle_type: plans.get(row.id)?.vehicleType || null, recurring: row.transport_number === RECURRING_NUMBER, label: plans.get(row.id)?.label || null })),
+      ...rows.filter((row) => row.status !== "canceled" && !gone(row)).map((row) => ({ ...row, vehicle_type: plans.get(row.id)?.vehicleType || null, recurring: row.transport_number === RECURRING_NUMBER, label: plans.get(row.id)?.label || null })),
       ...recurring.map((row) => ({ ...row, vehicle_type: recurringPlans.get(row.id)?.vehicleType || null })),
     ],
     trips: groupTrips(recurring, recurringPlans, occurrences, now),
@@ -142,10 +145,89 @@ export async function createRecurring(admin, uid, body, { pickup, dropoff }) {
   return { request: rows[0], groupId };
 }
 
+/** Courses déjà créées pour ces réservations : id de la réservation → course. */
+export async function startedRides(admin, rows, now = Date.now()) {
+  const near = rows.filter((row) => Date.parse(row.scheduled_at || "") <= now + START_BEFORE_MS + 120_000);
+  if (!near.length) return new Map();
+  const byRide = new Map(near.map((row) => [stableId("ride", row.id), row.id]));
+  const rides = required(await admin.from("rides").select("id,status,driver_id,declined").in("id", [...byRide.keys()]));
+  return new Map(rides.map((ride) => [byRide.get(ride.id), ride]));
+}
+
+/**
+ * « Démarrer » : le chauffeur part chercher le client d’une réservation qu’il a acceptée. La vraie course est créée
+ * et lui est attribuée aussitôt ; le client est prévenu, même app fermée.
+ * `launch` crée la course, `accept` la lui attribue (mêmes contrôles qu’une offre acceptée).
+ */
+export async function startReservation(admin, uid, id, { launch, accept, routeBetween }, now = Date.now()) {
+  if (!UUID.test(String(id || ""))) throw new Error("Réservation invalide");
+  const row = required(await admin.from(TABLE).select("*").eq("id", id).eq("favorite_driver_id", uid).eq("kind", "transport").in("status", ["confirmed", "modified_pending"]).maybeSingle());
+  if (!row) throw new Error("Cette réservation n’est plus disponible");
+  if (row.status !== "confirmed") throw new Error("Confirmez d’abord le changement du client");
+  const rideId = stableId("ride", row.id);
+  const read = async () => required(await admin.from("rides").select("id,status,driver_id,declined").eq("id", rideId).maybeSingle());
+  const mine = (ride) => ride?.driver_id === uid && ["accepted", "arrived", "in_progress"].includes(ride.status);
+  const before = await read();
+  // Deux appuis, ou un second téléphone : la course est déjà partie.
+  if (mine(before)) return { rideId };
+  if (before && (before.status !== "searching" || (before.declined || []).includes(uid))) throw new Error("Cette réservation n’est plus disponible");
+  if (!canStart(row, now)) {
+    if (Date.parse(row.scheduled_at) > now) throw new Error(`Vous pourrez démarrer à partir de ${hour(Date.parse(row.scheduled_at) - START_BEFORE_MS)}.`);
+    throw new Error("L’heure de cette réservation est passée");
+  }
+  const driver = required(await admin.from("drivers").select("is_online,location").eq("user_id", uid).single());
+  if (!driver.is_online) throw new Error("Passez en ligne pour démarrer cette réservation");
+  if (required(await admin.from("rides").select("id").eq("driver_id", uid).in("status", ["accepted", "arrived", "in_progress", "queued"]).limit(1)).length)
+    throw new Error("Terminez d’abord votre course en cours");
+  if (required(await admin.from("rides").select("id").eq("rider_id", row.rider_id).in("status", ["searching", "accepted", "arrived", "in_progress"]).neq("id", rideId).limit(1)).length)
+    throw new Error("Votre client est encore dans une autre course. Réessayez dans quelques minutes.");
+  let created = false, pickup = null;
+  if (!before) {
+    try {
+      const plan = (await readPlans(admin, [row.id])).get(row.id) || {};
+      const [from, dropoff] = await Promise.all([located(row.pickup_address, plan.pickup), located(row.dropoff_address, plan.dropoff)]);
+      pickup = from;
+      created = Boolean(await launch(admin, { rideId, request: row, pickup, dropoff, vehicleType: plan.vehicleType || "economy", startedBy: uid }));
+    } catch (error) {
+      // Carte refusée, solde impayé… : cela ne regarde que le client. La réservation suit son cours normal.
+      console.error("Réservation non démarrée", row.id, error?.message || error);
+      throw new Error("Cette course ne peut pas démarrer maintenant. Elle sera relancée 10 minutes avant l’heure.");
+    }
+  }
+  try {
+    await accept(rideId);
+  } catch (error) {
+    if (mine(await read())) return { rideId };
+    if (created) await dropStarted(admin, rideId);
+    throw error;
+  }
+  const place = pickup || required(await admin.from("rides").select("pickup").eq("id", rideId).single()).pickup;
+  const [profile, route] = await Promise.all([
+    admin.from("profiles").select("name").eq("id", uid).maybeSingle().then((found) => found.data).catch(() => null),
+    Promise.resolve().then(() => routeBetween(driver.location, place)).catch(() => null),
+  ]);
+  const name = String(profile?.name || "").trim().split(/\s+/)[0] || "Votre chauffeur";
+  const minutes = Math.round(Number(route?.durationSeconds) / 60);
+  await notify(admin, row.rider_id, "Votre chauffeur est en route",
+    `${name} vient vous chercher pour votre réservation de ${hour(row.scheduled_at)}.${minutes > 0 ? ` Arrivée dans ${minutes} min.` : ""}`, "ride_accepted", "/dashboard");
+  return { rideId };
+}
+
+/** Départ manqué : la course créée à l’instant est retirée, et la réservation reste à sa place. */
+async function dropStarted(admin, rideId) {
+  const [gone] = required(await admin.from("rides").delete().eq("id", rideId).eq("status", "searching").is("driver_id", null).select("payment"));
+  if (gone?.payment?.method !== "card" || !gone.payment.intent_id) return;
+  const { cancelRideHold } = await import("./vtc-card-hold.server.js");
+  await cancelRideHold(admin, { paymentIntentId: gone.payment.intent_id }).catch((error) => console.error("Libération de l'empreinte (départ manqué)", error?.message || error));
+}
+
 /** Annule une réservation et prévient le chauffeur qui l'avait acceptée. */
 export async function cancelReservations(admin, uid, ids) {
   if (!ids.length) return [];
-  const before = required(await admin.from(TABLE).select("id,status,favorite_driver_id,scheduled_at").eq("rider_id", uid).in("id", ids).in("status", OPEN));
+  let before = required(await admin.from(TABLE).select("id,status,favorite_driver_id,scheduled_at").eq("rider_id", uid).in("id", ids).in("status", OPEN));
+  // Le chauffeur est déjà parti : l’annulation se fait depuis la course.
+  const started = await startedRides(admin, before);
+  before = before.filter((row) => !started.has(row.id) || started.get(row.id).status === "searching");
   if (!before.length) return [];
   const done = required(await admin.from(TABLE).update({ status: "canceled" }).eq("rider_id", uid).in("id", before.map((row) => row.id)).in("status", OPEN).select("id"));
   const closed = new Set(done.map((row) => row.id));
@@ -237,7 +319,7 @@ export async function rideBooking(admin, ride) {
   const at = Date.parse(ride.created_at);
   if (!ride.rider_id || !Number.isFinite(at)) return null;
   const rows = required(await admin.from(TABLE).select("id,created_at,scheduled_at,transport_number").eq("rider_id", ride.rider_id)
-    .gte("scheduled_at", new Date(at - SEARCH_AFTER_MS - 60_000).toISOString()).lte("scheduled_at", new Date(at + LAUNCH_BEFORE_MS + 120_000).toISOString()).limit(20));
+    .gte("scheduled_at", new Date(at - SEARCH_AFTER_MS - 60_000).toISOString()).lte("scheduled_at", new Date(at + START_BEFORE_MS + 120_000).toISOString()).limit(20));
   const row = rows.find((r) => stableId("ride", r.id) === ride.id);
   if (!row) return null;
   let bookedAt = row.created_at;
@@ -268,13 +350,13 @@ export async function runScheduledRides(admin, launch, now = Date.now()) {
   const due = required(await admin.from(TABLE).select("*").eq("kind", "transport").in("status", OPEN)
     .gt("scheduled_at", new Date(now - SEARCH_AFTER_MS).toISOString()).lte("scheduled_at", new Date(now + REMIND_BEFORE_MS).toISOString())
     .order("scheduled_at", { ascending: true }).limit(200));
-  const plans = await readPlans(admin, due.map((row) => row.id));
+  const [plans, started] = await Promise.all([readPlans(admin, due.map((row) => row.id)), startedRides(admin, due, now)]);
   let launched = 0;
   for (const row of due) {
     const step = reservationStep(row, now);
     try {
-      if (step === "remind" && (await once(admin, "remind", row.id)))
-        await notify(admin, row.favorite_driver_id, `Réservation à ${hour(row.scheduled_at)}`, "Restez en ligne et sans course : elle vous sera proposée 10 minutes avant.", "reservation_reminder", "/driver/reservations");
+      if (step === "remind" && !started.has(row.id) && (await once(admin, "remind", row.id)))
+        await notify(admin, row.favorite_driver_id, `Réservation à ${hour(row.scheduled_at)}`, "Touchez « Démarrer » dans Réservations quand vous partez. Sinon, elle vous sera proposée 10 minutes avant.", "reservation_reminder", "/driver/reservations");
       if (step !== "launch") continue;
       const rideId = stableId("ride", row.id);
       if (required(await admin.from("rides").select("id").eq("id", rideId).limit(1)).length) continue;

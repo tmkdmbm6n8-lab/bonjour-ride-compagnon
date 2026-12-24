@@ -91,7 +91,8 @@ export function favoriteCanTake(ride, driver) {
       driver.user_id !== ride.rider_id &&
       canServe(driver, ride.vehicle_type) &&
       !(ride.declined || []).includes(driver.user_id) &&
-      tripPrefsAllow(driver, ride),
+      // Réservation que le chauffeur a acceptée puis démarrée lui-même : ses filtres ne la lui retirent pas.
+      (ride.route?.startedBy === driver.user_id || tripPrefsAllow(driver, ride)),
   );
 }
 

@@ -27,7 +27,7 @@ describe("GPS uniquement au clic sur Démarrer le trajet", () => {
     expect(openedUrls).toHaveLength(0);
     expect(window.open).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Démarrer le trajet" }));
-    expect(screen.getByRole("button", { name: "Plans (Apple)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Plans" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Google Maps" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Waze" }));
     expect(openedUrls).toEqual([navigationUrl("waze", destination)]);
@@ -93,7 +93,7 @@ describe("GPS uniquement au clic sur Démarrer le trajet", () => {
   it("mémorise le premier choix et ne redemande pas lors du trajet suivant", () => {
     render(<ExternalNavigationButton destination={destination} />);
     fireEvent.click(screen.getByRole("button", { name: "Démarrer le trajet" }));
-    fireEvent.click(screen.getByRole("button", { name: "Plans (Apple)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plans" }));
     fireEvent.click(screen.getByRole("button", { name: "Démarrer le trajet" }));
     expect(openedUrls).toEqual([
       navigationUrl("apple", destination),

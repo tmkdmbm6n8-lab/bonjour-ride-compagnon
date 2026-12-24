@@ -217,6 +217,8 @@ struct GuidanceOverlayView: View {
     @State private var waybillOpen = false
     @State private var confirmNoShow = false
     @State private var confirmFinish = false
+    @State private var missingApp: String?
+    @AppStorage(NavApp.key) private var navApp = ""
     @State private var shareText: String?
     @State private var reporting = false
     @State private var now = Date()
@@ -286,6 +288,16 @@ struct GuidanceOverlayView: View {
                 .accessibilityLabel("Recentrer la carte")
                 .reportsOverlayRect()
                 Spacer()
+                // L'application GPS choisie dans Préférences, de l'acceptation à la fin de la course.
+                if let app = NavApp(rawValue: navApp) {
+                    Button { app.open(target) { missingApp = app.title } } label: { NavAppIcon(app: app) }
+                        .accessibilityLabel("Ouvrir le trajet dans \(app.title)")
+                        .reportsOverlayRect()
+                        .padding(.trailing, 14)
+                        .alert("\(missingApp ?? "") ne s’ouvre pas", isPresented: Binding(get: { missingApp != nil }, set: { if !$0 { missingApp = nil } })) {
+                            Button("Compris", role: .cancel) {}
+                        } message: { Text("Vérifiez que l’application est installée sur ce téléphone, ou choisissez-en une autre dans Préférences de course.") }
+                }
             }
             .padding(.leading, 12).padding(.bottom, 6)
             sheet.reportsOverlayRect()

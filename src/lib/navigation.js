@@ -1,9 +1,12 @@
 // Driver turn-by-turn: external GPS apps (Google Maps / Waze). In-app legs come from the server (see vtc-routing.js).
 
-export const NAV_APPS = { apple: "Plans (Apple)", google: "Google Maps", waze: "Waze" };
+export const NAV_APPS = { google: "Google Maps", waze: "Waze", apple: "Plans" };
 const APP_KEY = "strasdrive.navApp";
 const AUTO_KEY = "strasdrive.navAuto";
 let memoryNavApp = null;
+
+/** Le chauffeur appuie sur l’icône : le trajet part dans son application. */
+export const NAV_NOTE = "L’application choisie apparaît sur la carte pendant vos courses. La carte StrasDrive reste votre navigation.";
 
 /** Deep link that opens the chosen GPS app in driving navigation to `dest` ({lat,lng}). */
 export function navigationUrl(app, dest) {

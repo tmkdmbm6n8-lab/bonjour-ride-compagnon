@@ -506,7 +506,7 @@ export const CORE_VERSION = "2026-12-24.2";
 
 export async function handleVtc(input, context) {
   const path = String(input.path || '').split('?')[0];
-  const money = /^(\/api\/(rides|rider\/cards|wallet|riders\/me\/debts|drivers\/me\/payouts|admin\/withdrawals|drivers\/me\/status|riders\/me\/scheduled-requests))($|\/)/.test(path) && ((input.method || 'GET') !== 'GET' || /checkout|card-confirm|payouts/.test(path));
+  const money = /^(\/api\/(rides|rider\/cards|wallet|riders\/me\/debts|drivers\/me\/payouts|admin\/withdrawals|drivers\/me\/status|drivers\/me\/accepted-reservations\/start|riders\/me\/scheduled-requests))($|\/)/.test(path) && ((input.method || 'GET') !== 'GET' || /checkout|card-confirm|payouts/.test(path));
   const run = () => handleVtcWithMode(input, context);
   return money ? withPaymentLease(run) : run();
 }
@@ -621,7 +621,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     throw new Error('Méthode non autorisée');
   }
   const sandbox = loadTestRequest === true;
-  if (!sandbox && (method !== 'GET' || /checkout|card-confirm/.test(p)) && /^(\/api\/(rides|rider\/cards|wallet|riders\/me\/debts|drivers\/me\/payouts|drivers\/me\/status|riders\/me\/scheduled-requests))($|\/)/.test(p)) {
+  if (!sandbox && (method !== 'GET' || /checkout|card-confirm/.test(p)) && /^(\/api\/(rides|rider\/cards|wallet|riders\/me\/debts|drivers\/me\/payouts|drivers\/me\/status|drivers\/me\/accepted-reservations\/start|riders\/me\/scheduled-requests))($|\/)/.test(p)) {
     const mode = await paymentEnvironment();
     const testAccount = /@sandbox\.strasdrive\.fr$/i.test(context.claims?.email || '');
     if (mode === 'live' && testAccount) throw new Error('Compte de test : paiements et courses réels interdits');
@@ -1146,9 +1146,11 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         .limit(100),
     );
     // Points de départ et d’arrivée pour la carte ; la route seulement pour la prochaine course.
-    const { canceledForDriver, readPlans } = await import("./scheduled-rides.server");
-    const [plans, canceled] = await Promise.all([rows.length ? readPlans(admin, rows.map((row) => row.id)) : new Map(), canceledForDriver(admin, uid)]);
-    const reservations = rows.map((row) => ({ ...row, pickup: plans.get(row.id)?.pickup || null, dropoff: plans.get(row.id)?.dropoff || null }));
+    const { canceledForDriver, readPlans, startedRides } = await import("./scheduled-rides.server");
+    const [plans, canceled, started] = await Promise.all([rows.length ? readPlans(admin, rows.map((row) => row.id)) : new Map(), canceledForDriver(admin, uid), startedRides(admin, rows)]);
+    // Déjà partie (ou refusée par lui) : elle n’est plus dans ses réservations.
+    const waiting = (ride) => !ride || (ride.status === "searching" && !(ride.declined || []).includes(uid));
+    const reservations = rows.filter((row) => waiting(started.get(row.id))).map((row) => ({ ...row, pickup: plans.get(row.id)?.pickup || null, dropoff: plans.get(row.id)?.dropoff || null }));
     const next = reservations[0];
     if (next?.pickup && next.dropoff) {
       const { lat, lng } = next.pickup;
@@ -1156,6 +1158,13 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       next.routeGeometry = route?.geometry || null;
     }
     return { reservations, canceled };
+  }
+  if (p === "/api/drivers/me/accepted-reservations/start" && method === "POST") {
+    const accept = (rideId) => {
+      const request = { path: `/api/rides/${rideId}/accept`, method: "POST", body: {} };
+      return announceAfter(request, context, () => handleVtcRequest(request, context, loadTestRequest));
+    };
+    return (await import("./scheduled-rides.server")).startReservation(admin, uid, body.id, { launch: launchScheduledRide, accept, routeBetween });
   }
   if (p === "/api/drivers/me/accepted-reservations/seen" && method === "POST") {
     if (!canDrive) throw new Error("Accès chauffeur requis");
@@ -1317,7 +1326,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       const existing = required(
         await admin
           .from("rider_scheduled_requests")
-          .select("favorite_driver_id,status")
+          .select("favorite_driver_id,status,scheduled_at")
           .eq("id", id)
           .eq("rider_id", uid)
           .eq("kind", "transport")
@@ -1325,6 +1334,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           .maybeSingle(),
       );
       if (!existing) throw new Error("Cette réservation ne peut plus être modifiée");
+      if ((await reservations.startedRides(admin, [{ id, scheduled_at: existing.scheduled_at }])).size) throw new Error("Votre course a déjà démarré");
       const patch = {
         pickup_address: pickup,
         dropoff_address: dropoff,
@@ -3944,7 +3954,7 @@ export async function advanceIndividualDispatch(db, rideId, expectedAt) {
 }
 
 /** Crée la vraie course d'une réservation, 10 minutes avant l'heure prévue. Son identifiant fixe empêche tout doublon. */
-export async function launchScheduledRide(db, { rideId, request, pickup, dropoff, vehicleType }) {
+export async function launchScheduledRide(db, { rideId, request, pickup, dropoff, vehicleType, startedBy = null }) {
   const uid = request.rider_id;
   const profile = required(await db.from("profiles").select("id,balance").eq("id", uid).maybeSingle());
   if (!profile) return null;
@@ -3964,7 +3974,7 @@ export async function launchScheduledRide(db, { rideId, request, pickup, dropoff
     )[0];
     if (!card) throw new Error("Aucune carte bancaire enregistrée");
     const { holdRideFare } = await import("./vtc-card-hold.server.js");
-    const hold = await holdRideFare(db, { userId: uid, rideId, fareEuros: fare.total, paymentMethodId: card.stripe_payment_method_id });
+    const hold = await holdRideFare(db, { userId: uid, rideId, fareEuros: fare.total, paymentMethodId: card.stripe_payment_method_id, scheduled: true });
     if (hold.status !== "requires_capture") throw new Error("Votre banque demande une validation de la carte");
     holdIntentId = hold.intentId;
     payment = { method: "card", intent_id: hold.intentId, status: "hold", brand: card.brand, last4: card.last4 };
@@ -3977,10 +3987,12 @@ export async function launchScheduledRide(db, { rideId, request, pickup, dropoff
     id: rideId, rider_id: uid, vehicle_type: vehicleType, pickup, dropoff,
     // Pas d'attente payante : le chauffeur peut arriver avant l'heure réservée.
     fare: { ...fare, pickupWaitingEnabled: false },
-    route: { ...quote.route, scheduledFor: request.scheduled_at, reservedDriverId: reserved },
+    route: { ...quote.route, scheduledFor: request.scheduled_at, reservedDriverId: reserved, ...(startedBy ? { startedBy } : {}) },
     pin: String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0"),
     payment, rider_rating: (await accountRating(db, uid, "rider")).average,
     favorite_driver_id: reserved, dispatch_windows: { version: 2, offers: {} },
+    // « Démarrer » : proposée à lui seul, le temps de la lui attribuer.
+    ...(startedBy ? { dispatch_phase: "private", offer_driver_id: startedBy, offer_expires_at: new Date(Date.now() + 60000).toISOString() } : {}),
   }).select("*").single();
   if (inserted.error) {
     // Un autre serveur vient de créer cette même course : son empreinte bancaire est la même, on n'y touche pas.
@@ -3991,7 +4003,7 @@ export async function launchScheduledRide(db, { rideId, request, pickup, dropoff
     }
     throw new Error(inserted.error.message);
   }
-  return assignOffer(db, inserted.data);
+  return startedBy ? inserted.data : assignOffer(db, inserted.data);
 }
 
 /** Pourquoi la course vient d’échapper au chauffeur qui touche « Accepter ». */

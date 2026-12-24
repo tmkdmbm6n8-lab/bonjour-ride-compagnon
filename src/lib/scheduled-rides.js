@@ -9,6 +9,8 @@ export const LAUNCH_BEFORE_MS = 10 * 60 * 1000;
 export const SEARCH_AFTER_MS = 5 * 60 * 1000;
 /** The confirmed driver is reminded this long before. */
 export const REMIND_BEFORE_MS = 45 * 60 * 1000;
+/** The confirmed driver may set off for the rider ("Démarrer") from this long before the booked time. */
+export const START_BEFORE_MS = REMIND_BEFORE_MS;
 /** Free time left to the rider after the booked time before "absent". */
 export const NO_SHOW_AFTER_MS = 7 * 60 * 1000;
 export const TRIP_LABELS = ["Travail", "École", "Loisirs", "Autre"];
@@ -54,6 +56,12 @@ export function reservationStep(request, now = Date.now()) {
   if (now >= at - LAUNCH_BEFORE_MS && now < at + SEARCH_AFTER_MS) return "launch";
   if (request.status === "confirmed" && request.favorite_driver_id && now >= at - REMIND_BEFORE_MS && now < at - LAUNCH_BEFORE_MS) return "remind";
   return null;
+}
+
+/** Whether the driver who holds this reservation may set off now. */
+export function canStart(request, now = Date.now()) {
+  const at = Date.parse(request?.scheduled_at || "");
+  return request?.status === "confirmed" && Number.isFinite(at) && now >= at - START_BEFORE_MS && now < at + SEARCH_AFTER_MS;
 }
 
 /** A booked ride keeps looking for a driver until a few minutes after its time. */

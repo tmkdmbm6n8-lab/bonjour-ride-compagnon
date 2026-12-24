@@ -634,6 +634,7 @@ fun GuidanceScreen(model: GuidanceModel) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
 
+    var missingApp by remember { mutableStateOf("") }
     fun target(): Json = if (model.status == "in_progress") model.ride.o("dropoff") else model.ride.o("pickup")
 
     // Bouton retour d'Android : ferme le guidage (il se rouvre avec « Ouvrir le guidage GPS »).
@@ -693,6 +694,7 @@ fun GuidanceScreen(model: GuidanceModel) {
             if (model.speedLimit > 0) SpeedLimitTab(model.speedLimit, model.tooFast)
             Spacer(Modifier.weight(1f))
             // Boutons son + recentrer juste au-dessus du volet : ils montent et descendent avec lui.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.padding(start = 12.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(49.dp).clip(CircleShape).background(Color.White).clickable { waybillOpen = true }, contentAlignment = Alignment.Center) {
                     Icon(Lucide.FileText, "Feuille de route", tint = Color.Black, modifier = Modifier.size(22.dp))
@@ -702,6 +704,14 @@ fun GuidanceScreen(model: GuidanceModel) {
                     Prefs.setBool("sd-native-guidance-muted", model.muted)
                 }
                 RoundNavButton(Icons.Filled.GpsFixed, "Recentrer la carte", highlight = model.userMoved) { engine.recenter() }
+            }
+            Spacer(Modifier.weight(1f))
+            // L'application GPS choisie dans Préférences, de l'acceptation à la fin de la course.
+            NavApp.chosen?.let { app ->
+                Box(Modifier.padding(end = 14.dp, bottom = 8.dp).clip(RoundedCornerShape(11.dp)).clickable {
+                    if (!app.open(target())) missingApp = app.title
+                }) { NavAppIcon(app) }
+            }
             }
             GuidanceSheet(
                 model, now, detailsOpen,
@@ -721,6 +731,7 @@ fun GuidanceScreen(model: GuidanceModel) {
         }
     }
 
+    if (missingApp.isNotEmpty()) ConfirmDialog("$missingApp ne s’ouvre pas", "Vérifiez que l’application est installée sur ce téléphone, ou choisissez-en une autre dans Préférences de course.", "Compris", cancel = "Fermer", destructive = false, onConfirm = { missingApp = "" }, onDismiss = { missingApp = "" })
     if (showChat) ChatSheet(model.id, "driver") { showChat = false }
     if (pinOpen) PinSheet(model) { pinOpen = false }
     if (profileOpen) RiderProfileSheet(model) { profileOpen = false }

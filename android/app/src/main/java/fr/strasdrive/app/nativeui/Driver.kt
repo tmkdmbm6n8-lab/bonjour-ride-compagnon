@@ -225,6 +225,9 @@ class DriverModel {
         } else if (saved.touches("/drivers/me/classes", "/drivers/me/preferences", "/drivers/me/destination", "/drivers/me/vehicle", "/drivers/me/documents", "/drivers/me/payouts", "/fleet")) {
             savedVersion++
             reloadProfile()
+        } else if (saved.touches("/drivers/me/accepted-reservations/start")) {
+            // Réservation démarrée : la course s'ouvre tout de suite.
+            AppScope.launch { refreshRide() }
         }
     }
 
@@ -514,6 +517,8 @@ class DriverModel {
 @Composable
 fun DriverRootView(model: DriverModel) {
     val tab = remember { mutableIntStateOf(0) }
+    // Réservation démarrée : l'accueil ouvre la course et son guidage.
+    OnSaved("/drivers/me/accepted-reservations/start") { tab.intValue = 0 }
     // Invitation de flotte ou document refusé : pastille rouge sur Menu, visible de tous les onglets.
     LaunchedEffect(Unit) { while (true) { MenuBadge.refresh(); kotlinx.coroutines.delay(60_000) } }
     WatchReservations()

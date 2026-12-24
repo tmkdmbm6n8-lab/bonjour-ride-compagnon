@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Armchair, Banknote, ChevronRight, Coins, PawPrint, Star, UserRound, Users } from "lucide-react";
+import { Armchair, Banknote, Check, ChevronRight, Coins, Navigation, PawPrint, Star, UserRound, Users } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import PageHead from "@/components/driver/PageHead";
+import NavAppIcon from "@/components/driver/NavAppIcon";
 import Modal from "@/components/ui/Modal";
 import { apiFetch as fetch } from "@/lib/archive-fetch";
+import { NAV_APPS, NAV_NOTE, getNavApp, setNavApp } from "@/lib/navigation";
 import { DEFAULT_TRIP_PREFS, MIN_PAY_PER_KM_OPTIONS, MIN_RIDER_RATING_OPTIONS } from "@/lib/vtc-trip-prefs";
 
 const CLASSES = { economy: ["Go", UserRound], comfort: ["Comfort", Armchair], pet: ["Pet", PawPrint], xl: ["XL", Users] };
@@ -19,9 +21,10 @@ function Switch({ on, label, disabled, onChange }) {
 }
 
 function PreferencesPage() {
-  const [driver, setDriver] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false), [open, setOpen] = useState(null);
+  const [driver, setDriver] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false), [open, setOpen] = useState(null), [gps, setGps] = useState(null);
   useEffect(() => {
     let alive = true;
+    setGps(getNavApp());
     fetch("/api/drivers/me").then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => alive && setDriver(d.driver)).catch(() => alive && setError("Impossible de charger vos préférences."));
     return () => { alive = false; };
   }, []);
@@ -48,6 +51,8 @@ function PreferencesPage() {
     </div>
     <p className="dp-family">Paiement</p>
     <div className="rp-box"><div className="rp-row"><Banknote size={20} /><b className="rp-grow">Espèces</b><Switch on={prefs.acceptCash} label="Accepter les espèces" disabled={busy} onChange={() => setPrefs({ acceptCash: !prefs.acceptCash })} /></div></div>
+    <p className="dp-family">Navigation</p>
+    <div className="rp-box"><button type="button" className="rp-row" onClick={() => setOpen("gps")}><Navigation size={20} /><b className="rp-grow">Application GPS</b><small>{NAV_APPS[gps] || "StrasDrive"}</small><ChevronRight size={18} /></button></div>
     <p className="dp-family">Mes limites</p>
     <div className="rp-box">{[["rating", Star], ["pay", Coins]].map(([id, Icon]) => { const item = LIMITS[id], value = prefs[item.key]; return <button type="button" className="rp-row" key={id} onClick={() => setOpen(id)}><Icon size={20} /><b className="rp-grow">{item.title}</b><small>{value == null ? item.free : item.show(value)}</small><ChevronRight size={18} /></button>; })}</div>
     {error && <p role="alert" className="rp-bad">{error}</p>}
@@ -56,6 +61,14 @@ function PreferencesPage() {
       <div className="dp-chips">{[null, ...limit.options].map((value) => <button type="button" key={String(value)} aria-pressed={(prefs[limit.key] ?? null) === value} onClick={() => { void setPrefs({ [limit.key]: value }); setOpen(null); }}>{value == null ? limit.free : limit.show(value).replace(" € / km", " €")}</button>)}</div>
       <p className="gd-note">{limit.note}</p>
     </div>}</Modal>
+    <Modal open={open === "gps"} onClose={() => setOpen(null)} title="Application GPS" portal><div className="rp-modal">
+      {[null, ...Object.keys(NAV_APPS)].map((app) => <button type="button" key={app || "none"} className="nav-choice" aria-pressed={gps === app} onClick={() => { setNavApp(app); setGps(app); setOpen(null); }}>
+        {app ? <NavAppIcon app={app} size={42} /> : <span className="nav-own"><Navigation size={22} /></span>}
+        <span className="rp-grow"><b>{app ? NAV_APPS[app] : "StrasDrive seulement"}</b><small>{app ? "Un bouton en plus en course" : "La carte intégrée"}</small></span>
+        {gps === app && <Check size={22} />}
+      </button>)}
+      <p className="gd-note">{NAV_NOTE}</p>
+    </div></Modal>
   </main>;
 }
 

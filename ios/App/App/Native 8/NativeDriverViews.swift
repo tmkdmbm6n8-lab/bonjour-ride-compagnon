@@ -158,6 +158,9 @@ final class DriverModel: ObservableObject {
         } else if saved.touches(["/drivers/me/classes", "/drivers/me/preferences", "/drivers/me/destination", "/drivers/me/vehicle", "/drivers/me/documents", "/drivers/me/payouts", "/fleet"]) {
             savedVersion += 1
             reloadProfile()
+        } else if saved.touches(["/drivers/me/accepted-reservations/start"]) {
+            // Réservation démarrée : la course s'ouvre tout de suite.
+            Task { await refreshRide() }
         }
     }
 
@@ -454,6 +457,8 @@ struct DriverRootView: View {
         )
         .accentColor(Theme.accent)
         .onAppear { model.start() }
+        // Réservation démarrée : l'accueil ouvre la course et son guidage.
+        .onSaved("/drivers/me/accepted-reservations/start") { _ in tab = 0 }
         .task { while !Task.isCancelled { await MenuBadge.shared.refresh(); try? await Task.sleep(nanoseconds: 60_000_000_000) } }
         .alert("Localisation « Toujours » requise", isPresented: $model.needsAlwaysLocation) {
             Button("Ouvrir les réglages") {

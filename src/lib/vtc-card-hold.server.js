@@ -104,7 +104,7 @@ export async function saveRiderCard(admin, { userId, paymentMethodId, isDefault 
 }
 
 /** Réserve les fonds sans encaisser. Ne doit être appelé qu'après vérification serveur du prix et de la course. */
-export async function holdRideFare(admin, { userId, rideId, fareEuros, paymentMethodId }) {
+export async function holdRideFare(admin, { userId, rideId, fareEuros, paymentMethodId, scheduled = false }) {
   requiredId(userId, 'Utilisateur');
   requiredId(rideId, 'Course');
   requiredId(paymentMethodId, 'Moyen de paiement');
@@ -113,14 +113,18 @@ export async function holdRideFare(admin, { userId, rideId, fareEuros, paymentMe
   const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
   if (pm.customer !== customerId || pm.type !== 'card') throw new Error('Carte non autorisée');
   let intent;
-  try {
-    intent = await stripe.paymentIntents.create({
+  const hold = (key) => stripe.paymentIntents.create({
       amount: cents(fareEuros), currency: 'eur', customer: customerId,
       payment_method: paymentMethodId, capture_method: 'manual',
       confirm: true, off_session: true,
       metadata: { ride_id: rideId, user_id: userId, type: 'ride_hold' },
       description: `StrasDrive — Empreinte course ${rideId}`,
-    }, { idempotencyKey: `ride-hold-${rideId}` });
+    }, { idempotencyKey: key });
+  try {
+    intent = await hold(`ride-hold-${rideId}`);
+    // Réservation relancée après un départ manqué : la même clé rendrait l’ancienne empreinte, déjà libérée.
+    for (let n = 2; scheduled && n < 6 && (await stripe.paymentIntents.retrieve(intent.id)).status === 'canceled'; n++)
+      intent = await hold(`ride-hold-${rideId}-${n}`);
   } catch (error) {
     // Carte refusée : Stripe laisse le paiement ouvert (requires_payment_method). On le ferme pour ne rien laisser traîner.
     const failedId = error?.raw?.payment_intent?.id || error?.payment_intent?.id;

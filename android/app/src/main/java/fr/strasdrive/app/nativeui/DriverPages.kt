@@ -274,6 +274,7 @@ fun DriverPrefsView() {
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<Limit?>(null) }
+    var gps by remember { mutableStateOf(false) }
     // Pet et Espèces se changent aussi depuis l'accueil.
     OnSaved("/drivers/me/classes", "/drivers/me/preferences") { if (it.result.present("driver")) driver = it.result.o("driver") }
     LaunchedEffect(Unit) { try { driver = NativeAPI.call("GET", "/drivers/me").o("driver") } catch (e: CancellationException) { throw e } catch (_: Exception) { error = "Impossible de charger vos préférences." } }
@@ -307,6 +308,8 @@ fun DriverPrefsView() {
         val cash = if (prefs.present("acceptCash")) prefs.b("acceptCash") else true
         Family("Paiement")
         RpBox { line(Lucide.Banknote, "Espèces") { GreenSwitch(cash, "Accepter les espèces", !busy) { save("/drivers/me/preferences", json("tripPrefs" to json("acceptCash" to !cash))) } } }
+        Family("Navigation")
+        RpBox { DpLink(Lucide.Navigation, "Application GPS", NavApp.chosen?.title ?: "StrasDrive") { gps = true } }
         Family("Mes limites")
         RpBox {
             LIMITS.forEachIndexed { i, limit ->
@@ -316,6 +319,22 @@ fun DriverPrefsView() {
         }
         ErrorText(error)
         DpNote("Enregistré automatiquement")
+    }
+    if (gps) RpSheet("Application GPS", { gps = false }) {
+        for (app in listOf<NavApp?>(null) + NavApp.entries) {
+            val on = NavApp.chosen == app
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(16.dp)).background(if (on) rgb(0x1F1F23) else Color.Transparent)
+                    .border(2.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape(16.dp)).clickable { NavApp.chosen = app; gps = false }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (app != null) NavAppIcon(app, 42.dp)
+                else Box(Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(Color.Black).border(1.dp, rgb(0x3A3A40), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Icon(Lucide.Navigation, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+                RpText(app?.title ?: "StrasDrive seulement", if (app == null) "La carte intégrée" else if (app.installed) "Un bouton en plus en course" else "Pas installée sur ce téléphone", Modifier.weight(1f))
+                if (on) Icon(Lucide.Check, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+        DpNote("L’application choisie apparaît sur la carte pendant vos courses. La carte StrasDrive reste votre navigation.")
     }
     open?.let { limit ->
         RpSheet(limit.title, { open = null }) {

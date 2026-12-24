@@ -222,6 +222,91 @@ private struct BalanceMovesView: View {
     }
 }
 
+// MARK: - Application GPS du chauffeur
+
+/// Applications GPS proposées en plus de la carte StrasDrive. Le choix reste sur ce téléphone, là où l'application est installée.
+enum NavApp: String, CaseIterable, Identifiable {
+    case google, waze, apple
+    static let key = "sd-nav-app"
+    var id: String { rawValue }
+    var title: String { self == .google ? "Google Maps" : self == .waze ? "Waze" : "Plans" }
+    var symbol: String { self == .google ? "mappin.and.ellipse" : self == .waze ? "point.topleft.down.curvedto.point.bottomright.up" : "safari" }
+
+    /// Lance le trajet dans l'application, jamais dans une page web. `missing` si elle n'est pas installée.
+    @MainActor func open(_ target: JSON, missing: @escaping () -> Void) {
+        let known = target.has("lat") && target.has("lng")
+        let place = known ? "\(target.d("lat")),\(target.d("lng"))" : (target.s("address").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
+        let links: [String]
+        switch self {
+        case .google: links = ["comgooglemapsurl://www.google.com/maps/dir/?api=1&destination=\(place)&travelmode=driving&dir_action=navigate", "comgooglemaps://?daddr=\(place)&directionsmode=driving"]
+        case .waze: links = ["waze://?\(known ? "ll" : "q")=\(place)&navigate=yes"]
+        case .apple: links = ["maps://?daddr=\(place)&dirflg=d"]
+        }
+        Self.tryOpen(links, missing)
+    }
+
+    @MainActor private static func tryOpen(_ links: [String], _ missing: @escaping () -> Void) {
+        guard let first = links.first, let url = URL(string: first) else { missing(); return }
+        UIApplication.shared.open(url, options: [:]) { done in
+            if !done { Task { @MainActor in tryOpen(Array(links.dropFirst()), missing) } }
+        }
+    }
+}
+
+/// Icône officielle si l'image « nav-google », « nav-waze » ou « nav-apple » est dans l'app ; sinon un dessin neutre.
+struct NavAppIcon: View {
+    let app: NavApp
+    var size: CGFloat = 44
+    var body: some View {
+        Group {
+            if let real = UIImage(named: "nav-" + app.rawValue) { Image(uiImage: real).resizable().scaledToFill() }
+            else { Image(systemName: app.symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundColor(.black).frame(width: size, height: size).background(Color(sd: 0xE9EAEE)) }
+        }
+        .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+    }
+}
+
+/// Choix de l'application GPS (Préférences de course).
+struct NavAppSheet: View {
+    @Binding var chosen: String
+    let close: () -> Void
+    var body: some View {
+        ZStack {
+            Theme.card.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack { Text("Application GPS").font(.system(size: 21, weight: .bold)).foregroundColor(.white); Spacer(); CloseX { close() } }.padding(.bottom, 8)
+                row(nil)
+                ForEach(NavApp.allCases) { row($0) }
+                DPNote(text: "L’application choisie apparaît sur la carte pendant vos courses. La carte StrasDrive reste votre navigation.").padding(.top, 8)
+                Spacer()
+            }.padding(18)
+        }.preferredColorScheme(.dark)
+    }
+
+    private func row(_ app: NavApp?) -> some View {
+        let on = chosen == (app?.rawValue ?? "")
+        return Button { chosen = app?.rawValue ?? ""; close() } label: {
+            HStack(spacing: 14) {
+                if let app = app { NavAppIcon(app: app, size: 42) }
+                else {
+                    Image(systemName: "location.north").font(.system(size: 19, weight: .semibold)).foregroundColor(.white).frame(width: 42, height: 42)
+                        .background(RoundedRectangle(cornerRadius: 11).fill(Color.black)).overlay(RoundedRectangle(cornerRadius: 11).stroke(Color(sd: 0x3A3A40), lineWidth: 1))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app?.title ?? "StrasDrive seulement").font(.system(size: 16.5, weight: .semibold)).foregroundColor(.white)
+                    Text(app == nil ? "La carte intégrée" : "Un bouton en plus en course").font(.system(size: 13)).foregroundColor(Theme.muted)
+                }
+                Spacer(minLength: 0)
+                if on { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 68)
+            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(sd: 0x1F1F23) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color.white : Color.clear, lineWidth: 2))
+            .contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+    }
+}
+
 // MARK: - Préférences de course
 
 struct DriverPrefsView: View {
@@ -229,6 +314,8 @@ struct DriverPrefsView: View {
     @State private var error = ""
     @State private var busy = false
     @State private var picking: Limit?
+    @State private var choosingGps = false
+    @AppStorage(NavApp.key) private var navApp = ""
 
     private enum Limit: String, Identifiable {
         case rating, pay
@@ -275,6 +362,11 @@ struct DriverPrefsView: View {
                         symbol("banknote"); RPText(title: "Espèces")
                         GreenSwitch(on: cash, label: "Accepter les espèces") { save("/drivers/me/preferences", ["tripPrefs": ["acceptCash": !cash]]) }
                     }.frame(minHeight: 58)
+                }
+                family("Navigation")
+                RPBox {
+                    DPLink(icon: "location.north", title: "Application GPS", value: NavApp(rawValue: navApp)?.title ?? "StrasDrive") { choosingGps = true }
+                        .sheet(isPresented: $choosingGps) { NavAppSheet(chosen: $navApp) { choosingGps = false } }
                 }
                 family("Mes limites")
                 RPBox {

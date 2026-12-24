@@ -41,6 +41,8 @@ import { passengerDisplayName } from "@/lib/passenger-name";
 import { useDriverActivity } from "@/context/DriverActivityProvider";
 import { formatDistance, formatDuration } from "@/lib/utils/geo";
 import { playSound } from "@/lib/sounds";
+import NavAppIcon from "@/components/driver/NavAppIcon";
+import { NAV_APPS, getNavApp, openNavigation } from "@/lib/navigation";
 import ExternalNavigationButton from "@/components/driver/ExternalNavigationButton";
 import { useLiveRoute } from "@/hooks/useLiveRoute";
 import { arrivalClock, remainingRoute } from "@/lib/utils/route-display";
@@ -503,6 +505,7 @@ function DriverDashboard() {
       </>
     );
 
+  const navApp = getNavApp();
   const cash = ride.payment?.method === "cash";
   const PaymentIcon = cash ? Banknote : CreditCard;
   const payColor = cash ? "#3fbf87" : "#20c6ff";
@@ -628,6 +631,11 @@ function DriverDashboard() {
             <FileText size={21} />
           </button>
         )}
+        {navApp && (
+          <button data-hole type="button" className="drv-nav-app" aria-label={`Ouvrir le trajet dans ${NAV_APPS[navApp]}`} onClick={() => openNavigation(navApp, target)}>
+            <NavAppIcon app={navApp} />
+          </button>
+        )}
         <div className="drv-bottom-sheet is-minimal drv-b">
           <div className="drv-b-header">
             <div className="drv-b-eta">
@@ -668,7 +676,7 @@ function DriverDashboard() {
             <div className="drv-sheet-details">
               <p className="drv-sheet-address">Destination : {ride.dropoff?.address}</p>
               <div className="flex gap-2 items-center">
-                <ExternalNavigationButton destination={target} />
+                {!navApp && !nativeNav && <ExternalNavigationButton destination={target} />}
                 <RideSafety ride={ride} />
               </div>
             </div>

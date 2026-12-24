@@ -12932,3 +12932,4 @@ body:has(.sd-in-app) { background: #000; }
 .rider-workspace .modern-map .marker-pin.pickup { background: #fff; color: #fff; }
 /* Cartes sans logo ni crédits, comme dans les apps. */
 .mapboxgl-ctrl-logo { display: none !important; }
+.drv-nav-app{position:absolute;right:14px;bottom:calc(100% + 12px);padding:0;border:0;border-radius:11px;background:none;cursor:pointer;box-shadow:0 2px 10px #0008}

@@ -1,12 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CalendarDays, Clock, Navigation } from "lucide-react";
+import { CalendarDays, Clock, Play } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
 import { apiFetch } from "@/lib/archive-fetch";
 import { scheduleReminders } from "@/lib/native-device";
 import MapView from "@/components/maps/MapView";
-import Modal from "@/components/ui/Modal";
-import { NAV_APPS, getNavApp, openNavigation, setNavApp } from "@/lib/navigation";
+import { START_BEFORE_MS, canStart } from "@/lib/scheduled-rides";
 import "@/styles/rider-pages.css";
 import "@/styles/driver-pages.css";
 
@@ -16,7 +15,8 @@ function DriverReservations() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [picked, setPicked] = useState("");
-  const [choosing, setChoosing] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const navigate = useNavigate();
   async function cancel(id) {
     if (!window.confirm("Annuler cette réservation ? Elle sera proposée à un autre chauffeur.")) return;
     const response = await apiFetch("/api/drivers/me/accepted-reservations/cancel", {
@@ -88,11 +88,20 @@ function DriverReservations() {
   const next = sorted.find((item) => item.id === picked) || sorted[0];
   const later = sorted.filter((item) => item !== next);
   const toConfirm = next?.status === "modified_pending";
-  function openRoute() {
-    const target = next.pickup || { address: next.pickup_address };
-    const app = getNavApp();
-    if (app && next.pickup) openNavigation(app, target);
-    else setChoosing(true);
+  const ready = next && canStart(next);
+  /** Le chauffeur part chercher le client : même écran que pour une course normale, et le client est prévenu. */
+  async function start() {
+    setStarting(true); setError("");
+    try {
+      const response = await apiFetch("/api/drivers/me/accepted-reservations/start", { method: "POST", body: JSON.stringify({ id: next.id }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Impossible de démarrer. Réessayez.");
+      await navigate({ to: "/driver/dashboard" });
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setStarting(false);
+    }
   }
   return (
     <DriverLayout>
@@ -144,7 +153,7 @@ function DriverReservations() {
               <div className="resa-actions">
                 {toConfirm
                   ? <button type="button" className="rp-btn white" onClick={() => acceptChange(next.id)}>Confirmer</button>
-                  : <button type="button" className="rp-btn white" onClick={openRoute}><Navigation size={18} />Itinéraire</button>}
+                  : <button type="button" className={`rp-btn${ready ? " white" : ""}`} disabled={!ready || starting} onClick={start}><Play size={18} />{starting ? "Démarrage…" : ready ? "Démarrer" : startText(next.scheduled_at)}</button>}
                 <button type="button" className="rp-btn" onClick={() => cancel(next.id)}>{toConfirm ? "Refuser" : "Annuler"}</button>
               </div>
             </div>
@@ -167,13 +176,6 @@ function DriverReservations() {
             </div>
           </>
         )}
-        <Modal open={choosing} onClose={() => setChoosing(false)} title="Ouvrir l’itinéraire dans" portal>
-          <div className="rp-modal">
-            {Object.entries(NAV_APPS).map(([id, label]) => (
-              <button type="button" key={id} className="rp-btn" onClick={() => { setNavApp(id); openNavigation(id, next.pickup || { address: next.pickup_address }); setChoosing(false); }}><Navigation size={18} />{label}</button>
-            ))}
-          </div>
-        </Modal>
       </main>
     </DriverLayout>
   );
@@ -181,6 +183,9 @@ function DriverReservations() {
 
 const money = (value) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(Number(value) || 0);
 const dateText = (iso, options) => new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "Europe/Paris" }).format(new Date(iso));
+/** Avant l’heure : dit quand le bouton s’ouvrira. */
+const startText = (iso) => new Date(iso) - START_BEFORE_MS - Date.now() < 12 * 3600000
+  ? `Dès ${dateText(new Date(new Date(iso) - START_BEFORE_MS), { hour: "2-digit", minute: "2-digit" })}` : "45 min avant";
 function untilText(iso) {
   const minutes = Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000));
   if (minutes < 60) return `Dans ${minutes} min`;

@@ -1428,6 +1428,7 @@ struct WebDriverReservationsView: View {
     @State private var error = ""
     @State private var picked = ""
     @State private var cancelId: String?
+    @State private var starting = false
 
     var body: some View {
         let sorted = items.sorted { (webParseIso($0.s("scheduled_at")) ?? .distantFuture) < (webParseIso($1.s("scheduled_at")) ?? .distantFuture) }
@@ -1553,7 +1554,11 @@ struct WebDriverReservationsView: View {
                 if changed { Text("Le client a changé l’heure ou l’adresse.").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.warning) }
                 HStack(spacing: 10) {
                     if changed { RPButton(title: "Confirmer") { confirmChange(item.s("id")) } }
-                    else { RPButton(title: "Itinéraire", icon: "location.north") { openRoute(item) } }
+                    else {
+                        let ready = canStart(item)
+                        RPButton(title: ready ? "Démarrer" : startText(item), icon: "play", white: ready, busy: starting) { start(item) }
+                            .disabled(!ready).opacity(ready ? 1 : 0.5)
+                    }
                     RPButton(title: changed ? "Refuser" : "Annuler", white: false) { cancelId = item.s("id") }.frame(width: 130)
                 }
             }.padding(16)
@@ -1573,14 +1578,26 @@ struct WebDriverReservationsView: View {
         }.buttonStyle(TapStyle())
     }
 
-    /// L'app Plans du téléphone, jamais une page web.
-    private func openRoute(_ item: JSON) {
-        let p = item.o("pickup")
-        if p.has("lat") {
-            let target = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: p.d("lat"), longitude: p.d("lng"))))
-            target.name = item.s("pickup_address")
-            target.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
-        } else if let q = item.s("pickup_address").addingPercentEncoding(withAllowedCharacters: .alphanumerics), let url = URL(string: "maps://?dirflg=d&daddr=\(q)") { UIApplication.shared.open(url) }
+    /// « Démarrer » s'ouvre 45 minutes avant l'heure (START_BEFORE_MS du site).
+    private func opensAt(_ item: JSON) -> Date { (webParseIso(item.s("scheduled_at")) ?? .distantFuture).addingTimeInterval(-45 * 60) }
+    private func canStart(_ item: JSON) -> Bool { opensAt(item) <= Date() }
+    private func startText(_ item: JSON) -> String {
+        let at = opensAt(item)
+        guard at.timeIntervalSinceNow < 12 * 3600 else { return "45 min avant" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR"); f.timeZone = TimeZone(identifier: "Europe/Paris"); f.dateFormat = "HH:mm"
+        return "Dès " + f.string(from: at)
+    }
+
+    /// Le chauffeur part chercher le client : même écran que pour une course normale, et le client est prévenu.
+    private func start(_ item: JSON) {
+        guard !starting else { return }
+        starting = true; error = ""
+        Task {
+            do { _ = try await NativeAPI.shared.call("POST", "/drivers/me/accepted-reservations/start", body: ["id": item.s("id")]) }
+            catch { self.error = error.localizedDescription }
+            starting = false
+        }
     }
 }
 

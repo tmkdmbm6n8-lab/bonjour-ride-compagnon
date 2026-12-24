@@ -233,3 +233,8 @@
 .ds-bar button { flex: none; min-height: 40px; padding: 0 16px; border: 1px solid #2f2f33; border-radius: 99px; background: #1a1a1d; color: #fff; font-size: 14px; font-weight: 700; }
 .ds-bar-place { position: absolute; right: 0; bottom: 118px; left: 0; z-index: 24; pointer-events: none; }
 @media (max-width: 900px) { .ds-bar-place { position: fixed; bottom: calc(var(--shell-nav-height, calc(84px + env(safe-area-inset-bottom, 0px))) + 108px); } }
+.nav-choice{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;padding:8px 14px;border:2px solid transparent;border-radius:16px;background:none;color:#fff;text-align:left}
+.nav-choice[aria-pressed="true"]{border-color:#fff;background:#1f1f23}
+.nav-choice b{display:block;font-size:16.5px;font-weight:600}
+.nav-choice small{display:block;margin-top:2px;font-size:13px;color:#a4a9b4}
+.nav-own{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid #3a3a40;border-radius:11px;background:#000}
