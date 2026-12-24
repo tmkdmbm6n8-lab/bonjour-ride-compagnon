@@ -7,6 +7,53 @@ const GRADIENT = ['interpolate', ['linear'], ['line-progress'], 0, '#ffffff', 0.
 const plain = new WeakSet();
 /** Page de course du chauffeur : ligne blanche partout, sans dégradé, comme dans le guidage de l'app. */
 export const plainRoute = (map) => plain.add(map);
+// Mêmes largeurs, même bord bleu et mêmes traits que le guidage de l'app (la route du logo : 7 m de trait, 8 m de vide).
+// Pour enlever les traits : passer ROAD_DASHES à false.
+const ROAD_DASHES = true;
+const DASH = 7, PERIOD = 15, DASH_AHEAD = 1300;
+const wide = (k) => ['interpolate', ['linear'], ['zoom'], 10, 8 * k, 13, 9 * k, 16, 11 * k, 19, 22 * k, 22, 28 * k];
+const plainLayers = [
+  { id: 'route-edge', source: 'route', paint: { 'line-color': '#2f7ac6', 'line-width': wide(1.5) } },
+  { id: 'route-line', source: 'route', paint: { 'line-color': '#ffffff', 'line-width': wide(1) } },
+  { id: 'route-dashes', source: 'route-dashes', flat: true, paint: {
+    'line-color': '#44403c', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.4, 16, 1.9, 17, 2.5, 19, 3.8],
+    'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.4, 0, 15.2, 1],
+  } },
+];
+
+/** Traits entiers devant la voiture. Comptés depuis l'arrivée : ils ne bougent pas quand la ligne raccourcit. */
+export function roadDashes(path) {
+  if (!path || path.length < 2) return [];
+  const steps = path.slice(1).map((p, i) => meters(path[i], p));
+  let left = steps.reduce((a, b) => a + b, 0);
+  const start = left, out = [];
+  let current = null;
+  for (let i = 0; i < steps.length && start - left < DASH_AHEAD; i++) {
+    const size = steps[i], end = left - size;
+    while (left - end > 0.001) {
+      const inside = left % PERIOD || PERIOD; // reste jusqu'au prochain multiple, en allant vers l'arrivée
+      const drawing = inside <= DASH + 0.001;
+      const step = Math.max(0.01, Math.min(left - end, drawing ? inside : inside - DASH));
+      const at = (rest) => { const t = 1 - (rest - end) / size; return [path[i][0] + (path[i + 1][0] - path[i][0]) * t, path[i][1] + (path[i + 1][1] - path[i][1]) * t]; };
+      if (drawing) { current ??= { whole: inside > DASH - 0.01, line: [at(left)] }; current.line.push(at(Math.max(end, left - step))); }
+      else if (current) { if (current.whole) out.push(current.line); current = null; }
+      left -= step;
+    }
+    left = end;
+  }
+  if (current?.whole) out.push(current.line);
+  return out;
+}
+
+function drawDashes(map, geometry) {
+  const lines = ROAD_DASHES ? roadDashes(geometry) : [];
+  const key = lines.length ? `${lines.length}|${lines[0][0].map((n) => n.toFixed(5))}` : '';
+  const source = map.getSource('route-dashes');
+  if (source && map.__sdDashes === key) return; // redessinés seulement quand la voiture en dépasse un
+  const data = { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } };
+  if (source) source.setData(data); else map.addSource('route-dashes', { type: 'geojson', data });
+  map.__sdDashes = key;
+}
 const layers = [
   { id: 'route-line', paint: { 'line-color': '#ffffff', 'line-gradient': GRADIENT, 'line-width': WIDTH, 'line-opacity': 1, 'line-opacity-transition': { duration: 350, delay: 0 } } },
 ];
@@ -91,11 +138,10 @@ export function drawRoute(map, geometry) {
       }
       rendered.set(map, { source, geometry });
     }
-    for (const layer of layers) {
+    if (plain.has(map)) drawDashes(map, geometry);
+    for (const { flat, ...layer } of plain.has(map) ? plainLayers : layers) {
       if (map.getLayer(layer.id)) continue;
-      const { 'line-gradient': gradient, ...paint } = layer.paint;
-      map.addLayer({ ...layer, paint: plain.has(map) ? paint : { ...paint, 'line-gradient': gradient }, type: 'line', source: 'route',
-        layout: { 'line-join': 'round', 'line-cap': 'round' } });
+      map.addLayer({ source: 'route', ...layer, type: 'line', layout: { 'line-join': 'round', 'line-cap': flat ? 'butt' : 'round' } });
     }
     return true;
   } catch (error) {

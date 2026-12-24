@@ -68,3 +68,14 @@ describe('route rendering during an active ride', () => {
     expect(drawableRoute([[NaN, 48], [7, 48]], 'google')).toBeUndefined();
   });
 });
+
+it('road dashes stay in place while the line shortens', async () => {
+  const { roadDashes } = await import('@/lib/map-route');
+  const route = [[7.7, 48.58], [7.701, 48.58], [7.7015, 48.5806], [7.703, 48.581]];
+  const key = (line: number[][]) => line[0].map((n) => n.toFixed(6)).join();
+  const all = new Set(roadDashes(route).map(key));
+  const left = roadDashes([[7.7004, 48.58], ...route.slice(1)]);
+  expect(left.length).toBeLessThan(all.size);
+  expect(left.every((line: number[][]) => all.has(key(line)))).toBe(true);
+  expect(roadDashes([])).toEqual([]);
+});

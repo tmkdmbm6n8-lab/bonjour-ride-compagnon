@@ -137,7 +137,61 @@ object RouteInk {
     private const val SOURCE = "sd-route"
     private fun json(text: String): Value = Value.fromJson(text).value ?: Value.nullValue()
 
+    // Traits au milieu du tracé, comme la route du logo : 7 m de trait, 8 m de vide, posés sur la route (c'est la voiture qui avance).
+    // Pour les enlever : passer ROAD_DASHES à false.
+    private const val ROAD_DASHES = true
+    private const val DASHES = "sd-road-dashes"
+    private const val DASH = 7.0
+    private const val PERIOD = 15.0
+    private var dashes = emptyList<List<Point>>()
+    private var dashMeters = 0.0
+    private var firstDash = -1
+
+    private fun cut(line: List<Point>): List<List<Point>> {
+        val found = mutableListOf<List<Point>>()
+        var current = mutableListOf<Point>()
+        var done = 0.0
+        for (i in 1 until line.size) {
+            val a = line[i - 1]; val b = line[i]
+            val length = meters(a, b)
+            var here = 0.0
+            while (here < length) {
+                val inside = (done + here) % PERIOD
+                val drawing = inside < DASH - 0.001
+                val step = max(0.01, min(length - here, (if (drawing) DASH else PERIOD) - inside))
+                if (drawing) {
+                    if (current.isEmpty()) current.add(mix(a, b, here / length))
+                    current.add(mix(a, b, (here + step) / length))
+                } else if (current.isNotEmpty()) { found.add(current); current = mutableListOf() }
+                here += step
+            }
+            done += length
+        }
+        if (current.size > 1) found.add(current)
+        dashMeters = done
+        return found
+    }
+
+    /** Les 1 300 prochains mètres de traits. Redessinés seulement quand la voiture en dépasse un. */
+    private fun paintDashes(style: Style, done: Double) {
+        if (!ROAD_DASHES || !style.styleLayerExists("sd-route-line")) return
+        val next = max(0, kotlin.math.ceil((done * dashMeters - 2) / PERIOD).toInt())
+        val known = style.styleSourceExists(DASHES)
+        if (!known || next != firstDash) {
+            val lines = dashes.drop(next).take(87).joinToString(",") { d -> d.joinToString(",", "[", "]") { "[${it.longitude()},${it.latitude()}]" } }
+            val data = "{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"MultiLineString\",\"coordinates\":[$lines]}}"
+            if (known) style.setStyleSourceProperty(DASHES, "data", json(data))
+            else style.addStyleSource(DASHES, json("{\"type\":\"geojson\",\"tolerance\":0.1,\"data\":$data}"))
+            firstDash = next
+        }
+        if (!style.styleLayerExists(DASHES)) style.addStyleLayer(
+            json("{\"id\":\"$DASHES\",\"type\":\"line\",\"source\":\"$DASHES\",\"paint\":{\"line-color\":\"#44403c\",\"line-width\":[\"interpolate\",[\"linear\"],[\"zoom\"],13,1.2,16,1.8,17,2.2,19,3],\"line-opacity\":[\"interpolate\",[\"linear\"],[\"zoom\"],14.4,0,15.2,1]}}"),
+            LayerPosition("sd-route-line", null, null))
+    }
+
     fun install(style: Style, geometry: LineString?) {
+        dashes = geometry?.coordinates()?.let { cut(it) } ?: emptyList()
+        firstDash = -1
         val feature = if (geometry == null) "{\"type\":\"FeatureCollection\",\"features\":[]}" else "{\"type\":\"Feature\",\"properties\":{},\"geometry\":${geometry.toJson()}}"
         if (style.styleSourceExists(SOURCE)) style.setStyleSourceProperty(SOURCE, "data", json(feature))
         else style.addStyleSource(SOURCE, json("{\"type\":\"geojson\",\"lineMetrics\":true,\"tolerance\":0.1,\"data\":$feature}"))
@@ -148,7 +202,7 @@ object RouteInk {
             val width = listOf(10 to 4.0, 13 to 6.0, 16 to 10.0, 19 to 14.0, 22 to 18.0).joinToString(",") { "${it.first},${it.second + extra}" }
             style.addStyleLayer(json("{\"id\":\"$id\",\"type\":\"line\",\"source\":\"$SOURCE\",\"layout\":{\"line-join\":\"round\",\"line-cap\":\"round\"},\"paint\":{\"line-width\":[\"interpolate\",[\"exponential\",1.5],[\"zoom\"],$width],$paint}}"), position)
         }
-        layer("sd-route-edge", 4.0, "\"line-opacity\":0.55,\"line-gradient\":[\"interpolate\",[\"linear\"],[\"line-progress\"],0,\"#000000\",1,\"#000000\"]")
+        layer("sd-route-edge", 5.0, "\"line-opacity\":1,\"line-gradient\":[\"interpolate\",[\"linear\"],[\"line-progress\"],0,\"#2f7ac6\",1,\"#2f7ac6\"]")
         layer("sd-route-line", 0.0, "\"line-opacity\":1,\"line-gradient\":[\"interpolate\",[\"linear\"],[\"line-progress\"],0,\"#ffffff\",1,\"#ffffff\"]")
     }
 
@@ -161,6 +215,7 @@ object RouteInk {
             return json("[\"interpolate\",[\"linear\"],[\"line-progress\"],$gone$at,\"$color\",1,\"$color\"]")
         }
         style.setStyleLayerProperty("sd-route-line", "line-gradient", gradient("#ffffff"))
-        style.setStyleLayerProperty("sd-route-edge", "line-gradient", gradient("#000000"))
+        style.setStyleLayerProperty("sd-route-edge", "line-gradient", gradient("#2f7ac6"))
+        paintDashes(style, at)
     }
 }

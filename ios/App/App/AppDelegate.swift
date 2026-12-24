@@ -863,6 +863,79 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             try? map.setLayerProperty(for: info.id, property: "line-gradient", value: gradient)
             try? map.setLayerProperty(for: info.id, property: "line-color", value: "#ffffff")
         }
+        paintDashes(map)
+    }
+
+    // Traits au milieu du tracé, comme la route du logo : 7 m de trait, 8 m de vide, posés sur la route (c'est la voiture qui avance).
+    // Pour les enlever : passer `roadDashes` à false.
+    private static let roadDashes = true
+    private static let dashLength = 7.0, dashPeriod = 15.0
+    @MainActor private var dashes: [[[Double]]] = []
+    @MainActor private var dashMeters = 0.0
+    @MainActor private var dashKey = ""
+    @MainActor private var firstDash = -1
+
+    /// Découpe le trajet en traits, une seule fois par itinéraire.
+    @MainActor private func loadDashes(_ line: [CLLocationCoordinate2D]) {
+        guard Self.roadDashes, let first = line.first, let last = line.last, line.count > 1 else { return }
+        let key = "\(line.count)|\(first.latitude)|\(first.longitude)|\(last.latitude)|\(last.longitude)"
+        guard key != dashKey else { return }
+        dashKey = key
+        firstDash = -1
+        var found: [[[Double]]] = []
+        var current: [[Double]] = []
+        var done = 0.0
+        for i in 1..<line.count {
+            let a = line[i - 1], b = line[i]
+            let length = hypot((b.longitude - a.longitude) * 111_320 * cos(a.latitude * Double.pi / 180), (b.latitude - a.latitude) * 110_540)
+            guard length > 0 else { continue }
+            func at(_ meters: Double) -> [Double] {
+                let t = meters / length
+                return [a.longitude + (b.longitude - a.longitude) * t, a.latitude + (b.latitude - a.latitude) * t]
+            }
+            var here = 0.0
+            while here < length {
+                let inside = (done + here).truncatingRemainder(dividingBy: Self.dashPeriod)
+                let drawing = inside < Self.dashLength - 0.001
+                let step = max(0.01, min(length - here, (drawing ? Self.dashLength : Self.dashPeriod) - inside))
+                if drawing {
+                    if current.isEmpty { current.append(at(here)) }
+                    current.append(at(here + step))
+                } else if !current.isEmpty {
+                    found.append(current); current = []
+                }
+                here += step
+            }
+            done += length
+        }
+        if current.count > 1 { found.append(current) }
+        dashes = found
+        dashMeters = done
+    }
+
+    /// Les 1 300 prochains mètres de traits. Redessinés seulement quand la voiture en dépasse un.
+    @MainActor private func paintDashes(_ map: MapboxMap) {
+        let source = "sd-road-dashes", main = "com.mapbox.navigation.route_line.main"
+        guard Self.roadDashes, !dashes.isEmpty, map.layerExists(withId: main) else { return }
+        let next = max(0, Int(((shownFraction * dashMeters - 2) / Self.dashPeriod).rounded(.up)))
+        let known = map.sourceExists(withId: source)
+        if !known || next != firstDash {
+            let ahead = Array(dashes.dropFirst(next).prefix(87))
+            let data: [String: Any] = ["type": "Feature", "properties": [String: Any](), "geometry": ["type": "MultiLineString", "coordinates": ahead] as [String: Any]]
+            if known { try? map.setSourceProperty(for: source, property: "data", value: data) }
+            else { try? map.addSource(withId: source, properties: ["type": "geojson", "tolerance": 0.1, "data": data] as [String: Any]) }
+            firstDash = next
+        }
+        guard !map.layerExists(withId: source) else { return }
+        let layer: [String: Any] = [
+            "id": source, "type": "line", "source": source,
+            "paint": [
+                "line-color": "#44403c",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1.4, 16, 1.9, 17, 2.5, 19, 3.8] as [Any],
+                "line-opacity": ["interpolate", ["linear"], ["zoom"], 14.4, 0, 15.2, 1] as [Any]
+            ] as [String: Any]
+        ]
+        try? map.addLayer(with: layer, layerPosition: .above(main))
     }
 
     @MainActor private var styledMap = false
@@ -1204,10 +1277,12 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             }
         }
         let laneList = lanes
+        let shape = progress.route.shape?.coordinates ?? []
         Task { @MainActor in
             self.lastFix = location
             self.lastFixAt = CACurrentMediaTime()
             self.lastFraction = fraction
+            self.loadDashes(shape)
             if fraction < 0.999 { self.routeMeters = max(1, remainingMeters / (1 - fraction)) }
             if !self.ownCamera || self.shownFraction > fraction + 0.02 { self.shownFraction = fraction; self.paintRoute() }
             // Temps et distance restants pour le volet natif (au plus une fois par seconde).
@@ -1231,6 +1306,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         lastFix = nil
         lastFraction = 0
         shownFraction = 0
+        dashes = []; dashKey = ""; firstDash = -1
         if fixedArrow == nil {
             let view = UIImageView(image: makeArrowImage())
             view.isUserInteractionEnabled = false
