@@ -1,5 +1,5 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useSession } from "@/lib/archive-auth";
 import Link from "@/lib/archive-navigation";
@@ -21,6 +21,34 @@ import SiteHeader from "@/components/shell/SiteHeader";
 import SiteFooter from "@/components/shell/SiteFooter";
 import HomeRideEstimator from "@/components/home/HomeRideEstimator";
 import { getRandomRideSummary } from "@/lib/vtc.functions";
+import { homePath } from "@/lib/home-path";
+import { storedSessionUser } from "@/lib/offline-session";
+import { useRouter } from "@/lib/archive-navigation";
+
+// Déjà connecté : la page de présentation est masquée avant même d'être dessinée (8 secondes au plus).
+const RETURNING =
+  'try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(/^sb-.+-auth-token$/.test(k)&&/refresh_token/.test(localStorage.getItem(k)||"")){var h=document.documentElement;h.setAttribute("data-returning","");setTimeout(function(){h.removeAttribute("data-returning")},8000);break}}}catch(e){}';
+
+/** Site : cette page sert aux visiteurs. Une personne connectée va droit dans son espace. */
+function useGoHome(user: { role?: string } | undefined, status: string, website: boolean) {
+  const router = useRouter();
+  useLayoutEffect(() => {
+    if (storedSessionUser()) document.documentElement.setAttribute("data-returning", "");
+    return () => document.documentElement.removeAttribute("data-returning");
+  }, []);
+  useEffect(() => {
+    if (status === "unauthenticated") document.documentElement.removeAttribute("data-returning");
+    if (!website || !user) return;
+    let active = true;
+    homePath(user).then((path: string) => {
+      if (active) router.replace(path);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.role, status, website]);
+}
 
 type RideSummary = {
   driverName: string;
@@ -206,8 +234,10 @@ function LandingPage() {
           : "/dashboard"
       : null;
   const showLogo = animating || destination !== null;
+  useGoHome(session?.user, status, nativeApp === false);
   return (
     <div className={nativeApp === null ? "native-startup-unresolved" : undefined}>
+      <script dangerouslySetInnerHTML={{ __html: RETURNING }} />
       {showLogo && (
         <StartupLogo ready={nativeApp === true && status !== "loading"} onDone={() => setStartupDone(true)} />
       )}

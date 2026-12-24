@@ -1493,24 +1493,43 @@ func tripSummary(_ ride: JSON) -> String {
 enum StopCheck {
     private static var seen = Set<String>()
     private static weak var shown: UIViewController?
+    private static var shownId = ""
+    private static var waitingSince: Date?
 
     /// À chaque mise à jour de la course : pose la question une fois, la retire si la voiture est repartie.
     static func inspect(_ ride: JSON, me: String) {
         let check = ride.o("fare").o("stopCheck")
         let id = check.s("id")
         if id.isEmpty || check.b("answered") {
+            waitingSince = nil
             if let old = shown, !old.isBeingDismissed, old.presentedViewController == nil { old.dismiss(animated: true) }
             return
         }
         guard shown == nil, !seen.contains(id) else { return }
+        // Chauffeur : l'ouverture du GPS remplace tout l'écran et fermait la question aussitôt affichée.
+        // On attend que la carte soit là (15 secondes au plus), puis la question se pose par-dessus.
+        if me == "driver", NativeGuidance.shared.isOpening(ride.s("id")) {
+            let since = waitingSince ?? Date()
+            waitingSince = since
+            if Date().timeIntervalSince(since) < 15 { return }
+        }
+        waitingSince = nil
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
         guard var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
         seen.insert(id)
+        shownId = id
         let host = UIHostingController(rootView: StopCheckView(ride: ride, me: me).preferredColorScheme(.dark))
         shown = host
         NativeSound.play("message")
         top.present(host, animated: true)
+    }
+
+    /// L'ouverture du GPS ferme la question sans réponse : elle sera reposée.
+    static func interrupted() {
+        guard let old = shown, !old.isBeingDismissed else { return }
+        shown = nil
+        seen.remove(shownId)
     }
 
     /// Notification touchée : la question revient, même si elle avait été fermée.

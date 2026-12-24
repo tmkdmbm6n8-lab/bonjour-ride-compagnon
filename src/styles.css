@@ -12964,3 +12964,5 @@ body:has(.sd-in-app) { background: #000; }
 .drv-web-limit strong { font-size: 24px; font-weight: 800; line-height: 25px; font-variant-numeric: tabular-nums; }
 .drv-web-limit span { color: #a4a9b4; font-size: 12px; font-weight: 700; line-height: 13px; transition: color .25s; }
 .drv-web-limit.fast, .drv-web-limit.fast span { color: #e8112d; }
+/* Page de présentation : jamais montrée à une personne déjà connectée. */
+html[data-returning] .landing-page { visibility: hidden; }

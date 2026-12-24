@@ -78,8 +78,9 @@ enum NativeHost {
 
     /// Retire l'interface native pour laisser voir le guidage derrière (l'état des écrans est conservé).
     static func suspendForGuidance(_ done: @escaping () -> Void) {
-        if let host = hosting, host.presentingViewController != nil {
-            host.dismiss(animated: false, completion: done)
+        // Demandé au contrôleur qui le présente : une fenêtre ouverte par-dessus part avec lui (sinon elle seule se fermait).
+        if let presenter = hosting?.presentingViewController {
+            presenter.dismiss(animated: false, completion: done)
         } else { done() }
     }
 

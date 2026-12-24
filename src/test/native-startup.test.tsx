@@ -1,4 +1,4 @@
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, expect, it, vi} from 'vitest';
 import {Route} from '@/routes/index';
 
@@ -9,12 +9,14 @@ vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: any) => ({options}),
   Navigate: ({to, replace}: any) => <div data-testid="destination" data-replace={String(replace)}>{to}</div>,
 }));
-vi.mock('@/lib/archive-navigation', () => ({default: ({children}: any) => <span>{children}</span>}));
+const replace = vi.hoisted(() => vi.fn());
+vi.mock('@/integrations/supabase/client', () => ({supabase: {rpc: async () => ({data: false})}}));
+vi.mock('@/lib/archive-navigation', () => ({useRouter: () => ({replace}), default: ({children}: any) => <span>{children}</span>}));
 vi.mock('@/components/shell/SiteHeader', () => ({default: () => <div>Public header</div>}));
 vi.mock('@/components/shell/SiteFooter', () => ({default: () => null}));
 vi.mock('@/components/home/HomeRideEstimator', () => ({default: () => null}));
 const Home = Route.options.component as any;
-afterEach(() => {cleanup(); state.native = true; state.status = 'loading'; state.data = null;});
+afterEach(() => {cleanup(); replace.mockClear(); state.native = true; state.status = 'loading'; state.data = null;});
 
 it('waits for the restored session without displaying the public page', () => {
   const view = render(<Home />);
@@ -39,8 +41,15 @@ it('keeps the public page available for signed-out native users', () => {
   expect(screen.getByText('Public header')).toBeInTheDocument();
 });
 
-it('keeps the website landing page available to signed-in visitors', () => {
-  state.native = false; state.status = 'authenticated'; state.data = {user: {role: 'driver'}};
+it.each([['driver', '/driver/dashboard'], ['rider', '/dashboard']])('sends a signed-in %s from the website landing page to their space', async (role, destination) => {
+  state.native = false; state.status = 'authenticated'; state.data = {user: {role}};
+  render(<Home />);
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
+});
+
+it('keeps the website landing page for signed-out visitors', () => {
+  state.native = false; state.status = 'unauthenticated';
   render(<Home />);
   expect(screen.getByText('Public header')).toBeInTheDocument();
+  expect(replace).not.toHaveBeenCalled();
 });

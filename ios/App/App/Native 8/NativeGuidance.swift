@@ -982,6 +982,11 @@ final class NativeGuidance {
     }
     /// Courses dont le chauffeur a fermé le guidage : il ne se rouvre plus tout seul (bouton « Ouvrir le guidage GPS »).
     private(set) var closedRides: Set<String> = []
+    /// Le GPS de cette course va s'ouvrir, ou sa carte n'est pas encore affichée.
+    func isOpening(_ rideId: String) -> Bool {
+        if active { return passView == nil || changing || StartupCover.shared.visible }
+        return !closedRides.contains(rideId)
+    }
 
     /// Ouvre automatiquement le guidage intégré (Mapbox) dès qu'une course est acceptée.
     /// `report` reçoit un message si l'ouverture échoue (affiché sous le bouton « Ouvrir le guidage GPS »).
@@ -1047,6 +1052,7 @@ final class NativeGuidance {
                 }
             }
         }
+        StopCheck.interrupted()
         NativeHost.suspendForGuidance { [weak self] in
             guard let self = self else { return }
             plugin.performStop {

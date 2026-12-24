@@ -163,6 +163,8 @@ final class StartupCover {
         }
     }
 
+    var visible: Bool { window != nil }
+
     func advance(to value: Double) { progress.advance(to: value) }
 
     func finish() {
