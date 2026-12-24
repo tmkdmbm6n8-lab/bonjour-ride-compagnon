@@ -3,12 +3,15 @@
 <style>
 *{box-sizing:border-box;margin:0}html,body{background:#000}
 body{font:400 15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;color:#fff;padding:4px 18px calc(24px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+#card{height:186px;border-radius:22px;background:linear-gradient(135deg,#2c2c31,#141416 62%);border:1px solid #3a3a40;padding:20px;display:flex;flex-direction:column;justify-content:space-between;margin-bottom:18px}#card[hidden]{display:none}
+#card div{display:flex;justify-content:space-between;align-items:center;font-size:16px}#card svg{width:22px;height:22px;fill:none;stroke:#d5d7dd;stroke-width:2;stroke-linecap:round}#card i{width:42px;height:31px;border-radius:7px;background:#c9ccd3}#card span{font-size:18px;letter-spacing:2.5px;color:#d5d7dd;white-space:pre}
 #form{min-height:120px}#go{width:100%;height:54px;margin-top:20px;border:0;border-radius:16px;background:#fff;color:#000;font-family:inherit;font-size:16.5px;font-weight:700}
 #go:disabled{opacity:.4}#go:active{opacity:.75}
 #error{color:#ff5c5c;margin-top:14px;text-align:center;font-weight:500}#error:empty{display:none}
 #safe{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:16px;color:#a4a9b4;font-size:13px;text-align:center}
 #safe svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
 </style></head><body>
+<div id="card" aria-hidden="true" hidden><div><b>StrasDrive</b><svg viewBox="0 0 24 24"><path d="M6 8.32a7.43 7.43 0 0 1 0 7.36M9.46 6.21a11.76 11.76 0 0 1 0 11.58M12.91 4.1a15.91 15.91 0 0 1 .01 15.8M16.37 2a20.16 20.16 0 0 1 0 20"/></svg></div><i></i><span>••••  ••••  ••••  ••••</span></div>
 <div id="form"></div>
 <button id="go" type="button" disabled hidden></button>
 <p id="error" role="alert"></p>
@@ -51,11 +54,14 @@ body{font:400 15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;col
 
   const key = a.get("k") || "", secret = a.get("s") || "", setup = a.get("type") === "setup";
   if (!/^pk_/.test(key) || !secret) return fail("Lien de paiement incomplet.");
-  const appearance = { theme: "night", variables: { colorPrimary: "#ffffff", colorBackground: "#1a1a1d", colorText: "#ffffff", colorTextSecondary: "#a4a9b4", colorTextPlaceholder: "#6f737c",
-    colorDanger: "#ff5c5c", borderRadius: "14px", fontSizeBase: "16px", spacingUnit: "4.5px", fontFamily: '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif' },
+  // Même réglage que src/lib/stripe-look.js (site).
+  const appearance = { theme: "night", inputs: "condensed", labels: "floating",
+    variables: { colorPrimary: "#ffffff", accessibleColorOnColorPrimary: "#000000", colorBackground: "#1a1a1d", colorText: "#ffffff", colorTextSecondary: "#a4a9b4", colorTextPlaceholder: "#8a8e98",
+      iconColor: "#a4a9b4", colorDanger: "#ff5c5c", borderRadius: "16px", fontSizeBase: "16px", spacingUnit: "4.5px", fontFamily: '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif' },
     rules: { ".Input": { border: "1px solid #2f2f33", boxShadow: "none" }, ".Input:focus": { border: "1px solid #ffffff", boxShadow: "none" }, ".Label": { color: "#a4a9b4", fontWeight: "500" },
-      ".Tab": { border: "1px solid #2f2f33", boxShadow: "none" }, ".Tab--selected": { border: "1px solid #ffffff" }, ".Block": { backgroundColor: "#141416", border: "1px solid #2f2f33", boxShadow: "none" } } };
-  const options = { layout: { type: "accordion", defaultCollapsed: false, radios: "never", spacedAccordionItems: false }, wallets: { applePay: "never", googlePay: "never" } };
+      ".Tab": { border: "1px solid #2f2f33", boxShadow: "none" }, ".Tab--selected": { border: "1px solid #ffffff", boxShadow: "none" }, ".Block": { backgroundColor: "#141416", border: "1px solid #2f2f33", boxShadow: "none" },
+      ".CheckboxInput": { backgroundColor: "#1a1a1d", border: "1px solid #4a4a50" }, ".CheckboxInput--checked": { backgroundColor: "#ffffff", border: "1px solid #ffffff" } } };
+  const options = { layout: { type: "accordion", defaultCollapsed: false, radios: "never", spacedAccordionItems: false }, wallets: { applePay: "never", googlePay: "never", link: "auto" } };
   const stripe = Stripe(key, { locale: "fr" });
   const show = (element) => {
     element.on("ready", () => { shown = true; clearTimeout(stuck); $("error").textContent = ""; go.hidden = false; busy(false); post({ type: "ready" }); });
@@ -64,6 +70,7 @@ body{font:400 15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;col
   };
 
   if (setup) {
+    $("card").hidden = false;
     const elements = stripe.elements({ clientSecret: secret, appearance });
     show(elements.create("payment", options));
     go.onclick = async () => {

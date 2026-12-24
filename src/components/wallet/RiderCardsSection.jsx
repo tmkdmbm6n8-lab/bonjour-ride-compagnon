@@ -1,14 +1,24 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { CreditCard, Trash2, ShieldCheck, Plus } from 'lucide-react';
+import { CreditCard, LockKeyhole, Nfc, Trash2, ShieldCheck, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '@/lib/archive-fetch';
 import Modal from '@/components/ui/Modal';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { getStripe } from '@/lib/stripe';
+import { CARD_FORM, STRIPE_LOOK } from '@/lib/stripe-look';
 
-function CardSetupForm({ onSuccess, onCancel }) {
+/** Carte dessinée, simple décor : les numéros restent chez Stripe et ne s’y écrivent pas. */
+function DrawnCard() {
+  return <div aria-hidden="true" style={{ height: 186, borderRadius: 22, background: 'linear-gradient(135deg,#2c2c31,#141416 62%)', border: '1px solid #3a3a40', padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><b>StrasDrive</b><Nfc size={22} color="#d5d7dd" /></div>
+    <i style={{ width: 42, height: 31, borderRadius: 7, background: '#c9ccd3' }} />
+    <span style={{ fontSize: 18, letterSpacing: 2.5, color: '#d5d7dd', whiteSpace: 'pre' }}>{'••••  ••••  ••••  ••••'}</span>
+  </div>;
+}
+
+function CardSetupForm({ onSuccess }) {
   const stripe = useStripe();
   const elements = useElements();
   const [submitting, setSubmitting] = useState(false);
@@ -39,13 +49,12 @@ function CardSetupForm({ onSuccess, onCancel }) {
     }
   }
   return <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-    <PaymentElement options={{ layout: 'tabs' }} />
-    <div className="flex gap-2 justify-end mt-4">
-      <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={submitting}>Annuler</button>
-      <button type="submit" className="btn btn-primary" disabled={!stripe || !elements || submitting}>
-        {submitting ? 'Vérification…' : 'Enregistrer la carte'}
-      </button>
-    </div>
+    <DrawnCard />
+    <PaymentElement options={CARD_FORM} />
+    <button type="submit" className="btn btn-primary" style={{ width: '100%', minHeight: 54, borderRadius: 16 }} disabled={!stripe || !elements || submitting}>
+      {submitting ? 'Vérification…' : 'Enregistrer la carte'}
+    </button>
+    <p className="tiny muted" style={{ margin: 0, display: 'flex', gap: 7, alignItems: 'center', justifyContent: 'center' }}><LockKeyhole size={14} aria-hidden="true" />Vos numéros vont directement à Stripe</p>
   </form>;
 }
 
@@ -193,10 +202,10 @@ export default function RiderCardsSection({ onSelectCard, selectedCardId }) {
         <ShieldCheck size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
         <span>Enregistrement sécurisé par Stripe</span>
       </div>
-      <Modal open={modalOpen} onClose={closeCardModal} title="Ajouter une carte bancaire" portal keyboardSafe>
+      <Modal open={modalOpen} onClose={closeCardModal} title="Ajouter une carte" portal keyboardSafe>
         {loadingSetup ? <p className="tiny muted text-center p-4">Initialisation sécurisée Stripe…</p> :
-          clientSecret && stripePromise ? <Elements key={clientSecret} stripe={stripePromise} options={{ clientSecret }}>
-            <CardSetupForm onSuccess={() => { closeCardModal(); loadCards(); }} onCancel={closeCardModal} />
+          clientSecret && stripePromise ? <Elements key={clientSecret} stripe={stripePromise} options={{ clientSecret, locale: 'fr', appearance: STRIPE_LOOK }}>
+            <CardSetupForm onSuccess={() => { closeCardModal(); loadCards(); }} />
           </Elements> : null}
       </Modal>
     </section>
