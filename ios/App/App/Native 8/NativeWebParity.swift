@@ -2338,7 +2338,8 @@ struct WebTransportView: View {
     @State private var date = WebTransportView.firstSlot()
     @State private var requests: [JSON] = []
     @State private var listOpen = false
-    @State private var price = false
+    /// Trajet dont le prix est affiché. La fenêtre reçoit les adresses elles-mêmes : sinon elle s'ouvrait vide.
+    @State private var quote: Quote?
     @State private var error = ""
     @State private var info = ""
 
@@ -2373,10 +2374,8 @@ struct WebTransportView: View {
         .onChange(of: flow.tab) { if $0 == 2 { take(); Task { await load() } } }
         .onChange(of: mode) { _ in search = "" }
         .onAppear { take() }
-        .sheet(isPresented: $price) {
-            if let p = pickup, let d = dropoff {
-                PriceSheet(pickup: p, dropoff: d, summary: upperFirst(webFormat(date, "EEEE d MMMM 'à' HH:mm")), confirm: "Réserver") { vehicle, payment, total in try await book(vehicle, payment, total) }
-            }
+        .sheet(item: $quote) { trip in
+            PriceSheet(pickup: trip.pickup, dropoff: trip.dropoff, summary: upperFirst(webFormat(trip.date, "EEEE d MMMM 'à' HH:mm")), confirm: "Réserver") { vehicle, payment, total in try await book(trip, vehicle, payment, total) }
         }
         .sheet(isPresented: $listOpen) { ReservationsSheet(requests: $requests, reload: load) }
     }
@@ -2448,15 +2447,15 @@ struct WebTransportView: View {
         guard pickup != nil else { error = "Il manque le départ. Dites-nous d’où vous partez."; return }
         guard dropoff != nil else { error = "Il manque l’arrivée. Dites-nous où vous allez."; return }
         guard date.timeIntervalSinceNow >= 20 * 60 else { error = "C’est trop tôt. Réservez au moins 20 minutes à l’avance, ou partez tout de suite avec Voyager."; return }
-        error = ""; price = true
+        if let p = pickup, let d = dropoff { error = ""; quote = Quote(pickup: p, dropoff: d, date: date) }
     }
 
-    private func book(_ vehicle: String, _ payment: String, _ total: Double) async throws {
-        guard let p = pickup, let d = dropoff else { return }
+    private func book(_ trip: Quote, _ vehicle: String, _ payment: String, _ total: Double) async throws {
+        let p = trip.pickup, d = trip.dropoff
         _ = try await NativeAPI.shared.call("POST", "/riders/me/scheduled-requests", body: [
             "kind": "transport", "pickupAddress": p.address, "dropoffAddress": d.address, "pickup": ["lat": p.lat, "lng": p.lng], "dropoff": ["lat": d.lat, "lng": d.lng],
             "transportType": transport?.s("kind", "flight") ?? "flight", "transportNumber": transport?.s("number", "RESERVATION") ?? "RESERVATION",
-            "scheduledAt": ISO8601DateFormatter().string(from: date), "vehicleType": vehicle, "paymentMethod": payment, "estimatedPrice": total,
+            "scheduledAt": ISO8601DateFormatter().string(from: trip.date), "vehicleType": vehicle, "paymentMethod": payment, "estimatedPrice": total,
         ])
         info = "C’est réservé. Vous serez prévenu dès qu’un chauffeur accepte."
         pickup = nil; dropoff = nil; transport = nil; date = WebTransportView.firstSlot()
@@ -2468,6 +2467,13 @@ struct WebTransportView: View {
             requests = res.a("requests").filter { $0.s("kind") == "transport" && $0.s("status") != "canceled" }
         }
     }
+}
+
+/// Trajet dont on demande le prix (Réservation et Récurrents).
+struct Quote: Identifiable {
+    let id = UUID()
+    let pickup: Place, dropoff: Place
+    let date: Date
 }
 
 /// Mes réservations à venir.
@@ -2705,7 +2711,8 @@ struct NewTripForm: View {
     @State private var time = NewTripForm.at(7, 30)
     @State private var back = false
     @State private var backTime = NewTripForm.at(18, 0)
-    @State private var price = false
+    /// Trajet dont le prix est affiché. La fenêtre reçoit les adresses elles-mêmes : sinon elle s'ouvrait vide.
+    @State private var quote: Quote?
     @State private var error = ""
 
     private static func at(_ hour: Int, _ minute: Int) -> Date {
@@ -2742,11 +2749,9 @@ struct NewTripForm: View {
             ErrorText(message: error)
             RPButton(title: "Voir le prix") { check() }
         }
-        .sheet(isPresented: $price) {
-            if let p = pickup, let d = dropoff {
-                PriceSheet(pickup: p, dropoff: d, summary: "Prix d’une course. \(rides) course\(rides > 1 ? "s" : "") par semaine, vous pouvez arrêter quand vous voulez.", confirm: "Enregistrer ce trajet") { vehicle, payment, total in
-                    try await save(p, d, vehicle, payment, total)
-                }
+        .sheet(item: $quote) { trip in
+            PriceSheet(pickup: trip.pickup, dropoff: trip.dropoff, summary: "Prix d’une course. \(rides) course\(rides > 1 ? "s" : "") par semaine, vous pouvez arrêter quand vous voulez.", confirm: "Enregistrer ce trajet") { vehicle, payment, total in
+                try await save(trip.pickup, trip.dropoff, vehicle, payment, total)
             }
         }
     }
@@ -2764,7 +2769,7 @@ struct NewTripForm: View {
         else if dropoff == nil { error = "Il manque l’arrivée. Dites-nous où vous allez." }
         else if days.isEmpty { error = "Il manque les jours. Choisissez au moins un jour." }
         else if back && webFormat(backTime, "HH:mm") <= webFormat(time, "HH:mm") { error = "Le retour est trop tôt. Choisissez une heure après l’aller." }
-        else { error = ""; price = true }
+        else if let p = pickup, let d = dropoff { error = ""; quote = Quote(pickup: p, dropoff: d, date: time) }
     }
 
     private func save(_ p: Place, _ d: Place, _ vehicle: String, _ payment: String, _ total: Double) async throws {
