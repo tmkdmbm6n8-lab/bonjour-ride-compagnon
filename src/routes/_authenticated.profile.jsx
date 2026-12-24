@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Car, Clock, CreditCard, FileText, HelpCircle, Info, LogOut, ReceiptText, ShieldCheck, Star } from "lucide-react";
+import { Car, Clock, CreditCard, FileText, Info, LogOut, ReceiptText, ShieldCheck, Star } from "lucide-react";
 import RiderLayout from "@/components/RiderLayout";
 import DriverReturnBar from "@/components/shell/DriverReturnBar";
 import MenuCard from "@/components/shell/MenuCard";
@@ -19,7 +19,7 @@ const PANELS = {
   profile: ["Mon profil", () => <ProfileCard only />],
   cards: ["Portefeuille", () => <><RiderCardsSection /><RiderPayments /></>],
   debts: ["Solde à régulariser", ({ open }) => <DebtSteps onContest={(debt) => open("support", { topic: "Un paiement", about: `${debt.label}, ${new Date(debt.createdAt).toLocaleDateString("fr-FR")}`, text: "Ce montant me paraît faux : " })} />],
-  support: ["Assistance", ({ start }) => <HelpDesk start={start} />],
+  support: ["Inbox", ({ start }) => <HelpDesk start={start} />],
   data: ["Mes données", ({ open }) => <MyData onPanel={open} />],
 };
 
@@ -70,7 +70,6 @@ function RiderProfilePage() {
         <MenuCard icon={Clock} title="Mes courses" text="Historique et reçus" href="/rides" />
         <MenuCard icon={CreditCard} title="Portefeuille" text="Cartes et paiements" onClick={() => open("cards")} />
         {due > 0 && <MenuCard icon={ReceiptText} title="Solde à régulariser" text={<span style={{ color: "#ff5c5c", fontWeight: 600 }}>{money(due / 100)} à payer</span>} onClick={() => open("debts")} />}
-        <MenuCard icon={HelpCircle} title="Assistance" text="Une question, un problème" onClick={() => open("support")} />
         <MenuCard icon={ShieldCheck} title="Mes données" text="Autorisations, téléchargement, suppression" onClick={() => open("data")} />
         <MenuCard icon={FileText} title="Conditions d’utilisation" text="Règles, prix et annulation" href="/terms" />
         <MenuCard icon={Info} title="Mentions légales" text="Informations sur StrasDrive" href="/mentions-legales" />

@@ -226,7 +226,13 @@ struct SDTabBar: View {
     @Binding var selected: Int
     let rider: Bool
     @ObservedObject private var badge = MenuBadge.shared
+    @ObservedObject private var inbox = RiderInbox.shared
     init(tabs: [SDTab], selected: Binding<Int>, rider: Bool) { self.tabs = tabs; _selected = selected; self.rider = rider }
+    /// Pastille rouge : réponses de l'Inbox (client), réservations et flotte (chauffeur).
+    private func count(_ i: Int) -> Int {
+        if rider { return tabs[i].title == "Inbox" ? inbox.unread : 0 }
+        return i == 1 ? badge.reservations : i == tabs.count - 1 ? badge.count : 0
+    }
     var body: some View {
         HStack(spacing: 0) {
             ForEach(tabs.indices, id: \.self) { i in
@@ -237,7 +243,7 @@ struct SDTabBar: View {
                         Image(systemName: tabs[i].icon).font(.system(size: rider ? 19 : 20))
                             .foregroundColor(on ? (rider ? Color(sd: 0xFFFFFF) : Color(sd: 0xFFFFFF)) : (rider ? Color(sd: 0xA4A9B4) : Color(sd: 0xFFFFFF, alpha: 0.42)))
                             .frame(height: 24)
-                            .overlay(Group { if !rider, i == tabs.count - 1 || i == 1 { let n = i == 1 ? badge.reservations : badge.count; if n > 0 { RedCount(count: n).offset(x: 13, y: -8) } } }, alignment: .topTrailing)
+                            .overlay(Group { let n = count(i); if n > 0 { RedCount(count: n).offset(x: 13, y: -8) } }, alignment: .topTrailing)
                         Text(tabs[i].title).font(.system(size: rider ? 9.75 : 11.2, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                             .foregroundColor(on ? (rider ? Color(sd: 0xFFFFFF) : Color(sd: 0xFFFFFF)) : (rider ? Color(sd: 0xA4A9B4) : Color(sd: 0xFFFFFF, alpha: 0.42)))
                     }
@@ -2771,7 +2777,6 @@ struct WebRiderMenuView: View {
         return WebScreen(rider: true, gap: 10, links: AnyView(Group {
             NavigationLink(destination: RiderAccountView(), tag: "account", selection: $push) { EmptyView() }
             NavigationLink(destination: BecomeDriverView(), tag: "become", selection: $push) { EmptyView() }
-            NavigationLink(destination: SupportView(), tag: "support", selection: $push) { EmptyView() }
             NavigationLink(destination: PrivacyView(), tag: "privacy", selection: $push) { EmptyView() }
             NavigationLink(destination: RiderRidesView(), tag: "rides", selection: $push) { EmptyView() }
             NavigationLink(destination: RiderWalletView(), tag: "wallet", selection: $push) { EmptyView() }
@@ -2818,7 +2823,6 @@ struct WebRiderMenuView: View {
                 MenuCard("creditcard", "Portefeuille", "Cartes et paiements") { push = "wallet" }
                 // Visible seulement quand il y a quelque chose à payer.
                 if due > 0 { MenuCard("exclamationmark.circle", "Solde à régulariser", "\(euro(due)) à payer", danger: true) { push = "debts" } }
-                MenuCard("questionmark.circle", "Assistance", "Une question, un problème") { push = "support" }
                 MenuCard("lock.shield", "Mes données", "Autorisations, téléchargement, suppression") { push = "privacy" }
                 MenuCard("doc.text", "Conditions d’utilisation", "Règles, prix et annulation") { web("terms") }
                 MenuCard("building.columns", "Mentions légales", "Informations sur StrasDrive") { web("mentions-legales") }

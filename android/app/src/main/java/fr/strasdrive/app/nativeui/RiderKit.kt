@@ -62,6 +62,35 @@ val AIRPORT_PLACE = Place("Aéroport de Strasbourg · SXB", "Aéroport de Strasb
 val STATION_PLACE = Place("Gare de Strasbourg", "Gare de Strasbourg", 48.5851, 7.7346)
 
 /** Passage d'un onglet à l'autre : trajet à refaire, réservation pour plus tard, chauffeur favori. */
+/** Conversations du client avec l'assistance : une seule liste pour l'onglet Inbox et sa pastille. */
+object RiderInbox {
+    var rows by mutableStateOf<List<Json>>(emptyList())
+    var loading by mutableStateOf(true)
+    var read by mutableStateOf<Map<String, String>>(emptyMap())
+    private var user = ""
+    private fun key() = "rider-inbox-read:$user"
+    val unread get() = rows.count { isUnread(it) }
+
+    fun isUnread(row: Json) = row.a("messages").lastOrNull()?.s("from") == "admin" && row.s("status") != "resolved" && read[row.s("id")] != row.s("updatedAt")
+
+    suspend fun refresh() {
+        val id = Session.user.s("id").ifEmpty { "account" }
+        if (id != user) { user = id; rows = emptyList(); loading = true; read = emptyMap() }
+        val res = NativeAPI.call("GET", "/users/me/support?page=0")
+        val fresh = res.a("requests")
+        val stored = Prefs.string(key())
+        // Première ouverture sur ce téléphone : les anciennes réponses ne sont pas annoncées comme nouvelles.
+        if (stored == null) keep(fresh.associate { it.s("id") to it.s("updatedAt") })
+        else if (read.isEmpty()) read = try { val o = org.json.JSONObject(stored); o.keys().asSequence().associateWith { o.optString(it) } } catch (_: Exception) { emptyMap() }
+        if (fresh.toString() != rows.toString()) rows = fresh
+        loading = false
+    }
+
+    fun markRead(row: Json) { if (read[row.s("id")] != row.s("updatedAt")) keep(read + (row.s("id") to row.s("updatedAt"))) }
+    fun put(row: Json) { rows = listOf(row) + rows.filter { it.s("id") != row.s("id") } }
+    private fun keep(next: Map<String, String>) { read = next; Prefs.setString(key(), org.json.JSONObject(next).toString()) }
+}
+
 object RiderFlow {
     class Trip(val pickup: Place?, val dropoff: Place?)
     val tab = mutableIntStateOf(0)

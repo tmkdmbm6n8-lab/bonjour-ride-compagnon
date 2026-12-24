@@ -2594,7 +2594,47 @@ struct DebtsView: View {
 
 // MARK: - Assistance
 
-/// Page « Assistance » du menu.
+/// Conversations du client avec l'assistance : une seule liste pour l'onglet Inbox et sa pastille.
+final class RiderInbox: ObservableObject {
+    static let shared = RiderInbox()
+    @Published var rows: [JSON] = []
+    @Published var loading = true
+    @Published private var read: [String: String] = [:]
+    private var user = ""
+    private var key: String { "sd-rider-inbox-read:\(user)" }
+    var unread: Int { rows.filter { isUnread($0) }.count }
+
+    func isUnread(_ row: JSON) -> Bool {
+        row.a("messages").last?.s("from") == "admin" && row.s("status") != "resolved" && read[row.s("id")] != row.s("updatedAt")
+    }
+
+    @MainActor func refresh(user id: String) async throws {
+        if id != user { user = id; rows = []; loading = true; read = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:] }
+        let fresh = try await NativeAPI.shared.call("GET", "/users/me/support?page=0").a("requests")
+        guard id == user else { return }
+        // Première ouverture sur ce téléphone : les anciennes réponses ne sont pas annoncées comme nouvelles.
+        if UserDefaults.standard.dictionary(forKey: key) == nil {
+            var seen: [String: String] = [:]
+            for row in fresh { seen[row.s("id")] = row.s("updatedAt") }
+            keep(seen)
+        }
+        rows = fresh; loading = false
+    }
+
+    func markRead(_ row: JSON) {
+        guard !row.s("id").isEmpty, read[row.s("id")] != row.s("updatedAt") else { return }
+        var next = read
+        next[row.s("id")] = row.s("updatedAt")
+        keep(next)
+    }
+
+    func put(_ row: JSON) { rows = [row] + rows.filter { $0.s("id") != row.s("id") } }
+    func drop(_ id: String) { rows.removeAll { $0.s("id") == id } }
+
+    private func keep(_ next: [String: String]) { read = next; UserDefaults.standard.set(next, forKey: key) }
+}
+
+/// Inbox ouverte depuis une autre page.
 struct SupportView: View { var body: some View { HelpDeskView() } }
 
 /// Choisir son problème, la course concernée, puis écrire. Avec « about » ou « topic », la demande s'ouvre directement.
@@ -2603,9 +2643,10 @@ struct HelpDeskView: View {
     var about: String = ""
     var draft: String = ""
     @Environment(\.presentationMode) private var presentation
-    @State private var rows: [JSON] = []
+    @EnvironmentObject private var session: Session
+    @ObservedObject private var inbox = RiderInbox.shared
+    @State private var target: JSON?
     @State private var rides: [JSON] = []
-    @State private var loading = true
     @State private var step = Step.home
     @State private var subject = ""
     @State private var rideText = ""
@@ -2616,10 +2657,15 @@ struct HelpDeskView: View {
     @State private var error = ""
     @State private var ready = false
     private enum Step { case home, ride, write, thread }
-    private let topics = [("Une course", "Trajet, chauffeur", "car"), ("Un paiement", "Prix, reçu, carte", "creditcard"), ("Objet oublié", "Dans la voiture", "bag"), ("Mon compte", "Profil, connexion", "person")]
+    private let topics = [("Une course", "car"), ("Un paiement", "creditcard"), ("Objet oublié", "bag"), ("Mon compte", "person")]
+    private var rows: [JSON] { inbox.rows }
+    /// Conversation affichée : sa dernière réponse est lue.
+    private var openRow: JSON { rows.first { $0.s("id") == openId } ?? [:] }
+    private var openStamp: String { openRow.s("updatedAt") }
+    private var direct: Bool { !topic.isEmpty || !about.isEmpty }
 
     var body: some View {
-        Screen(step == .home ? "Assistance" : step == .thread ? "Votre demande" : subject, onClose: { close() }) {
+        Screen(step == .home ? "Inbox" : step == .thread ? "Votre demande" : subject, onClose: step == .home ? nil : { close() }) {
             switch step {
             case .home: home
             case .ride: chooseRide
@@ -2635,6 +2681,13 @@ struct HelpDeskView: View {
             }
             await load()
         }
+        .onChange(of: openStamp) { _ in inbox.markRead(openRow) }
+        .alert(isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } })) {
+            let row = target ?? [:]
+            return Alert(title: Text("Supprimer cette conversation ?"),
+                         message: Text("Elle disparaît de votre Inbox. StrasDrive garde sa copie, et une nouvelle réponse la fera réapparaître."),
+                         primaryButton: .destructive(Text("Supprimer")) { remove(row) }, secondaryButton: .cancel(Text("Annuler")))
+        }
         // Réponse de l'assistance : la conversation ouverte se met à jour toute seule.
         .task(id: openId) {
             while !Task.isCancelled && !openId.isEmpty {
@@ -2645,7 +2698,6 @@ struct HelpDeskView: View {
     }
 
     private func close() {
-        let direct = !topic.isEmpty || !about.isEmpty
         if step == .home || (direct && step == .write) { presentation.wrappedValue.dismiss(); return }
         step = .home; openId = ""; text = ""; error = ""; rideText = ""
     }
@@ -2653,62 +2705,55 @@ struct HelpDeskView: View {
     private func rideLabel(_ ride: JSON) -> String { "\(shortAddress(ride.o("dropoff").s("address"))), \(webFormatIso(rideAt(ride), "d MMMM"))" }
 
     @ViewBuilder private var home: some View {
-        if let last = rides.first {
-            Button { subject = "Une course"; rideText = rideLabel(last); step = .write } label: {
-                HStack(spacing: 13) {
-                    RPDate(iso: rideAt(last))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Un souci avec cette course ?").font(.system(size: 13)).foregroundColor(Theme.muted)
-                        Text("\(shortAddress(last.o("dropoff").s("address"))) · \(ridePrice(last))").font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
-                }
-                .padding(13).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x1A1A1D)))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-            }.buttonStyle(TapStyle())
-        }
-        RPTitle(text: "Comment peut-on vous aider ?")
+        RPTitle(text: "De quoi s’agit-il ?")
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            ForEach(topics, id: \.0) { item in tile(item) }
+            ForEach(topics, id: \.0) { name, icon in
+                DPTile(icon: icon, title: name) {
+                    subject = name; rideText = ""; text = ""
+                    step = name != "Mon compte" && !rides.isEmpty ? .ride : .write
+                }
+            }
         }
-        RPTitle(text: "Mes messages")
-        RPBox {
-            if loading && rows.isEmpty { RPEmpty(text: "Chargement…") }
-            else if rows.isEmpty { RPEmpty(text: "Aucun message pour le moment.") }
-            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                if i > 0 { RPLine() }
-                threadRow(row)
+        if rows.isEmpty && inbox.loading && error.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+        if !rows.isEmpty {
+            RPTitle(text: "Vos échanges")
+            RPBox {
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                    if i > 0 { RPLine() }
+                    threadRow(row).contextMenu { Button(role: .destructive) { target = row } label: { Label("Supprimer", systemImage: "trash") } }
+                }
             }
         }
         Text("Pour une urgence, appelez le 17, le 15 ou le 112.").font(.system(size: 13.5)).foregroundColor(Theme.muted)
     }
 
-    private func tile(_ item: (String, String, String)) -> some View {
-        Button {
-            subject = item.0; rideText = ""; text = ""
-            step = item.0 != "Mon compte" && !rides.isEmpty ? .ride : .write
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Image(systemName: item.2).font(.system(size: 22)).foregroundColor(.white)
-                Spacer(minLength: 14)
-                Text(item.0).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                Text(item.1).font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1)
-            }
-            .padding(15).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-            .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-        }.buttonStyle(TapStyle())
+    private func remove(_ row: JSON) {
+        Task {
+            do {
+                _ = try await NativeAPI.shared.call("DELETE", "/users/me/support", body: ["id": row.s("id"), "expectedUpdatedAt": row.s("updatedAt")])
+                inbox.drop(row.s("id"))
+            } catch { self.error = error.localizedDescription }
+        }
     }
+
+    private func icon(_ subject: String) -> String { topics.first { subject.hasPrefix($0.0) }?.1 ?? "bubble.left.and.bubble.right" }
 
     private func threadRow(_ row: JSON) -> some View {
         let last = row.a("messages").last ?? [:]
         let answered = last.s("from") == "admin", closed = row.s("status") == "resolved", sent = row.b("waitingHuman")
+        let state = closed ? "Terminé" : sent ? "Transmis" : answered ? "Répondu" : "En attente"
+        let tint = state == "Répondu" ? Theme.ok : Theme.muted
         return Button { openId = row.s("id"); text = ""; step = .thread } label: {
             HStack(spacing: 12) {
-                RPIcon(icon: "bubble.left")
-                RPText(title: row.s("subject", "Demande"), detail: "\(answered ? "Assistance" : "Vous") : \(last.s("text"))")
-                Text(closed ? "Terminé" : sent ? "Transmis" : answered ? "Répondu" : "En attente").font(.system(size: 13, weight: .semibold)).foregroundColor(closed || sent ? Theme.muted : answered ? Theme.ok : Theme.warning)
+                RPIcon(icon: icon(row.s("subject")))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
+                        Text(row.s("subject", "Demande").components(separatedBy: " — ")[0]).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        if inbox.isUnread(row) { Circle().fill(Color.white).frame(width: 8, height: 8) }
+                    }
+                    Text((answered ? "" : "Vous : ") + last.s("text")).font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Text(state).font(.system(size: 13, weight: .semibold)).foregroundColor(tint).fixedSize()
             }.padding(.vertical, 10).contentShape(Rectangle())
         }.buttonStyle(TapStyle())
     }
@@ -2786,10 +2831,8 @@ struct HelpDeskView: View {
 
     private func load() async {
         do {
-            let res = try await NativeAPI.shared.call("GET", "/users/me/support?page=0")
-            rows = res.a("requests").isEmpty ? res.a("threads") : res.a("requests")
+            try await inbox.refresh(user: session.user.s("id", "account"))
         } catch { self.error = error.localizedDescription }
-        loading = false
         if rides.isEmpty, let res = try? await NativeAPI.shared.call("GET", "/rides?view=rider&limit=10") {
             rides = res.a("rides").filter { ["completed", "cancelled"].contains($0.s("status")) }
         }
@@ -2809,7 +2852,7 @@ struct HelpDeskView: View {
                 let res = try await NativeAPI.shared.call("POST", "/users/me/support", body: body)
                 let row = res.o("thread")
                 if !row.s("id").isEmpty {
-                    rows = [row] + rows.filter { $0.s("id") != row.s("id") }
+                    inbox.put(row)
                     if step == from && openId == opened { openId = row.s("id"); step = .thread }
                 }
             } catch {

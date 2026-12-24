@@ -988,6 +988,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   }
   if (p === "/api/users/me/support") {
     if (method === "GET") return personalSupportRequests(admin, uid, context.claims.email, Number(q.get("page") || 0));
+    // Retirée de l’Inbox du client seulement : l’administration garde sa copie.
+    if (method === "DELETE") return hideDriverSupportThread(admin, { uid, email: context.claims.email, id: body.id, expectedUpdatedAt: body.expectedUpdatedAt });
     if (method === "POST") {
       const sent = await sendSupportMessage(admin, { uid, email: context.claims.email, name: profile.name, role, body });
       return role === "admin" ? sent : (await import("./support-bot.server")).withBotAnswer(admin, sent, { uid, role });

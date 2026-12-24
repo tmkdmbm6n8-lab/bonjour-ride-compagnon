@@ -198,17 +198,17 @@ private fun subjectIcon(subject: String) = when {
 }
 
 @Composable
-private fun InboxRow(t: Json, changed: Boolean, onClick: () -> Unit) {
+fun InboxRow(t: Json, changed: Boolean, onClick: () -> Unit) {
     val last = t.a("messages").lastOrNull() ?: Json()
     val answered = last.s("from") == "admin"; val done = t.s("status") == "resolved"; val sent = t.b("waitingHuman")
     Row(Modifier.fillMaxWidth().background(Theme.card).clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RpIcon(subjectIcon(t.s("subject")))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(t.s("subject"), style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(t.s("subject").substringBefore(" — "), style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (answered && changed) Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
             }
-            Text((if (last.s("from") == "driver") "Vous : " else "") + last.s("text", "Nouvel échange"), style = txt(13f, color = Theme.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text((if (!answered && last.s("text").isNotEmpty()) "Vous : " else "") + last.s("text", "Nouvel échange"), style = txt(13f, color = Theme.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(if (done) "Terminé" else if (sent) "Transmis" else if (answered) "Répondu" else "En attente", style = txt(13f, FontWeight.SemiBold, if (!done && !sent && answered) Theme.ok else Theme.muted))
     }
@@ -256,7 +256,7 @@ private fun WarningsSheet(warnings: List<Json>, onDismiss: () -> Unit, onContest
 
 /** Balayage vers la gauche pour faire apparaître la corbeille (rien sur un simple appui ou un défilement vertical). */
 @Composable
-private fun SwipeDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+fun SwipeDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
     var offset by remember { mutableFloatStateOf(0f) }
     var open by remember { mutableStateOf(false) }
     val shown by animateFloatAsState(if (open) -84f else minOf(0f, offset), label = "swipe")

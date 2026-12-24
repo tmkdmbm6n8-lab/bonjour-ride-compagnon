@@ -88,6 +88,7 @@ function InboxPage() {
         subject: thread.subject,
         messages: thread.messages,
         status: thread.status,
+        waitingHuman: thread.waitingHuman,
         updatedAt: thread.updatedAt,
       })),
     ];
@@ -110,7 +111,7 @@ function InboxPage() {
 
   function received(thread) {
     if (!thread) return;
-    const entry = { id: `support:${thread.id}`, targetId: thread.id, kind: "support", category: "support", subject: thread.subject, messages: thread.messages, status: thread.status, updatedAt: thread.updatedAt };
+    const entry = { id: `support:${thread.id}`, targetId: thread.id, kind: "support", category: "support", subject: thread.subject, messages: thread.messages, status: thread.status, waitingHuman: thread.waitingHuman, updatedAt: thread.updatedAt };
     setEntries((old) => [entry, ...old.filter((item) => item.id !== entry.id)]);
     setRead((old) => {
       const next = { ...old, [entry.id]: entry.updatedAt };

@@ -11,7 +11,6 @@ import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.lifecycle.Lifecycle
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import fr.strasdrive.app.MainActivity
@@ -91,6 +90,8 @@ object OfferNotifications {
             // Reste affichée jusqu'à la fin du chrono ou jusqu'à la réponse.
             .setOngoing(true)
             .setAutoCancel(true)
+            // Déjà affichée par l'autre chemin (message push ou appli en arrière-plan) : mise à jour sans deuxième alerte.
+            .setOnlyAlertOnce(true)
             .setTimeoutAfter(ttlMs)
             .setWhen(System.currentTimeMillis() + ttlMs).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
             .setContentIntent(open)
@@ -147,8 +148,7 @@ class OfferMessagingService : FirebaseMessagingService() {
         if (data["type"] != "ride_offer" || data["display"] != "app") return
         Host.ensure(applicationContext)
         // Appli ouverte au premier plan : l'offre s'affiche déjà en plein écran.
-        val foreground = Host.activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
-        if (foreground) return
+        if (Host.visible) return
         OfferNotifications.show(applicationContext, data)
     }
 

@@ -122,7 +122,7 @@ struct RiderRootView: View {
             tabs: [
                 SDTab(title: "Voyager", icon: "location.north"), SDTab(title: "Favori", icon: "heart"),
                 SDTab(title: "Réservation", icon: "calendar.badge.clock"), SDTab(title: "Récurrents", icon: "repeat"),
-                SDTab(title: "Menu", icon: "line.3.horizontal"),
+                SDTab(title: "Inbox", icon: "bubble.left.and.bubble.right"), SDTab(title: "Menu", icon: "line.3.horizontal"),
             ],
             rider: true,
             pages: [
@@ -130,6 +130,7 @@ struct RiderRootView: View {
                 AnyView(WebFavoriteView()),
                 AnyView(WebTransportView()),
                 AnyView(WebRecurringView()),
+                AnyView(SupportView()),
                 AnyView(WebRiderMenuView()),
             ],
             selected: $flow.tab
@@ -141,6 +142,13 @@ struct RiderRootView: View {
             NativeLocation.shared.start(background: false)
         }
         .onDisappear { model.stop() }
+        // Pastille de l'Inbox : relue toutes les minutes.
+        .task {
+            while !Task.isCancelled {
+                try? await RiderInbox.shared.refresh(user: session.user.s("id", "account"))
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            }
+        }
     }
 }
 

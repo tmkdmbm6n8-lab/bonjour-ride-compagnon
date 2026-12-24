@@ -118,7 +118,6 @@ fun RiderMenuView() {
             MenuCard(Lucide.CreditCard, "Portefeuille", "Cartes et paiements") { nav.push { RiderWalletView() } }
             // Visible seulement quand il y a quelque chose à payer.
             if (due > 0) MenuCard(Lucide.CircleAlert, "Solde à régulariser", "${euro(due)} à payer", danger = true) { nav.push { DebtsView() } }
-            MenuCard(Lucide.CircleHelp, "Assistance", "Une question, un problème") { nav.push { HelpDeskView() } }
             MenuCard(Lucide.ShieldCheck, "Mes données", "Autorisations, téléchargement, suppression") { nav.push { PrivacyView() } }
             MenuCard(Lucide.FileText, "Conditions d’utilisation", "Règles, prix et annulation") { Browser.open("https://strasdrive.fr/terms") }
             MenuCard(Lucide.Info, "Mentions légales", "Informations sur StrasDrive") { Browser.open("https://strasdrive.fr/mentions-legales") }

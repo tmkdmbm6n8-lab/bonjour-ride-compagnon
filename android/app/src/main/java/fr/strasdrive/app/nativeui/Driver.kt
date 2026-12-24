@@ -111,6 +111,8 @@ class DriverModel {
     var busy by mutableStateOf(false)
     /** Passage en ligne refusé : l'appli peut être coupée en arrière-plan (économie de batterie). */
     var needsBackground by mutableStateOf(false)
+    /** Notifications coupées : les courses reçues hors de l'appli ne s'afficheraient pas. */
+    var needsNotifications by mutableStateOf(false)
     var error by mutableStateOf("")
     /** Course acceptée trop tard : pourquoi elle n'est plus là (autre chauffeur, client). */
     var gone by mutableStateOf("")
@@ -292,6 +294,30 @@ class DriverModel {
             lastOfferId = ""; lastOfferWasMine = false
         }
         offer = next
+        announce(next)
+    }
+
+    private var announced = ""
+
+    /** Appli en arrière-plan : la sonnerie est accompagnée de la notification, sans attendre le message push. */
+    private fun announce(next: Json?) {
+        val id = next?.s("rideId").orEmpty()
+        if (announced.isNotEmpty() && announced != id) { OfferNotifications.cancel(announced); announced = "" }
+        if (next == null || id.isEmpty() || Host.visible || announced == id) return
+        val left = (next.d("deadline") - System.currentTimeMillis() / 1000.0).toInt()
+        if (left <= 0) return
+        announced = id
+        val profit = next.o("profitability"); val destination = next.s("phase") == "destination"
+        val price = if (profit.present("expectedEarnings")) profit.d("expectedEarnings") else next.d("earnings")
+        val lines = listOf(
+            "Approche : ${maxOf(1, next.i("etaMinutes"))} min · ${kmLabel(next.d("distanceToPickupMeters"))}",
+            "Trajet : ${kmLabel(next.d("distanceMeters"))} · ${minutesLabel(next.d("durationSeconds"))}",
+            listOf(next.o("pickup"), next.o("dropoff")).map { shortAddress(it.s("address")) }.filter { it.isNotEmpty() }.joinToString(" → "),
+        ).filter { it.isNotEmpty() }
+        OfferNotifications.show(Host.app, mapOf(
+            "rideId" to id, "title" to "${if (destination) "Course Destination" else "Nouvelle course"} — ${euro(price)}", "body" to lines.joinToString("\n"),
+            "ttl" to "$left", "destination" to if (destination) "1" else "0", "path" to "/driver/dashboard?offer=$id",
+        ))
     }
 
     /** Compte à rebours terminé sans réponse : la fenêtre se ferme tout de suite, sans message. */
@@ -392,6 +418,8 @@ class DriverModel {
                 error = "Désactivez l’économie de batterie pour StrasDrive pour passer en ligne."
                 return
             }
+            // On passe en ligne quand même : appli ouverte, les courses s'affichent.
+            if (!NativePush.showsOffers()) needsNotifications = true
         }
         val mine = ++statusVersion; val before = statusJob
         error = ""; gone = ""; switching = true

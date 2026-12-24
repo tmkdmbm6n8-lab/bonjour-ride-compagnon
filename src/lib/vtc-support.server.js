@@ -46,7 +46,7 @@ async function notifyOwner(admin, thread) {
   const { pushUsers } = await import("./vtc-push.server");
   await pushUsers(admin, [thread.userId], {
     notification: { title: "Un responsable StrasDrive vous a répondu", body: "Votre réponse est dans vos messages." },
-    data: { type: "support_reply", path: driver ? "/driver/inbox" : "/dashboard" },
+    data: { type: "support_reply", path: driver ? "/driver/inbox" : "/inbox" },
   }).catch((e) => console.error("Réponse, notification :", e?.message || e));
 }
 export async function sendSupportMessage(admin, { uid, email, name, role, body }) {
@@ -151,6 +151,7 @@ export async function personalSupportRequests(admin, uid, email, page = 0) {
   ].filter((row) => supportOwnedBy(row, uid, email));
   return {
     requests: rows
+      .filter((row) => !supportHiddenForOwner(row))
       .map(supportShape)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
     hasMore: byEmail.data.length === 25 || byUser.data.length === 25,

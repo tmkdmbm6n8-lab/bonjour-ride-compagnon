@@ -426,9 +426,9 @@ fun DebtsView() {
     form?.let { f -> PaySheet(f, { form = null }) { AppScope.launch { try { NativeAPI.call("GET", "/riders/me/debts/checkout?session_id=${f.session}&hosted=1") } catch (_: Exception) { }; load() } } }
 }
 
-// MARK: Assistance
+// MARK: Inbox
 
-private val TOPICS = listOf(Triple("Une course", "Trajet, chauffeur", Lucide.Car), Triple("Un paiement", "Prix, reçu, carte", Lucide.CreditCard), Triple("Objet oublié", "Dans la voiture", Lucide.Search), Triple("Mon compte", "Profil, connexion", Lucide.UserRound))
+private val TOPICS = listOf("Une course" to Lucide.Car, "Un paiement" to Lucide.CreditCard, "Objet oublié" to Lucide.Search, "Mon compte" to Lucide.UserRound)
 
 /** Choisir son problème, la course concernée, puis écrire. Avec « about » ou « topic », la demande s'ouvre directement. */
 @Composable
@@ -436,9 +436,10 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val direct = topic.isNotEmpty() || about.isNotEmpty()
-    var rows by remember { mutableStateOf(listOf<Json>()) }
+    var rows by RiderInbox::rows
+    var target by remember { mutableStateOf<Json?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     var rides by remember { mutableStateOf(listOf<Json>()) }
-    var loading by remember { mutableStateOf(true) }
     var step by remember { mutableStateOf(if (direct) "write" else "home") }
     var subject by remember { mutableStateOf(topic.ifEmpty { "Une course" }) }
     var rideText by remember { mutableStateOf(about) }
@@ -448,8 +449,7 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
     var pending by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     suspend fun load() {
-        try { val res = NativeAPI.call("GET", "/users/me/support?page=0"); rows = res.a("requests").ifEmpty { res.a("threads") } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
-        loading = false
+        try { RiderInbox.refresh() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
     }
     LaunchedEffect(Unit) {
         load()
@@ -457,8 +457,11 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
     }
     // Réponse de l'assistance : la conversation ouverte se met à jour toute seule.
     LaunchedEffect(openId) { while (openId.isNotEmpty()) { delay(15_000); load() } }
+    // Conversation affichée : sa dernière réponse est lue.
+    val shown = rows.firstOrNull { it.s("id") == openId }
+    LaunchedEffect(shown?.s("updatedAt")) { shown?.let { RiderInbox.markRead(it) } }
     fun close() {
-        if (step == "home" || (direct && step == "write")) nav.pop() else { step = "home"; openId = ""; text = ""; error = ""; rideText = "" }
+        if (step == "home" || (direct && step == "write")) { if (nav.entries.isNotEmpty()) nav.pop() } else { step = "home"; openId = ""; text = ""; error = ""; rideText = "" }
     }
     androidx.activity.compose.BackHandler(enabled = step != "home" && LocalTabActive.current) { close() }
     @Composable
@@ -489,7 +492,7 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
                 try {
                     val row = NativeAPI.call("POST", "/users/me/support", body).o("thread")
                     if (row.s("id").isNotEmpty()) {
-                        rows = listOf(row) + rows.filter { it.s("id") != row.s("id") }
+                        RiderInbox.put(row)
                         if (step == from && openId == opened) { openId = row.s("id"); step = "thread" }
                     }
                 } catch (e: Exception) { error = e.userMessage(); if (text.isEmpty()) text = message }
@@ -498,32 +501,20 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
             }
         }
     }
-    Screen(when (step) { "home" -> "Assistance"; "thread" -> "Votre demande"; else -> subject }, onClose = { close() }) {
+    Screen(when (step) { "home" -> "Inbox"; "thread" -> "Votre demande"; else -> subject }, onClose = if (step == "home") null else ({ close() })) {
         when (step) {
             "home" -> {
-                rides.firstOrNull()?.let { last ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.raised).border(1.dp, frameLine, RoundedCornerShape(18.dp)).clickable { subject = "Une course"; rideText = rideLabel(last); step = "write" }.padding(13.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                        RpDate(rideAt(last))
-                        Column(Modifier.weight(1f)) { Text("Un souci avec cette course ?", style = txt(13f, color = Theme.muted)); Text("${shortAddress(last.o("dropoff").s("address"))} · ${ridePrice(last)}", style = txt(16f, FontWeight.Bold), maxLines = 1) }
-                        Icon(Lucide.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
-                    }
-                }
-                RpTitle("Comment peut-on vous aider ?")
+                RpTitle("De quoi s’agit-il ?")
                 for (pair in TOPICS.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for ((name, hint, icon) in pair) HelpTile(name, hint, icon, Modifier.weight(1f)) { subject = name; rideText = ""; text = ""; step = if (name != "Mon compte" && rides.isNotEmpty()) "ride" else "write" }
+                    for ((name, icon) in pair) DpTile(icon, name, Modifier.weight(1f)) { subject = name; rideText = ""; text = ""; step = if (name != "Mon compte" && rides.isNotEmpty()) "ride" else "write" }
                 }
-                RpTitle("Mes messages")
-                RpBox {
-                    if (rows.isEmpty()) RpEmpty(if (loading) "Chargement…" else "Aucun message pour le moment.")
-                    rows.forEachIndexed { i, row ->
-                        if (i > 0) RpLine()
-                        val last = row.a("messages").lastOrNull() ?: Json()
-                        val answered = last.s("from") == "admin"; val closed = row.s("status") == "resolved"; val sent = row.b("waitingHuman")
-                        Row(Modifier.fillMaxWidth().clickable { openId = row.s("id"); text = ""; step = "thread" }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            RpIcon(Lucide.MessageCircle)
-                            RpText(row.s("subject", "Demande"), "${if (answered) "Assistance" else "Vous"} : ${last.s("text")}", Modifier.weight(1f))
-                            Text(if (closed) "Terminé" else if (sent) "Transmis" else if (answered) "Répondu" else "En attente", style = txt(13f, FontWeight.SemiBold, if (closed || sent) Theme.muted else if (answered) Theme.ok else Theme.warning))
+                if (rows.isEmpty() && RiderInbox.loading && error.isEmpty()) LoadingBox()
+                if (rows.isNotEmpty()) {
+                    RpTitle("Vos échanges")
+                    RpBox {
+                        rows.forEachIndexed { i, row ->
+                            if (i > 0) RpLine()
+                            SwipeDelete(onDelete = { target = row; error = "" }) { InboxRow(row, RiderInbox.isUnread(row)) { openId = row.s("id"); text = ""; step = "thread" } }
                         }
                     }
                 }
@@ -559,15 +550,24 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
         }
         ErrorText(error)
     }
-}
-
-@Composable
-private fun HelpTile(name: String, hint: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.heightIn(min = 108.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(rgb(0x1F1F23), rgb(0x141416)))).border(1.dp, frameLine, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(15.dp),
-) {
-    Icon(icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
-    Spacer(Modifier.height(16.dp))
-    RpText(name, hint)
+    target?.let { row ->
+        ConfirmDialog(
+            "Supprimer cette conversation ?", "Elle disparaît de votre Inbox. StrasDrive garde sa copie, et une nouvelle réponse la fera réapparaître.", if (deleting) "Suppression…" else "Supprimer",
+            onConfirm = {
+                if (!deleting) {
+                    deleting = true
+                    scope.launch {
+                        try {
+                            NativeAPI.call("DELETE", "/users/me/support", json("id" to row.s("id"), "expectedUpdatedAt" to row.s("updatedAt")))
+                            rows = rows.filter { it.s("id") != row.s("id") }
+                        } catch (e: Exception) { error = e.userMessage() }
+                        deleting = false; target = null
+                    }
+                }
+            },
+            onDismiss = { if (!deleting) target = null },
+        )
+    }
 }
 
 // MARK: Mes données

@@ -23,6 +23,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedBecomeDriverRouteImport } from './routes/_authenticated.become-driver'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
 import { Route as AuthenticatedFavoriteRouteImport } from './routes/_authenticated.favorite'
+import { Route as AuthenticatedInboxRouteImport } from './routes/_authenticated.inbox'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated.profile'
 import { Route as AuthenticatedRecurringRouteImport } from './routes/_authenticated.recurring'
 import { Route as AuthenticatedRidesRouteImport } from './routes/_authenticated.rides'
@@ -142,6 +143,11 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
 const AuthenticatedFavoriteRoute = AuthenticatedFavoriteRouteImport.update({
   id: '/favorite',
   path: '/favorite',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedInboxRoute = AuthenticatedInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
@@ -447,6 +453,7 @@ export interface FileRoutesByFullPath {
   '/become-driver': typeof AuthenticatedBecomeDriverRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/favorite': typeof AuthenticatedFavoriteRoute
+  '/inbox': typeof AuthenticatedInboxRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/recurring': typeof AuthenticatedRecurringRoute
   '/rides': typeof AuthenticatedRidesRouteWithChildren
@@ -512,6 +519,7 @@ export interface FileRoutesByTo {
   '/become-driver': typeof AuthenticatedBecomeDriverRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/favorite': typeof AuthenticatedFavoriteRoute
+  '/inbox': typeof AuthenticatedInboxRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/recurring': typeof AuthenticatedRecurringRoute
   '/rides': typeof AuthenticatedRidesRouteWithChildren
@@ -579,6 +587,7 @@ export interface FileRoutesById {
   '/_authenticated/become-driver': typeof AuthenticatedBecomeDriverRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/favorite': typeof AuthenticatedFavoriteRoute
+  '/_authenticated/inbox': typeof AuthenticatedInboxRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/recurring': typeof AuthenticatedRecurringRoute
   '/_authenticated/rides': typeof AuthenticatedRidesRouteWithChildren
@@ -646,6 +655,7 @@ export interface FileRouteTypes {
     | '/become-driver'
     | '/dashboard'
     | '/favorite'
+    | '/inbox'
     | '/profile'
     | '/recurring'
     | '/rides'
@@ -711,6 +721,7 @@ export interface FileRouteTypes {
     | '/become-driver'
     | '/dashboard'
     | '/favorite'
+    | '/inbox'
     | '/profile'
     | '/recurring'
     | '/rides'
@@ -777,6 +788,7 @@ export interface FileRouteTypes {
     | '/_authenticated/become-driver'
     | '/_authenticated/dashboard'
     | '/_authenticated/favorite'
+    | '/_authenticated/inbox'
     | '/_authenticated/profile'
     | '/_authenticated/recurring'
     | '/_authenticated/rides'
@@ -953,6 +965,13 @@ declare module '@tanstack/react-router' {
       path: '/favorite'
       fullPath: '/favorite'
       preLoaderRoute: typeof AuthenticatedFavoriteRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/inbox': {
+      id: '/_authenticated/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AuthenticatedInboxRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/profile': {
@@ -1323,6 +1342,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedBecomeDriverRoute: typeof AuthenticatedBecomeDriverRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedFavoriteRoute: typeof AuthenticatedFavoriteRoute
+  AuthenticatedInboxRoute: typeof AuthenticatedInboxRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedRecurringRoute: typeof AuthenticatedRecurringRoute
   AuthenticatedRidesRoute: typeof AuthenticatedRidesRouteWithChildren
@@ -1366,6 +1386,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedBecomeDriverRoute: AuthenticatedBecomeDriverRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedFavoriteRoute: AuthenticatedFavoriteRoute,
+  AuthenticatedInboxRoute: AuthenticatedInboxRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedRecurringRoute: AuthenticatedRecurringRoute,
   AuthenticatedRidesRoute: AuthenticatedRidesRouteWithChildren,

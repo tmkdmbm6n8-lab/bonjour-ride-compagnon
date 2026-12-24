@@ -137,7 +137,7 @@ export async function answerSupport(admin, id, { uid, role, push = false }) {
       reason && tellAdmins(admin, { row, thread, message, summary: answer?.summary, advice: answer?.advice, reason }),
       push && pushUsers(admin, [uid], {
         notification: { title: "Réponse de l’assistant automatique", body: "Elle est dans vos messages." },
-        data: { type: "support_reply", path: message.from === "driver" ? "/driver/inbox" : "/dashboard" },
+        data: { type: "support_reply", path: message.from === "driver" ? "/driver/inbox" : "/inbox" },
       }).catch((error) => console.error("Réponse, notification :", error?.message || error)),
     ]);
     return saved[0];

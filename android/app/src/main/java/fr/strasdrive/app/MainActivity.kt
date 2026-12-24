@@ -21,6 +21,7 @@ import fr.strasdrive.app.nativeui.Host
 import fr.strasdrive.app.nativeui.SocialAuth
 import fr.strasdrive.app.nativeui.NativeHost
 import fr.strasdrive.app.nativeui.NativeLocation
+import fr.strasdrive.app.nativeui.NativePush
 import fr.strasdrive.app.nativeui.OfferLink
 import fr.strasdrive.app.nativeui.VolumeCombo
 
@@ -89,5 +90,6 @@ class MainActivity : AppCompatActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == NativeLocation.PERMISSION_CODE) NativeLocation.permissionResult()
+        NativePush.permissionResult(requestCode, grantResults)
     }
 }

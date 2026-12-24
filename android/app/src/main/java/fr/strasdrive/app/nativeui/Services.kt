@@ -77,6 +77,8 @@ object Host {
     private var ref: WeakReference<ComponentActivity>? = null
     lateinit var app: Context
         private set
+    /** Vrai quand l'appli est affichée devant ; sinon les courses passent par une notification. */
+    val visible get() = activity?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
     var activity: ComponentActivity?
         get() = ref?.get()
         set(value) { ref = value?.let { WeakReference(it) } }
@@ -810,17 +812,34 @@ object NativePush {
         }
         // Canal Destination (son à part), aussi pour les notifications système.
         OfferNotifications.ensureChannels(ctx)
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Host.activity?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIF_PERMISSION_CODE)
-        } else askFullScreenCalls()
+        if (!ask()) askFullScreenCalls()
         try {
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                 if (!token.isNullOrEmpty()) { lastToken = token; send(token) }
             }
         } catch (_: Exception) { /* Firebase indisponible (google-services.json absent) */ }
         lastToken?.let { send(it) }
+    }
+
+    /** Demande l'autorisation si elle manque. Vrai si la question vient d'être posée. */
+    private fun ask(): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || answered || ContextCompat.checkSelfPermission(Host.app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return false
+        Host.activity?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIF_PERMISSION_CODE)
+        return true
+    }
+
+    private var answered = false
+
+    /** Android ne pose qu'une question à la fois : si la position passe devant, celle des notifications est annulée ; on la repose ensuite. */
+    fun permissionResult(code: Int, results: IntArray) {
+        if (code == NOTIF_PERMISSION_CODE) { if (results.isNotEmpty()) answered = true } else ask()
+    }
+
+    /** Faux si Android n'affichera pas les courses : notifications ou « Nouvelles courses » coupées dans les réglages. */
+    fun showsOffers(): Boolean {
+        if (!androidx.core.app.NotificationManagerCompat.from(Host.app).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT < 26) return true
+        return Host.app.getSystemService(NotificationManager::class.java)?.getNotificationChannel(OFFER_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     /** Jeton renouvelé par Firebase (appelé par OfferMessagingService). */

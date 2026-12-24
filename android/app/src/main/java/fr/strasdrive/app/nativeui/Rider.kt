@@ -154,17 +154,25 @@ fun RiderRootView() {
         NativeLocation.start(background = false)
         onDispose { model.stop() }
     }
+    // Pastille de l'Inbox : relue toutes les minutes.
+    LaunchedEffect(Unit) {
+        while (true) {
+            try { RiderInbox.refresh() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
     WebTabHost(
         tabs = listOf(
             WebTab("Voyager", Lucide.Navigation), WebTab("Favori", Lucide.Heart),
             WebTab("Réservation", Lucide.CalendarClock), WebTab("Récurrents", Lucide.Repeat2),
-            WebTab("Menu", Lucide.Menu),
+            WebTab("Inbox", Lucide.MessagesSquare) { RiderInbox.unread }, WebTab("Menu", Lucide.Menu),
         ),
         pages = listOf(
             { val n = remember { NavStack() }; NavHost(n) { RiderHomeView(model) } },
             { val n = remember { NavStack() }; NavHost(n) { FavoriteView(showBack = false) } },
             { val n = remember { NavStack() }; NavHost(n) { TransportView() } },
             { val n = remember { NavStack() }; NavHost(n) { RecurringView() } },
+            { val n = remember { NavStack() }; NavHost(n) { HelpDeskView() } },
             { val n = remember { NavStack() }; NavHost(n) { RiderMenuView() } },
         ),
         selectedState = RiderFlow.tab,

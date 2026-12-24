@@ -29,6 +29,12 @@ body{font:400 15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;col
   const fail = (text) => { $("error").textContent = text || "Paiement impossible. Réessayez."; busy(false); post({ type: "ready" }); };
   const busy = (on) => { go.disabled = on; go.textContent = on ? "Vérification…" : go.dataset.label; };
   go.dataset.label = a.get("label") || "Valider";
+  // Aucune panne ne doit laisser tourner le rond sans fin : erreur ou silence, un message s'affiche.
+  let shown = false;
+  const stuck = setTimeout(() => { if (!shown) fail("Le formulaire ne s’affiche pas. Fermez cette fenêtre puis réessayez."); }, 15000);
+  const broken = (error) => { console.error(error); if (!shown) fail("Le formulaire ne s’affiche pas. Fermez cette fenêtre puis réessayez."); };
+  window.addEventListener("error", (event) => broken(event.error || event.message));
+  window.addEventListener("unhandledrejection", (event) => broken(event.reason));
   try { history.replaceState(null, "", location.pathname); } catch {}
   if (!window.Stripe) return fail("Connexion impossible. Vérifiez votre réseau puis réessayez.");
 
@@ -49,10 +55,10 @@ body{font:400 15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;col
     colorDanger: "#ff5c5c", borderRadius: "14px", fontSizeBase: "16px", spacingUnit: "4.5px", fontFamily: '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif' },
     rules: { ".Input": { border: "1px solid #2f2f33", boxShadow: "none" }, ".Input:focus": { border: "1px solid #ffffff", boxShadow: "none" }, ".Label": { color: "#a4a9b4", fontWeight: "500" },
       ".Tab": { border: "1px solid #2f2f33", boxShadow: "none" }, ".Tab--selected": { border: "1px solid #ffffff" }, ".Block": { backgroundColor: "#141416", border: "1px solid #2f2f33", boxShadow: "none" } } };
-  const options = { layout: { type: "accordion", defaultCollapsed: false, radios: false, spacedAccordionItems: false }, wallets: { applePay: "never", googlePay: "never" } };
+  const options = { layout: { type: "accordion", defaultCollapsed: false, radios: "never", spacedAccordionItems: false }, wallets: { applePay: "never", googlePay: "never" } };
   const stripe = Stripe(key, { locale: "fr" });
   const show = (element) => {
-    element.on("ready", () => { go.hidden = false; busy(false); post({ type: "ready" }); });
+    element.on("ready", () => { shown = true; clearTimeout(stuck); $("error").textContent = ""; go.hidden = false; busy(false); post({ type: "ready" }); });
     element.on("loaderror", (e) => fail(e.error?.message));
     element.mount("#form");
   };

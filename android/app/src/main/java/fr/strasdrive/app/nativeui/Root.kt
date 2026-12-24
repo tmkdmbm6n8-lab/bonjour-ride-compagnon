@@ -89,6 +89,18 @@ private fun DriverSpace() {
             },
             onDismiss = { model.needsBackground = false },
         )
+        if (model.needsNotifications) ConfirmDialog(
+            "Notifications coupées",
+            "Hors de l’appli, vous entendrez les courses sans les voir. Autorisez les notifications de StrasDrive, y compris « Nouvelles courses ».",
+            "Ouvrir les réglages",
+            cancel = "Plus tard",
+            destructive = false,
+            onConfirm = {
+                model.needsNotifications = false
+                try { Host.app.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, Host.app.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+            },
+            onDismiss = { model.needsNotifications = false },
+        )
         val g = NativeGuidance.model
         if (NativeGuidance.active && g != null) androidx.compose.runtime.key(g.id) { GuidanceScreen(g) }
     }

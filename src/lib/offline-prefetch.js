@@ -40,6 +40,7 @@ export const RIDER_PAGES = [
   '/favorite',
   '/transport',
   '/recurring',
+  '/inbox',
   '/wallet',
   '/profile',
   '/rides',
