@@ -18,7 +18,7 @@ const TOPICS = [
   ["Mon véhicule", "Véhicule et gamme", Car], ["Un passager", "Comportement d’un passager", UserRound], ["Autre chose", "Autre demande", Plus],
 ];
 const iconFor = (subject) => /avertissement/i.test(subject) ? ShieldAlert : /oubli/i.test(subject) ? MapPin : TOPICS.find(([, value]) => value === subject)?.[2] || (/virement|paiement|portefeuille/i.test(subject) ? Wallet : /course|annulation/i.test(subject) ? RouteIcon : MessagesSquare);
-const stateOf = (entry) => entry.status === "resolved" ? ["Terminé", ""] : entry.messages?.at(-1)?.from === "admin" ? ["Répondu", "rp-ok"] : ["En attente", ""];
+const stateOf = (entry) => entry.status === "resolved" ? ["Terminé", ""] : entry.waitingHuman ? ["Transmis", ""] : entry.messages?.at(-1)?.from === "admin" ? ["Répondu", "rp-ok"] : ["En attente", ""];
 const ORDER = ["mild", "medium", "severe", "critical"];
 const day = (iso, month = "long") => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month }).format(new Date(iso));
 

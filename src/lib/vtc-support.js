@@ -58,7 +58,7 @@ export function supportOwnedBy(row, uid, email) {
     : Boolean(email && row.email?.toLowerCase() === email.toLowerCase());
 }
 export function supportShape(row) {
-  const thread = parseSupportThread(row);
+  const thread = parseSupportThread(row), last = thread.messages.at(-1);
   return {
     id: row.id,
     subject: thread.subject,
@@ -69,6 +69,8 @@ export function supportShape(row) {
     createdAt: row.created_at,
     messages: thread.messages,
     humanTakesOver: Boolean(thread.escalated),
+    // Transmis, et pas encore de réponse d’un responsable au dernier message.
+    waitingHuman: Boolean(thread.escalated) && row.status !== "resolved" && !(last?.from === "admin" && !last.bot),
     updatedAt: thread.messages.at(-1)?.createdAt || row.created_at,
   };
 }

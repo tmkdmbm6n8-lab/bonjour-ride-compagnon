@@ -1151,7 +1151,7 @@ struct WebInboxView: View {
     private func card(_ t: JSON) -> some View {
         let last = t.a("messages").last ?? [:]
         let answered = last.s("from") == "admin"
-        let done = t.s("status") == "resolved"
+        let done = t.s("status") == "resolved", sent = t.b("waitingHuman")
         let unread = answered && read["support:\(t.s("id"))"] != t.s("updatedAt")
         return Button { markRead(t); selected = t } label: {
             HStack(spacing: 12) {
@@ -1163,7 +1163,7 @@ struct WebInboxView: View {
                     }
                     Text((last.s("from") == "driver" ? "Vous : " : "") + last.s("text", "Nouvel échange")).font(.system(size: 13)).foregroundColor(Theme.muted).lineLimit(1)
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                Text(done ? "Terminé" : (answered ? "Répondu" : "En attente")).font(.system(size: 13, weight: .semibold)).foregroundColor(!done && answered ? Theme.ok : Theme.muted).fixedSize()
+                Text(done ? "Terminé" : sent ? "Transmis" : (answered ? "Répondu" : "En attente")).font(.system(size: 13, weight: .semibold)).foregroundColor(!done && !sent && answered ? Theme.ok : Theme.muted).fixedSize()
             }.padding(.vertical, 10).contentShape(Rectangle())
         }.buttonStyle(TapStyle())
     }

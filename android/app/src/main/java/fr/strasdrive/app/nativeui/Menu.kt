@@ -170,7 +170,7 @@ private val driverTopics = listOf(
         "Où voir le détail d’une course ?" to "Dans Revenus, touchez « Dernière course » : prix, commission et gain de chaque course.",
     )),
     HelpTopic("Les courses", Lucide.Route, listOf(
-        "Comment sont attribuées les courses ?" to "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Refuser ne vous pénalise jamais. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Si une attribution vous semble injuste, écrivez-nous : une personne la réexamine.",
+        "Comment sont attribuées les courses ?" to "Chaque course est proposée aux chauffeurs disponibles selon plusieurs critères, comme la distance jusqu'au client, la gamme du véhicule, leurs préférences et le partage des courses. Elle reste ouverte 15 secondes et le premier qui accepte la prend. Refuser ne vous pénalise jamais. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Si une attribution vous semble injuste, écrivez-nous : une personne la réexamine.",
         "Où est ma feuille de route ?" to "Dès qu’une course est acceptée et jusqu’à sa fin, touchez le bouton blanc avec un document, à gauche de la carte.",
         "À quoi sert le Mode Destination ?" to "Deux fois par jour, vous recevez les courses qui vont vers votre maison ou l’endroit choisi. Touchez l’épingle en haut à droite de l’accueil.",
     )),

@@ -519,11 +519,11 @@ fun HelpDeskView(topic: String = "", about: String = "", draft: String = "") {
                     rows.forEachIndexed { i, row ->
                         if (i > 0) RpLine()
                         val last = row.a("messages").lastOrNull() ?: Json()
-                        val answered = last.s("from") == "admin"; val closed = row.s("status") == "resolved"
+                        val answered = last.s("from") == "admin"; val closed = row.s("status") == "resolved"; val sent = row.b("waitingHuman")
                         Row(Modifier.fillMaxWidth().clickable { openId = row.s("id"); text = ""; step = "thread" }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             RpIcon(Lucide.MessageCircle)
                             RpText(row.s("subject", "Demande"), "${if (answered) "Assistance" else "Vous"} : ${last.s("text")}", Modifier.weight(1f))
-                            Text(if (closed) "Terminé" else if (answered) "Répondu" else "En attente", style = txt(13f, FontWeight.SemiBold, if (closed) Theme.muted else if (answered) Theme.ok else Theme.warning))
+                            Text(if (closed) "Terminé" else if (sent) "Transmis" else if (answered) "Répondu" else "En attente", style = txt(13f, FontWeight.SemiBold, if (closed || sent) Theme.muted else if (answered) Theme.ok else Theme.warning))
                         }
                     }
                 }

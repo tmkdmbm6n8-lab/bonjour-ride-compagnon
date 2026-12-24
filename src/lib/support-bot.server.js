@@ -2,7 +2,7 @@ import { cleanText } from "./app-errors.server";
 import { notifyAdmins } from "./admin-notify.server";
 import { driverFeedbackLabel } from "./driver-feedback";
 import { parseSupportThread, supportShape } from "./vtc-support";
-import { BOT_INTRO, HANDOFF, MAX_BOT_REPLIES, asksHuman, botInstructions, currentMessages, humanHandles, isDanger, isSensitiveSubject, parseBotAnswer } from "./support-bot";
+import { BOT_INTRO, HANDOFF, MAX_BOT_REPLIES, PRIORITY_ANSWER, asksHuman, asksPriority, botInstructions, currentMessages, humanHandles, isDanger, isSensitiveSubject, parseBotAnswer } from "./support-bot";
 
 const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const MODELS = ["google/gemini-3.7-flash", "openai/gpt-5.5"];
@@ -109,7 +109,10 @@ export async function answerSupport(admin, id, { uid, role, push = false }) {
       const recent = await admin.from("contact_messages").select("id", { count: "exact", head: true }).eq("email", row.email).gte("created_at", new Date(Date.now() - 86400000).toISOString());
       if ((recent.count || 0) > MAX_THREADS_PER_DAY) reason = "beaucoup de demandes en une journée";
     }
-    if (!reason) {
+    // Une seule fois par conversation : si la personne insiste ou cite une course, le bot lit sa demande.
+    if (!reason && asksPriority(message.text) && !mine.some((m) => m.bot && m.text.includes(PRIORITY_ANSWER)))
+      answer = { reply: PRIORITY_ANSWER, escalate: false, solved: false };
+    else if (!reason) {
       const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
       const rides = await recentRides(admin, uid, role).catch(() => "");
       answer = await askModel([{ role: "system", content: botInstructions({ role, dispute: Boolean(thread.disputeRideId), today }) }, ...conversation(thread, rides, row.topic)]);
@@ -120,8 +123,10 @@ export async function answerSupport(admin, id, { uid, role, push = false }) {
     const text = [first && BOT_INTRO, answer?.reply || "Votre message est bien reçu.", danger, reason && HANDOFF].filter(Boolean).join("\n\n");
     const now = new Date().toISOString();
     const next = { ...thread, messages: [...thread.messages, { id: crypto.randomUUID(), from: "admin", bot: true, text, createdAt: now }] };
-    if (reason) next.escalated = { at: now, reason, summary: answer?.summary || "", advice: answer?.advice || "" };
-    const solved = !reason && answer.solved;
+    // Une première demande attend peut-être déjà le responsable : son résumé est gardé.
+    const join = (key) => [thread.escalated?.[key], answer?.[key]].filter(Boolean).join("\n");
+    if (reason) next.escalated = { at: now, reason, summary: join("summary"), advice: join("advice") };
+    const solved = !reason && !thread.escalated && answer.solved;
     const saved = required(await admin.from("contact_messages").update({
       message: JSON.stringify(next), status: solved ? "resolved" : "open", resolved_at: solved ? now : null,
     }).eq("id", id).eq("message", row.message).select("*"));

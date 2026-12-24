@@ -339,7 +339,7 @@ private let driverTopics: [(String, String, [(String, String)])] = [
         ("Où voir le détail d’une course ?", "Dans Revenus, touchez « Dernière course » : prix, commission et gain de chaque course."),
     ]),
     ("Les courses", "point.topleft.down.curvedto.point.bottomright.up", [
-        ("Comment sont attribuées les courses ?", "Chaque course est d'abord proposée au chauffeur le plus proche, seul pendant 5 secondes, puis à deux autres chauffeurs proches ; elle reste ouverte 15 secondes et le premier qui accepte la prend. Refuser ne vous pénalise jamais. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Si une attribution vous semble injuste, écrivez-nous : une personne la réexamine."),
+        ("Comment sont attribuées les courses ?", "Chaque course est proposée aux chauffeurs disponibles selon plusieurs critères, comme la distance jusqu'au client, la gamme du véhicule, leurs préférences et le partage des courses. Elle reste ouverte 15 secondes et le premier qui accepte la prend. Refuser ne vous pénalise jamais. Pour que chacun ait sa part, un chauffeur qui gagne nettement plus par heure en ligne que les autres peut laisser passer son tour. Si une attribution vous semble injuste, écrivez-nous : une personne la réexamine."),
         ("Où est ma feuille de route ?", "Dès qu’une course est acceptée et jusqu’à sa fin, touchez le bouton blanc avec un document, à gauche de la carte."),
         ("À quoi sert le Mode Destination ?", "Deux fois par jour, vous recevez les courses qui vont vers votre maison ou l’endroit choisi. Touchez l’épingle en haut à droite de l’accueil."),
     ]),
@@ -2703,12 +2703,12 @@ struct HelpDeskView: View {
 
     private func threadRow(_ row: JSON) -> some View {
         let last = row.a("messages").last ?? [:]
-        let answered = last.s("from") == "admin", closed = row.s("status") == "resolved"
+        let answered = last.s("from") == "admin", closed = row.s("status") == "resolved", sent = row.b("waitingHuman")
         return Button { openId = row.s("id"); text = ""; step = .thread } label: {
             HStack(spacing: 12) {
                 RPIcon(icon: "bubble.left")
                 RPText(title: row.s("subject", "Demande"), detail: "\(answered ? "Assistance" : "Vous") : \(last.s("text"))")
-                Text(closed ? "Terminé" : answered ? "Répondu" : "En attente").font(.system(size: 13, weight: .semibold)).foregroundColor(closed ? Theme.muted : answered ? Theme.ok : Theme.warning)
+                Text(closed ? "Terminé" : sent ? "Transmis" : answered ? "Répondu" : "En attente").font(.system(size: 13, weight: .semibold)).foregroundColor(closed || sent ? Theme.muted : answered ? Theme.ok : Theme.warning)
             }.padding(.vertical, 10).contentShape(Rectangle())
         }.buttonStyle(TapStyle())
     }
