@@ -26,8 +26,8 @@ struct WebRideMap: UIViewRepresentable {
         let map = MapView(frame: .zero, mapInitOptions: options)
         map.ornaments.options.scaleBar.visibility = .hidden
         map.ornaments.options.compass.visibility = .hidden
-        map.ornaments.options.logo.position = .topLeft
-        map.ornaments.options.attributionButton.position = .topRight
+        map.ornaments.options.logo.margins = CGPoint(x: -9999, y: -9999)
+        map.ornaments.options.attributionButton.margins = CGPoint(x: -9999, y: -9999)
         let c = context.coordinator
         c.map = map
         c.lines = map.annotations.makePolylineAnnotationManager()

@@ -12930,3 +12930,5 @@ body:has(.sd-in-app) { background: #000; }
 .discover-events { animation: error-in .18s ease-out; }
 .discover-events > .drv-train-card { content-visibility: auto; contain-intrinsic-size: auto 192px; }
 .rider-workspace .modern-map .marker-pin.pickup { background: #fff; color: #fff; }
+/* Cartes sans logo ni crédits, comme dans les apps. */
+.mapboxgl-ctrl-logo { display: none !important; }

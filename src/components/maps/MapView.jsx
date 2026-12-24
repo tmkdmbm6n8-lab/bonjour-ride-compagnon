@@ -96,8 +96,7 @@ export default function MapView({
         center: saved?.center || [center.lng, center.lat],
         zoom: saved?.zoom ?? zoom,
         pitch: 0,
-        attributionControl: true,
-        logoPosition: "bottom-left",
+        attributionControl: false,
         cooperativeGestures: false, // un seul doigt suffit pour parcourir la carte
       });
 

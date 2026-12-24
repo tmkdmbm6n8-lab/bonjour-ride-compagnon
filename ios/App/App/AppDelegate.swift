@@ -940,6 +940,14 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         applyPuck()
     }
 
+    /// Logo Mapbox et « i » hors de l'écran, comme sur l'accueil. Le module de guidage les replace parfois : on revérifie.
+    @MainActor private func hideMapMarks() {
+        guard embedded, let map = navigationController?.navigationMapView?.mapView else { return }
+        let away = CGPoint(x: -9999, y: -9999)
+        if map.ornaments.options.logo.margins != away { map.ornaments.options.logo.margins = away }
+        if map.ornaments.options.attributionButton.margins != away { map.ornaments.options.attributionButton.margins = away }
+    }
+
     /// Flèche dorée du chauffeur (même dessin pour le curseur fixe et pour le curseur du SDK).
     private func makeArrowImage() -> UIImage {
         let gold = UIColor(red: 245 / 255, green: 184 / 255, blue: 0, alpha: 1)
@@ -1085,6 +1093,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
                 if self.ownCamera { self.navigationController?.navigationMapView?.navigationCamera.stop() }
                 self.trimFloatingButtons()
                 if self.themeTicks == 5 { self.styleMap() }
+                if self.themeTicks % 4 == 1 { self.hideMapMarks() }
                 if self.nearTarget && [3, 10, 25, 50].contains(self.themeTicks) { self.centerOnUser() }
                 if self.themeTicks == 8 || self.themeTicks % 60 == 0 { self.renderRadars() }
                 if self.themeTicks >= 5 && self.themeTicks % 4 == 0 { self.publishBanner() }

@@ -950,10 +950,8 @@ struct OfferMiniMap: UIViewRepresentable {
         map.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         map.ornaments.options.scaleBar.visibility = .hidden
         map.ornaments.options.compass.visibility = .hidden
-        map.ornaments.options.logo.position = .bottomLeft
-        map.ornaments.options.logo.margins = CGPoint(x: 8, y: 6)
-        map.ornaments.options.attributionButton.position = .bottomRight
-        map.ornaments.options.attributionButton.margins = CGPoint(x: 6, y: 4)
+        map.ornaments.options.logo.margins = CGPoint(x: -9999, y: -9999)
+        map.ornaments.options.attributionButton.margins = CGPoint(x: -9999, y: -9999)
         // Un doigt = déplacer, pincer = zoomer/dézoomer (zoom centré sous les doigts), double tap = zoom.
         map.gestures.options.panEnabled = true
         map.gestures.options.pinchEnabled = true

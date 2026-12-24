@@ -55,9 +55,11 @@ import com.mapbox.maps.plugin.annotation.generated.PointAnnotationOptions
 import com.mapbox.maps.plugin.annotation.generated.PolylineAnnotationManager
 import com.mapbox.maps.plugin.annotation.generated.createPointAnnotationManager
 import com.mapbox.maps.plugin.annotation.generated.createPolylineAnnotationManager
+import com.mapbox.maps.plugin.attribution.attribution
 import com.mapbox.maps.plugin.compass.compass
 import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.locationcomponent.location
+import com.mapbox.maps.plugin.logo.logo
 import com.mapbox.maps.plugin.scalebar.scalebar
 import kotlin.math.atan
 import kotlin.math.exp
@@ -192,6 +194,8 @@ fun newMapView(context: android.content.Context, lat: Double, lng: Double, zoom:
     return MapView(context, options).apply {
         scalebar.enabled = false
         compass.enabled = false
+        logo.enabled = false
+        attribution.enabled = false
     }
 }
 
