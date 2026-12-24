@@ -1,5 +1,5 @@
 import { pushUsers } from './vtc-push.server';
-import { MAIL_FROM } from './mail.server';
+import { sendMail } from './mail.server';
 
 /** Notification event is stored by request_withdrawal, never supplied by a browser. */
 export async function notifyWithdrawalAdmins(admin, request) {
@@ -23,14 +23,14 @@ export async function notifyWithdrawalAdmins(admin, request) {
     }));
     const addresses = [...new Set(recipients.filter(Boolean))];
     if (addresses.length) {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST', signal: AbortSignal.timeout(8000),
-        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `withdrawal-${request.id}` },
-        body: JSON.stringify({ from: MAIL_FROM, to: addresses,
-          subject: 'StrasDrive — demande de retrait à valider',
-          text: `Une nouvelle demande de retrait attend votre validation. Connectez-vous à votre tableau de bord administrateur StrasDrive. Référence : ${request.id}.` }),
+      email = await sendMail({
+        to: addresses, key: `withdrawal-${request.id}`, subject: 'StrasDrive — demande de retrait à valider',
+        text: `Une nouvelle demande de retrait attend votre validation. Connectez-vous à votre tableau de bord administrateur StrasDrive. Référence : ${request.id}.`,
+        view: {
+          title: 'Retrait à valider', intro: 'Un chauffeur attend votre validation.', rows: [['Référence', String(request.id).slice(0, 8).toUpperCase()]],
+          button: { label: 'Ouvrir les retraits', url: '/admin/dashboard#withdrawals' }, note: 'Rien n’est versé sans votre accord.',
+        },
       });
-      email = response.ok;
     }
   }
   const saved = await admin.rpc('record_withdrawal_notifications', { _request: request.id, _push_ok: push, _email_ok: email });

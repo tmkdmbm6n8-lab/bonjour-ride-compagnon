@@ -113,6 +113,12 @@ export async function reviewVehicle(admin, body) {
       type: "fleet_vehicle", path: solo ? "/driver/vehicles" : undefined, title: ok ? "Véhicule validé" : "Véhicule refusé", body: sentence.slice(0, 180),
       subject: `StrasDrive — véhicule ${ok ? "validé" : "refusé"} : ${vehicle.plate}`,
       text: `Bonjour,\n\n${sentence}${ok ? "" : "\n\nCorrigez la plaque ou envoyez un autre véhicule."}\n\n${solo ? "Votre véhicule : https://strasdrive.fr/driver/vehicles" : `Votre espace flotte : ${fleetUrl()}`}\n\nStrasDrive`,
+      view: {
+        intro: ok ? (solo ? "Votre véhicule est prêt. Il est dans votre liste de véhicules." : "Le véhicule est prêt. Vos chauffeurs peuvent le choisir.") : "Votre véhicule n’a pas été accepté.",
+        rows: [["Modèle", ok && change.model], ["Plaque", vehicle.plate]], blocks: ok ? [] : [{ label: "Raison", text: change.reason }],
+        button: solo ? { label: ok ? "Voir mon véhicule" : "Corriger mon véhicule", url: "/driver/vehicles" } : { label: "Ouvrir mon espace flotte", url: fleetUrl() },
+        note: ok ? "Une erreur sur la fiche ? Écrivez à l’assistance." : "Corrigez la plaque ou envoyez un autre véhicule.",
+      },
       key: `fleet-vehicle-${vehicle.id}-${change.status}-${Date.parse(vehicle.submitted_at)}`,
     });
   }

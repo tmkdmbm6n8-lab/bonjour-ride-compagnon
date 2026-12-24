@@ -70,6 +70,11 @@ export async function checkRegulations(admin) {
       type: "vtc_regulation", path: "/admin/regulations", title,
       body: (changed.length ? changed : failed).map((r) => r.title).join(", ").slice(0, 180),
       text: lines.join("\n\n"),
+      view: {
+        intro: changed.length ? "Une page officielle a changé. Vérifiez si une règle vous concerne." : "Une page officielle n’a pas pu être lue.",
+        blocks: [...changed.map((r) => ({ label: "Modifié", text: r.title, url: r.url })), ...failed.map((r) => ({ label: "À vérifier à la main", text: r.title, url: r.url }))],
+        button: { label: "Voir la veille", url: "/admin/regulations" },
+      },
       key: `vtc-regulation-${createHash("sha256").update(lines.join() + new Date().toISOString().slice(0, 10)).digest("hex").slice(0, 40)}`,
     });
   }

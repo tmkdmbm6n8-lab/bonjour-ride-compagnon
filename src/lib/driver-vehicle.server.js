@@ -61,6 +61,7 @@ export async function submitDriverPlate(admin, uid, input, files = []) {
   await notifyAdmins(admin, {
     type: "vehicle_review", path: "/admin/vehicles", title: "Véhicule à valider", body: `${name} : ${plate}`,
     text: `${name} a envoyé la plaque ${plate}${joined ? `, avec ${joined} fichier${joined > 1 ? "s" : ""}` : ""}.\n\nRemplissez la fiche, ajoutez les photos, puis validez ou refusez.`,
+    view: { intro: `${name} a envoyé une plaque.`, rows: [["Chauffeur", name], ["Plaque", plate], ["Fichiers joints", joined && String(joined)]], button: { label: "Vérifier le véhicule", url: "/admin/vehicles" }, note: "Remplissez la fiche, ajoutez les photos, puis validez ou refusez." },
     key: `driver-vehicle-${uid}-${Date.now()}`,
   }).catch((e) => console.error("Véhicule à valider :", e?.message || e));
   return driverVehicle(admin, uid);

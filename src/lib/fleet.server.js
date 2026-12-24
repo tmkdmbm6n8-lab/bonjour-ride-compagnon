@@ -15,7 +15,7 @@ async function rpc(context, name, args) {
 }
 
 /** Notification et e-mail partent ensemble ; un échec n’annule jamais l’action déjà enregistrée. */
-export async function tell(admin, userId, { title, body, subject, text, key, type, path = FLEET_PAGE }) {
+export async function tell(admin, userId, { title, body, subject, text, key, type, view, path = FLEET_PAGE }) {
   const push = pushUsers(admin, [userId], {
     notification: { title, body },
     data: { type, path },
@@ -24,7 +24,7 @@ export async function tell(admin, userId, { title, body, subject, text, key, typ
   const mail = (async () => {
     const { data, error } = await admin.auth.admin.getUserById(userId);
     if (error || !data.user?.email) return false;
-    return sendMail({ to: [data.user.email], subject, text, key });
+    return sendMail({ to: [data.user.email], subject, text, key, view: { title, intro: body, button: { label: "Ouvrir StrasDrive", url: path }, ...view } });
   })().catch((e) => { console.error("Flotte, e-mail :", e?.message || e); return false; });
   const [pushed, emailed] = await Promise.all([push, mail]);
   return { push: Boolean(pushed), email: Boolean(emailed) };
@@ -36,6 +36,7 @@ const invitation = (admin, fleet, driverId) => tell(admin, driverId, {
   body: `${fleet.name} vous invite à rejoindre sa flotte.`,
   subject: `StrasDrive — ${fleet.name} vous invite dans sa flotte`,
   text: `Bonjour,\n\n${fleet.name} vous invite à rejoindre sa flotte sur StrasDrive.\n\nPour accepter ou refuser, ouvrez l’application StrasDrive, puis Menu > Vous avez reçu une invitation de flotte, ou suivez ce lien :\n${fleetUrl()}\n\nSi vous ne connaissez pas cette société, refusez l’invitation.\n\nStrasDrive`,
+  view: { title: `Rejoignez ${fleet.name}`, intro: `${fleet.name} vous invite dans sa flotte de chauffeurs.`, button: { label: "Voir l’invitation", url: FLEET_PAGE }, note: "Vous ne connaissez pas cette société ? Refusez l’invitation." },
   // Même clé pendant la journée : un gérant ne peut pas envoyer le même e-mail en boucle.
   key: `fleet-invite-${fleet.id}-${driverId}-${new Date().toISOString().slice(0, 10)}`,
 });
@@ -62,6 +63,7 @@ async function submitted(admin, fleet, vehicle) {
     type: "vehicle_review", path: "/admin/vehicles", title: "Véhicule à valider",
     body: `${fleet.name} : ${vehicle.plate}`,
     text: `${fleet.name} a envoyé la plaque ${vehicle.plate}.\n\nRemplissez la fiche, ajoutez les photos, puis validez ou refusez.`,
+    view: { intro: `${fleet.name} a envoyé une plaque.`, rows: [["Flotte", fleet.name], ["Plaque", vehicle.plate]], button: { label: "Vérifier le véhicule", url: "/admin/vehicles" }, note: "Remplissez la fiche, ajoutez les photos, puis validez ou refusez." },
     key: `vehicle-review-${vehicle.id}-${Date.now()}`,
   }).catch((e) => console.error("Véhicule à valider :", e?.message || e));
 }
@@ -91,6 +93,7 @@ async function memberRequest(context, admin, action, payload, view) {
     await tell(admin, fleet.owner_id, {
       type: "fleet_document", title: "Document reçu", body: sentence, subject: `StrasDrive — ${sentence}`,
       text: `Bonjour,\n\n${sentence}\n\nOuvrez votre espace flotte, onglet Chauffeurs, pour le valider ou le refuser :\n${fleetUrl()}\n\nStrasDrive`,
+      view: { button: { label: "Voir le document", url: FLEET_PAGE }, note: "Dans votre espace flotte, onglet Chauffeurs, validez-le ou refusez-le." },
       key: `fleet-document-${fleet.id}-${me}-${payload.type}-${Date.now()}`,
     });
     return details();
@@ -116,7 +119,7 @@ async function memberRequest(context, admin, action, payload, view) {
   const sentence = `${await person()} a quitté votre flotte.`;
   await tell(admin, fleet.owner_id, {
     type: "fleet_answer", title: "Départ d’un chauffeur", body: sentence, subject: `StrasDrive — ${sentence}`,
-    text: `Bonjour,\n\n${sentence}\n\nVotre espace flotte : ${fleetUrl()}\n\nStrasDrive`, key: `fleet-leave-${fleet.id}-${me}-${Date.now()}`,
+    text: `Bonjour,\n\n${sentence}\n\nVotre espace flotte : ${fleetUrl()}\n\nStrasDrive`, view: { button: { label: "Ouvrir mon espace flotte", url: FLEET_PAGE } }, key: `fleet-leave-${fleet.id}-${me}-${Date.now()}`,
   });
   return view();
 }
@@ -145,6 +148,7 @@ export async function fleetRequest(context, body = {}) {
       if (fleet?.owner_id) await tell(admin, fleet.owner_id, {
         type: "fleet_answer", title: action === "accept" ? "Invitation acceptée" : "Invitation refusée", body: sentence,
         subject: `StrasDrive — ${sentence}`, text: `Bonjour,\n\n${sentence}\n\nVotre espace flotte : ${fleetUrl()}\n\nStrasDrive`,
+        view: { button: { label: "Ouvrir mon espace flotte", url: FLEET_PAGE } },
         key: `fleet-answer-${member.fleet_id}-${context.userId}-${action}-${new Date().toISOString().slice(0, 10)}`,
       });
     }
@@ -172,6 +176,9 @@ export async function fleetRequest(context, body = {}) {
       await tell(admin, driver, {
         type: "fleet_document", title: payload.approve === true ? "Document validé" : "Document refusé", body: verdict, subject: `StrasDrive — ${label}`,
         text: `Bonjour,\n\n${verdict}\n\nOuvrez l’application StrasDrive, puis Menu > Flotte.\n\nStrasDrive`,
+        view: payload.approve === true
+          ? { intro: `${label} : ${fleet.name} a validé votre document.`, button: { label: "Voir mes documents", url: FLEET_PAGE } }
+          : { title: "Document à renvoyer", intro: `${label} : ${fleet.name} a refusé votre document.`, blocks: [{ label: "Raison", text: String(payload.reason || "").trim().slice(0, 150) }], button: { label: "Renvoyer le document", url: FLEET_PAGE }, note: "Envoyez une photo nette, prise bien à plat." },
         key: `fleet-review-${fleet.id}-${driver}-${payload.type}-${Date.now()}`,
       });
     }

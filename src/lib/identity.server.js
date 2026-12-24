@@ -50,7 +50,8 @@ export async function changePhoto(admin, { uid, name, avatar, reason }) {
   const at = new Date().toISOString();
   await write(admin, uid, row, { ...state, refused: null, request: { at, reason, avatar } });
   const { notifyAdmins } = await import("./admin-notify.server");
-  await notifyAdmins(admin, { type: "identity_photo", path: "/admin/identities", title: "Changement de photo à vérifier", body: name || "Un utilisateur", text: `${name || "Un utilisateur"} demande à changer sa photo.\nRaison : ${reason}`, key: `identity-photo-${uid}-${at}` })
+  await notifyAdmins(admin, { type: "identity_photo", path: "/admin/identities", title: "Changement de photo à vérifier", body: name || "Un utilisateur", text: `${name || "Un utilisateur"} demande à changer sa photo.\nRaison : ${reason}`,
+    view: { title: "Nouvelle photo à vérifier", intro: `${name || "Un utilisateur"} demande à changer sa photo de profil.`, blocks: [{ label: "Raison", text: reason }], button: { label: "Comparer les photos", url: "/admin/identities" }, note: "L’ancienne photo reste affichée en attendant." }, key: `identity-photo-${uid}-${at}` })
     .catch((e) => console.error("Photo à vérifier :", e?.message || e));
   return { pending: true };
 }
@@ -188,7 +189,8 @@ export async function sendEmailCode(admin, { uid, current, email, allowed }) {
   const code = String(random % 1000000).padStart(6, "0"), id = crypto.randomUUID();
   if (!(await saveCode(admin, uid, row, { v: 1, userId: uid, id, email: next, hash: await smsHash(`${id}:${code}`), attempts: 0, sentAt: now, hour: recent.hour, sends: recent.sends + 1 }))) throw new Error("Patientez une minute avant de demander un nouveau code.");
   const { sendMail } = await import("./mail.server");
-  const sent = await sendMail({ to: [next], subject: `StrasDrive — code ${code}`, text: `Votre code de confirmation StrasDrive : ${code}\n\nIl est valable 10 minutes. Si vous n’avez rien demandé, ignorez ce message.`, key: `email-code-${id}` }).catch(() => false);
+  const sent = await sendMail({ to: [next], subject: `StrasDrive — code ${code}`, text: `Votre code de confirmation StrasDrive : ${code}\n\nIl est valable 10 minutes. Si vous n’avez rien demandé, ignorez ce message.`,
+    view: { title: "Votre code", intro: "Saisissez-le dans StrasDrive pour confirmer votre adresse e-mail.", code: `${String(code).slice(0, 3)} ${String(code).slice(3)}`, codeNote: "Valable 10 minutes", note: "Vous n’avez rien demandé ? Ignorez ce message." }, key: `email-code-${id}` }).catch(() => false);
   if (!sent) throw new Error("L’e-mail n’a pas pu être envoyé. Réessayez dans une minute.");
   return { id, email: next, expiresIn: 600, retryAfter: 60 };
 }
@@ -207,7 +209,8 @@ export async function verifyEmailCode(admin, { uid, current, id, code }) {
     // Ses anciennes conversations le suivent, et l’ancienne adresse est prévenue.
     await table(admin).update({ email: state.email }).eq("email", String(current).toLowerCase()).then((r) => r.error && console.error("Adresse des messages :", r.error.message));
     const { sendMail } = await import("./mail.server");
-    await sendMail({ to: [current], subject: "StrasDrive — votre adresse e-mail a changé", text: "L’adresse e-mail de votre compte StrasDrive vient d’être changée.\n\nSi ce n’est pas vous, écrivez tout de suite à l’assistance depuis https://strasdrive.fr/contact.", key: `email-changed-${id}` }).catch(() => {});
+    await sendMail({ to: [current], subject: "StrasDrive — votre adresse e-mail a changé", text: "L’adresse e-mail de votre compte StrasDrive vient d’être changée.\n\nSi ce n’est pas vous, écrivez tout de suite à l’assistance depuis https://strasdrive.fr/contact.",
+      view: { title: "Votre adresse a changé", intro: "L’adresse e-mail de votre compte StrasDrive vient d’être modifiée.", rows: [["Date", new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })]], button: { label: "Contacter l’assistance", url: "/contact" }, note: "Ce n’est pas vous ? Écrivez-nous tout de suite." }, key: `email-changed-${id}` }).catch(() => {});
   }
   return { ok: true, email: state.email };
 }

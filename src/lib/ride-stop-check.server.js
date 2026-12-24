@@ -58,6 +58,12 @@ export async function answerStop(admin, { rideId, uid, name, body }) {
         text: [`${who}${name ? ` (${name})` : ""} signale un problème alors que la voiture est arrêtée.`, `Course : ${ride.id}`,
           `Départ : ${ride.pickup?.address || "Non renseigné"}`, `Arrivée prévue : ${ride.dropoff?.address || "Non renseignée"}`,
           `Position : https://www.google.com/maps?q=${check.lat},${check.lng}`, `À l’arrêt depuis : ${new Date(check.since).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}`].join("\n"),
+        view: {
+          title: "Demande d’aide", intro: `${who}${name ? ` (${name})` : ""} signale un problème pendant une course. La voiture est arrêtée.`,
+          rows: [["Départ", ride.pickup?.address], ["Arrivée prévue", ride.dropoff?.address], ["À l’arrêt depuis", new Date(check.since).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })],
+            ["Position", "Voir sur la carte", `https://www.google.com/maps?q=${check.lat},${check.lng}`], ["Course", String(ride.id).slice(0, 8).toUpperCase()]],
+          button: { label: "Ouvrir la course", url: "/admin/rides" },
+        },
         key: `stop-help-${check.id}-${role}`,
       }).catch((error) => console.error("Demande d’aide, administration", error?.message || error));
     }

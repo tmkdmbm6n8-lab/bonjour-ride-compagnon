@@ -77,6 +77,11 @@ function tellAdmins(admin, { row, thread, message, summary, advice, reason }) {
       `Dernier message :\n${message.text}`,
       "Votre réponse se fait dans l’administration ; la personne est prévenue.",
     ].filter(Boolean).join("\n\n"),
+    view: {
+      intro: `${row.name || "Un utilisateur"} a besoin de vous.`, rows: [["Sujet", thread.subject]],
+      blocks: [{ label: "Pourquoi vous", text: reason }, { label: "Résumé", text: summary }, { label: "Avis du bot", text: advice }, { label: "Dernier message", text: message.text }],
+      button: { label: "Répondre", url: path }, note: "La personne est prévenue de votre réponse.",
+    },
     key: `support-${row.id}-${message.id}`,
   }).catch((error) => console.error("Assistance, administration :", error?.message || error));
 }
@@ -153,6 +158,7 @@ export async function tellAdminsDirectly(admin, { name, title, text, path = "/ad
       const recent = await admin.from("contact_messages").select("id", { count: "exact", head: true }).eq("topic", topic).gte("created_at", new Date(Date.now() - 3600000).toISOString());
       if ((recent.count || 0) > 10) return;
     }
-    await notifyAdmins(admin, { type: "support_escalated", path, title, body: String(name || "Visiteur").slice(0, 100), text, key });
+    await notifyAdmins(admin, { type: "support_escalated", path, title, body: String(name || "Visiteur").slice(0, 100), text, key,
+      view: { intro: `Message de ${String(name || "Visiteur").slice(0, 100)}.`, blocks: [{ text }], button: { label: "Ouvrir le message", url: path } } });
   } catch (error) { console.error("Assistance, administration :", error?.message || error); }
 }
