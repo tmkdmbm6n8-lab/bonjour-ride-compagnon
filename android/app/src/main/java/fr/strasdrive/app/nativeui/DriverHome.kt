@@ -373,6 +373,10 @@ fun DriverIdleView(model: DriverModel) {
             }
         }
         // Message centré sous la carte du haut : il s'efface seul après 4 s, ou d'un appui.
+        if (model.gone.isNotEmpty()) {
+            LaunchedEffect(model.gone) { delay(6000); model.gone = "" }
+            GoneNotice(model.gone, Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) { model.gone = "" }
+        }
         if (model.error.isNotEmpty()) {
             LaunchedEffect(model.error) { delay(4000); model.error = "" }
             Box(

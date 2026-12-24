@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -60,11 +62,40 @@ object StartupCover {
 
     fun show(from: Float = START) {
         if (visible) return
-        shown = from; goal = from; finishing = false; visible = true
+        shown = from; goal = from; finishing = false; quiet = false; visible = true
         guard()
     }
+    /** Attente discrète : l'écran reste tel qu'il est, avec un petit rond, pendant que la navigation se prépare dessous. */
+    var quiet by mutableStateOf(false)
+        private set
+    internal var shot by mutableStateOf<android.graphics.Bitmap?>(null)
+    internal var ring by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+
+    fun hold() { if (visible) return; shot = null; ring = null; quiet = true; finishing = false; visible = true; guard() }
+
+    /** `spinner` : place du rond dans la fenêtre de course, gardée par-dessus l'image de l'écran. */
+    suspend fun hold(spinner: androidx.compose.ui.geometry.Rect?) {
+        if (visible) return
+        val image = if (spinner == null) null else capture()
+        hold(); shot = image; ring = if (image != null) spinner else null
+    }
+
+    private suspend fun capture(): android.graphics.Bitmap? {
+        val window = Host.activity?.window ?: return null
+        if (android.os.Build.VERSION.SDK_INT < 26 || window.decorView.width <= 0) return null
+        val bitmap = android.graphics.Bitmap.createBitmap(window.decorView.width, window.decorView.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val ok = kotlinx.coroutines.withTimeoutOrNull(200) {
+            kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { next ->
+                try {
+                    android.view.PixelCopy.request(window, bitmap, { if (next.isActive) next.resumeWith(Result.success(it == android.view.PixelCopy.SUCCESS)) }, android.os.Handler(android.os.Looper.getMainLooper()))
+                } catch (_: IllegalArgumentException) { next.resumeWith(Result.success(false)) }
+            }
+        }
+        return if (ok == true) bitmap else null
+    }
+
     fun advance(to: Float) { goal = max(goal, to) }
-    fun finish() { if (visible) { finishing = true; goal = 1f; val mine = turn; AppScope.launch { delay(1200); if (mine == turn && finishing) visible = false } } }
+    fun finish() { if (visible && quiet) { visible = false; turn++ } else if (visible) { finishing = true; goal = 1f; val mine = turn; AppScope.launch { delay(1200); if (mine == turn && finishing) visible = false } } }
 
     /** Réseau très lent : on ne bloque jamais l'appli. */
     fun guard() { turn++; val mine = turn; AppScope.launch { delay(12_000); if (mine == turn && visible) finish() } }
@@ -84,6 +115,18 @@ object StartupCover {
 fun StartupOverlay() {
     LaunchedEffect(Unit) { StartupCover.guard() }
     AnimatedVisibility(StartupCover.visible, enter = EnterTransition.None, exit = fadeOut(tween(250))) {
+        if (StartupCover.quiet) {
+            Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
+                val shot = StartupCover.shot; val ring = StartupCover.ring
+                if (shot != null && ring != null) {
+                    androidx.compose.foundation.Image(androidx.compose.runtime.remember(shot) { shot.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
+                    // Le rond de l'image est figé : il est recouvert par un vrai.
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(ring.left.toInt() - 6, ring.top.toInt() - 6) }.size(with(density) { (ring.width + 12).toDp() }).background(rgb(0x141416)), contentAlignment = Alignment.Center) { Spinner(Color.White, 26.dp) }
+                } else Box(Modifier.align(Alignment.Center)) { Spinner(Color.White, 26.dp) }
+            }
+            return@AnimatedVisibility
+        }
         LaunchedEffect(Unit) {
             var last = 0L
             while (true) withFrameNanos { now -> if (last != 0L) StartupCover.step(min((now - last) / 1e9f, 0.1f)); last = now }

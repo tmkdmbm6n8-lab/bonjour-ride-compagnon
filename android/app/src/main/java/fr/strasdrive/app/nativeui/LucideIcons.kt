@@ -159,6 +159,7 @@ object Lucide {
     val Wallet: ImageVector by lazy { lucide("Wallet", "M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1", "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4") }
     val WifiOff: ImageVector by lazy { lucide("WifiOff", "M12 20h.01", "M8.5 16.429a5 5 0 0 1 7 0", "M5 12.859a10 10 0 0 1 5.17-2.69", "M19 12.859a10 10 0 0 0-2.007-1.523", "M2 8.82a15 15 0 0 1 4.177-2.643", "M22 8.82a15 15 0 0 0-11.288-3.764", "m2 2 20 20") }
     val Wrench: ImageVector by lazy { lucide("Wrench", "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z") }
+    val UserRoundCheck: ImageVector by lazy { lucide("UserRoundCheck", "M2 21a8 8 0 0 1 13.292-6", "M5,8a5,5 0 1,0 10,0a5,5 0 1,0 -10,0", "m16 19 2 2 4-4") }
     val X: ImageVector by lazy { lucide("X", "M18 6 6 18", "m6 6 12 12") }
     val XCircle: ImageVector by lazy { lucide("XCircle", "M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0", "m15 9-6 6", "m9 9 6 6") }
     val Zap: ImageVector by lazy { lucide("Zap", "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z") }

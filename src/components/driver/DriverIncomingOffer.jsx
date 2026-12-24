@@ -132,7 +132,8 @@ export default function DriverIncomingOffer() {
       if (isReservation) { remember(incoming.id); setReservation(null); }
       else { void stopLiveActivity('driver_offer', incoming.rideId).catch(() => {}); }
       if (previousOffer.current !== key) playSound('offer-dismissed');
-      toast(error.message || 'Cette demande n’est plus disponible', 'error', 4500);
+      const reason = error.message || 'Cette course n’est plus disponible.';
+      toast(/autre chauffeur/.test(reason) ? `Course déjà prise. ${reason}` : reason, /autre chauffeur|annulé la course/.test(reason) ? 'info' : 'error', 6000);
     }
     finally { pendingAction.current = false; setBusy(false); }
   };
@@ -167,13 +168,13 @@ export default function DriverIncomingOffer() {
       <div className="driver-incoming-address"><MapPin size={17} /><div><small>Départ</small><p>{pickup}</p></div></div>
       <div className="driver-incoming-address is-destination"><Flag size={17} /><div><small>Arrivée</small><p>{dropoff}</p></div></div>
       {!isReservation && <p className="driver-incoming-distance">{formatDistance(incoming.distanceMeters)} · {formatDuration(incoming.durationSeconds)}</p>}
-      <div className="driver-incoming-actions">
-        <button type="button" className="driver-incoming-refuse" onClick={dismiss} disabled={busy}>Refuser</button>
-        <button type="button" className="driver-incoming-accept" style={isReservation ? {borderColor:"#ffffff",background:"#2f2f33"} : isDestination ? {borderColor:"#ffffff",background:"#1a1a1d"} : undefined} onClick={acceptIncoming} disabled={busy || seconds === 0}>
-          <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`, ...(isReservation ? {background:"#43454b"} : isDestination ? {background:"#43454b"} : {})}} />
-          <span>{busy ? 'Validation…' : `${isReservation ? "Réserver" : "Accepter"} · ${seconds} s`}</span>
+      {busy ? <div className="driver-incoming-wait" role="status" aria-label="Vérification de la course"><span className="spinner" /></div> : <div className="driver-incoming-actions">
+        <button type="button" className="driver-incoming-refuse" onClick={dismiss}>Refuser</button>
+        <button type="button" className="driver-incoming-accept" style={isReservation ? {borderColor:"#ffffff",background:"#2f2f33"} : isDestination ? {borderColor:"#ffffff",background:"#1a1a1d"} : undefined} onClick={acceptIncoming} disabled={seconds === 0}>
+          <span aria-hidden="true" className="driver-incoming-progress" style={{width:`${Math.min(100, seconds / duration * 100)}%`, ...(isReservation || isDestination ? {background:"#43454b"} : {})}} />
+          <span>{`${isReservation ? "Réserver" : "Accepter"} · ${seconds} s`}</span>
         </button>
-      </div>
+      </div>}
     </section>
   </Modal>;
 }

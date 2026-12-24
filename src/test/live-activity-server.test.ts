@@ -1,13 +1,13 @@
 // @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LIVE_ACTIVITY_TEST_DRIVER_ID, pushDeviceId } from '@/lib/live-activity-offers';
+import { pushDeviceId } from '@/lib/live-activity-offers';
 import {
   endRideOfferLiveActivities,
   registerLiveActivityUpdateToken,
-  startRideOfferLiveActivities,
   pushRideOffer,
 } from '@/lib/vtc-push.server';
 
+const LIVE_ACTIVITY_TEST_DRIVER_ID = 'a0c1029a-73e0-448a-8451-a2e997f608fc';
 const NOW = Date.now();
 const token = 'ab'.repeat(32);
 const ride = {
@@ -25,6 +25,7 @@ function selectQuery(rows) {
     eq: vi.fn(() => query),
     in: vi.fn(() => query),
     gt: vi.fn(() => query),
+    gte: vi.fn(() => query),
     order: vi.fn(() => query),
     limit: vi.fn(() => query),
     maybeSingle: vi.fn(async () => ({ data: rows[0] || null, error: null })),
@@ -40,6 +41,8 @@ beforeEach(() => {
   vi.stubEnv('APNS_ENV', 'sandbox');
   vi.spyOn(crypto.subtle, 'importKey').mockResolvedValue({});
   vi.spyOn(crypto.subtle, 'sign').mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
+  // Comme sur le serveur en ligne : l’envoi passe par fetch, observable ici.
+  vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
   vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('', { status: 200 })));
 });
 
@@ -50,25 +53,6 @@ afterEach(() => {
 });
 
 describe('envoi Apple Dynamic Island', () => {
-  it('utilise le canal liveactivity et le sujet du bundle pour GenericAttributes', async () => {
-    const deviceId = await pushDeviceId(token);
-    const admin = { from: vi.fn(() => ({ select: () => selectQuery([{ token, user_id: LIVE_ACTIVITY_TEST_DRIVER_ID, device_id: deviceId }]) })) };
-    const result = await startRideOfferLiveActivities(admin, ride, [LIVE_ACTIVITY_TEST_DRIVER_ID]);
-    expect(result).toEqual({ sent: 1, devices: [{ userId: LIVE_ACTIVITY_TEST_DRIVER_ID, deviceId }] });
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe(`https://api.sandbox.push.apple.com/3/device/${token}`);
-    expect(init.headers['apns-push-type']).toBe('liveactivity');
-    expect(init.headers['apns-topic']).toBe('fr.strasdrive.ios.push-type.liveactivity');
-    expect(init.headers['apns-collapse-id']).toBe(`ride-${ride.id}`);
-    expect(JSON.parse(init.body).aps['attributes-type']).toBe('GenericAttributes');
-  });
-
-  it('démarre une vraie offre pour un chauffeur autre que le compte de test', async () => {
-    const admin = { from: vi.fn(() => ({ select: () => selectQuery([{ token, user_id: 'driver', device_id: 'a'.repeat(64) }]) })) };
-    await startRideOfferLiveActivities(admin, { ...ride, is_test: false }, ['driver']);
-    expect(fetch).toHaveBeenCalledOnce();
-  });
-
   it('ferme tous les jetons de l’offre avec une disparition immédiate', async () => {
     const deleted = vi.fn(() => ({ eq: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ error: null }) })) }));
     const admin = { from: vi.fn(() => ({ select: () => selectQuery([{ token, user_id: 'driver', ride_id: ride.id }]), delete: deleted })) };
@@ -101,17 +85,26 @@ describe('envoi Apple Dynamic Island', () => {
 });
 
 describe('une alerte par appareil', () => {
-  async function setup(liveRows = true) {
+  async function setup(liveRows = true, known = false) {
     const deviceId = await pushDeviceId(token);
-    const admin = { from: vi.fn((table) => ({ select: () => selectQuery(table === 'push_tokens'
+    const drivers = [{ user_id: LIVE_ACTIVITY_TEST_DRIVER_ID, islandDevices: known ? [deviceId] : null }];
+    const admin = { from: vi.fn((table) => ({ select: () => selectQuery(table === 'drivers' ? drivers : table === 'push_tokens'
       ? [{ token, user_id: LIVE_ACTIVITY_TEST_DRIVER_ID }, { token: 'cd'.repeat(32), user_id: LIVE_ACTIVITY_TEST_DRIVER_ID }]
-      : liveRows ? [{ token: 'ef'.repeat(32), user_id: LIVE_ACTIVITY_TEST_DRIVER_ID, device_id: deviceId }] : []) })) };
+      : table === 'live_activity_start_tokens' && liveRows ? [{ token: 'ef'.repeat(32), user_id: LIVE_ACTIVITY_TEST_DRIVER_ID, device_id: deviceId }] : []) })) };
     return admin;
   }
-  it('envoie une notification classique à chaque téléphone, jamais une bulle d’offre', async () => {
+  const kinds = () => fetch.mock.calls.map(([, init]) => init.headers['apns-push-type']).sort();
+  it('carte jamais encore affichée par ce téléphone : la notification classique part aussi', async () => {
     await pushRideOffer(await setup(), ride, [LIVE_ACTIVITY_TEST_DRIVER_ID]);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch.mock.calls.every(([, init]) => init.headers['apns-push-type'] === 'alert')).toBe(true);
+    expect(kinds()).toEqual(['alert', 'alert', 'liveactivity']);
+    const [url, init] = fetch.mock.calls.find(([, { headers }]) => headers['apns-push-type'] === 'liveactivity');
+    expect(url).toContain('ef'.repeat(32));
+    expect(init.headers['apns-topic']).toBe('fr.strasdrive.ios.push-type.liveactivity');
+    expect(JSON.parse(init.body).aps['attributes-type']).toBe('GenericAttributes');
+  });
+  it('carte déjà affichée par ce téléphone : elle remplace la notification, l’autre téléphone garde la sienne', async () => {
+    await pushRideOffer(await setup(true, true), ride, [LIVE_ACTIVITY_TEST_DRIVER_ID]);
+    expect(kinds()).toEqual(['alert', 'liveactivity']);
   });
   it('conserve les notifications classiques sans activité compatible', async () => {
     await pushRideOffer(await setup(false), ride, [LIVE_ACTIVITY_TEST_DRIVER_ID]);

@@ -21,6 +21,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Chargement : un seul écran jusqu'à ce que le bon écran soit prêt (voir NativeStartup.swift).
         StartupCover.shared.show(in: windowScene)
 
+        // Appli lancée par « Accepter » depuis la Dynamic Island ou l'écran verrouillé.
+        connectionOptions.urlContexts.forEach { OfferLink.open($0.url) }
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
@@ -45,6 +47,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        if URLContexts.contains(where: { OfferLink.open($0.url) }) { return }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 

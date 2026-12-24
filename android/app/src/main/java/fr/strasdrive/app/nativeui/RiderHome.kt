@@ -149,7 +149,7 @@ fun RiderHomeView(model: RiderModel) {
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val choosing = ride == null && booking.estimate != null
-        MapPane(pins, Modifier.fillMaxSize(), route = route, bottomPad = if (choosing) minOf(460.0, LocalConfiguration.current.screenHeightDp * 0.55) else 260.0, topPad = if (route.isEmpty()) 0.0 else 80.0, showsPerson = false)
+        MapPane(pins, Modifier.fillMaxSize(), route = route, bottomPad = if (choosing) minOf(440.0, LocalConfiguration.current.screenHeightDp * 0.55) else 120.0, topPad = if (route.isEmpty()) 0.0 else 80.0, showsPerson = false)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 22.dp)
                 .heightIn(max = 560.dp),
@@ -251,14 +251,14 @@ private fun Skeleton(h: androidx.compose.ui.unit.Dp, width: Float = 1f) {
 @Composable
 private fun BookingPanel(model: RiderModel, b: BookingState) {
     val scope = rememberCoroutineScope()
-    var payOpen by remember { mutableStateOf(false) }
     var locating by remember { mutableStateOf(false) }
     var booking by remember { mutableStateOf(false) }
     /** Départ relu par le client quand le GPS ne répond pas. */
     var confirmed by remember { mutableStateOf<Place?>(null) }
     var error by remember { mutableStateOf("") }
     var places by remember { mutableStateOf(Json()) }
-    var planning by remember { mutableStateOf(false) }
+    /** Voyager : champs d'adresse et logos ouverts sur la carte. */
+    var opened by remember { mutableStateOf(false) }
     var setting by remember { mutableStateOf("") }
 
     fun estimate() {
@@ -306,7 +306,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
         locating = true
         scope.launch {
             val here = NativeLocation.here()
-            if (here == null) { locating = false; if (b.dropoff != null) { setting = ""; planning = true }; return@launch }
+            if (here == null) { locating = false; if (b.dropoff != null) { error = "Position introuvable. Écrivez votre adresse de départ."; opened = true }; return@launch }
             startFrom(here)
             locating = false
         }
@@ -332,7 +332,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
             RiderFlow.again = null
             if (trip.pickup != null) b.pickup = trip.pickup
             b.dropoff = trip.dropoff; estimate()
-        } else if (RiderFlow.favorite && b.estimate == null) { setting = ""; planning = true }
+        } else if (RiderFlow.favorite && b.estimate == null) opened = true
         try { places = NativeAPI.call("GET", "/riders/me/places") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
     // Libre, en course ou hors ligne : l'état du favori suit pendant que le client choisit.
@@ -401,10 +401,20 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
             scope.launch { try { RiderCards.save(id); book() } catch (e: Exception) { error = e.userMessage(); booking = false } }
         }
     }
-    if (est != null && !b.estimating) RiderPanel(12.dp, footer = {
-        PaymentLine(b.payment, card, est.d("remaining").takeIf { it > 0 && it >= (selectedFare?.d("total") ?: Double.MAX_VALUE) }, payOpen, onToggle = { payOpen = !payOpen }) { b.payment = it; payOpen = false }
+    fun go(place: Place) {
+        // L'arrivée est connue, le départ est la position du client ou celui qu'il a écrit.
+        opened = false; b.dropoff = place; b.favoriteSelected = false
+        if (b.pickup != null && (!b.followsMe || System.currentTimeMillis() - b.hereAt < 60_000)) estimate() else locate()
+    }
+    if (est != null && !b.estimating) RiderPanel(8.dp, footer = {
+        // Carte ou espèces, toujours visibles ; reste d'une ancienne recharge proposé seulement s'il couvre la course.
+        val left = est.d("remaining")
+        RpSegment(listOfNotNull(
+            Triple("card", card?.let { "Carte ·· ${it.takeLast(4)}" } ?: "Carte", Lucide.CreditCard), Triple("cash", "Espèces", Lucide.Banknote),
+            if (left > 0 && left >= (selectedFare?.d("total") ?: Double.MAX_VALUE)) Triple("wallet", "Solde", Lucide.Wallet) else null,
+        ), b.payment) { b.payment = it }
         ErrorText(error)
-        Gap(10)
+        Gap(8)
         BookButton(
             busy = booking, enabled = !booking,
             label = if (b.payment == "card") "Payer et réserver" else "Commander et payer",
@@ -415,24 +425,22 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { Browser.open("https://strasdrive.fr/terms") },
         )
     }) {
-        if (favorite.s("id").isNotEmpty()) { FavoriteRow(favorite, favoriteChosen) { b.favoriteSelected = !b.favoriteSelected }; Gap(4) }
+        if (favorite.s("id").isNotEmpty()) { FavoriteRow(favorite, favoriteChosen) { b.favoriteSelected = !b.favoriteSelected } }
         for (item in VEHICLES.filter { est.o("estimates").present(it.first) }) VehicleRow(item, est.o("estimates").o(item.first), !favoriteChosen && b.vehicle == item.first) {
             b.favoriteSelected = false; b.vehicle = item.first
         }
         if (selectedFare != null) {
             val route = est.o("route")
             // Trajet et remise : tout ce qu'il faut savoir avant de payer, en petit.
-            Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("${kmLabel(route.d("distanceMeters"))} · ${if (route.b("approximate")) "~" else ""}${durationShort(route.d("durationSeconds"))} de trajet · arrivée vers ${clock(route.d("durationSeconds"))}${if (route.b("approximate")) " (approximatif)" else ""}", style = txt(12f, color = slate))
                 if (selectedFare.d("discount") > 0) Text("${if (selectedFare.d("priceEndingDiscount") > 0) "Ajustement du prix" else "Remise de ${Math.round(selectedFare.d("discountRate") * 100)} %"} : −${euro(selectedFare.d("discount"))}", style = txt(12f))
             }
         }
-    } else VoyagerPanel(places, busy = b.estimating || (locating && b.dropoff != null), error = error, onSearch = { setting = ""; planning = true }, onGo = { place ->
-        // Raccourci : l'arrivée est connue, le départ est la position du client.
-        b.dropoff = place; b.favoriteSelected = false
-        if (b.pickup != null && (!b.followsMe || System.currentTimeMillis() - b.hereAt < 60_000)) estimate() else locate()
-    }, onSet = { setting = it; planning = true })
-    if (planning) TripPage(b, places, setting, onPlaces = { places = it }, onDismiss = { planning = false }) { estimate() }
+    } else VoyagerPanel(b, places, opened, setting, busy = b.estimating || (locating && b.dropoff != null), error = error,
+        onOpen = { opened = it; setting = ""; if (it) { error = ""; if (b.pickup == null && !locating) locate() } }, onSetting = { setting = it }, onGo = { go(it) },
+        onPickup = { b.pickup = it; if (b.dropoff != null) { opened = false; estimate() } },
+        onSave = { key, place -> scope.launch { try { places = NativeAPI.call("POST", "/riders/me/places", json("key" to key, "place" to place.payload)); go(place) } catch (e: Exception) { error = e.userMessage() } } })
 
     val seen = remember { b.edits }
     LaunchedEffect(b.edits) { if (b.edits != seen) estimate() }
@@ -442,13 +450,13 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
 private fun FavoriteRow(favorite: Json, selected: Boolean, onClick: () -> Unit) {
     val free = favorite.s("status") == "available" && favorite.present("fare")
     Row(
-        Modifier.fillMaxWidth().alpha(if (free) 1f else 0.6f).clip(RoundedCornerShape(14.dp)).background(if (selected) rgb(0xFFFFFF, 0.10f) else Color.White.copy(alpha = 0.03f))
-            .border(1.5.dp, if (selected) accentIcon else Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).clickable(enabled = free, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().alpha(if (free) 1f else 0.6f).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(if (selected) rgb(0x1C1C1F) else Color.Transparent)
+            .border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(14.dp)).clickable(enabled = free, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Avatar(favorite.s("name"), favorite.s("avatar"), 42)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Avatar(favorite.s("name"), favorite.s("avatar"), 32)
+        Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(favorite.s("name", "Votre chauffeur"), style = txt(15f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Icon(Lucide.Heart, null, tint = accentIcon, modifier = Modifier.size(13.dp))
@@ -459,62 +467,18 @@ private fun FavoriteRow(favorite: Json, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-/** Un véhicule par ligne : icône, nom, description, prix. */
+/** Un véhicule par ligne : icône, nom, prix. */
 @Composable
 private fun VehicleRow(item: Triple<String, String, String>, fare: Json, selected: Boolean, onClick: () -> Unit) {
-    val (type, label, blurb) = item
-    val grow by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 380f), label = "choix")
+    val (type, label) = item; val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = (58f + 18f * grow).dp).clip(RoundedCornerShape(16.dp)).background(if (selected) rgb(0x242428) else Color.Transparent)
-            .border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(shape).background(if (selected) rgb(0x1C1C1F) else Color.Transparent).border(2.dp, if (selected) Color.White else Color.Transparent, shape).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(when (type) { "pet" -> Lucide.PawPrint; "xl" -> Lucide.Users; "comfort" -> Lucide.Star; else -> Lucide.Car }, null, tint = Color.White, modifier = Modifier.size((24f + 6f * grow).dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = txt(16f + 3f * grow, FontWeight.Bold))
-            Text(blurb, style = txt(13f, color = slate), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(euro(fare.d("total")), style = txt(16f + 3f * grow, FontWeight.Bold), maxLines = 1)
-            if (fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0) Text(euro(fare.d("originalTotal")), style = txt(12f, color = slate).copy(textDecoration = TextDecoration.LineThrough))
-        }
-    }
-}
-
-/** Paiement sur une ligne ; un appui montre carte et espèces. */
-@Composable
-private fun PaymentLine(method: String, card: String?, left: Double?, open: Boolean, onToggle: () -> Unit, onPick: (String) -> Unit) {
-    val cash = method == "cash"; val wallet = method == "wallet"
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x141416)).clickable(onClick = onToggle).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(if (cash) Lucide.Banknote else if (wallet) Lucide.Wallet else Lucide.CreditCard, null, tint = if (cash) Theme.ok else if (wallet) Color.White else Theme.cardBlue, modifier = Modifier.size(20.dp))
-        Text(if (cash) "Espèces, au chauffeur" else if (wallet) "Solde" else card ?: "Ajouter une carte", style = txt(15f, FontWeight.SemiBold), modifier = Modifier.weight(1f))
-        Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = slate, modifier = Modifier.size(18.dp))
-    }
-    if (open) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PaymentOption(Lucide.CreditCard, "Carte bancaire", card ?: "Ajouter une carte", method == "card", Theme.cardBlue, Modifier.weight(1f)) { onPick("card") }
-        PaymentOption(Lucide.Banknote, "Espèces", "Règlement au chauffeur", cash, Theme.ok, Modifier.weight(1f)) { onPick("cash") }
-    }
-    // Reste d'une ancienne recharge, proposé seulement s'il couvre la course.
-    if (open && left != null) Row(Modifier.padding(top = 8.dp)) { PaymentOption(Lucide.Wallet, "Solde", "Il vous reste ${euro(left)}", wallet, Color.White, Modifier.fillMaxWidth()) { onPick("wallet") } }
-}
-
-@Composable
-private fun PaymentOption(icon: ImageVector, title: String, detail: String, selected: Boolean, detailColor: Color, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.heightIn(min = 58.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (selected) rgb(0xFFFFFF, 0.10f) else chipBg)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) accentIcon else rgb(0x2F2F33), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(icon, null, tint = if (selected) accentIcon else Theme.text, modifier = Modifier.size(18.dp))
-            Text(title, style = txt(13.5f, FontWeight.SemiBold), maxLines = 1)
-        }
-        Text(detail, style = txt(11.5f, color = if (selected) detailColor else slate), maxLines = 1)
+        Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) { Icon(when (type) { "pet" -> Lucide.PawPrint; "xl" -> Lucide.Users; "comfort" -> Lucide.Star; else -> Lucide.Car }, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+        Text(label, style = txt(15.5f, FontWeight.SemiBold), maxLines = 1, modifier = Modifier.weight(1f))
+        if (fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0) Text(euro(fare.d("originalTotal")), style = txt(12f, color = slate).copy(textDecoration = TextDecoration.LineThrough))
+        Text(euro(fare.d("total")), style = txt(15.5f, FontWeight.Bold), maxLines = 1)
     }
 }
 
@@ -522,16 +486,14 @@ private fun PaymentOption(icon: ImageVector, title: String, detail: String, sele
 @Composable
 private fun BookButton(busy: Boolean, enabled: Boolean, label: String, amount: String?, card: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).alpha(if (enabled || busy) 1f else 0.5f).clip(CircleShape)
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).alpha(if (enabled || busy) 1f else 0.5f).clip(CircleShape)
             .background(Color.White)
             .clickable(enabled = enabled) { onClick() }.padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (busy) Spinner(Color.Black, 20.dp) else {
             if (card) Icon(Lucide.CreditCard, null, tint = Color.Black, modifier = Modifier.size(18.dp))
-            Text(label, style = txt(16f, FontWeight.Bold, Color.Black))
-            if (amount != null) Text(amount, style = txt(16f, FontWeight.ExtraBold, Color.Black),
-                modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 2.dp))
+            Text(if (amount != null) "$label · $amount" else label, style = txt(16f, FontWeight.Bold, Color.Black), maxLines = 1)
         }
     }
 }

@@ -1,5 +1,6 @@
 package fr.strasdrive.app.nativeui
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -53,122 +54,53 @@ import java.time.ZonedDateTime
 
 // MARK: Voyager
 
-/** Voyager au repos : grand bouton blanc, quatre raccourcis et dernier trajet. */
+/**
+ * Voyager : un seul bouton. Au toucher, le clavier, le départ, l'arrivée et quatre logos apparaissent sur la carte.
+ * [setting] : adresse à enregistrer, « home », « work » ou vide.
+ */
 @Composable
-fun VoyagerPanel(places: Json, busy: Boolean, error: String, onSearch: () -> Unit, onGo: (Place) -> Unit, onSet: (String) -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Theme.bg).border(1.dp, frameLine, RoundedCornerShape(24.dp)).blockTouches().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-) {
-    @Composable
-    fun spot(name: String, detail: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) = Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(rgb(0x1F1F23), rgb(0x141416)))).border(1.dp, frameLine, RoundedCornerShape(18.dp)).clickable(enabled = !busy, onClick = onClick).padding(horizontal = 9.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.padding(bottom = 6.dp).size(21.dp))
-        Text(name, style = txt(13.5f, FontWeight.Bold), maxLines = 1, softWrap = false)
-        Text(detail, style = txt(12f, color = Theme.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun VoyagerPanel(
+    b: BookingState, places: Json, opened: Boolean, setting: String, busy: Boolean, error: String,
+    onOpen: (Boolean) -> Unit, onSetting: (String) -> Unit, onGo: (Place) -> Unit, onPickup: (Place) -> Unit, onSave: (String, Place) -> Unit,
+) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    var problem by remember { mutableStateOf("") }
+    val block = RoundedCornerShape(24.dp)
+    ErrorText(problem.ifEmpty { error })
+    if (busy) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(Theme.bg).border(1.dp, frameLine, CircleShape), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+        Spinner(Color.White, 18.dp); Text("Calcul de votre trajet…", style = txt(15f, FontWeight.SemiBold))
     }
-    @Composable
-    fun saved(key: String, name: String, icon: ImageVector, modifier: Modifier) {
-        val place = placeOf(places.o(key))
-        spot(name, place?.let { shortAddress(it.address) } ?: "Ajouter", icon, modifier) { if (place != null) onGo(place) else onSet(key) }
+    else if (!opened) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(Color.White).clickable { problem = ""; onOpen(true) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+        Icon(Lucide.Search, null, tint = Color.Black, modifier = Modifier.size(19.dp)); Text("Où allez-vous ?", style = txt(16f, FontWeight.Bold, Color.Black))
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(CircleShape).background(Color.White).clickable(onClick = onSearch), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp, Alignment.CenterHorizontally)) {
-        Icon(Lucide.Search, null, tint = Color.Black, modifier = Modifier.size(21.dp)); Text("Où allez-vous ?", style = txt(17f, FontWeight.Bold, Color.Black))
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        saved("home", "Maison", Lucide.House, Modifier.weight(1f))
-        saved("work", "Travail", Lucide.Building2, Modifier.weight(1f))
-        spot("Gare", "Centrale", Lucide.TrainFront, Modifier.weight(1f)) { onGo(STATION_PLACE) }
-        spot("Aéroport", "Entzheim", Lucide.Plane, Modifier.weight(1f)) { onGo(AIRPORT_PLACE) }
-    }
-    val last = placeOf(places.o("last"))
-    if (busy) Row(Modifier.heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Spinner(Color.White, 18.dp); Text("Calcul de votre trajet…", style = txt(14f, color = Theme.muted)) }
-    else if (last != null) Row(Modifier.fillMaxWidth().clickable { onGo(last) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        RpIcon(Lucide.Clock)
-        RpText(shortAddress(last.address), "Dernier trajet", Modifier.weight(1f))
-        if (places.o("last").d("total") > 0) Text(euro(places.o("last").d("total")), style = txt(13f, color = Theme.muted))
-    }
-    ErrorText(error)
-}
-
-/** Page pleine : départ, arrivée, adresses enregistrées, récentes, ou un point sur la carte. */
-@Composable
-fun TripPage(b: BookingState, places: Json, setting: String, onPlaces: (Json) -> Unit, onDismiss: () -> Unit, onReady: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var saving by remember { mutableStateOf(setting.ifEmpty { null }) }
-    var picking by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { if (b.pickup == null) riderHere()?.let { if (b.pickup == null) { b.here = it; b.hereAt = System.currentTimeMillis(); b.pickup = it } } }
-    // Départ et arrivée connus : on passe au choix du véhicule, seulement après une action du client.
-    val opened = remember { "${b.pickup}|${b.dropoff}" }
-    LaunchedEffect(b.pickup, b.dropoff) { if (b.pickup != null && b.dropoff != null && "${b.pickup}|${b.dropoff}" != opened) { onDismiss(); onReady() } }
-    @Composable
-    fun savedRow(key: String, name: String, icon: ImageVector) {
-        val place = placeOf(places.o(key))
-        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f).clickable { if (place != null) b.dropoff = place else saving = key }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RpIcon(icon); RpText(name, place?.address ?: "", Modifier.weight(1f))
-            }
-            RpSmall(if (place == null) "Ajouter" else "Changer") { saving = key }
-        }
-    }
-    FullSheet(onDismiss) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            RpRound(Lucide.ChevronLeft, "Retour", onClick = onDismiss)
-            Text("Votre trajet", style = txt(24f, FontWeight.Bold), modifier = Modifier.weight(1f), maxLines = 1)
-            RpPill("Plus tard", Lucide.Clock) { val trip = RiderFlow.Trip(b.pickup, b.dropoff); onDismiss(); RiderFlow.book(trip) }
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val key = saving
-            if (key != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RpIcon(if (key == "home") Lucide.House else Lucide.Building2)
-                    RpText(if (key == "home") "Adresse de la maison" else "Adresse du travail", modifier = Modifier.weight(1f))
-                    RpSmall("Annuler") { saving = null }
-                }
-                AddressField("Écrivez l’adresse", start = true) { place ->
-                    if (place != null) {
-                        saving = null; error = ""
-                        scope.launch { try { onPlaces(NativeAPI.call("POST", "/riders/me/places", json("key" to key, "place" to place.payload))); b.dropoff = place } catch (e: Exception) { error = e.userMessage() } }
+    else Column(Modifier.fillMaxWidth().clip(block).background(Theme.bg).border(1.dp, frameLine, block).blockTouches().padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (setting.isEmpty()) RpRoute(b.pickup, b.dropoff, { if (it != null) onPickup(it) else b.pickup = null }, { if (it != null) onGo(it) else b.dropoff = null },
+            start = "dropoff", plain = true, onClose = { problem = ""; onOpen(false) }, below = {
+                Row {
+                    for ((key, name, icon) in listOf(Triple("home", "Maison", Lucide.House), Triple("work", "Travail", Lucide.Building2))) {
+                        val place = placeOf(places.o(key))
+                        // Appui long : changer l'adresse enregistrée.
+                        Logo(name, icon, Modifier.weight(1f), { onSetting(key) }) { if (place != null) onGo(place) else onSetting(key) }
                     }
+                    Logo("Gare", Lucide.TrainFront, Modifier.weight(1f)) { onGo(STATION_PLACE) }
+                    Logo("Aéroport", Lucide.Plane, Modifier.weight(1f)) { onGo(AIRPORT_PLACE) }
                 }
-                ErrorText(error)
-                return@Column
+            }) { problem = it }
+        else {
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RpIcon(if (setting == "home") Lucide.House else Lucide.Building2)
+                RpText(if (setting == "home") "Adresse de la maison" else "Adresse du travail", modifier = Modifier.weight(1f))
+                RpSmall("Annuler") { onSetting("") }
             }
-            RpRoute(b.pickup, b.dropoff, { b.pickup = it }, { b.dropoff = it }, start = if (b.dropoff == null) "dropoff" else null) { error = it }
-            ErrorText(error)
-            RpBox { savedRow("home", "Maison", Lucide.House); RpLine(); savedRow("work", "Travail", Lucide.Building2) }
-            val recent = places.a("recent")
-            if (recent.isNotEmpty()) {
-                RpTitle("Récents")
-                RpBox { recent.forEachIndexed { i, item -> if (i > 0) RpLine(); RpLink(Lucide.Clock, shortAddress(item.s("address")), item.s("address").substringAfter(",", "").trim()) { placeOf(item)?.let { b.dropoff = it } } } }
-            }
-            RpButton("Choisir sur la carte", icon = Lucide.MapPin, white = false) { picking = true }
+            androidx.compose.runtime.key(setting) { AddressField("Écrivez l’adresse", start = true) { place -> if (place != null) { val key = setting; onSetting(""); onSave(key, place) } } }
         }
     }
-    if (picking) MapPickSheet({ picking = false }) { b.dropoff = it }
 }
 
-/** La carte bouge sous l'épingle : l'arrivée est au centre. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MapPickSheet(onDismiss: () -> Unit, onPick: (Place) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var map by remember { mutableStateOf<MapView?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    FullSheet(onDismiss, "Où allez-vous ?") {
-        Box(Modifier.fillMaxSize()) {
-            AndroidView({ context -> val here = NativeLocation.last; newMapView(context, here?.latitude ?: 48.5734, here?.longitude ?: 7.7521, 15.0).also { map = it } }, Modifier.fillMaxSize())
-            Icon(Lucide.MapPin, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).offset(y = (-20).dp).size(42.dp))
-            RpButton("Aller ici", Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp), busy = busy, enabled = map != null) {
-                val center = map?.mapboxMap?.cameraState?.center ?: return@RpButton
-                busy = true
-                scope.launch {
-                    var address = "Point sur la carte"
-                    try { NativeAPI.call("GET", "/geo/search?reverse=1&lat=${center.latitude()}&lng=${center.longitude()}").a("results").firstOrNull()?.let { address = it.s("address", address) } } catch (_: Exception) { }
-                    busy = false; onDismiss(); onPick(Place(address, address, center.latitude(), center.longitude()))
-                }
-            }
-        }
+private fun Logo(name: String, icon: ImageVector, modifier: Modifier, onLong: (() -> Unit)? = null, onClick: () -> Unit) = Box(modifier, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(CircleShape).background(rgb(0x242428)).combinedClickable(onLongClick = onLong, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, name, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 

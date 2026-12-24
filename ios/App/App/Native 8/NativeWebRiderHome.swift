@@ -309,7 +309,7 @@ struct WebRiderHomeView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(470, UIScreen.main.bounds.height * 0.55) : 280).ignoresSafeArea()
+            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(450, UIScreen.main.bounds.height * 0.55) : 120).ignoresSafeArea()
             Group {
                 if model.ride == nil && !model.loaded {
                     RiderPanel { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -390,10 +390,10 @@ struct WebRiderHomeView: View {
 private struct BookingPanel: View {
     @EnvironmentObject var model: RiderModel
     @ObservedObject var draft: BookingDraft
-    @State private var payOpen = false
     @ObservedObject private var flow = RiderFlow.shared
     @State private var places: JSON = [:]
-    @State private var planning = false
+    /// Voyager : champs d'adresse et logos ouverts sur la carte.
+    @State private var opened = false
     @State private var setting = ""
     @State private var locating = false
     @State private var booking = false
@@ -410,14 +410,14 @@ private struct BookingPanel: View {
         let fare: JSON? = favoriteChosen ? favorite.o("fare") : est?.o("estimates").o(draft.vehicle)
         return Group {
             if let est = est, !draft.estimating {
-                RiderPanel(inset: 12, maxHeight: max(190, min(410, UIScreen.main.bounds.height - 460))) {
+                RiderPanel(inset: 8, maxHeight: max(190, UIScreen.main.bounds.height - 360)) {
                     if !favorite.s("id").isEmpty {
-                        favoriteRow(favorite, chosen: favoriteChosen).padding(.bottom, 4)
+                        favoriteRow(favorite, chosen: favoriteChosen)
                     }
                     ForEach(vehicles.filter { est.o("estimates").has($0.0) }, id: \.0) { item in vehicleRow(item, est, favoriteChosen: favoriteChosen) }
-                    if let fare = fare { details(est.o("route"), fare).padding(.horizontal, 8).padding(.top, 8) }
+                    if let fare = fare { details(est.o("route"), fare).padding(.top, 7) }
                 } footer: {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 8) {
                         payment
                         ErrorText(message: error)
                         bookButton(label: draft.payment == "card" ? "Payer et réserver" : "Commander et payer",
@@ -425,11 +425,12 @@ private struct BookingPanel: View {
                         Button { AppPage.open("https://strasdrive.fr/terms") } label: {
                             Text("Prix TTC garanti · Conditions d’annulation applicables").font(.system(size: 11.5)).foregroundColor(slate).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
                         }.buttonStyle(TapStyle())
-                    }.padding(.horizontal, 12).padding(.bottom, 12)
+                    }.padding(.horizontal, 8).padding(.bottom, 11)
                 }
             } else {
-                VoyagerPanel(places: places, busy: draft.estimating || (locating && draft.dropoff != nil), error: error,
-                             onSearch: { setting = ""; planning = true }, onGo: go, onSet: { setting = $0; planning = true })
+                VoyagerPanel(draft: draft, places: places, opened: $opened, setting: $setting, busy: draft.estimating || (locating && draft.dropoff != nil), error: error,
+                             onGo: go, onPickup: { draft.pickup = $0; if draft.dropoff != nil { opened = false; estimate() } }, onSave: savePlace)
+                    .onChange(of: opened) { if $0 { setting = ""; if draft.pickup == nil && !locating { locate() } } }
             }
         }
         .onAppear { if draft.pickup == nil { locate() } }
@@ -444,7 +445,6 @@ private struct BookingPanel: View {
         .onSaved("/riders/me/favorite", "/private-clients/") { _ in if draft.estimate != nil && !booking { estimate() } }
         .task(id: draft.estimate?.o("favorite").s("id") ?? "") { await followFavorite(draft.estimate?.o("favorite").s("id") ?? "") }
         .onChange(of: flow.tab) { if $0 == 0 { arrive() } }
-        .fullScreenCover(isPresented: $planning) { TripPage(draft: draft, places: $places, setting: setting) { estimate() } }
         .sheet(item: $cardForm) { f in PaySheet(form: f) { id in saveCard(id) } }
         .onChange(of: draft.edits) { _ in estimate() }
     }
@@ -453,70 +453,46 @@ private struct BookingPanel: View {
     private func vehicleRow(_ item: (String, String, String), _ est: JSON, favoriteChosen: Bool) -> some View {
         let type = item.0, fare = est.o("estimates").o(type)
         let on = !favoriteChosen && draft.vehicle == type
-        return Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { draft.favoriteSelected = false; draft.vehicle = type } } label: {
-            HStack(spacing: 14) {
-                Image(systemName: ["pet": "pawprint", "xl": "person.3", "comfort": "star"][type] ?? "car").font(.system(size: 19)).foregroundColor(.white).scaleEffect(CGFloat(on ? 1.25 : 1)).frame(width: 34)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.1).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(CGFloat(on ? 1.2 : 1), anchor: .leading)
-                    Text(item.2).font(.system(size: 13)).foregroundColor(slate).lineLimit(1)
-                }
+        return Button { withAnimation(.easeOut(duration: 0.15)) { draft.favoriteSelected = false; draft.vehicle = type } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: ["pet": "pawprint", "xl": "person.3", "comfort": "star"][type] ?? "car").font(.system(size: 17)).foregroundColor(.white).frame(width: 30)
+                Text(item.1).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
                 Spacer(minLength: 6)
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(euro(fare.d("total"))).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(CGFloat(on ? 1.2 : 1), anchor: .trailing)
-                    if fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0 { Text(euro(fare.d("originalTotal"))).font(.system(size: 12)).strikethrough().foregroundColor(slate) }
-                }
+                if fare.d("discount") > 0 && fare.d("priceEndingDiscount") <= 0 { Text(euro(fare.d("originalTotal"))).font(.system(size: 12)).strikethrough().foregroundColor(slate) }
+                Text(euro(fare.d("total"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
             }
-            .padding(.horizontal, 12).frame(minHeight: on ? 76 : 58)
-            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(sd: 0x242428) : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color.white : Color.clear, lineWidth: 2).padding(1))
+            .padding(.horizontal, 12).frame(minHeight: 46)
+            .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0x1C1C1F) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color.white : Color.clear, lineWidth: 2).padding(1))
             .contentShape(Rectangle())
         }.buttonStyle(TapStyle()).accessibilityLabel("\(item.1), \(euro(fare.d("total")))\(on ? ", choisi" : "")")
     }
 
     /// Trajet et remise : tout ce qu'il faut savoir avant de payer, en petit.
     private func details(_ route: JSON, _ fare: JSON) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(spacing: 4) {
             Text("\(kmLabel(route.d("distanceMeters"))) · \(route.b("approximate") ? "~" : "")\(durationShort(route.d("durationSeconds"))) de trajet · arrivée vers \(clockIn(route.d("durationSeconds")))\(route.b("approximate") ? " (approximatif)" : "")")
             if fare.d("discount") > 0 {
                 Text("\(fare.d("priceEndingDiscount") > 0 ? "Ajustement du prix" : "Remise de \(Int((fare.d("discountRate") * 100).rounded())) %") : −\(euro(fare.d("discount")))").foregroundColor(.white)
             }
-        }.font(.system(size: 12)).foregroundColor(slate).fixedSize(horizontal: false, vertical: true)
+        }.font(.system(size: 12.5)).foregroundColor(slate).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
     }
 
-    /// Paiement sur une ligne ; un appui montre carte et espèces.
+    /// Carte ou espèces, toujours visibles.
     private var payment: some View {
-        let cash = draft.payment == "cash", wallet = draft.payment == "wallet"
         let left = draft.estimate?.d("remaining") ?? 0
-        return VStack(spacing: 8) {
-            Button { withAnimation(.easeInOut(duration: 0.2)) { payOpen.toggle() } } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: cash ? "banknote" : wallet ? "wallet.pass" : "creditcard").font(.system(size: 17)).foregroundColor(cash ? Theme.ok : wallet ? .white : Theme.cardBlue)
-                    Text(cash ? "Espèces, au chauffeur" : wallet ? "Solde" : (card ?? "Ajouter une carte")).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(slate).rotationEffect(.degrees(payOpen ? 90 : 0))
-                }
-                .padding(.horizontal, 14).frame(minHeight: 46)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color(sd: 0x141416))).contentShape(Rectangle())
-            }.buttonStyle(TapStyle())
-            if payOpen {
-                HStack(spacing: 10) {
-                    paymentOption("creditcard", "Carte bancaire", card ?? "Ajouter une carte", key: "card", detail: Theme.cardBlue)
-                    paymentOption("banknote", "Espèces", "Règlement au chauffeur", key: "cash", detail: Theme.ok)
-                }
-                // Reste d'une ancienne recharge, proposé seulement s'il couvre la course.
-                if left > 0, left >= (draft.estimate?.o("estimates").o(draft.vehicle).d("total") ?? .infinity) {
-                    paymentOption("wallet.pass", "Solde", "Il vous reste \(euro(left))", key: "wallet", detail: .white)
-                }
-            }
-        }
+        var options = [("card", card.map { "Carte ·· \($0.suffix(4))" } ?? "Carte", "creditcard"), ("cash", "Espèces", "banknote")]
+        // Reste d'une ancienne recharge, proposé seulement s'il couvre la course.
+        if left > 0, left >= (draft.estimate?.o("estimates").o(draft.vehicle).d("total") ?? .infinity) { options.append(("wallet", "Solde", "wallet.pass")) }
+        return RPSegment(options: options, value: $draft.payment)
     }
 
     private func favoriteRow(_ favorite: JSON, chosen: Bool) -> some View {
         let free = favorite.s("status") == "available" && favorite.has("fare")
         return Button { draft.favoriteSelected.toggle() } label: {
             HStack(spacing: 11) {
-                WebAvatar(name: favorite.s("name"), url: favorite.s("avatar"), size: 42)
-                VStack(alignment: .leading, spacing: 2) {
+                WebAvatar(name: favorite.s("name"), url: favorite.s("avatar"), size: 32)
+                VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 5) {
                         Text(favorite.s("name", "Votre chauffeur")).font(.system(size: 15, weight: .bold)).foregroundColor(.white).lineLimit(1)
                         Image(systemName: "heart.fill").font(.system(size: 11)).foregroundColor(.white)
@@ -526,27 +502,12 @@ private struct BookingPanel: View {
                 Spacer()
                 if favorite.has("fare") { Text(euro(favorite.o("fare").d("total"))).font(.system(size: 15, weight: .bold)).foregroundColor(.white) }
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 14).fill(chosen ? Color(sd: 0xFFFFFF, alpha: 0.10) : Color.white.opacity(0.03)))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? accentIcon : Color.white.opacity(0.06), lineWidth: 1.5))
+            .padding(.horizontal, 12).padding(.vertical, 5).frame(minHeight: 46)
+            .background(RoundedRectangle(cornerRadius: 14).fill(chosen ? Color(sd: 0x1C1C1F) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? Color.white : Color.clear, lineWidth: 2).padding(1))
+            .contentShape(Rectangle())
             .opacity(free ? 1 : 0.6)
         }.buttonStyle(TapStyle()).disabled(!free)
-    }
-
-    private func paymentOption(_ icon: String, _ title: String, _ detail: String, key: String, detail detailColor: Color) -> some View {
-        let on = draft.payment == key
-        return Button { draft.payment = key; withAnimation(.easeInOut(duration: 0.2)) { payOpen = false } } label: {
-            VStack(spacing: 4) {
-                HStack(spacing: 5) {
-                    Image(systemName: icon).font(.system(size: 16)).foregroundColor(on ? accentIcon : .white)
-                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                }
-                Text(detail).font(.system(size: 11.5)).foregroundColor(on ? detailColor : slate).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color(sd: 0xFFFFFF, alpha: 0.10) : chipBg))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? accentIcon : Color(sd: 0x2F2F33), lineWidth: on ? 1.5 : 1))
-        }.buttonStyle(TapStyle())
     }
 
     private func bookButton(label: String, amount: String?, enabled: Bool, _ action: @escaping () -> Void) -> some View {
@@ -555,13 +516,10 @@ private struct BookingPanel: View {
                 if booking { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .black)) }
                 else {
                     if draft.payment == "card" { Image(systemName: "creditcard").font(.system(size: 16)) }
-                    Text(label).font(.system(size: 16, weight: .bold))
-                    if let amount = amount {
-                        Text(amount).font(.system(size: 16, weight: .heavy)).padding(.horizontal, 10).padding(.vertical, 2).background(Capsule().fill(Color.black.opacity(0.12)))
-                    }
+                    Text(amount.map { "\(label) · \($0)" } ?? label).font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
-            .foregroundColor(.black).frame(maxWidth: .infinity, minHeight: 52)
+            .foregroundColor(.black).frame(maxWidth: .infinity, minHeight: 50)
             .background(Capsule().fill(Color.white))
             .opacity(enabled || booking ? 1 : 0.5)
         }.buttonStyle(TapStyle()).disabled(!enabled)
@@ -587,7 +545,7 @@ private struct BookingPanel: View {
 
     /// Raccourci : l'arrivée est connue, le départ est la position du client.
     private func go(_ place: Place) {
-        draft.dropoff = place; draft.favoriteSelected = false
+        opened = false; draft.dropoff = place; draft.favoriteSelected = false
         if draft.pickup != nil, !draft.followsMe || Date().timeIntervalSince(draft.hereAt) < 60 { estimate() } else { locate() }
     }
 
@@ -599,7 +557,14 @@ private struct BookingPanel: View {
             flow.again = nil
             draft.pickup = trip.pickup ?? draft.pickup; draft.dropoff = trip.dropoff
             estimate()
-        } else if flow.favorite, draft.estimate == nil { setting = ""; planning = true }
+        } else if flow.favorite, draft.estimate == nil { opened = true }
+    }
+
+    /// Maison ou Travail : enregistrée sur le compte, puis utilisée tout de suite.
+    private func savePlace(_ key: String, _ place: Place) {
+        Task {
+            do { places = try await NativeAPI.shared.call("POST", "/riders/me/places", body: ["key": key, "place": place.payload]); go(place) } catch { self.error = error.localizedDescription }
+        }
     }
 
     private func loadPlaces() async {
@@ -627,7 +592,7 @@ private struct BookingPanel: View {
         locating = true
         NativeLocation.shared.start(background: false)
         Task {
-            guard let here = await NativeLocation.shared.here() else { locating = false; if draft.dropoff != nil { setting = ""; planning = true }; return }
+            guard let here = await NativeLocation.shared.here() else { locating = false; if draft.dropoff != nil { error = "Position introuvable. Écrivez votre adresse de départ."; opened = true }; return }
             await startFrom(here)
             locating = false
         }
@@ -706,167 +671,77 @@ private struct BookingPanel: View {
 
 // MARK: - Voyager : destination, raccourcis et page « Votre trajet »
 
-/// Voyager au repos : grand bouton blanc, quatre raccourcis et dernier trajet.
+/// Voyager : un seul bouton. Au toucher, le clavier, le départ, l'arrivée et quatre logos apparaissent sur la carte.
 private struct VoyagerPanel: View {
+    @ObservedObject var draft: BookingDraft
     let places: JSON
+    @Binding var opened: Bool
+    /// Adresse à enregistrer : « home », « work » ou vide.
+    @Binding var setting: String
     let busy: Bool
     let error: String
-    let onSearch: () -> Void
     let onGo: (Place) -> Void
-    let onSet: (String) -> Void
+    let onPickup: (Place) -> Void
+    let onSave: (String, Place) -> Void
+    @State private var problem = ""
     static let station = Place(name: "Gare de Strasbourg", address: "Gare de Strasbourg", lat: 48.5851, lng: 7.7346)
     static let airport = Place(name: "Aéroport de Strasbourg · SXB", address: "Aéroport de Strasbourg · SXB", lat: 48.5385, lng: 7.6282)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button(action: onSearch) {
-                HStack(spacing: 11) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .bold))
-                    Text("Où allez-vous ?").font(.system(size: 17, weight: .bold))
-                }.foregroundColor(.black).frame(maxWidth: .infinity, minHeight: 58).background(Capsule().fill(Color.white))
-            }.buttonStyle(TapStyle())
-            HStack(spacing: 8) {
-                saved("home", "Maison", "house")
-                saved("work", "Travail", "briefcase")
-                spot("Gare", "Centrale", "tram.fill") { onGo(Self.station) }
-                spot("Aéroport", "Entzheim", "airplane") { onGo(Self.airport) }
-            }
+        VStack(spacing: 10) {
+            ErrorText(message: problem.isEmpty ? error : problem)
             if busy {
-                HStack(spacing: 10) { ProgressView().tint(.white); Text("Calcul de votre trajet…").font(.system(size: 14)).foregroundColor(slate) }.frame(minHeight: 46)
-            } else if let last = RiderFlow.place(places.o("last")) {
-                Button { onGo(last) } label: {
-                    HStack(spacing: 12) {
-                        RPIcon(icon: "clock.arrow.circlepath")
-                        RPText(title: shortAddress(last.address), detail: "Dernier trajet")
-                        if places.o("last").d("total") > 0 { Text(euro(places.o("last").d("total"))).font(.system(size: 13)).foregroundColor(slate) }
-                    }.contentShape(Rectangle())
+                HStack(spacing: 10) { ProgressView().tint(.white); Text("Calcul de votre trajet…").font(.system(size: 15, weight: .semibold)).foregroundColor(.white) }
+                    .frame(maxWidth: .infinity, minHeight: 50).background(Capsule().fill(panelBg)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            } else if opened { open } else {
+                Button { problem = ""; opened = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .bold))
+                        Text("Où allez-vous ?").font(.system(size: 16, weight: .bold))
+                    }.foregroundColor(.black).frame(maxWidth: .infinity, minHeight: 50).background(Capsule().fill(Color.white))
                 }.buttonStyle(TapStyle())
             }
-            ErrorText(message: error)
         }
-        .padding(16).background(panelBg).clipShape(RoundedRectangle(cornerRadius: 24))
+    }
+
+    private var open: some View {
+        VStack(spacing: 10) {
+            if setting.isEmpty {
+                RPRoute(pickup: Binding(get: { draft.pickup }, set: { if let place = $0 { onPickup(place) } else { draft.pickup = nil } }),
+                        dropoff: Binding(get: { draft.dropoff }, set: { if let place = $0 { onGo(place) } else { draft.dropoff = nil } }),
+                        start: "dropoff", plain: true, close: { problem = ""; opened = false }, below: AnyView(logos)) { problem = $0 }
+            } else {
+                HStack(spacing: 12) {
+                    RPIcon(icon: setting == "home" ? "house" : "briefcase")
+                    RPText(title: setting == "home" ? "Adresse de la maison" : "Adresse du travail")
+                    RPSmall(title: "Annuler") { setting = "" }
+                }.padding(.horizontal, 4)
+                AddressField(hint: "Écrivez l’adresse", auto: true) { if let place = $0 { let key = setting; setting = ""; onSave(key, place) } }.id(setting)
+            }
+        }
+        .padding(10).background(panelBg).clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 
+    private var logos: some View {
+        HStack(spacing: 0) {
+            saved("home", "Maison", "house")
+            saved("work", "Travail", "briefcase")
+            logo("Gare", "tram.fill") { onGo(Self.station) }
+            logo("Aéroport", "airplane") { onGo(Self.airport) }
+        }
+    }
+    /// Appui long : changer l'adresse enregistrée.
     private func saved(_ key: String, _ name: String, _ icon: String) -> some View {
         let place = RiderFlow.place(places.o(key))
-        return spot(name, place.map { shortAddress($0.address) } ?? "Ajouter", icon) { if let place = place { onGo(place) } else { onSet(key) } }
+        return logo(name, icon) { if let place = place { onGo(place) } else { setting = key } }
+            .contextMenu { Button { setting = key } label: { Label(place == nil ? "Ajouter l’adresse" : "Changer l’adresse", systemImage: "pencil") } }
     }
-
-    private func spot(_ name: String, _ detail: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+    private func logo(_ name: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white).frame(height: 21).padding(.bottom, 6)
-                Text(name).font(.system(size: 14, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.75)
-                Text(detail).font(.system(size: 12)).foregroundColor(slate).lineLimit(1)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-        }.buttonStyle(TapStyle()).disabled(busy)
-    }
-}
-
-/// Page pleine : départ, arrivée, adresses enregistrées, récentes, ou un point sur la carte.
-private struct TripPage: View {
-    @ObservedObject var draft: BookingDraft
-    @Binding var places: JSON
-    let setting: String
-    let onReady: () -> Void
-    @Environment(\.presentationMode) private var presentation
-    /// Adresse en cours d'enregistrement : « home » ou « work ».
-    @State private var saving: String?
-    @State private var picking = false
-    @State private var error = ""
-    @State private var opened = false
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    RPRound(icon: "arrow.left", label: "Retour") { presentation.wrappedValue.dismiss() }
-                    Text("Votre trajet").font(.system(size: 24, weight: .bold)).foregroundColor(.white)
-                    Spacer()
-                    Button { later() } label: {
-                        Label("Plus tard", systemImage: "clock").font(.system(size: 14, weight: .bold)).foregroundColor(.white).padding(.horizontal, 14).frame(minHeight: 42)
-                            .background(Capsule().fill(Theme.raised)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-                    }.buttonStyle(TapStyle())
-                }.padding(.horizontal, 16).padding(.vertical, 10)
-                ScrollView { list.padding(.horizontal, 16).padding(.bottom, 24) }
-            }
-        }
-        .preferredColorScheme(.dark)
-        .onChange(of: "\(draft.pickup?.id ?? "")|\(draft.dropoff?.id ?? "")") { _ in finish() }
-        .onAppear { if !opened { opened = true; if !setting.isEmpty { saving = setting } } }
-        .task { if draft.pickup == nil, let here = await riderHere(), draft.pickup == nil { draft.here = here; draft.hereAt = Date(); draft.pickup = here } }
-        .sheet(isPresented: $picking) { MapPickSheet { place in draft.dropoff = place } }
-    }
-
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let key = saving {
-                HStack(spacing: 12) {
-                    RPIcon(icon: key == "home" ? "house" : "briefcase")
-                    RPText(title: key == "home" ? "Adresse de la maison" : "Adresse du travail")
-                    RPSmall(title: "Annuler") { saving = nil }
-                }
-                AddressField(hint: "Écrivez l’adresse", auto: true) { if let place = $0 { saving = nil; save(key, place) } }.id(key)
-                ErrorText(message: error)
-            } else { trip }
-        }
-    }
-
-    @ViewBuilder private var trip: some View {
-            RPRoute(pickup: $draft.pickup, dropoff: $draft.dropoff, start: draft.dropoff == nil ? "dropoff" : nil) { error = $0 }
-            ErrorText(message: error)
-            RPBox {
-                savedRow("home", "Maison", "house")
-                RPLine()
-                savedRow("work", "Travail", "briefcase")
-            }
-            if !places.a("recent").isEmpty {
-                RPTitle(text: "Récents")
-                RPBox {
-                    ForEach(Array(places.a("recent").enumerated()), id: \.offset) { i, item in
-                        if i > 0 { RPLine() }
-                        RPLink(icon: "clock.arrow.circlepath", title: shortAddress(item.s("address")), detail: item.s("address").split(separator: ",").dropFirst().joined(separator: ",").trimmingCharacters(in: .whitespaces)) { draft.dropoff = RiderFlow.place(item) }
-                    }
-                }
-            }
-            RPButton(title: "Choisir sur la carte", icon: "mappin.and.ellipse", white: false) { picking = true }
-    }
-
-    private func savedRow(_ key: String, _ name: String, _ icon: String) -> some View {
-        let place = RiderFlow.place(places.o(key))
-        return HStack(spacing: 8) {
-            Button { if let place = place { draft.dropoff = place } else { saving = key } } label: {
-                HStack(spacing: 12) { RPIcon(icon: icon); RPText(title: name, detail: place?.address ?? "") }.contentShape(Rectangle())
-            }.buttonStyle(TapStyle())
-            RPSmall(title: place == nil ? "Ajouter" : "Changer") { saving = key }
-        }.padding(.vertical, 9)
-    }
-
-    private func save(_ key: String, _ place: Place) {
-        error = ""
-        Task {
-            do {
-                places = try await NativeAPI.shared.call("POST", "/riders/me/places", body: ["key": key, "place": place.payload])
-                draft.dropoff = place
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    private func finish() {
-        guard draft.pickup != nil, draft.dropoff != nil else { return }
-        presentation.wrappedValue.dismiss()
-        onReady()
-    }
-
-    private func later() {
-        let trip = RiderFlow.Trip(pickup: draft.pickup, dropoff: draft.dropoff)
-        presentation.wrappedValue.dismiss()
-        RiderFlow.shared.book(trip)
+            Image(systemName: icon).font(.system(size: 18)).foregroundColor(.white).frame(width: 48, height: 48).background(Circle().fill(Color(sd: 0x242428)))
+                .frame(maxWidth: .infinity).contentShape(Rectangle())
+        }.buttonStyle(TapStyle()).accessibilityLabel(name)
     }
 }
 

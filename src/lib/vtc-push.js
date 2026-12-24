@@ -6,9 +6,6 @@ import { individualOffer } from "./dispatch-windows";
 /** Android channel shown as a heads-up banner with sound; created by the app on first launch. */
 export const OFFER_CHANNEL_ID = "ride_offers";
 export const DESTINATION_OFFER_CHANNEL_ID = "destination_offers_gold";
-/** Very profitable ride offered to a priority driver: its own sound and colour. */
-export const BEST_OFFER_CHANNEL_ID = "best_offers";
-export const BEST_OFFER_COLOR = "#22C55E";
 export const OFFER_PATH = "/driver/dashboard";
 export const APPLE_BUNDLE_ID = "fr.strasdrive.ios";
 export const isApnsHexToken = (token) => /^[0-9a-f]{64,200}$/i.test(String(token || "").trim());
@@ -49,9 +46,7 @@ function formatMin(seconds) {
 export function buildOfferMessage(ride, now = Date.now()) {
   const amount = Number(ride?.fare?.driverEarnings);
   const destination = ride?.dispatch_phase === "destination";
-  // best_offer: set by the sender for a priority driver when the ride is very profitable for him.
-  const best = ride?.best_offer === true && !destination;
-  const label = best ? "★ Course très rentable" : ride?.chained ? "Prochaine course" : destination ? "Course Destination" : "Nouvelle course";
+  const label = ride?.chained ? "Prochaine course" : destination ? "Course Destination" : "Nouvelle course";
   const title = Number.isFinite(amount) ? `${label} — ${formatEuro(amount)}` : label;
 
   // 2. Départ : adresse + distance / temps d'approche du chauffeur
@@ -114,7 +109,7 @@ export function buildOfferMessage(ride, now = Date.now()) {
             title,
             body,
           },
-          sound: destination ? "destination_gold.wav" : best ? "best_offer.wav" : "default",
+          sound: destination ? "destination_gold.wav" : "default",
           "interruption-level": "time-sensitive",
           category: "RIDE_OFFER",
         },
@@ -125,14 +120,14 @@ export function buildOfferMessage(ride, now = Date.now()) {
       ttl: `${ttl}s`,
       collapse_key: "ride_offer",
       notification: {
-        channel_id: destination ? DESTINATION_OFFER_CHANNEL_ID : best ? BEST_OFFER_CHANNEL_ID : OFFER_CHANNEL_ID,
+        channel_id: destination ? DESTINATION_OFFER_CHANNEL_ID : OFFER_CHANNEL_ID,
         icon: "ic_stat_strasdrive",
         tag: `ride_${ride?.id || "offer"}`,
-        ...(destination ? { sound: "destination_gold" } : best ? { sound: "best_offer" } : { default_sound: true }),
+        ...(destination ? { sound: "destination_gold" } : { default_sound: true }),
         default_vibrate_timings: true,
         notification_priority: "PRIORITY_MAX",
         visibility: "PUBLIC",
-        color: best ? BEST_OFFER_COLOR : "#C9A227",
+        color: "#C9A227",
       },
     },
   };
@@ -153,7 +148,6 @@ export function appDisplayedOffer(message) {
       body: String(notification?.body || ""),
       ttl: String(parseInt(android?.ttl, 10) || 20),
       destination: android?.notification?.channel_id === DESTINATION_OFFER_CHANNEL_ID ? "1" : "0",
-      best: android?.notification?.channel_id === BEST_OFFER_CHANNEL_ID ? "1" : "0",
     },
     android: { priority: "high", ttl: android?.ttl, collapse_key: android?.collapse_key },
   };

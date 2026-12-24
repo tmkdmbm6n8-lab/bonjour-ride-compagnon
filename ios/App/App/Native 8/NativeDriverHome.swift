@@ -650,6 +650,14 @@ struct DriverIdleView: View {
     }
     /// Message centré sous la carte du haut : il s'efface seul après 4 s, ou d'un appui.
     @ViewBuilder private var notice: some View {
+        if let reason = model.gone {
+            Button { model.gone = nil } label: { GoneNotice(reason: reason) }.buttonStyle(TapStyle())
+                .padding(.horizontal, 14).padding(.top, 10).transition(.opacity)
+                .task(id: reason) {
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    if !Task.isCancelled, model.gone == reason { model.gone = nil }
+                }
+        }
         if !model.error.isEmpty {
             Button { model.error = "" } label: {
                 Text(model.error).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)

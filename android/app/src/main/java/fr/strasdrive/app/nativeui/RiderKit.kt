@@ -197,7 +197,7 @@ fun RpLabel(text: String) = Text(text, style = txt(13.5f, color = Theme.muted), 
 
 /** Départ et arrivée l'un sous l'autre ; on écrit directement dans chaque ligne. [start] : ligne où le clavier s'ouvre dès l'affichage. */
 @Composable
-fun RpRoute(pickup: Place?, dropoff: Place?, onPickup: (Place?) -> Unit, onDropoff: (Place?) -> Unit, modifier: Modifier = Modifier, start: String? = null, onError: (String) -> Unit) = Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+fun RpRoute(pickup: Place?, dropoff: Place?, onPickup: (Place?) -> Unit, onDropoff: (Place?) -> Unit, modifier: Modifier = Modifier, start: String? = null, plain: Boolean = false, onClose: (() -> Unit)? = null, below: (@Composable () -> Unit)? = null, onError: (String) -> Unit) = Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
     val scope = rememberCoroutineScope()
     val finder = rememberAddressFinder()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -207,7 +207,7 @@ fun RpRoute(pickup: Place?, dropoff: Place?, onPickup: (Place?) -> Unit, onDropo
         finder.active = null; finder.clear(); focus.clearFocus()
         if (key == "pickup") onPickup(place) else onDropoff(place)
     }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, frameLine, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
+    Row(Modifier.fillMaxWidth().then(if (plain) Modifier else Modifier.clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, frameLine, RoundedCornerShape(18.dp))).padding(start = 14.dp, end = if (onClose == null) 14.dp else 4.dp, top = if (plain) 0.dp else 4.dp, bottom = if (plain) 0.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White))
@@ -225,8 +225,9 @@ fun RpRoute(pickup: Place?, dropoff: Place?, onPickup: (Place?) -> Unit, onDropo
             RpLine()
             AddressInput("dropoff", "Où allez-vous ?", dropoff, finder, Modifier.fillMaxWidth(), start == "dropoff", { onDropoff(null) }, pick)
         }
+        if (onClose != null) CloseCircle { focus.clearFocus(); onClose() }
     }
-    AddressHits(finder, onPick = pick)
+    if (finder.active != null && finder.query.isNotEmpty()) AddressHits(finder, onPick = pick) else below?.invoke()
 }
 
 fun pickDay(start: LocalDate, onPick: (LocalDate) -> Unit) {

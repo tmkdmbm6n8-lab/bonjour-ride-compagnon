@@ -1,4 +1,4 @@
-import { distanceToPickupKm, approachSecondsFor, profitability } from "./vtc-dispatch";
+import { distanceToPickupKm, approachSecondsFor } from "./vtc-dispatch";
 import { fareForDriver } from "./driver-ride-fare.server";
 import { waiveGoldCommission } from "./driver-gold-fare";
 import { favoriteDriverId } from "./private-clients.server";
@@ -8,7 +8,6 @@ import { buildOfferMessage, appDisplayedOffer, isStaleTokenError, isApnsHexToken
 import {
   buildLiveActivityEnd,
   buildLiveActivityStart,
-  liveActivityOfferDriverIds,
   pushDeviceId,
   shouldCloseLiveActivityOffer,
 } from "./live-activity-offers";
@@ -183,42 +182,27 @@ async function sendOne(token, message, headers) {
   }
 }
 
-/** Remote start for dispatch-authorized drivers; only matched devices replace the classic alert. */
-export async function startRideOfferLiveActivities(admin, ride, userIds) {
-  const ids = liveActivityOfferDriverIds(ride, userIds);
-  if (!ids.length) return { sent: 0, devices: [] };
-  const start = buildLiveActivityStart(ride);
-  if (!start) return { sent: 0, devices: [] };
-
-  const { data: devices, error } = await admin
-    .from("live_activity_start_tokens")
-    .select("token,user_id,device_id")
-    .in("user_id", ids);
-  if (error) throw error;
-
-  const results = await Promise.all(
-    (devices ?? [])
-      .filter(({ device_id }) => /^[0-9a-f]{64}$/.test(device_id || ""))
-      .map(async ({ token, user_id, device_id }) => ({
-        token,
-        user_id,
-        device_id,
-        ...(await sendApple(token, start.payload, {
-          liveActivity: true,
-          expiration: start.expiresAt,
-          collapseId: start.collapseId,
-        })),
-      })),
-  );
-  const expiredTokens = results.filter((result) => result.stale).map(({ token }) => token);
-  if (expiredTokens.length) {
-    await admin.from("live_activity_start_tokens").delete().in("token", expiredTokens);
+/** iPhone qui savent afficher la carte. Une erreur ici ne doit jamais empêcher la notification classique. */
+async function islandTokens(admin, ids) {
+  try {
+    const { data } = await admin.from("live_activity_start_tokens").select("token,user_id,device_id").in("user_id", ids)
+      // Les jetons des anciennes versions de l’app ne savent pas afficher cette carte.
+      .gte("updated_at", "2026-12-24T09:00:00Z");
+    return data || [];
+  } catch (error) {
+    console.error("Cartes iPhone", error?.message || error);
+    return [];
   }
-  const successful = results.filter((result) => result.ok);
-  return {
-    sent: successful.length,
-    devices: successful.map(({ user_id, device_id }) => ({ userId: user_id, deviceId: device_id })),
-  };
+}
+
+/** Affiche la carte de la course sur un iPhone. Vrai seulement si Apple l’a acceptée. */
+async function startOfferIsland(admin, ride, island, offer) {
+  const start = buildLiveActivityStart(ride, offer.notification);
+  if (!start) return false;
+  if (offer.apns?.payload?.aps?.sound) start.payload.aps.alert.sound = offer.apns.payload.aps.sound;
+  const result = await sendApple(island.token, start.payload, { liveActivity: true, expiration: start.expiresAt, collapseId: start.collapseId });
+  if (result.stale) await admin.from("live_activity_start_tokens").delete().eq("token", island.token);
+  return result.ok;
 }
 
 async function endLiveActivityRows(admin, activities) {
@@ -263,6 +247,21 @@ export async function endDeviceLiveActivities(admin, userId, deviceId) {
   await endLiveActivityRows(admin, activities);
 }
 
+/** Ce téléphone a vraiment affiché une carte : la notification classique ne sera plus envoyée en double. */
+async function rememberIslandDevice(admin, userId, deviceId) {
+  if (!deviceId) return;
+  const row = (await admin.from("drivers").select("stats").eq("user_id", userId).maybeSingle()).data;
+  const known = Array.isArray(row?.stats?.islandDevices) ? row.stats.islandDevices : [];
+  if (row && !known.includes(deviceId)) await admin.from("drivers").update({ stats: { ...row.stats, islandDevices: [deviceId, ...known].slice(0, 5) } }).eq("user_id", userId);
+}
+
+/** Activités en direct coupées dans les réglages : ce téléphone reçoit de nouveau la notification classique. */
+export async function forgetIslandDevice(admin, userId, deviceId) {
+  const row = (await admin.from("drivers").select("stats").eq("user_id", userId).maybeSingle()).data;
+  const known = Array.isArray(row?.stats?.islandDevices) ? row.stats.islandDevices : [];
+  if (known.includes(deviceId)) await admin.from("drivers").update({ stats: { ...row.stats, islandDevices: known.filter((id) => id !== deviceId) } }).eq("user_id", userId);
+}
+
 /** Shared by the authenticated WebView fallback and the native background endpoint. */
 export async function registerLiveActivityUpdateToken(admin, { userId, deviceId, rideId, activityId, token }) {
   const { error } = await admin
@@ -279,10 +278,11 @@ export async function registerLiveActivityUpdateToken(admin, { userId, deviceId,
       { onConflict: "user_id,activity_id" },
     );
   if (error) throw error;
+  await rememberIslandDevice(admin, userId, deviceId).catch((e) => console.error("Téléphone avec carte", e?.message || e));
 
   const { data: offer, error: offerError } = await admin
     .from("rides")
-    .select("status,offer_expires_at,declined")
+    .select("status,offer_expires_at,declined,is_test,dispatch_phase,dispatch_windows")
     .eq("id", rideId)
     .maybeSingle();
   if (offerError) throw offerError;
@@ -305,13 +305,14 @@ export async function pushRideOffer(admin, ride, userIds) {
       connKey = process.env.FIREBASE_MESSAGING_API_KEY;
 
     // Récupérer les jetons, la position des chauffeurs et le profil passager
-    const [{ data: rows, error }, { data: drivers }, riderProfile, riderHistory, chainedOffers] = await Promise.all([
+    const [{ data: rows, error }, { data: drivers }, riderProfile, riderHistory, chainedOffers, islands] = await Promise.all([
       admin.from("push_tokens").select("token,user_id").in("user_id", ids),
-      admin.from("drivers").select("user_id,location,is_priority,actionTokens:stats->offerActionTokens").in("user_id", ids),
+      admin.from("drivers").select("user_id,location,is_priority,actionTokens:stats->offerActionTokens,islandDevices:stats->islandDevices").in("user_id", ids),
       ride.rider_id ? admin.from("profiles").select("name").eq("id", ride.rider_id).maybeSingle() : Promise.resolve({ data: null }),
       ride.rider_id ? admin.from("rides").select("rating").eq("rider_id", ride.rider_id).eq("status", "completed").eq("is_test", false).order("completed_at", { ascending: false }).limit(200) : Promise.resolve({ data: [] }),
       admin.from("chained_ride_offers").select("driver_id,remaining_seconds,approach_seconds,eta_seconds,offered_at,released_at")
         .eq("ride_id", ride.id).in("driver_id", ids),
+      islandTokens(admin, ids),
     ]);
 
     if (error || !rows?.length) return;
@@ -374,9 +375,6 @@ export async function pushRideOffer(admin, ride, userIds) {
         rider_rating: riderRating,
         approach_km: chained ? null : approachKm,
         approach_min: chained ? null : approachMin,
-        // Priority drivers see profitability; a very profitable ride gets its own sound and colour.
-        best_offer: Boolean(d?.is_priority) && profitability(Number(driverFare?.driverEarnings) || 0,
-          (chained ? chained.approach_seconds : (approachMin || 0) * 60), Number(ride.route?.durationSeconds) || 0).level === "very_profitable",
         chained: chained ? {
           remainingSeconds: chained.remaining_seconds,
           approachAfterDropoffSeconds: chained.approach_seconds,
@@ -385,6 +383,12 @@ export async function pushRideOffer(admin, ride, userIds) {
       };
 
       const offer = buildOfferMessage(driverRide);
+      // iPhone (iOS 17.2 et plus) : carte avec Refuser / Accepter et chrono, dans la Dynamic Island et sur l’écran verrouillé.
+      const device = isApnsHexToken(row.token) ? await pushDeviceId(row.token) : null;
+      const island = device && islands.find((item) => item.user_id === row.user_id && item.device_id === device);
+      if (island && await startOfferIsland(admin, driverRide, island, offer)
+        // La notification classique ne s’efface que si ce téléphone a déjà prouvé qu’il affiche la carte.
+        && Array.isArray(d?.islandDevices) && d.islandDevices.includes(device)) return { ok: true, token: row.token };
       // Phones whose app shows the offer itself get it with the « Accepter » button.
       const message = Array.isArray(d?.actionTokens) && d.actionTokens.includes(row.token) ? appDisplayedOffer(offer) : offer;
       return { ...await sendOne(row.token, message, headers), token: row.token };

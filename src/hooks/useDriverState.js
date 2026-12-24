@@ -37,7 +37,6 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
   const [ride, setRide] = useState(null); // active serialized ride
   const [nextRide, setNextRide] = useState(null); // queued reservation, never a second active ride
   const [position, setPosition] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [loadingRide, setLoadingRide] = useState(true);
 
@@ -321,67 +320,41 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
       );
     });
 
-  const goOnline = useCallback(async () => {
+  // The screen changes at once; position and server follow unseen. A failure puts it back and is reported.
+  const setStatus = useCallback(async (on) => {
     if (availabilityAction.current) return;
     availabilityAction.current = true;
     ++availabilityRevision.current;
-    setBusy(true);
+    setOnline(on);
     try {
-      const location = await getFix();
-      const securitySignals = await nativeSecuritySignals();
+      playSound(on ? "driver-online" : "driver-offline");
+    } catch {
+      /* audio must not affect availability */
+    }
+    try {
+      const location = on ? await getFix() : undefined;
       const res = await fetch("/api/drivers/me/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ online: true, location, securitySignals }),
+        body: JSON.stringify(on ? { online: true, location, securitySignals: await nativeSecuritySignals() } : { online: false }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        const err = new Error(data.error || "Impossible de passer en ligne");
-        err.code = data.code;
-        throw err;
-      }
-      setPosition(location);
-      setOnline(true);
-      try {
-        playSound("driver-online");
-      } catch {
-        /* audio must not affect availability */
-      }
-      // Announce immediately so the H3 index has a fresh ping
-      socketRef.current?.emit("driver:location", { ...location });
+      if (!res.ok) throw Object.assign(new Error(data.error || (on ? "Impossible de passer en ligne" : "Impossible de passer hors ligne")), { code: data.code });
+      if (on) {
+        setPosition(location);
+        // Announce immediately so the H3 index has a fresh ping
+        socketRef.current?.emit("driver:location", { ...location });
+      } else socketRef.current?.emit("driver:offline");
+    } catch (error) {
+      setOnline(!on);
+      throw error;
     } finally {
       availabilityAction.current = false;
       ++availabilityRevision.current;
-      setBusy(false);
     }
   }, []);
-
-  const goOffline = useCallback(async () => {
-    if (availabilityAction.current) return;
-    availabilityAction.current = true;
-    ++availabilityRevision.current;
-    setBusy(true);
-    try {
-      const res = await fetch("/api/drivers/me/status", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ online: false }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Impossible de passer hors ligne");
-      socketRef.current?.emit("driver:offline");
-      setOnline(false);
-      try {
-        playSound("driver-offline");
-      } catch {
-        /* audio must not affect availability */
-      }
-    } finally {
-      availabilityAction.current = false;
-      ++availabilityRevision.current;
-      setBusy(false);
-    }
-  }, []);
+  const goOnline = useCallback(() => setStatus(true), [setStatus]);
+  const goOffline = useCallback(() => setStatus(false), [setStatus]);
 
   const [pendingSync, setPendingSync] = useState(0);
   const [networkDown, setNetworkDown] = useState(false);
@@ -542,7 +515,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     offer,
     ride,
     nextRide,
-    busy,
+    busy: false,
     isConnected,
     networkDown,
     pendingSync,

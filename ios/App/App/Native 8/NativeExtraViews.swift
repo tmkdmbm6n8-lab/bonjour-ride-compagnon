@@ -1,4 +1,6 @@
 import SwiftUI
+import ActivityKit
+import CryptoKit
 import Network
 import UserNotifications
 import StoreKit
@@ -1071,9 +1073,11 @@ enum NativePush {
                 guard let token = note.object as? String else { return }
                 lastToken = token
                 send(token)
+                if #available(iOS 16.2, *) { OfferIsland.shared.register() }
             }
         }
         if let token = lastToken { send(token) }
+        if #available(iOS 16.2, *) { OfferIsland.shared.register() }
     }
 
     private static func send(_ token: String) {
@@ -1105,22 +1109,123 @@ enum NativePush {
     }
 }
 
-// MARK: - Bouton « Accepter » sur la notification d'offre (catégorie RIDE_OFFER envoyée par le serveur)
+// MARK: - Course dans la Dynamic Island et sur l'écran verrouillé
+
+extension Notification.Name { static let strasDriveOfferAccept = Notification.Name("strasDriveOfferAccept") }
+
+/// « Accepter » touché hors de l'app : l'app s'ouvre et l'accueil chauffeur envoie la réponse.
+enum OfferLink {
+    private static var pending: (id: String, at: Date)?
+    static func accept(_ id: String) {
+        guard !id.isEmpty else { return }
+        pending = (id, Date())
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .strasDriveOfferAccept, object: nil) }
+    }
+    static func take() -> String? {
+        defer { pending = nil }
+        // Une offre dure quinze secondes : une demande plus ancienne ne compte plus.
+        guard let p = pending, Date().timeIntervalSince(p.at) < 30 else { return nil }
+        return p.id
+    }
+    @discardableResult static func open(_ url: URL) -> Bool {
+        guard url.scheme == "strasdrive", url.host == "offer" else { return false }
+        if url.path == "/accept", let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "ride" })?.value { accept(id) }
+        return true
+    }
+}
+
+/// Ferme la carte d'une course (réponse donnée, course partie).
+func closeOfferIsland(_ rideId: String) {
+    guard #available(iOS 16.2, *) else { return }
+    Task { for activity in Activity<GenericAttributes>.activities where activity.attributes.id == rideId { await activity.end(nil, dismissalPolicy: .immediate) } }
+}
+
+/// Le serveur ouvre la carte de la course à distance (iOS 17.2 et plus) ; ici, le téléphone se fait connaître et la ferme à temps.
+@available(iOS 16.2, *)
+@MainActor
+final class OfferIsland {
+    static let shared = OfferIsland()
+    private static let deviceKey = "strasdrive.island.device"
+    private var started = false
+    private var startToken: String?
+    private var watched: Set<String> = []
+
+    func start() {
+        guard !started else { return }
+        started = true
+        OfferAnswer.refuse = { id in _ = try? await NativeAPI.shared.call("POST", "/rides/\(id)/decline", body: [:]) }
+        for activity in Activity<GenericAttributes>.activities { watch(activity) }
+        Task { for await activity in Activity<GenericAttributes>.activityUpdates { watch(activity) } }
+        Task { for await _ in ActivityAuthorizationInfo().activityEnablementUpdates { register() } }
+        if #available(iOS 17.2, *) {
+            Task {
+                for await data in Activity<GenericAttributes>.pushToStartTokenUpdates {
+                    startToken = Self.hex(data)
+                    register()
+                }
+            }
+        }
+    }
+
+    /// Relie ce téléphone au compte. Activités en direct coupées dans les réglages : la notification classique reprend.
+    func register() {
+        guard let start = startToken, let push = NativePush.lastToken, NativeAPI.shared.hasSession else { return }
+        let device = SHA256.hash(data: Data(push.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(device, forKey: Self.deviceKey)
+        let on = ActivityAuthorizationInfo().areActivitiesEnabled
+        Task { _ = try? await NativeAPI.shared.call(on ? "POST" : "DELETE", "/notifications/live-activity-token", body: ["token": start, "deviceId": device]) }
+    }
+
+    private func watch(_ activity: Activity<GenericAttributes>) {
+        guard activity.attributes.staticValues["type"] == "driver_offer", watched.insert(activity.id).inserted else { return }
+        let rideId = activity.attributes.id, activityId = activity.id
+        // Jeton de cette carte : le serveur la ferme dès qu'un autre chauffeur accepte ou que le client annule.
+        Task {
+            for await data in activity.pushTokenUpdates { await Self.send(Self.hex(data), rideId: rideId, activityId: activityId) }
+        }
+        // Fin du chrono : la carte disparaît, même sans réseau.
+        let end = Double(activity.content.state.values["expiresAt"] ?? "") ?? 0
+        Task {
+            let left = end - Date().timeIntervalSince1970
+            if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000)) }
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    private static func send(_ token: String, rideId: String, activityId: String) async {
+        guard let device = UserDefaults.standard.string(forKey: deviceKey),
+              let url = URL(string: NativeAPI.base + "/live-activity-token?device=\(device)") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["id": rideId, "activityId": activityId, "token": token])
+        guard let answer = try? await URLSession.shared.data(for: request) else { return }
+        // La course est déjà partie pendant l'affichage.
+        if ((try? JSONSerialization.jsonObject(with: answer.0)) as? JSON)?.b("closing") == true { closeOfferIsland(rideId) }
+    }
+
+    private static func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
+}
+
+// MARK: - Boutons sur la notification d'offre (catégorie RIDE_OFFER envoyée par le serveur)
 
 final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
     static let shared = OfferActionHandler()
     static let acceptAction = "ACCEPT_OFFER"
+    static let refuseAction = "REFUSE_OFFER"
     /// Délégué précédent (Capacitor) : tout ce qui n'est pas le bouton « Accepter » lui est transmis.
     private weak var next: UNUserNotificationCenterDelegate?
 
     /// Enregistre le bouton et s'intercale devant le délégué existant. Rappelée à chaque démarrage : sans effet si déjà en place.
     static func install() {
         let center = UNUserNotificationCenter.current()
-        // Sans ouvrir l'appli ni déverrouiller : l'acceptation part depuis l'écran verrouillé.
-        let accept = UNNotificationAction(identifier: acceptAction, title: "Accepter", options: [])
+        // Accepter ouvre l'app, qui vérifie la course et lance la navigation ; Refuser répond sans l'ouvrir.
+        let accept = UNNotificationAction(identifier: acceptAction, title: "Accepter", options: [.foreground])
+        let refuse = UNNotificationAction(identifier: refuseAction, title: "Refuser", options: [.destructive])
         center.getNotificationCategories { existing in
             let others = existing.filter { $0.identifier != "RIDE_OFFER" }
-            center.setNotificationCategories(others.union([UNNotificationCategory(identifier: "RIDE_OFFER", actions: [accept], intentIdentifiers: [], options: [])]))
+            center.setNotificationCategories(others.union([UNNotificationCategory(identifier: "RIDE_OFFER", actions: [accept, refuse], intentIdentifiers: [], options: [])]))
         }
         let swap = {
             if center.delegate === shared { return }
@@ -1144,7 +1249,9 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        guard response.actionIdentifier == Self.acceptAction else {
+        let offerId = response.notification.request.content.userInfo["rideId"] as? String ?? ""
+        if response.actionIdentifier == Self.acceptAction { OfferLink.accept(offerId); completionHandler(); return }
+        guard response.actionIdentifier == Self.refuseAction else {
             let info = response.notification.request.content.userInfo
             if info["type"] as? String == "ride_stop_check" { Task { @MainActor in StopCheck.reopen() }; completionHandler(); return }
             if info["type"] as? String == "ride_end_check", response.actionIdentifier == UNNotificationDefaultActionIdentifier {
@@ -1157,22 +1264,12 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
             } else { completionHandler() }
             return
         }
-        let rideId = response.notification.request.content.userInfo["rideId"] as? String ?? ""
-        guard !rideId.isEmpty else { completionHandler(); return }
+        guard !offerId.isEmpty else { completionHandler(); return }
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
         Task {
-            let title: String, body: String
-            do {
-                _ = try await NativeAPI.shared.call("POST", "/rides/\(rideId)/accept", body: [:])
-                title = "Course acceptée"; body = "Ouvrez StrasDrive pour partir vers le client."
-            } catch {
-                title = "Course non acceptée"; body = error.localizedDescription
-            }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            try? await center.add(UNNotificationRequest(identifier: "offer-result-\(rideId)", content: content, trigger: nil))
+            // Refus non transmis : l'offre expire toute seule côté serveur.
+            _ = try? await NativeAPI.shared.call("POST", "/rides/\(offerId)/decline", body: [:])
             await MainActor.run {
                 completionHandler()
                 UIApplication.shared.endBackgroundTask(task)
@@ -1562,6 +1659,12 @@ struct RPRoute: View {
     @Binding var dropoff: Place?
     /// Ligne où le clavier s'ouvre dès l'affichage : « pickup » ou « dropoff ».
     var start: String? = nil
+    /// Sans cadre, quand la fiche est déjà dans un bloc.
+    var plain = false
+    /// Croix à droite des deux lignes.
+    var close: (() -> Void)? = nil
+    /// Montré sous les lignes tant que rien n'est écrit (logos de Voyager).
+    var below: AnyView? = nil
     var onError: (String) -> Void = { _ in }
     @StateObject private var finder = AddressFinder()
     @State private var active: String?
@@ -1586,11 +1689,12 @@ struct RPRoute: View {
                     RPLine()
                     AddressInput(id: "dropoff", hint: "Où allez-vous ?", place: dropoff, finder: finder, active: $active, focus: $focus, onClear: { dropoff = nil }, onDone: first)
                 }
+                if let close = close { CloseX { focus = nil; close() } }
             }
-            .padding(.horizontal, 14).padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-            if active != nil { AddressHits(finder: finder, onPick: pick) }
+            .padding(.leading, 14).padding(.trailing, close == nil ? 14 : 4).padding(.vertical, plain ? 0 : 4)
+            .background(RoundedRectangle(cornerRadius: 18).fill(plain ? Color.clear : Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(plain ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
+            if active != nil && !finder.query.isEmpty { AddressHits(finder: finder, onPick: pick) } else if let below = below { below }
         }
         .background(DragHidesKeyboard())
         .task { if let start = start { for _ in 0..<8 where focus == nil && active == nil { focus = start; try? await Task.sleep(nanoseconds: 120_000_000) } } }

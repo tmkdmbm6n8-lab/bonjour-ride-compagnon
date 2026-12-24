@@ -21,6 +21,7 @@ import fr.strasdrive.app.nativeui.Host
 import fr.strasdrive.app.nativeui.SocialAuth
 import fr.strasdrive.app.nativeui.NativeHost
 import fr.strasdrive.app.nativeui.NativeLocation
+import fr.strasdrive.app.nativeui.OfferLink
 import fr.strasdrive.app.nativeui.VolumeCombo
 
 /** Tout l'écran est natif (Jetpack Compose) : l'app ne charge aucune page du site. */
@@ -55,6 +56,7 @@ class MainActivity : AppCompatActivity() {
         CallCenter.attach()
         CallCenter.fromIntent(this, intent)
         EndCheck.fromIntent(intent)
+        OfferLink.fromIntent(intent)
         SocialAuth.fromIntent(intent)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -69,6 +71,7 @@ class MainActivity : AppCompatActivity() {
         Host.activity = this
         CallCenter.fromIntent(this, intent)
         EndCheck.fromIntent(intent)
+        OfferLink.fromIntent(intent)
         SocialAuth.fromIntent(intent)
     }
 

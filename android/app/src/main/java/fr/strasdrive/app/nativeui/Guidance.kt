@@ -248,7 +248,8 @@ object NativeGuidance {
         if (active) { completion(null); return }
         if (NativeLocation.last == null) { completion("Position GPS indisponible. Activez la localisation."); return }
         if (!MapboxNavigationApp.isSetup()) { completion("Guidage indisponible sur cet appareil."); return }
-        StartupCover.show(0.6f)
+        // Petit rond pendant que la carte se prépare, jamais le logo.
+        StartupCover.hold()
         StartupCover.advance(0.8f)
         val m = GuidanceModel(ride)
         m.onEnd = {

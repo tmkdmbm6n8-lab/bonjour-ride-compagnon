@@ -18,19 +18,17 @@ import fr.strasdrive.app.MainActivity
 import fr.strasdrive.app.R
 import kotlinx.coroutines.launch
 
-// MARK: Offres de course : notification avec bouton « Accepter »
+// MARK: Offres de course : notification avec chrono, Refuser et Accepter
 //
 // Le serveur envoie l'offre sans notification système (message « data ») aux téléphones qui ont déclaré
 // savoir l'afficher (offerActions à l'enregistrement du jeton). L'appli construit alors elle-même la
-// notification, avec un bouton qui accepte la course sans ouvrir l'appli. Les anciennes versions gardent
+// notification, avec ses deux boutons. Les anciennes versions gardent
 // la notification système habituelle.
 
 object OfferNotifications {
     const val DESTINATION_CHANNEL = "destination_offers_gold"
-    const val BEST_CHANNEL = "best_offers"
     private const val GOLD = 0xFFC9A227.toInt()
-    private const val GREEN = 0xFF22C55E.toInt()
-    const val ACTION_ACCEPT = "fr.strasdrive.app.ACCEPT_OFFER"
+    const val ACTION_REFUSE = "fr.strasdrive.app.REFUSE_OFFER"
 
     fun notificationId(rideId: String) = ("offer-$rideId").hashCode()
 
@@ -44,19 +42,7 @@ object OfferNotifications {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             })
         }
-        if (nm.getNotificationChannel(BEST_CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(BEST_CHANNEL, "Courses très rentables", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Son et couleur à part pour les courses les plus rentables"
-                enableVibration(true)
-                enableLights(true)
-                lightColor = GREEN
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                setSound(
-                    Uri.parse("android.resource://${ctx.packageName}/${R.raw.best_offer}"),
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
-                )
-            })
-        }
+        nm.deleteNotificationChannel("best_offers")
         if (nm.getNotificationChannel(DESTINATION_CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(DESTINATION_CHANNEL, "Courses Destination", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Course vers votre destination"
@@ -82,48 +68,65 @@ object OfferNotifications {
                 .putExtra("path", data["path"].orEmpty()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val accept = PendingIntent.getBroadcast(
-            ctx, notificationId(rideId),
-            Intent(ctx, OfferActionReceiver::class.java).setAction(ACTION_ACCEPT).putExtra("rideId", rideId),
+        // Accepter ouvre l'appli, qui vérifie la course et lance la navigation ; Refuser répond sans l'ouvrir.
+        val accept = PendingIntent.getActivity(
+            ctx, notificationId(rideId) + 1,
+            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(OfferLink.EXTRA, rideId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val best = data["best"] == "1"
-        val channel = if (data["destination"] == "1") DESTINATION_CHANNEL else if (best) BEST_CHANNEL else NativePush.OFFER_CHANNEL
-        val n = NotificationCompat.Builder(ctx, channel)
+        val refuse = PendingIntent.getBroadcast(
+            ctx, notificationId(rideId),
+            Intent(ctx, OfferActionReceiver::class.java).setAction(ACTION_REFUSE).putExtra("rideId", rideId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(ctx, if (data["destination"] == "1") DESTINATION_CHANNEL else NativePush.OFFER_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_strasdrive)
-            .setColor(if (best) GREEN else GOLD)
-            .setColorized(best)
+            .setColor(GOLD)
             .setContentTitle(data["title"] ?: "Nouvelle course")
             .setContentText(data["body"]?.lineSequence()?.firstOrNull() ?: "")
             .setStyle(NotificationCompat.BigTextStyle().bigText(data["body"] ?: ""))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // Reste affichée jusqu'à la fin du chrono ou jusqu'à la réponse.
+            .setOngoing(true)
             .setAutoCancel(true)
             .setTimeoutAfter(ttlMs)
+            .setWhen(System.currentTimeMillis() + ttlMs).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
             .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .addAction(0, "Refuser", refuse)
             .addAction(0, "Accepter", accept)
             .build()
         try { nm.notify(notificationId(rideId), n) } catch (_: SecurityException) { }
     }
 
-    fun replace(ctx: Context, rideId: String, title: String, text: String, openApp: Boolean) {
-        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        val open = PendingIntent.getActivity(
-            ctx, notificationId(rideId), Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = NotificationCompat.Builder(ctx, NativePush.OFFER_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_strasdrive)
-            .setColor(0xFFC9A227.toInt())
-            .setContentTitle(title)
-            .setContentText(text)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setAutoCancel(true)
-            .apply { if (openApp) setContentIntent(open) }
-            .build()
-        try { nm.notify(notificationId(rideId), n) } catch (_: SecurityException) { }
+    fun cancel(rideId: String) {
+        if (rideId.isNotEmpty()) Host.app.getSystemService(NotificationManager::class.java)?.cancel(notificationId(rideId))
+    }
+}
+
+/** « Accepter » touché sur la notification : l'appli s'ouvre et l'accueil chauffeur envoie la réponse. */
+object OfferLink {
+    const val EXTRA = "acceptRide"
+    private var pending: Pair<String, Long>? = null
+    var onAccept: ((String) -> Unit)? = null
+        set(value) { field = value; deliver() }
+
+    fun fromIntent(intent: Intent?) {
+        val id = intent?.getStringExtra(EXTRA) ?: return
+        intent.removeExtra(EXTRA)
+        OfferNotifications.cancel(id)
+        pending = id to System.currentTimeMillis()
+        deliver()
+    }
+
+    private fun deliver() {
+        val action = onAccept ?: return
+        val (id, at) = pending ?: return
+        pending = null
+        // Une offre dure quinze secondes : une demande plus ancienne ne compte plus.
+        if (System.currentTimeMillis() - at < 30_000) action(id)
     }
 }
 
@@ -155,25 +158,17 @@ class OfferMessagingService : FirebaseMessagingService() {
     }
 }
 
-/** Bouton « Accepter » de la notification : accepte la course sans ouvrir l'appli. */
+/** Bouton « Refuser » de la notification : répond sans ouvrir l'appli. */
 class OfferActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != OfferNotifications.ACTION_ACCEPT) return
+        if (intent.action != OfferNotifications.ACTION_REFUSE) return
         val rideId = intent.getStringExtra("rideId") ?: return
-        val ctx = context.applicationContext
-        Host.ensure(ctx)
-        OfferNotifications.replace(ctx, rideId, "Acceptation en cours…", "Un instant", openApp = false)
+        Host.ensure(context.applicationContext)
+        OfferNotifications.cancel(rideId)
         val pending = goAsync()
         AppScope.launch {
-            try {
-                NativeAPI.call("POST", "/rides/$rideId/accept", Json())
-                OfferNotifications.replace(ctx, rideId, "Course acceptée", "Ouvrez StrasDrive pour partir vers le client.", openApp = true)
-                try { NativeSound.play("offer-accepted") } catch (_: Exception) { }
-            } catch (e: Exception) {
-                OfferNotifications.replace(ctx, rideId, "Course non acceptée", e.userMessage(), openApp = true)
-            } finally {
-                pending.finish()
-            }
+            // Refus non transmis : l'offre expire toute seule côté serveur.
+            try { NativeAPI.call("POST", "/rides/$rideId/decline", Json()) } catch (_: Exception) { } finally { pending.finish() }
         }
     }
 }

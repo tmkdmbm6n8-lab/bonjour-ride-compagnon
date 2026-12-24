@@ -889,6 +889,12 @@ final class NativeGuidance {
         begin(ride: ride) { (message: String?) in if let m = message { report(m) } }
     }
 
+    /// Chauffeur qui touche « Accepter » : l'itinéraire vers le client se calcule pendant la vérification.
+    func prepare(to pickup: JSON) {
+        guard !active, let here = NativeLocation.shared.last, pickup.has("lat"), pickup.has("lng") else { return }
+        plugin?.prepareRoute(from: here.coordinate, to: CLLocationCoordinate2D(latitude: pickup.d("lat"), longitude: pickup.d("lng")))
+    }
+
     private var plugin: StrasDriveNavigationPlugin? { StrasDriveNavigationPlugin.shared }
     private var bridgeVC: UIViewController? { plugin?.bridge?.viewController }
 
@@ -899,8 +905,8 @@ final class NativeGuidance {
         guard let plugin = plugin, bridgeVC != nil else { completion("Guidage indisponible sur cet appareil."); return }
         guard let here = NativeLocation.shared.last else { completion("Position GPS indisponible. Activez la localisation."); return }
         active = true
-        // Cache la fiche de secours, la page web et l'écran noir pendant que la carte se prépare.
-        StartupCover.shared.show(from: 0.6)
+        // Cache la fiche de secours et l'écran noir pendant que la carte se prépare : petit rond, jamais le logo.
+        StartupCover.shared.hold()
         StartupCover.shared.advance(to: 0.8)
         StrasDriveNavigationPlugin.nativeControlled = false
         let model = GuidanceModel(ride: ride)

@@ -28,6 +28,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         #endif
         // Bouton « Accepter » des notifications d'offre : actif même quand l'appli est lancée par ce bouton.
         OfferActionHandler.install()
+        // Course affichée dans la Dynamic Island et sur l'écran verrouillé.
+        if #available(iOS 16.2, *) { OfferIsland.shared.start() }
         // Appels vocaux : l'app doit pouvoir sonner dès qu'une notification d'appel la réveille.
         CallCenter.shared.install()
         return true
@@ -628,6 +630,28 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     }
 
     @MainActor private var mutedBeforeBackground: Bool?
+
+    /// Itinéraire calculé pendant que le serveur vérifie la course : la navigation s'ouvre dès la réponse.
+    @MainActor private var prepared: (lat: Double, lng: Double, at: Date, task: Task<NavigationRoutes, any Error>)?
+
+    @MainActor func prepareRoute(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) {
+        guard navigationController == nil, !pending, CLLocationCoordinate2DIsValid(from), CLLocationCoordinate2DIsValid(to) else { return }
+        prepared = (to.latitude, to.longitude, Date(), routes(from: from, to: to))
+    }
+
+    @MainActor private func navProvider() -> MapboxNavigationProvider {
+        // Un seul MapboxNavigationProvider pour toute la vie de l'app : le SDK plante (checkInstanceIsUnique)
+        // si on en crée un deuxième pendant que l'ancien existe encore (ex. passage au guidage vers la destination après le PIN).
+        let provider = sharedNavProvider ?? MapboxNavigationProvider(coreConfig: .init(locationSource: .live, locale: Locale(identifier: "fr_FR"), ttsConfig: .localOnly))
+        sharedNavProvider = provider
+        return provider
+    }
+
+    @MainActor private func routes(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> Task<NavigationRoutes, any Error> {
+        let options = NavigationRouteOptions(coordinates: [from, to])
+        options.locale = Locale(identifier: "fr_FR")
+        return navProvider().mapboxNavigation.routingProvider().calculateRoutes(options: options)
+    }
 
     /// App en arrière-plan : le guidage continue (GPS actif) mais la voix est coupée.
     @MainActor private func muteForBackground() {
@@ -1388,18 +1412,16 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
             self.pending = true
             let id = UUID()
             self.generation = id
-            // Un seul MapboxNavigationProvider pour toute la vie de l'app : le SDK plante (checkInstanceIsUnique)
-            // si on en crée un deuxième pendant que l'ancien existe encore (ex. passage au guidage vers la destination après le PIN).
-            let provider = sharedNavProvider ?? MapboxNavigationProvider(coreConfig: .init(locationSource: .live, locale: Locale(identifier: "fr_FR"), ttsConfig: .localOnly))
-            sharedNavProvider = provider
+            let provider = self.navProvider()
             self.provider = provider
             let navigation = provider.mapboxNavigation
-            let options = NavigationRouteOptions(coordinates: [
-                .init(latitude: a, longitude: b), .init(latitude: c, longitude: d)
-            ])
-            options.locale = Locale(identifier: "fr_FR")
-            let request = navigation.routingProvider().calculateRoutes(options: options)
-            let result = await request.result
+            let from = CLLocationCoordinate2D(latitude: a, longitude: b), to = CLLocationCoordinate2D(latitude: c, longitude: d)
+            var ready: Task<NavigationRoutes, any Error>?
+            if let p = self.prepared, abs(p.lat - c) < 0.00001, abs(p.lng - d) < 0.00001, Date().timeIntervalSince(p.at) < 25 { ready = p.task }
+            self.prepared = nil
+            var result = await (ready ?? self.routes(from: from, to: to)).result
+            // Le calcul fait d'avance a échoué : on recommence normalement.
+            if ready != nil, case .failure = result { result = await self.routes(from: from, to: to).result }
             guard self.generation == id else {
                 reject("Navigation cancelled"); return
             }

@@ -158,10 +158,7 @@ function DriverDashboard() {
   async function handleToggle() {
     try {
       if (online) await goOffline();
-      else {
-        await goOnline();
-        toast("Vous êtes en ligne", "success");
-      }
+      else await goOnline();
     } catch (err) {
       toast(err.code === "NO_VEHICLE" ? "Ajoutez d’abord votre véhicule" : err.message, "error", 5000);
     }

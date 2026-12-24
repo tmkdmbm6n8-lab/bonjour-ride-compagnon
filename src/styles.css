@@ -12473,6 +12473,14 @@ body:has(.mobile-ride-chat input:focus) {
   background: #ff5c5c;
   color: #ff5c5c;
 }
+/* Réponse envoyée : un petit rond seul, le temps de vérifier. */
+.driver-incoming-wait {
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  margin-top: 24px;
+  color: #fff;
+}
 .driver-incoming-actions button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -12732,13 +12740,9 @@ body:has(.mobile-ride-chat input:focus) {
 .rider-choice-details { display: grid; gap: 5px; padding: 8px 8px 0; }
 .rider-choice-details p { margin: 0; color: #a4a9b4; font-size: 12px; line-height: 1.4; }
 .rider-choice-details p.is-strong { color: #fff; }
-.rider-pay-line { display: flex; flex: none; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 14px; border: 0; border-radius: 14px; background: #141416; color: #fff; font-size: 15px; font-weight: 600; text-align: left; }
-.rider-pay-line > span { flex: 1; }
-.rider-pay-line > svg:last-child { color: #a4a9b4; transition: transform 0.2s; }
-.rider-pay-line > svg.is-open { transform: rotate(90deg); }
 .is-choosing .rider-book-button { flex: none; margin: 0; }
 .is-choosing .rider-legal-line { flex: none; margin: 0; font-size: 11.5px; }
-.rider-vehicle-line:focus-visible, .rider-pay-line:focus-visible, .rider-search-cancel:focus-visible, .rider-trip-card button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.rider-vehicle-line:focus-visible, .rider-search-cancel:focus-visible, .rider-trip-card button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .shell-rider .rider-search-card { padding: 12px; border: 1px solid #2f2f33; border-radius: 22px; background: #000 !important; text-align: center; }
 .rider-search-card h3 { margin: 16px 0 4px; color: #fff; font-size: 17px; font-weight: 700; }
 .rider-search-cancel { width: 100%; min-height: 46px; border: 0; background: none; color: #a4a9b4; font-size: 15.5px; font-weight: 600; }
@@ -12801,12 +12805,16 @@ body:has(.mobile-ride-chat input:focus) {
 .sd-close-control { border-color: #2f2f33 !important; }
 .sd-close-control svg { width: 28px !important; height: 28px !important; }
 /* Véhicule choisi : la ligne grandit et ressort. */
-.rider-vehicle-line { transition: min-height 0.22s ease, background-color 0.22s ease, opacity 0.22s ease; }
-.rider-vehicle-line > svg, .rider-vehicle-line strong { transition: transform 0.22s ease; }
-.rider-vehicle-line > span:nth-child(2) strong { transform-origin: left center; }
-.rider-vehicle-line .rider-vehicle-price strong { transform-origin: right center; }
-.rider-vehicle-line[aria-checked="true"] { min-height: 76px; border-width: 2px; background: #242428; opacity: 1; }
-.rider-vehicle-line[aria-checked="true"] > svg, .rider-vehicle-line[aria-checked="true"] strong { transform: scale(1.2); }
+/* Tout le choix dans un seul bloc : une ligne fine par véhicule. */
+.rider-vehicle-line { min-height: 46px; gap: 12px; border-width: 2px; border-radius: 14px; }
+.rider-vehicle-line[aria-checked="true"] { background: #1c1c1f; }
+.rider-vehicle-line strong { font-size: 15.5px; }
+.rider-vehicle-line .rider-vehicle-price { display: flex; align-items: baseline; gap: 8px; }
+.rider-choice-details { justify-items: center; padding-top: 7px; text-align: center; }
+.rider-choice-details p { font-size: 12.5px; }
+.is-choosing .favorite-quote-row { min-height: 46px !important; margin: 0 !important; padding: 5px 12px !important; border: 2px solid transparent !important; border-radius: 14px !important; background: none !important; box-shadow: none !important; }
+.is-choosing .favorite-quote-row.selected { border-color: #fff !important; background: #1c1c1f !important; }
+.is-choosing .rp-seg { flex: none; margin: 0; }
 
 /* Course acceptée (client) : mini volet, étapes, prix ; le reste derrière la flèche. */
 .shell-rider .rider-live-card { display: grid; gap: 14px; padding: 16px; border: 1px solid #2f2f33; border-radius: 22px; background: #000 !important; color: #fff; }

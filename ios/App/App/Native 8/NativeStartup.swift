@@ -95,6 +95,12 @@ final class StartupCover {
     let progress = StartupProgress()
     private var window: UIWindow?
     private var turn = 0
+    /// Attente discrète (petit rond) : jamais la route du logo, réservée au lancement de l'app.
+    private var quiet = false
+
+    private final class Wait: UIViewController {
+        override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    }
 
     private final class Host: UIHostingController<StartupRoadView> {
         override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
@@ -121,9 +127,50 @@ final class StartupCover {
         }
     }
 
+    /// Garde l'écran tel qu'il est, avec un petit rond qui tourne, pendant que la navigation se prépare dessous.
+    /// `spinner` : place du rond dans la fenêtre de course ; sans elle, fond noir et rond au centre.
+    func hold(spinner: CGRect? = nil) {
+        guard window == nil else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
+        let wait = Wait()
+        wait.view.backgroundColor = .black
+        let bounds = scene.coordinateSpace.bounds
+        let ring = UIActivityIndicatorView(style: .medium)
+        ring.color = .white
+        ring.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        if let spinner = spinner, let shot = (scene.windows.first { $0.isKeyWindow } ?? scene.windows.first)?.snapshotView(afterScreenUpdates: false) {
+            wait.view.addSubview(shot)
+            // Le rond de l'image est figé : il est recouvert par un vrai.
+            let patch = UIView(frame: spinner.insetBy(dx: -4, dy: -4))
+            patch.backgroundColor = UIColor(red: 0x14 / 255, green: 0x14 / 255, blue: 0x16 / 255, alpha: 1)
+            wait.view.addSubview(patch)
+            ring.center = CGPoint(x: spinner.midX, y: spinner.midY)
+        }
+        wait.view.addSubview(ring)
+        ring.startAnimating()
+        let cover = UIWindow(windowScene: scene)
+        cover.windowLevel = .normal + 1
+        cover.rootViewController = wait
+        cover.isHidden = false
+        window = cover
+        quiet = true
+        turn += 1
+        let mine = turn
+        Task {
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            if mine == turn { finish() }
+        }
+    }
+
     func advance(to value: Double) { progress.advance(to: value) }
 
     func finish() {
+        if quiet, let cover = window {
+            quiet = false; window = nil
+            UIView.animate(withDuration: 0.25, animations: { cover.alpha = 0 }) { _ in cover.isHidden = true; cover.rootViewController = nil }
+            return
+        }
         guard let cover = window, progress.onEnd == nil else { return }
         let mine = turn
         let leave = { [weak self] in

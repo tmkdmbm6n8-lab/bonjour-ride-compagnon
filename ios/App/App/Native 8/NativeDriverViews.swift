@@ -20,6 +20,8 @@ final class DriverModel: ObservableObject {
     @Published var nextRide: JSON?
     @Published var busy = false
     @Published var error = ""
+    /// Course acceptée trop tard : pourquoi elle n'est plus là (autre chauffeur, client).
+    @Published var gone: String?
     /// Passage en ligne refusé : la localisation n'est pas sur « Toujours ».
     @Published var needsAlwaysLocation = false
     @Published var loaded = false
@@ -44,11 +46,15 @@ final class DriverModel: ObservableObject {
     private var handledReservations: [String] = (UserDefaults.standard.array(forKey: DriverModel.handledKey) as? [String]) ?? []
     /// Change à chaque passage en ligne / hors ligne : une lecture du profil partie avant ne doit pas écraser le nouvel état.
     private var statusVersion = 0
+    private var statusTask: Task<Void, Never>?
+    /// En ligne / hors ligne déjà affiché, pas encore confirmé par le serveur.
+    private var switching = false
     /// Change à chaque réglage enregistré (espèces, Pet, destination, véhicule), depuis n'importe quel écran.
     private var savedVersion = 0
     private var savedObserver: NSObjectProtocol?
 
     private var endObserver: NSObjectProtocol?
+    private var acceptObserver: NSObjectProtocol?
 
     func start() {
         loop?.cancel()
@@ -72,7 +78,13 @@ final class DriverModel: ObservableObject {
             Task { @MainActor in self?.sendLocation(loc) }
         }
         NativeLive.shared.start()
+        if acceptObserver == nil {
+            acceptObserver = NotificationCenter.default.addObserver(forName: .strasDriveOfferAccept, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in if let id = OfferLink.take() { await self?.acceptOutside(id) } }
+            }
+        }
         loop = Task {
+            if let id = OfferLink.take() { await acceptOutside(id) }
             var tick = 0
             var profileAt = Date.distantPast
             while !Task.isCancelled {
@@ -115,7 +127,7 @@ final class DriverModel: ObservableObject {
             if saves != savedVersion { await refreshProfile(); return }
             var fresh = res.o("driver")
             // Réponse partie avant un changement d'état : on garde l'état que l'on vient d'enregistrer.
-            if version != statusVersion || busy { fresh["isOnline"] = online }
+            if version != statusVersion || busy || switching { fresh["isOnline"] = online }
             if !sameJSON(driver, fresh) { driver = fresh }
             if let me = try? await NativeAPI.shared.call("GET", "/users/me"), let wallet = me.o("user").o("wallet")["balance"] ?? me.o("wallet")["balance"] {
                 let balance = (wallet as? NSNumber)?.doubleValue ?? Double("\(wallet)")
@@ -126,7 +138,7 @@ final class DriverModel: ObservableObject {
                 if todayEarnings != today { todayEarnings = today }
                 if lastRideEarnings != last { lastRideEarnings = last }
             }
-            if !busy, version == statusVersion, online != driver.b("isOnline") { online = driver.b("isOnline") }
+            if !busy, !switching, version == statusVersion, online != driver.b("isOnline") { online = driver.b("isOnline") }
             updateTracking()
         }
         if !loaded { loaded = true }
@@ -208,7 +220,7 @@ final class DriverModel: ObservableObject {
             stopRing = NativeSound.ring(kind)
         }
         if next == nil {
-            if !lastOfferId.isEmpty { stopRing?(); stopRing = nil; if lastOfferWasMine == false { NativeSound.play("cancelled") } }
+            if !lastOfferId.isEmpty { closeOfferIsland(lastOfferId); stopRing?(); stopRing = nil; if lastOfferWasMine == false { NativeSound.play("cancelled") } }
             lastOfferId = ""; lastOfferWasMine = false
         }
         if offer != nil || next != nil { offer = next }
@@ -302,43 +314,72 @@ final class DriverModel: ObservableObject {
         Task { _ = try? await NativeAPI.shared.call("POST", "/drivers/location", body: body) }
     }
 
+    /// L'écran change tout de suite ; la position et le serveur suivent sans se voir. En cas d'échec, retour en arrière avec un message.
     func setOnline(_ on: Bool) {
-        guard !busy else { return }
-        busy = true; error = ""
+        guard on != online, !needsAlwaysLocation else { return }
+        // Première autorisation « Toujours » à donner : on attend la réponse du chauffeur avant d'afficher « en ligne ».
+        guard !on || NativeLocation.shared.alwaysAllowed else { askAlways(); return }
         statusVersion += 1
-        Task {
+        let mine = statusVersion, before = statusTask
+        error = ""; gone = nil; switching = true
+        show(online: on)
+        NativeSound.play(on ? "driver-online" : "driver-offline")
+        statusTask = Task {
+            // Deux appuis rapprochés : dans l'ordre, et seul le dernier compte.
+            await before?.value
+            guard mine == statusVersion else { return }
             do {
                 var body: JSON = ["online": on]
                 if on {
-                    // Égalité entre chauffeurs : en ligne seulement si la position part aussi appli en arrière-plan.
-                    guard await NativeLocation.shared.ensureAlways() else {
-                        needsAlwaysLocation = true
-                        throw NativeError(message: "Autorisez la localisation « Toujours » pour passer en ligne.")
-                    }
-                    NativeLocation.shared.start(background: true)
-                    guard let loc = await NativeLocation.shared.freshFix() else {
+                    guard let loc = await NativeLocation.shared.here() else {
                         throw NativeError(message: "Position GPS introuvable pour le moment. Vérifiez la localisation puis réessayez.")
                     }
+                    guard mine == statusVersion else { return }
                     body["location"] = ["lat": loc.coordinate.latitude, "lng": loc.coordinate.longitude,
                                         "heading": max(loc.course, 0), "speed": max(loc.speed, 0)]
                     body["securitySignals"] = NativeLocation.shared.securitySignals()
                 }
                 _ = try await NativeAPI.shared.call("POST", "/drivers/me/status", body: body)
-                statusVersion += 1
-                online = on
-                driver["isOnline"] = on
-                NativeSound.play(on ? "driver-online" : "driver-offline")
-                if !on { offer = nil; stopRing?(); stopRing = nil; clearReservation() }
-                updateTracking()
-            } catch { self.error = error.localizedDescription }
-            busy = false
+            } catch {
+                if mine == statusVersion { show(online: !on); self.error = error.localizedDescription }
+            }
+            if mine == statusVersion { statusVersion += 1; switching = false }
         }
+    }
+
+    private func show(online on: Bool) {
+        online = on
+        driver["isOnline"] = on
+        if !on { offer = nil; stopRing?(); stopRing = nil; clearReservation() }
+        updateTracking()
+    }
+
+    /// Égalité entre chauffeurs : en ligne seulement si la position part aussi appli en arrière-plan.
+    private func askAlways() {
+        guard !busy else { return }
+        busy = true
+        Task {
+            let allowed = await NativeLocation.shared.ensureAlways()
+            busy = false
+            if allowed { setOnline(true) } else {
+                needsAlwaysLocation = true
+                error = "Autorisez la localisation « Toujours » pour passer en ligne."
+            }
+        }
+    }
+
+    /// « Accepter » touché hors de l'app (Dynamic Island, écran verrouillé, notification).
+    func acceptOutside(_ id: String) async {
+        guard !busy, ride?.s("id") != id else { return }
+        if offer?.s("rideId") != id { await refreshOffer() }
+        _ = await rideAction(id, "accept")
     }
 
     func rideAction(_ id: String, _ action: String, body: JSON = [:]) async -> Bool {
         AppLog.log("action course \(action) (course \(id))")
-        busy = true; error = ""
+        busy = true; error = ""; gone = nil
         defer { busy = false }
+        if action == "accept", let current = offer, current.s("rideId") == id, ride == nil { NativeGuidance.shared.prepare(to: current.o("pickup")) }
         if action == "accept" || action == "decline" {
             // Réponse au doigt : la sonnerie s'arrête tout de suite ; un refus ferme aussi la fenêtre sans attendre le serveur.
             stopRing?(); stopRing = nil; lastOfferWasMine = true
@@ -349,22 +390,33 @@ final class DriverModel: ObservableObject {
             }
         }
         do {
-            _ = try await NativeAPI.shared.call("POST", "/rides/\(id)/\(action)", body: body)
+            let res = try await NativeAPI.shared.call("POST", "/rides/\(id)/\(action)", body: body)
+            if action == "accept" || action == "decline" { closeOfferIsland(id) }
             if action == "complete" { ReviewPrompt.noteCompletedRide(); NativeSound.play("completed") }
             if action == "accept" { NativeSound.play("offer-accepted") }
-            // La course est lue avant de fermer la fenêtre : passage direct à la course, sans revoir l’accueil.
-            await refreshRide()
+            // La réponse contient déjà la course : passage direct à la navigation, sous le petit rond, sans revoir l’accueil.
+            if action == "accept", let mine = res["ride"] as? JSON, mine.s("status") == "accepted", !NativeGuidance.shared.active {
+                if offer != nil { StartupCover.shared.hold(spinner: OfferSpinner.frame) }
+                ride = mine
+                updateTracking()
+            } else { await refreshRide() }
             if offer != nil { offer = nil }
             return true
         } catch {
             // Refus non transmis : l'offre expire toute seule côté serveur, rien à signaler au chauffeur.
-            if action != "decline" { self.error = error.localizedDescription }
+            let reason = error.localizedDescription
+            if action != "decline" && !(action == "accept" && GoneNotice.explains(reason)) { self.error = reason }
             AppLog.log("action \(action) refusée : \(error.localizedDescription)", level: "error")
             if action == "accept" {
                 // Course prise ou terminée : on ferme la fenêtre ; si elle est encore valable (réseau), elle revient.
                 stopRing?(); stopRing = nil; lastOfferWasMine = true
                 busy = false
-                await refreshOffer()
+                if GoneNotice.explains(reason) {
+                    closeOfferIsland(id)
+                    if let current = offer, current.s("rideId") == id { expiredOffer = turnKey(current) }
+                    offer = nil; gone = reason
+                    NativeSound.play("cancelled")
+                } else { await refreshOffer() }
             }
             return false
         }
@@ -535,22 +587,15 @@ struct OfferView: View {
                         CloseMark()
                     }.disabled(model.busy).accessibilityLabel("Refuser")
                 }
-                // Course très rentable (prioritaires) : carte verte, comme la notification.
-                let best = offer.o("profitability").s("level") == "very_profitable"
-                if best {
-                    Text("★ Course très rentable").font(.system(size: 14, weight: .bold))
-                        .foregroundColor(Color(sd: 0x3FBF87))
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 18)
-                }
                 HStack {
                     Text("Net chauffeur").font(.system(size: 15)).foregroundColor(Theme.text.opacity(0.9))
                     Spacer()
                     Text(euro(offer.d("earnings"))).font(.system(size: 34, weight: .heavy)).foregroundColor(Theme.text).minimumScaleFactor(0.6).lineLimit(1)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 20)
-                .background(best ? Color(sd: 0x1A1A1D) : priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(best ? Color(sd: 0x3FBF87) : priceBorder, lineWidth: best ? 2 : 1))
-                .padding(.top, best ? 8 : 22)
+                .background(priceBg).clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(priceBorder, lineWidth: 1))
+                .padding(.top, 22)
                 if !offer.s("scheduledAt").isEmpty {
                     Label("Réservé pour \(webFormatIso(offer.s("scheduledAt"), "HH:mm"))", systemImage: "calendar.badge.clock")
                         .font(.system(size: 17, weight: .bold)).foregroundColor(.white).padding(.top, 14)
@@ -565,7 +610,7 @@ struct OfferView: View {
                 Text("\(kmLabel(offer.d("distanceMeters"))) · \(minutesLabel(offer.d("durationSeconds")))")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 12).padding(.bottom, 16)
                 ErrorText(message: model.error)
-                HStack(spacing: 12) {
+                if model.busy { OfferSpinner() } else { HStack(spacing: 12) {
                     Button { decline() } label: {
                         Text("Refuser").font(.system(size: 19, weight: .heavy)).foregroundColor(red).lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).frame(height: 58)
@@ -582,16 +627,14 @@ struct OfferView: View {
                                     .animation(.linear(duration: 1), value: remaining)
                             }
                             HStack { Spacer()
-                                if model.busy { ProgressView().tint(.black) } else {
-                                    Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
-                                }
+                                Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
                                 Spacer() }
                         }
                         .frame(height: 58).clipShape(RoundedRectangle(cornerRadius: 18))
                     }
                     .frame(maxWidth: .infinity)
-                    .disabled(model.busy || remaining == 0)
-                }
+                    .disabled(remaining == 0)
+                } }
             }
             .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
             .background(LinearGradient(colors: [cardTop, cardBottom], startPoint: .top, endPoint: .bottom))
@@ -614,6 +657,42 @@ struct OfferView: View {
     private var secondsLeft: Int { max(0, Int((offer.d("deadline") - Date().timeIntervalSince1970).rounded(.up))) }
 
     private func decline() { Task { _ = await model.rideAction(offer.s("rideId"), "decline") } }
+}
+
+/// Réponse envoyée : les deux boutons laissent la place à un petit rond blanc, sans fond, le temps de vérifier.
+struct OfferSpinner: View {
+    /// Place du rond à l'écran, reprise pendant que la navigation se prépare.
+    static var frame: CGRect?
+    var body: some View {
+        ProgressView().tint(.white)
+            .background(GeometryReader { g in Color.clear.onAppear { Self.frame = g.frame(in: .global) }.onDisappear { Self.frame = nil } })
+            .frame(maxWidth: .infinity).frame(height: 58)
+            .accessibilityLabel("Vérification de la course")
+    }
+}
+
+/// La course vient d'échapper au chauffeur : la raison, en clair.
+struct GoneNotice: View {
+    let reason: String
+    static func explains(_ text: String) -> Bool { ["autre chauffeur", "annulé la course", "plus disponible"].contains { text.contains($0) } }
+    private var kind: (String, String) {
+        if reason.contains("autre chauffeur") { return ("Course déjà prise", "person.fill.checkmark") }
+        if reason.contains("annulé") { return ("Course annulée", "xmark") }
+        return ("Course terminée", "clock")
+    }
+    var body: some View {
+        HStack(spacing: 13) {
+            Image(systemName: kind.1).font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 42, height: 42).background(Circle().fill(Color(sd: 0x242428)))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(kind.0).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                Text(reason).font(.system(size: 14)).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 22).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.45), radius: 10, y: 4)
+    }
 }
 
 /// Réservation à l'avance : même fenêtre que sur le site (« COURSE PLANIFIÉE »).
@@ -712,7 +791,7 @@ struct ReservationOfferView: View {
                     .frame(minHeight: 150, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.top, 12)
                 }
                 ErrorText(message: model.error).padding(.top, 8)
-                HStack(spacing: 12) {
+                Group { if model.busy { OfferSpinner() } else { HStack(spacing: 12) {
                     Button { model.dismissReservation() } label: {
                         Text("Refuser").font(.system(size: 19, weight: .heavy)).foregroundColor(red).lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).frame(height: 58)
@@ -728,16 +807,14 @@ struct ReservationOfferView: View {
                                     .animation(.linear(duration: 1), value: remaining)
                             }
                             HStack { Spacer()
-                                if model.busy { ProgressView().tint(.black) } else {
-                                    Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.black)
-                                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
-                                }
+                                Text("Accepter · \(remaining) s").font(.system(size: 19, weight: .heavy)).foregroundColor(.black)
+                                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
                                 Spacer() }
                         }
                         .frame(height: 58).clipShape(RoundedRectangle(cornerRadius: 18))
                     }
-                    .disabled(model.busy || remaining == 0)
-                }
+                    .disabled(remaining == 0)
+                } } }
                 .padding(.top, 14)
             }
             .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 18)

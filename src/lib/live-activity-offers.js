@@ -1,12 +1,7 @@
+import { individualDeadline } from "./dispatch-windows";
 // Contrat APNs du widget GenericAttributes de capacitor-live-activity.
 // Destinataires déjà autorisés par le dispatch ; aucun nouvel accès aux courses.
-export const LIVE_ACTIVITY_TEST_DRIVER_ID = "a0c1029a-73e0-448a-8451-a2e997f608fc";
 export const LIVE_ACTIVITY_ATTRIBUTES_TYPE = "GenericAttributes";
-
-export function liveActivityOfferDriverIds(ride, userIds) {
-  if (!ride?.id) return [];
-  return [...new Set((userIds || []).filter((id) => typeof id === 'string' && id.length > 0))];
-}
 
 /** Match a classic APNs token to its Live Activity device without storing another secret. */
 export async function pushDeviceId(token) {
@@ -31,23 +26,26 @@ export function validLiveActivityReference(value) {
   return /^[a-z0-9_-]{1,128}$/i.test(id) ? id : null;
 }
 
-/** Toutes les valeurs sont des chaînes : c'est le dictionnaire Swift [String: String]. */
-export function buildLiveActivityStart(ride, now = Date.now()) {
+const short = (address) => String(address || "").split(",")[0].trim().slice(0, 60);
+const minutes = (seconds) => Math.max(1, Math.round(Number(seconds) / 60));
+const km = (value) => `${Number(value).toFixed(1).replace(".", ",")} km`;
+
+/**
+ * Carte de la course pour l’iPhone. `ride` : la course telle que ce chauffeur la voit (son gain, son approche, son délai).
+ * Toutes les valeurs sont des chaînes : c’est le dictionnaire Swift [String: String].
+ */
+export function buildLiveActivityStart(ride, alert, now = Date.now()) {
   const timestamp = Math.floor(now / 1000);
   const expiresAt = Math.floor(Date.parse(ride?.offer_expires_at || "") / 1000);
   if (!ride?.id || !Number.isFinite(expiresAt) || expiresAt <= timestamp) return null;
   const earnings = Number(ride?.fare?.driverEarnings);
-  const values = {
-    title: "Course",
-    status: "Nouvelle course",
-    message: "Nouvelle course disponible",
-    type: "driver_offer",
-    expiresAt: String(expiresAt),
-  };
-  if (Number.isFinite(earnings)) {
-    values.earnings = `${earnings.toFixed(2).replace(".", ",")} €`;
-    values.title = values.earnings;
-  }
+  const values = { type: "driver_offer", startedAt: String(timestamp), expiresAt: String(expiresAt), price: "Nouvelle course" };
+  if (Number.isFinite(earnings)) values.price = `${earnings.toFixed(2).replace(".", ",")} €`;
+  if (ride.chained) values.approach = `Client dans ${minutes(ride.chained.estimatedPickupWaitSeconds)} min, après votre course`;
+  else if (ride.approach_min != null && ride.approach_km != null) values.approach = `Client à ${ride.approach_min} min · ${km(ride.approach_km)}`;
+  if (short(ride.pickup?.address)) values.pickup = short(ride.pickup.address);
+  if (short(ride.dropoff?.address)) values.dropoff = short(ride.dropoff.address);
+  if (Number(ride.route?.durationSeconds) > 0) values.trip = `${minutes(ride.route.durationSeconds)} min`;
   return {
     expiresAt,
     collapseId: `ride-${ride.id}`,
@@ -60,7 +58,7 @@ export function buildLiveActivityStart(ride, now = Date.now()) {
         attributes: { id: String(ride.id), staticValues: { type: "driver_offer" } },
         "content-state": { values },
         "stale-date": expiresAt,
-        alert: { title: `Nouvelle course · ${values.title}`, body: "Ouvrez StrasDrive pour voir la course", sound: "default" },
+        alert: { title: alert?.title || `Nouvelle course — ${values.price}`, body: values.approach || "Touchez pour voir la course", sound: "default" },
       },
     },
   };
@@ -84,6 +82,7 @@ export function buildLiveActivityEnd(now = Date.now()) {
 export function shouldCloseLiveActivityOffer(ride, userId, now = Date.now()) {
   if (!ride || ride.status !== "searching") return true;
   if (Array.isArray(ride.declined) && ride.declined.includes(userId)) return true;
-  const deadline = Date.parse(ride.offer_expires_at || "");
+  // Chaque chauffeur a son propre délai.
+  const deadline = Date.parse(individualDeadline(ride, userId) || ride.offer_expires_at || "");
   return !Number.isFinite(deadline) || deadline <= now;
 }

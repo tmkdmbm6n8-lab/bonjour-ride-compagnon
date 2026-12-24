@@ -160,6 +160,7 @@ import { validLiveActivityDeviceId, validLiveActivityReference, validLiveActivit
 import {
   pushRideOffer,
   endRideOfferLiveActivities,
+  forgetIslandDevice,
   endDeviceLiveActivities,
   registerLiveActivityUpdateToken,
   pushUsers,
@@ -1743,6 +1744,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           .eq("user_id", uid)
           .eq("device_id", deviceId),
       );
+      await forgetIslandDevice(admin, uid, deviceId);
       return { ok: true };
     }
 
@@ -2558,6 +2560,9 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         throw new Error("Motif indisponible");
     }
     if (action === "accept") {
+      // Réponse envoyée deux fois (notification puis app) : la course est déjà à lui.
+      if (r.driver_id === uid && r.status === "accepted") return { ride: await serialize(admin, r, uid) };
+      if (r.status !== "searching") throw new Error(offerGone(r, uid));
       if (!compensationDriverAllowed(r, uid))
         throw new Error("Cette compensation exclut ce chauffeur pour cette course");
       if (
@@ -2672,13 +2677,20 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       // les autres attendent le passage à la phase broadcast.
 
       const claimed = required(await claim.select("*"))[0];
-      if (!claimed) throw new Error("Course déjà acceptée");
-      await refreshDriverDestinationOffers(admin, uid);
-      // One acceptance closes every Dynamic Island bubble for this offer.
-      await endRideOfferLiveActivities(admin, id).catch((error) => {
-        console.error("Fermeture Live Activity après acceptation", error?.message || error);
-      });
-      return { ride: await serialize(admin, claimed, uid) };
+      if (!claimed) {
+        const fresh = (await admin.from("rides").select("status,driver_id").eq("id", id).maybeSingle()).data;
+        throw new Error(offerGone(fresh, uid));
+      }
+      // En même temps : le chauffeur attend la réponse devant son écran.
+      const [ride] = await Promise.all([
+        serialize(admin, claimed, uid),
+        refreshDriverDestinationOffers(admin, uid),
+        // One acceptance closes every Dynamic Island bubble for this offer.
+        endRideOfferLiveActivities(admin, id).catch((error) => {
+          console.error("Fermeture Live Activity après acceptation", error?.message || error);
+        }),
+      ]);
+      return { ride };
     }
     if (action === "decline") {
       if (!canDrive) throw new Error("Accès refusé");
@@ -3955,6 +3967,13 @@ export async function launchScheduledRide(db, { rideId, request, pickup, dropoff
     throw new Error(inserted.error.message);
   }
   return assignOffer(db, inserted.data);
+}
+
+/** Pourquoi la course vient d’échapper au chauffeur qui touche « Accepter ». */
+export function offerGone(ride, uid) {
+  if (ride?.status === "cancelled") return "Le client a annulé la course.";
+  if (ride?.driver_id && ride.driver_id !== uid) return "Un autre chauffeur a accepté cette course avant vous.";
+  return "Cette course n’est plus disponible.";
 }
 
 /** Tâche régulière des réservations, partagée par plusieurs points d'entrée. */

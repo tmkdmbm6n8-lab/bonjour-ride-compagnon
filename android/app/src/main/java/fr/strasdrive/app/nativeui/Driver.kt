@@ -72,6 +72,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
@@ -110,6 +112,8 @@ class DriverModel {
     /** Passage en ligne refusé : l'appli peut être coupée en arrière-plan (économie de batterie). */
     var needsBackground by mutableStateOf(false)
     var error by mutableStateOf("")
+    /** Course acceptée trop tard : pourquoi elle n'est plus là (autre chauffeur, client). */
+    var gone by mutableStateOf("")
     var loaded by mutableStateOf(false)
     var todayEarnings by mutableStateOf(0.0)
     var lastRideEarnings by mutableStateOf(0.0)
@@ -132,6 +136,9 @@ class DriverModel {
     private val handledReservations = Prefs.stringList(handledKey).toMutableList()
     /** Change à chaque passage en ligne / hors ligne : une lecture du profil partie avant ne doit pas écraser le nouvel état. */
     private var statusVersion = 0
+    private var statusJob: Job? = null
+    /** En ligne / hors ligne déjà affiché, pas encore confirmé par le serveur. */
+    private var switching = false
     /** Change à chaque réglage enregistré (espèces, Pet, destination, véhicule), depuis n'importe quel écran. */
     private var savedVersion = 0
     private var savedJob: Job? = null
@@ -144,6 +151,7 @@ class DriverModel {
         NativeLive.start()
         savedJob?.cancel()
         savedJob = AppScope.launch { Saved.flow.collect { changed(it) } }
+        OfferLink.onAccept = { id -> AppScope.launch { acceptOutside(id) } }
         loop = AppScope.launch {
             var tick = 0
             var profileAt = 0L
@@ -183,7 +191,7 @@ class DriverModel {
             if (saves != savedVersion) { refreshProfile(); return }
             val fresh = res.o("driver")
             // Réponse partie avant un changement d'état : on garde l'état que l'on vient d'enregistrer.
-            if (version != statusVersion || busy) fresh.put("isOnline", online)
+            if (version != statusVersion || busy || switching) fresh.put("isOnline", online)
             if (!sameJson(driver, fresh)) driver = fresh
             try {
                 val me = NativeAPI.call("GET", "/users/me")
@@ -195,7 +203,7 @@ class DriverModel {
                 todayEarnings = e.o("today").d("earnings")
                 lastRideEarnings = (e.a("recentRides").firstOrNull() ?: Json()).o("fare").d("driverEarnings")
             } catch (_: Exception) { }
-            if (!busy && version == statusVersion) online = driver.b("isOnline")
+            if (!busy && !switching && version == statusVersion) online = driver.b("isOnline")
             updateTracking()
         } catch (_: Exception) { }
         loaded = true
@@ -277,6 +285,7 @@ class DriverModel {
         }
         if (next == null) {
             if (lastOfferId.isNotEmpty()) {
+                OfferNotifications.cancel(lastOfferId)
                 stopRing?.invoke(); stopRing = null
                 if (!lastOfferWasMine) NativeSound.play("cancelled")
             }
@@ -372,22 +381,31 @@ class DriverModel {
         AppScope.launch { try { NativeAPI.call("POST", "/drivers/location", body) } catch (_: Exception) { } }
     }
 
+    /** L'écran change tout de suite ; la position et le serveur suivent sans se voir. En cas d'échec, retour en arrière avec un message. */
     fun goOnline(on: Boolean) {
-        if (busy) return
-        busy = true; error = ""
-        statusVersion++
-        AppScope.launch {
+        if (on == online) return
+        if (on) {
+            // Égalité entre chauffeurs : en ligne seulement si la position part aussi appli en arrière-plan.
+            val pm = Host.app.getSystemService(android.os.PowerManager::class.java)
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(Host.app.packageName)) {
+                needsBackground = true
+                error = "Désactivez l’économie de batterie pour StrasDrive pour passer en ligne."
+                return
+            }
+        }
+        val mine = ++statusVersion; val before = statusJob
+        error = ""; gone = ""; switching = true
+        show(on)
+        NativeSound.play(if (on) "driver-online" else "driver-offline")
+        statusJob = AppScope.launch {
+            // Deux appuis rapprochés : dans l'ordre, et seul le dernier compte.
+            before?.join()
+            if (mine != statusVersion) return@launch
             try {
                 val body = json("online" to on)
                 if (on) {
-                    // Égalité entre chauffeurs : en ligne seulement si la position part aussi appli en arrière-plan.
-                    val pm = Host.app.getSystemService(android.os.PowerManager::class.java)
-                    if (pm != null && !pm.isIgnoringBatteryOptimizations(Host.app.packageName)) {
-                        needsBackground = true
-                        throw NativeError("Désactivez l’économie de batterie pour StrasDrive pour passer en ligne.")
-                    }
-                    NativeLocation.start(background = true)
                     val loc = NativeLocation.freshFix() ?: throw NativeError("Position GPS introuvable pour le moment. Vérifiez la localisation puis réessayez.")
+                    if (mine != statusVersion) return@launch
                     body.put("location", json(
                         "lat" to loc.latitude, "lng" to loc.longitude,
                         "heading" to if (loc.hasBearing()) loc.bearing.toDouble() else 0.0,
@@ -396,20 +414,28 @@ class DriverModel {
                     body.put("securitySignals", NativeLocation.securitySignals())
                 }
                 NativeAPI.call("POST", "/drivers/me/status", body)
-                statusVersion++
-                online = on
-                driver = driver.with("isOnline", on)
-                NativeSound.play(if (on) "driver-online" else "driver-offline")
-                if (!on) { offer = null; stopRing?.invoke(); stopRing = null; clearReservation() }
-                updateTracking()
-            } catch (e: Exception) { error = e.userMessage() }
-            busy = false
+            } catch (e: Exception) { if (mine == statusVersion) { show(!on); error = e.userMessage() } }
+            if (mine == statusVersion) { statusVersion++; switching = false }
         }
+    }
+
+    private fun show(on: Boolean) {
+        online = on
+        driver = driver.with("isOnline", on)
+        if (!on) { offer = null; stopRing?.invoke(); stopRing = null; clearReservation() }
+        updateTracking()
+    }
+
+    /** « Accepter » touché sur la notification : l'appli s'ouvre et envoie la réponse. */
+    suspend fun acceptOutside(id: String) {
+        if (busy || ride?.s("id") == id) return
+        if (offer?.s("rideId") != id) refreshOffer()
+        rideAction(id, "accept")
     }
 
     suspend fun rideAction(id: String, action: String, body: Json = Json()): Boolean {
         AppLog.log("action course $action (course $id)")
-        busy = true; error = ""
+        busy = true; error = ""; gone = ""
         return try {
             if (action == "arrive" || action == "start") NativeLocation.pushNow()
             if (action == "accept" || action == "decline") {
@@ -421,22 +447,34 @@ class DriverModel {
                     offer = null
                 }
             }
-            NativeAPI.call("POST", "/rides/$id/$action", body)
+            val res = NativeAPI.call("POST", "/rides/$id/$action", body)
+            if (action == "accept" || action == "decline") OfferNotifications.cancel(id)
             if (action == "complete") { ReviewPrompt.noteCompletedRide(); NativeSound.play("completed") }
             if (action == "accept") NativeSound.play("offer-accepted")
-            // La course est lue avant de fermer la fenêtre : passage direct à la course, sans revoir l'accueil.
-            refreshRide()
+            // La réponse contient déjà la course : passage direct à la navigation, sous le petit rond, sans revoir l'accueil.
+            if (action == "accept" && res.o("ride").s("status") == "accepted" && !NativeGuidance.active) {
+                if (offer != null) StartupCover.hold(offerSpinner)
+                ride = res.o("ride")
+                updateTracking()
+            } else refreshRide()
             offer = null
             true
         } catch (e: Exception) {
             // Refus non transmis : l'offre expire toute seule côté serveur, rien à signaler au chauffeur.
-            if (action != "decline") error = e.userMessage()
+            val reason = e.userMessage()
+            val explained = action == "accept" && goneExplains(reason)
+            if (action != "decline" && !explained) error = reason
             AppLog.log("action $action refusée : ${e.userMessage()}", "error")
             if (action == "accept") {
                 // Course prise ou terminée : on ferme la fenêtre ; si elle est encore valable (réseau), elle revient.
                 stopRing?.invoke(); stopRing = null; lastOfferWasMine = true
                 busy = false
-                refreshOffer()
+                if (explained) {
+                    OfferNotifications.cancel(id)
+                    offer?.takeIf { it.s("rideId") == id }?.let { expiredOffer = turnKey(it) }
+                    offer = null; gone = reason
+                    NativeSound.play("cancelled")
+                } else refreshOffer()
             }
             false
         } finally { busy = false }
@@ -574,24 +612,18 @@ fun OfferView(model: DriverModel, offer: Json) {
             Text(title, style = txt(20f, FontWeight.Bold, goldTitle), maxLines = 1, modifier = Modifier.weight(1f))
             Icon(payIcon, if (payment == "cash") "Paiement en espèces" else if (payment == "card") "Paiement par carte" else "Paiement portefeuille",
                 tint = if (payment == "cash") green else if (payment == "card") Theme.cardBlue else Theme.text, modifier = Modifier.size(24.dp))
-            CountdownRing(remaining, duration)
+            if (!model.busy) CountdownRing(remaining, duration)
             CloseMark(Modifier.silentClickable(enabled = !model.busy) { decline() }, "Refuser")
         }
         // Même montant que le site : gain attendu (calcul de rentabilité) sinon gain net de l'offre.
         val profit = offer.o("profitability")
         val price = if (profit.present("expectedEarnings")) profit.d("expectedEarnings") else offer.d("earnings")
-        // Course très rentable (prioritaires) : carte verte, comme la notification.
-        val best = profit.s("level") == "very_profitable"
-        if (best) Text("★ Course très rentable", style = txt(14f, FontWeight.Bold, rgb(0x3FBF87)), modifier = Modifier.padding(top = 18.dp))
         Row(
-            Modifier.padding(top = if (best) 8.dp else 22.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(if (best) 0x15251D else 0x1A1A1D))
-                .border(if (best) 2.dp else 1.dp, rgb(if (best) 0x3FBF87 else 0x2F2F33), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 18.dp),
+            Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1A1D))
+                .border(1.dp, rgb(0x2F2F33), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Net chauffeur", style = txt(15f, color = Theme.text.copy(alpha = 0.9f)))
-                if (profit.present("perHour")) ProfitBadge(profit.d("perHour"))
-            }
+            Text("Net chauffeur", style = txt(15f, color = Theme.text.copy(alpha = 0.9f)))
             Spacer(Modifier.weight(1f))
             PriceText(price)
         }
@@ -602,7 +634,7 @@ fun OfferView(model: DriverModel, offer: Json) {
         OfferMiniMap(offer, Modifier.weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)))
         Text("${kmLabel(offer.d("distanceMeters"))} · ${minutesLabel(offer.d("durationSeconds"))}", style = txt(14f, color = soft), modifier = Modifier.padding(top = 12.dp, bottom = 16.dp))
         ErrorText(model.error)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (model.busy) OfferSpinner() else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.raised).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
                     .silentClickable(enabled = !model.busy) { decline() },
@@ -614,9 +646,37 @@ fun OfferView(model: DriverModel, offer: Json) {
             ) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Color.White))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (model.busy) Spinner(Color.Black, 22.dp) else Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.Black), maxLines = 1)
+                    Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.Black), maxLines = 1)
                 }
             }
+        }
+    }
+}
+
+/** Place du petit rond à l'écran, reprise pendant que la navigation se prépare. */
+private var offerSpinner: androidx.compose.ui.geometry.Rect? = null
+
+/** Réponse envoyée : les deux boutons laissent la place à un petit rond blanc, sans fond, le temps de vérifier. */
+@Composable
+private fun OfferSpinner(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.onGloballyPositioned { offerSpinner = it.boundsInWindow() }) { Spinner(Color.White, 26.dp) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { offerSpinner = null } }
+}
+
+fun goneExplains(text: String) = listOf("autre chauffeur", "annulé la course", "plus disponible").any { it in text }
+
+/** La course vient d'échapper au chauffeur : la raison, en clair. */
+@Composable
+fun GoneNotice(reason: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val taken = "autre chauffeur" in reason; val shape = RoundedCornerShape(22.dp)
+    Row(modifier.fillMaxWidth().shadow(10.dp, shape).clip(shape).background(Theme.card).border(1.dp, rgb(0x2F2F33), shape).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(rgb(0x242428)), contentAlignment = Alignment.Center) {
+            Icon(if (taken) Lucide.UserRoundCheck else if ("annulé" in reason) Lucide.X else Lucide.Clock, null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(if (taken) "Course déjà prise" else if ("annulé" in reason) "Course annulée" else "Course terminée", style = txt(16f, FontWeight.Bold))
+            Text(reason, style = txt(14f, color = Theme.muted))
         }
     }
 }
@@ -695,7 +755,7 @@ fun ReservationOfferView(model: DriverModel, reservation: Json) {
             else -> Box(Modifier.padding(top = 12.dp).weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)), contentAlignment = Alignment.Center) { Spinner(blue) }
         }
         Box(Modifier.padding(top = 8.dp)) { ErrorText(model.error) }
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (model.busy) OfferSpinner(Modifier.padding(top = 14.dp)) else Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.raised).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
                     .silentClickable(enabled = !model.busy) { model.dismissReservation() },
@@ -707,7 +767,7 @@ fun ReservationOfferView(model: DriverModel, reservation: Json) {
             ) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Color.White))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (model.busy) Spinner(Color.Black, 22.dp) else Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.Black), maxLines = 1)
+                    Text("Accepter · $remaining s", style = txt(19f, FontWeight.Black, Color.Black), maxLines = 1)
                 }
             }
         }
@@ -934,16 +994,6 @@ fun PriceText(value: Double) {
             append(" €")
         },
         style = txt(32f, FontWeight.Bold, Color.White), maxLines = 1,
-    )
-}
-
-/** Badge de rentabilité (net €/h) : fond émeraude 15 %, texte #10B981, rayon 8 dp. */
-@Composable
-fun ProfitBadge(perHour: Double) {
-    Text(
-        "${euro(perHour)}/h net",
-        style = txt(12f, FontWeight.SemiBold, rgb(0x3FBF87)),
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(rgb(0x3FBF87, 0.15f)).padding(horizontal = 4.dp, vertical = 2.dp),
     )
 }
 

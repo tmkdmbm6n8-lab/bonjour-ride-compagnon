@@ -19,15 +19,15 @@ import {
   Banknote,
   CreditCard,
   Star,
-  ChevronRight,
 } from "lucide-react";
 import Link, { useRouter, useSearchParams } from "@/lib/archive-navigation";
 import MapView from "@/components/ArchiveMap";
-import { TripPage, VoyagerPanel, useRiderPlaces } from "@/components/rider/Voyager";
+import { VoyagerPanel, useRiderPlaces } from "@/components/rider/Voyager";
 import ChatSheet from "@/components/ride/ChatSheet";
 import MessageAlert from "@/components/ride/MessageAlert";
 import { whenChatMessageReady } from "@/lib/chat-media-cache";
 import Modal from "@/components/ui/Modal";
+import Segment from "@/components/ui/Segment";
 import { useToast } from "@/components/ui/Toast";
 import { StarPicker, money } from "@/components/ui/bits";
 import useRiderRide from "@/hooks/useRiderRide";
@@ -42,7 +42,7 @@ import { useLiveRoute } from "@/hooks/useLiveRoute";
 import { riderTripActivity } from "@/lib/live-activity";
 import { syncLiveActivity, stopLiveActivity } from "@/lib/live-activity-native";
 import { routeQualityLabel } from "@/lib/vtc-routing";
-import { readRideDraft, clearRideDraft, saveRideDraft } from "@/lib/ride-draft";
+import { readRideDraft, clearRideDraft } from "@/lib/ride-draft";
 import { drawableRoute, arrivalClock } from "@/lib/utils/route-display";
 import { vibrate, setAppBadge } from "@/lib/native-device";
 import {
@@ -52,10 +52,10 @@ import {
   etaMinutes as etaFor,
 } from "@/lib/utils/geo";
 const VEHICLE_META = {
-  economy: { name: "Go", icon: Car, blurb: "Des courses au quotidien à prix avantageux" },
-  comfort: { name: "Comfort", icon: Star, blurb: "Voitures récentes, plus d’espace pour les jambes" },
-  pet: { name: "Pet", icon: PawPrint, blurb: "Voyagez sereinement avec votre animal de compagnie" },
-  xl: { name: "XL", icon: Users, blurb: "Jusqu’à 8 passagers" },
+  economy: { name: "Go", icon: Car },
+  comfort: { name: "Comfort", icon: Star },
+  pet: { name: "Pet", icon: PawPrint },
+  xl: { name: "XL", icon: Users },
 };
 const CANCEL_REASONS = [
   "Le chauffeur met trop de temps",
@@ -76,7 +76,6 @@ function RiderDashboard() {
   const wantsFavorite = useSearchParams().get("favorite") === "1";
   const { places, save: savePlace } = useRiderPlaces();
   const [planning, setPlanning] = useState(false);
-  const [settingPlace, setSettingPlace] = useState(null);
   // Booking form state
   const [pickup, setPickup] = useState(null); // {address, lat, lng}
   const [dropoff, setDropoff] = useState(null);
@@ -238,12 +237,6 @@ function RiderDashboard() {
     setPlanning(true);
     startFromHere();
   }
-  function bookLater() {
-    saveRideDraft({ pickup, dropoff, pickupText, dropoffText });
-    router.push("/transport");
-  }
-
-
   // ── Fare estimate when both points set ──
   useEffect(() => {
     if (!pickup || !dropoff) {
@@ -400,7 +393,6 @@ function RiderDashboard() {
   const favoriteChosen = favoriteSelected && estimate?.favorite?.status === "available" && estimate.favorite.fare;
   const selectedFare = favoriteChosen ? estimate.favorite.fare : estimate?.estimates?.[vehicleType];
   const [callRequest, setCallRequest] = useState(0);
-  const [payOpen, setPayOpen] = useState(false);
   // L'état du favori change pendant que le client choisit : libre, en course ou hors ligne, et ses minutes.
   const favoriteId = estimate?.favorite?.id;
   useEffect(() => {
@@ -492,23 +484,6 @@ function RiderDashboard() {
       <div className="map-fill">
         <MapView center={center} zoom={13} {...mapProps} />
       </div>
-      {phase === "idle" && planning && !loadingActive && (
-        <TripPage
-          from={{ text: pickupText, point: pickup }}
-          to={{ text: dropoffText, point: dropoff }}
-          onFrom={({ text, point }) => { locationRequestRef.current += 1; setLocating(false); setPickupText(text); setPickup(point); }}
-          onTo={({ text, point }) => { setDropoffText(text); setDropoff(point); }}
-          onClose={() => { setPlanning(false); setDropoff(null); setDropoffText(""); }}
-          onLater={bookLater}
-          places={places}
-          onSavePlace={savePlace}
-          setting={settingPlace}
-          onSetting={setSettingPlace}
-          geo={geo}
-          estimating={estimating || (locating && Boolean(dropoff))}
-          notify={(message) => toast(message, "error", 5000)}
-        />
-      )}
       {choosing && <TripCard pickup={pickupText} dropoff={dropoffText} onEdit={editTrip} onClose={closeEstimate} disabled={booking} />}
       {(phase === "searching" || phase === "active") && ride && <TripCard pickup={ride.pickup?.address} dropoff={ride.dropoff?.address} />}
 
@@ -538,11 +513,19 @@ function RiderDashboard() {
         {/* ── IDLE: booking form ── */}
         {phase === "idle" && !loadingActive && !choosing && (
           <VoyagerPanel
+            open={planning}
+            onOpen={openTrip}
+            onClose={() => { setPlanning(false); setDropoff(null); setDropoffText(""); }}
+            from={{ text: pickupText, point: pickup }}
+            to={{ text: dropoffText, point: dropoff }}
+            onFrom={({ text, point }) => { locationRequestRef.current += 1; setLocating(false); setPickupText(text); setPickup(point); }}
+            onTo={({ text, point }) => { setDropoffText(text); setDropoff(point); }}
             places={places}
-            busy={Boolean(dropoff) && (locating || estimating)}
-            onSearch={openTrip}
             onGo={goTo}
-            onSetPlace={(key) => { setSettingPlace(key); openTrip(); }}
+            onSavePlace={savePlace}
+            geo={geo}
+            busy={Boolean(dropoff) && (locating || estimating)}
+            notify={(message) => toast(message, "error", 5000)}
           />
         )}
         {phase === "idle" && !loadingActive && (choosing || pendingClaim) && (
@@ -577,16 +560,13 @@ function RiderDashboard() {
                             setVehicleType(type);
                           }}
                         >
-                          <Meta.icon size={24} aria-hidden="true" />
+                          <Meta.icon size={20} aria-hidden="true" />
                           <span>
                             <strong>{Meta.name}</strong>
-                            <small>
-                              {Meta.blurb}
-                            </small>
                           </span>
                           <span className="rider-vehicle-price mono-nums">
-                            <strong>{money(fare.total)}</strong>
                             {fare.discount > 0 && !fare.priceEndingDiscount && <s>{money(fare.originalTotal)}</s>}
+                            <strong>{money(fare.total)}</strong>
                           </span>
                         </button>
                       );
@@ -616,39 +596,12 @@ function RiderDashboard() {
                   </div>
                 </div>
 
-                {/* Paiement sur une ligne ; un appui montre carte et espèces. */}
-                <button type="button" className="rider-pay-line" aria-expanded={payOpen} onClick={() => setPayOpen((open) => !open)}>
-                  {paymentMethod === "cash" ? <Banknote size={20} color="#3fbf87" /> : paymentMethod === "wallet" ? <Wallet size={20} /> : <CreditCard size={20} color="#20c6ff" />}
-                  <span>{paymentMethod === "cash" ? "Espèces, au chauffeur" : paymentMethod === "wallet" ? "Solde" : "Carte bancaire"}</span>
-                  <ChevronRight size={18} className={payOpen ? "is-open" : ""} aria-hidden="true" />
-                </button>
-                {payOpen && (
-                  <div className="rider-payment-options" role="radiogroup" aria-label="Mode de paiement">
-                    {[
-                      { id: "card", icon: CreditCard, label: "Carte bancaire", detail: "Apple Pay · Google Pay" },
-                      { id: "cash", icon: Banknote, label: "Espèces", detail: "Règlement au chauffeur" },
-                      // Reste d'une ancienne recharge, proposé seulement s'il couvre la course.
-                      ...(estimate.remaining >= (selectedFare?.total || Infinity) ? [{ id: "wallet", icon: Wallet, label: "Solde", detail: `Il vous reste ${money(estimate.remaining)}` }] : []),
-                    ].map(({ id, icon: Icon, label, detail }) => (
-                      <button
-                        key={id}
-                        type="button"
-                        role="radio"
-                        aria-checked={paymentMethod === id}
-                        onClick={() => {
-                          setPaymentMethod(id);
-                          setPayOpen(false);
-                        }}
-                        className={`rider-payment-option rider-payment-option--${id}`}
-                      >
-                        <span className="rider-payment-option-title">
-                          <Icon size={18} /> {label}
-                        </span>
-                        <span className="rider-payment-detail">{detail}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {/* Carte ou espèces, toujours visibles ; reste d'une ancienne recharge proposé seulement s'il couvre la course. */}
+                <Segment
+                  options={[["card", "Carte", CreditCard], ["cash", "Espèces", Banknote], ...(estimate.remaining >= (selectedFare?.total || Infinity) ? [["wallet", "Solde", Wallet]] : [])]}
+                  value={paymentMethod}
+                  onChange={setPaymentMethod}
+                />
 
                 <button
                   className="btn btn-primary btn-lg btn-full rider-book-button"
@@ -660,18 +613,14 @@ function RiderDashboard() {
                   ) : paymentMethod === "card" ? (
                     <>
                       <CreditCard size={18} />
-                      <span>Payer et réserver</span>
-                      <span className="booking-button-amount">{money(selectedFare?.total || 0)}</span>
+                      <span>Payer et réserver · {money(selectedFare?.total || 0)}</span>
                     </>
                   ) : (
-                    <>
-                      <span>Commander et payer</span>
-                      <span className="booking-button-amount">{money(selectedFare?.total || 0)}</span>
-                    </>
+                    <span>Commander et payer · {money(selectedFare?.total || 0)}</span>
                   )}
                 </button>
                 <p className="tiny muted text-center rider-legal-line">
-                  Prix TTC garanti avant commande ·{" "}
+                  Prix TTC garanti ·{" "}
                   <Link href="/terms" style={{ textDecoration: "underline" }}>
                     Conditions d’annulation applicables
                   </Link>

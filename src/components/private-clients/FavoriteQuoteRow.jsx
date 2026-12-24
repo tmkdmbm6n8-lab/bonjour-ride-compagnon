@@ -1,5 +1,5 @@
 import { Heart } from "lucide-react";
-import { Avatar, VEHICLE_LABELS, money } from "@/components/ui/bits";
+import { Avatar, money } from "@/components/ui/bits";
 
 const STATUS_TEXT = {
   busy: "En course en ce moment",
@@ -15,7 +15,6 @@ export default function FavoriteQuoteRow({ favorite, selected, onSelect }) {
       ? `Arrive dans ${favorite.etaMinutes} min`
       : "Disponible · délai indisponible"
     : STATUS_TEXT[favorite.status] || STATUS_TEXT.offline;
-  const vehicle = [favorite.vehicle?.make, favorite.vehicle?.model].filter(Boolean).join(" ");
   return (
     <button
       type="button"
@@ -31,10 +30,6 @@ export default function FavoriteQuoteRow({ favorite, selected, onSelect }) {
         <span className="small flex items-center gap-1" style={{ fontWeight: 700 }}>
           <Heart size={13} fill="currentColor" style={{ color: "var(--gold-600)", flexShrink: 0 }} aria-hidden="true" />
           <span className="truncate">{favorite.name}</span>
-        </span>
-        <span className="tiny muted truncate" style={{ display: "block" }}>
-          Votre chauffeur favori · {VEHICLE_LABELS[favorite.vehicleType] || ""}
-          {vehicle ? ` · ${vehicle}` : ""}
         </span>
         <span
           className="tiny vehicle-availability"

@@ -36,6 +36,17 @@
 	<string>StrasDrive utilise le microphone lorsque vous enregistrez un message vocal ou passez un appel dans une discussion de course.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>StrasDrive vous permet de sélectionner une photo pour votre profil, une discussion de course ou vos documents chauffeur.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>fr.strasdrive.ios.offer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>strasdrive</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

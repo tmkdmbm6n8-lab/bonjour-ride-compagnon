@@ -2291,36 +2291,6 @@ struct WebFavoriteMap: View {
     }
 }
 
-/// La carte bouge sous l'épingle : l'arrivée est au centre.
-struct MapPickSheet: View {
-    let onPick: (Place) -> Void
-    @Environment(\.presentationMode) private var presentation
-    @State private var region = MKCoordinateRegion(center: NativeLocation.shared.last?.coordinate ?? CLLocationCoordinate2D(latitude: 48.5734, longitude: 7.7521), span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012))
-    @State private var busy = false
-
-    var body: some View {
-        NavigationView {
-            ZStack {
-                Map(coordinateRegion: $region, showsUserLocation: true).colorScheme(.dark).ignoresSafeArea(edges: .bottom)
-                Image(systemName: "mappin").font(.system(size: 38, weight: .bold)).foregroundColor(.white).shadow(radius: 4).offset(y: -19).allowsHitTesting(false)
-                VStack { Spacer(); RPButton(title: "Aller ici", busy: busy) { pick() }.padding(16) }
-            }.sheetBar("Où allez-vous ?") { presentation.wrappedValue.dismiss() }
-        }.preferredColorScheme(.dark)
-    }
-
-    private func pick() {
-        busy = true
-        let lat = region.center.latitude, lng = region.center.longitude
-        Task {
-            var address = "Point sur la carte"
-            if let res = try? await NativeAPI.shared.call("GET", "/geo/search?reverse=1&lat=\(lat)&lng=\(lng)"), let first = res.a("results").first { address = first.s("address", address) }
-            busy = false
-            presentation.wrappedValue.dismiss()
-            onPick(Place(name: address, address: address, lat: lat, lng: lng))
-        }
-    }
-}
-
 // MARK: - Réservation : adresse, vol ou train
 
 struct WebTransportView: View {

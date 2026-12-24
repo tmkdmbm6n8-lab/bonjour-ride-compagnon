@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LIVE_ACTIVITY_TEST_DRIVER_ID,
   buildLiveActivityEnd,
   buildLiveActivityStart,
-  liveActivityOfferDriverIds,
   shouldCloseLiveActivityOffer,
   validLiveActivityDeviceId,
   validLiveActivityToken,
@@ -20,23 +18,18 @@ const ride = {
 };
 
 describe('Dynamic Island — offres GenericAttributes', () => {
-  it('autorise les vraies offres pour tous les destinataires du dispatch, sans doublon', () => {
-    expect(liveActivityOfferDriverIds(ride, ['autre', LIVE_ACTIVITY_TEST_DRIVER_ID])).toEqual(['autre', LIVE_ACTIVITY_TEST_DRIVER_ID]);
-    expect(liveActivityOfferDriverIds({ ...ride, is_test: false }, ['chauffeur', 'chauffeur'])).toEqual(['chauffeur']);
-  });
-
   it('envoie le format exact attendu par GenericAttributes, avec des valeurs texte', () => {
-    const start = buildLiveActivityStart(ride, NOW);
+    const start = buildLiveActivityStart({ ...ride, approach_min: 1, approach_km: 0.1, pickup: { address: '51 Avenue Racine, 67200 Strasbourg' }, dropoff: { address: 'Aéroport de Strasbourg' }, route: { durationSeconds: 1260 } }, { title: 'Nouvelle course — 12,40 €' }, NOW);
     expect(start?.payload.aps['attributes-type']).toBe('GenericAttributes');
     expect(start?.payload.aps.attributes).toEqual({ id: ride.id, staticValues: { type: 'driver_offer' } });
-    expect(start?.payload.aps['content-state'].values).toMatchObject({ title: '12,40 €', status: 'Nouvelle course', earnings: '12,40 €' });
+    expect(start?.payload.aps['content-state'].values).toMatchObject({ price: '12,40 €', approach: 'Client à 1 min · 0,1 km', pickup: '51 Avenue Racine', dropoff: 'Aéroport de Strasbourg', trip: '21 min' });
     expect(Object.values(start?.payload.aps['content-state'].values || {}).every((value) => typeof value === 'string')).toBe(true);
     expect(start?.expiresAt).toBe(Math.floor((NOW + 60_000) / 1000));
     expect(start?.payload.aps['input-push-token']).toBe(1);
   });
 
   it('n’envoie pas de bulle si l’offre est déjà expirée', () => {
-    expect(buildLiveActivityStart(ride, NOW + 61_000)).toBeNull();
+    expect(buildLiveActivityStart(ride, null, NOW + 61_000)).toBeNull();
   });
 
   it('ferme au refus, à l’acceptation et à l’expiration', () => {
