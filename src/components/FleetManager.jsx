@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { FleetDriverDocuments } from "./FleetMember";
 import { useState, useRef, useEffect } from "react";
 import { UserCircle, LayoutDashboard, Mail, FileText, Users, Car, ChartColumn, Wallet, MapPin, Settings } from "lucide-react";
@@ -122,8 +123,8 @@ export default function FleetManager({fleet,act,busy,submit,notice,failure}) {
   return <AdminShell groups={groupsNav} shortcuts={["fleet:Accueil","fleet:Chauffeurs","fleet:Véhicules","fleet:Revenus"]} brand={fleet.name} home="/contact?topic=fleet" allowInApp signOutTo="/login">
     <AdminPage accent={{"Accueil":"#eab308","Carte en direct":"#22d3ee","Chauffeurs":"#f59e0b","Véhicules":"#38bdf8","Revenus":"#34d399","Performances":"#818cf8","Messagerie":"#2dd4bf","Documents":"#fb7185","Compte société":"#a78bfa"}[page]} eyebrow={eyebrow} icon={(byName[page]||pages[0])[1]} title={page} subtitle={subtitle} kpis={kpis}>
     <div className="fleet-desk flex-col gap-4">
-    {failure&&<p role="alert" className="input-error-msg">{failure}</p>}{notice&&<p role="status" className="fleet-ok">{notice}</p>}
-    {error&&<p role="alert" className="input-error-msg">{error}</p>}
+    {failure&&<ErrorCard text={failure} />}{notice&&<p role="status" className="fleet-ok">{notice}</p>}
+    {error&&<ErrorCard text={error} />}
     {page==="Accueil"&&<>
       <section className="card card-pad"><h2>À suivre</h2><button className="fleet-row" onClick={()=>go("Documents")}>Documents à compléter ou renouveler<strong>{info?alerts:"…"}</strong></button><button className="fleet-row" onClick={()=>go("Chauffeurs","Invitations")}>Invitations en attente<strong>{drivers.filter(d=>!d.accepted).length}</strong></button></section>
     </>}

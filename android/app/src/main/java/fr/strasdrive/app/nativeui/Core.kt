@@ -88,11 +88,19 @@ fun toJsonValue(v: Any?): Any = when (v) {
 
 // MARK: Formats (identiques au site)
 
-fun euro(value: Double): String {
-    val f = NumberFormat.getCurrencyInstance(Locale.FRANCE)
-    f.currency = java.util.Currency.getInstance("EUR")
-    return f.format(value).replace(' ', ' ').replace(' ', ' ')
+/** Créer un formateur est lent : on garde les mêmes (un par fil d'exécution). Une longue liste s'affiche sans bloquer l'écran. */
+private val moneyFormat = object : ThreadLocal<NumberFormat>() {
+    override fun initialValue(): NumberFormat = NumberFormat.getCurrencyInstance(Locale.FRANCE).apply { currency = java.util.Currency.getInstance("EUR") }
 }
+private val dateFormats = object : ThreadLocal<HashMap<String, SimpleDateFormat>>() {
+    override fun initialValue() = HashMap<String, SimpleDateFormat>()
+}
+private val parsedDates = android.util.LruCache<String, Date>(2000)
+
+/** Même contenu qu'avant : rien à redessiner. */
+fun sameJson(a: Json?, b: Json?): Boolean = a === b || (a != null && b != null && a.toString() == b.toString())
+
+fun euro(value: Double): String = moneyFormat.get()!!.format(value).replace('\u202f', ' ').replace('\u00a0', ' ')
 
 fun minutesLabel(seconds: Double): String {
     val m = Math.round(seconds / 60).toInt()
@@ -105,6 +113,13 @@ fun kmLabel(meters: Double): String =
 
 fun parseIso(iso: String): Date? {
     if (iso.isBlank()) return null
+    parsedDates.get(iso)?.let { return it }
+    return readIso(iso)?.also { parsedDates.put(iso, it) }
+}
+
+private fun readIso(iso: String): Date? {
+    // Cas courant (« 2026-12-24T01:15:00.000Z ») : lecture directe.
+    try { return Date(java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()) } catch (_: Exception) { }
     val patterns = listOf(
         "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX", "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX",
         "yyyy-MM-dd'T'HH:mm:ss.SSSSSS", "yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss",
@@ -120,11 +135,9 @@ fun parseIso(iso: String): Date? {
     return null
 }
 
-fun formatDate(date: Date, pattern: String): String {
-    val f = SimpleDateFormat(pattern, Locale.FRANCE)
-    f.timeZone = TimeZone.getTimeZone("Europe/Paris")
-    return f.format(date)
-}
+fun formatDate(date: Date, pattern: String): String = dateFormats.get()!!.getOrPut(pattern) {
+    SimpleDateFormat(pattern, Locale.FRANCE).apply { timeZone = TimeZone.getTimeZone("Europe/Paris") }
+}.format(date)
 
 fun shortDate(iso: String): String = parseIso(iso)?.let { formatDate(it, "d MMM 'à' HH:mm") } ?: iso
 

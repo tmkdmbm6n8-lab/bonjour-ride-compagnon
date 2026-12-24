@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { CarFront, ShieldCheck, CheckCircle2, ArrowRight, FileCheck2 } from "lucide-react";
@@ -87,7 +88,7 @@ function BecomeDriverPage() {
             {busy ? "Envoi en cours…" : allConfirmed ? "Envoyer ma candidature" : `Confirmez les ${REQUIRED_DOCUMENTS.length} documents`} <ArrowRight size={20} />
           </button>
         )}
-        {error && <p className="input-error-msg" role="alert">{error}</p>}
+        {error && <ErrorCard text={error} />}
         <p className="sd-become-driver-footnote">Aucun changement de votre compte passager avant l'acceptation de votre candidature.</p>
       </section>
     </div>

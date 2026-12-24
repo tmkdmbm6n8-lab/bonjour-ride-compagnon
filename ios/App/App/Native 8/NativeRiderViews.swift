@@ -20,6 +20,8 @@ final class RiderModel: ObservableObject {
     @Published var loaded = false { didSet { if loaded && !oldValue { StartupCover.shared.finish() } } }
     @Published var unread = 0
     @Published var lastMessage: JSON?
+    /// La recherche n'a pas abouti : dit au client sans parler des chauffeurs.
+    @Published var missed = false
     var chatOpen = false
     private var seenDriverMessages = -1
     private var task: Task<Void, Never>?
@@ -83,16 +85,16 @@ final class RiderModel: ObservableObject {
                     NativeSound.play("message")
                     if !chatOpen { unread += added; lastMessage = fromDriver.last }
                 }
-                ride = next
+                if !sameJSON(ride, next) { ride = next }
                 await MainActor.run { CallCenter.shared.inspect(next, me: "rider") }
             } else if let old = ride {
                 seenDriverMessages = -1; unread = 0; lastMessage = nil
                 ride = nil
                 await loadCompleted(old.s("id"))
             }
-            loaded = true
+            if !loaded { loaded = true }
         } catch {
-            loaded = true
+            if !loaded { loaded = true }
         }
     }
 
@@ -102,6 +104,7 @@ final class RiderModel: ObservableObject {
             let r = res.has("ride") ? res.o("ride") : res
             if r.s("status") == "completed" { completed = r; NativeSound.play("completed") }
             else if r.s("status") == "cancelled" { NativeSound.play("cancelled") }
+            else if r.s("status") == "no_drivers" { missed = true; NativeSound.play("cancelled") }
         }
     }
 }

@@ -79,6 +79,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -183,7 +184,7 @@ class DriverModel {
             val fresh = res.o("driver")
             // Réponse partie avant un changement d'état : on garde l'état que l'on vient d'enregistrer.
             if (version != statusVersion || busy) fresh.put("isOnline", online)
-            driver = fresh
+            if (!sameJson(driver, fresh)) driver = fresh
             try {
                 val me = NativeAPI.call("GET", "/users/me")
                 val w = if (me.o("user").o("wallet").present("balance")) me.o("user").o("wallet") else me.o("wallet")
@@ -247,8 +248,11 @@ class DriverModel {
     suspend fun refreshRide() {
         try {
             val res = NativeAPI.call("GET", "/rides/active?view=driver")
-            ride = if (res.present("ride")) res.o("ride") else null
-            nextRide = if (res.present("nextRide")) res.o("nextRide") else null
+            // Rien de nouveau : l'écran n'est pas redessiné.
+            val now = if (res.present("ride")) res.o("ride") else null
+            val after = if (res.present("nextRide")) res.o("nextRide") else null
+            if (!sameJson(ride, now)) ride = now
+            if (!sameJson(nextRide, after)) nextRide = after
             ride?.let { CallCenter.inspect(it, "driver") }
             updateTracking()
         } catch (_: Exception) { }
@@ -408,17 +412,25 @@ class DriverModel {
         busy = true; error = ""
         return try {
             if (action == "arrive" || action == "start") NativeLocation.pushNow()
+            if (action == "accept" || action == "decline") {
+                // Réponse au doigt : la sonnerie s'arrête tout de suite ; un refus ferme aussi la fenêtre sans attendre le serveur.
+                stopRing?.invoke(); stopRing = null; lastOfferWasMine = true
+                if (action == "decline") {
+                    NativeSound.play("offer-dismissed")
+                    offer?.takeIf { it.s("rideId") == id }?.let { expiredOffer = turnKey(it) }
+                    offer = null
+                }
+            }
             NativeAPI.call("POST", "/rides/$id/$action", body)
             if (action == "complete") { ReviewPrompt.noteCompletedRide(); NativeSound.play("completed") }
-            if (action == "accept" || action == "decline") {
-                stopRing?.invoke(); stopRing = null; lastOfferWasMine = true
-                NativeSound.play(if (action == "accept") "offer-accepted" else "offer-dismissed")
-            }
-            offer = null
+            if (action == "accept") NativeSound.play("offer-accepted")
+            // La course est lue avant de fermer la fenêtre : passage direct à la course, sans revoir l'accueil.
             refreshRide()
+            offer = null
             true
         } catch (e: Exception) {
-            error = e.userMessage()
+            // Refus non transmis : l'offre expire toute seule côté serveur, rien à signaler au chauffeur.
+            if (action != "decline") error = e.userMessage()
             AppLog.log("action $action refusée : ${e.userMessage()}", "error")
             if (action == "accept") {
                 // Course prise ou terminée : on ferme la fenêtre ; si elle est encore valable (réseau), elle revient.
@@ -465,7 +477,11 @@ fun DriverHomeView(model: DriverModel) {
     val ride = model.ride
     val offer = model.offer
     val reservation = model.reservation
-    Box(Modifier.fillMaxSize().background(Theme.bg)) {
+    // Course, offre, réservation ou attente : l'écran arrive en fondu.
+    val stage = if (ride != null) 1 else if (offer != null) 2 else if (reservation != null) 3 else 0
+    val shown = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(stage) { shown.snapTo(0f); shown.animateTo(1f, androidx.compose.animation.core.tween(180)) }
+    Box(Modifier.fillMaxSize().background(Theme.bg).graphicsLayer { alpha = shown.value }) {
         when {
             ride != null -> DriverRideView(model, ride)
             offer != null -> OfferView(model, offer)

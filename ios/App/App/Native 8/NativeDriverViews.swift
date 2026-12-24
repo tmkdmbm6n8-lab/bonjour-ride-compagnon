@@ -116,18 +116,20 @@ final class DriverModel: ObservableObject {
             var fresh = res.o("driver")
             // Réponse partie avant un changement d'état : on garde l'état que l'on vient d'enregistrer.
             if version != statusVersion || busy { fresh["isOnline"] = online }
-            driver = fresh
+            if !sameJSON(driver, fresh) { driver = fresh }
             if let me = try? await NativeAPI.shared.call("GET", "/users/me"), let wallet = me.o("user").o("wallet")["balance"] ?? me.o("wallet")["balance"] {
-                walletBalance = (wallet as? NSNumber)?.doubleValue ?? Double("\(wallet)")
+                let balance = (wallet as? NSNumber)?.doubleValue ?? Double("\(wallet)")
+                if walletBalance != balance { walletBalance = balance }
             }
             if let e = try? await NativeAPI.shared.call("GET", "/drivers/me/earnings") {
-                todayEarnings = e.o("today").d("earnings")
-                lastRideEarnings = (e.a("recentRides").first ?? [:]).o("fare").d("driverEarnings")
+                let today = e.o("today").d("earnings"), last = (e.a("recentRides").first ?? [:]).o("fare").d("driverEarnings")
+                if todayEarnings != today { todayEarnings = today }
+                if lastRideEarnings != last { lastRideEarnings = last }
             }
-            if !busy && version == statusVersion { online = driver.b("isOnline") }
+            if !busy, version == statusVersion, online != driver.b("isOnline") { online = driver.b("isOnline") }
             updateTracking()
         }
-        loaded = true
+        if !loaded { loaded = true }
     }
 
     func reloadProfile() { Task { await refreshProfile() } }
@@ -174,8 +176,10 @@ final class DriverModel: ObservableObject {
 
     private func refreshRide() async {
         if let res = try? await NativeAPI.shared.call("GET", "/rides/active?view=driver") {
-            ride = res["ride"] as? JSON
-            nextRide = res["nextRide"] as? JSON
+            // Rien de nouveau : l'écran n'est pas redessiné.
+            let now = res["ride"] as? JSON, after = res["nextRide"] as? JSON
+            if !sameJSON(ride, now) { ride = now }
+            if !sameJSON(nextRide, after) { nextRide = after }
             if let ride { await MainActor.run { CallCenter.shared.inspect(ride, me: "driver") } }
             updateTracking()
         }
@@ -207,7 +211,7 @@ final class DriverModel: ObservableObject {
             if !lastOfferId.isEmpty { stopRing?(); stopRing = nil; if lastOfferWasMine == false { NativeSound.play("cancelled") } }
             lastOfferId = ""; lastOfferWasMine = false
         }
-        offer = next
+        if offer != nil || next != nil { offer = next }
     }
 
     /// Compte à rebours terminé sans réponse : la fenêtre se ferme tout de suite, sans message.
@@ -335,18 +339,26 @@ final class DriverModel: ObservableObject {
         AppLog.log("action course \(action) (course \(id))")
         busy = true; error = ""
         defer { busy = false }
+        if action == "accept" || action == "decline" {
+            // Réponse au doigt : la sonnerie s'arrête tout de suite ; un refus ferme aussi la fenêtre sans attendre le serveur.
+            stopRing?(); stopRing = nil; lastOfferWasMine = true
+            if action == "decline" {
+                NativeSound.play("offer-dismissed")
+                if let current = offer, current.s("rideId") == id { expiredOffer = turnKey(current) }
+                offer = nil
+            }
+        }
         do {
             _ = try await NativeAPI.shared.call("POST", "/rides/\(id)/\(action)", body: body)
             if action == "complete" { ReviewPrompt.noteCompletedRide(); NativeSound.play("completed") }
-            if action == "accept" || action == "decline" {
-                stopRing?(); stopRing = nil; lastOfferWasMine = true
-                NativeSound.play(action == "accept" ? "offer-accepted" : "offer-dismissed")
-            }
-            offer = nil
+            if action == "accept" { NativeSound.play("offer-accepted") }
+            // La course est lue avant de fermer la fenêtre : passage direct à la course, sans revoir l’accueil.
             await refreshRide()
+            if offer != nil { offer = nil }
             return true
         } catch {
-            self.error = error.localizedDescription
+            // Refus non transmis : l'offre expire toute seule côté serveur, rien à signaler au chauffeur.
+            if action != "decline" { self.error = error.localizedDescription }
             AppLog.log("action \(action) refusée : \(error.localizedDescription)", level: "error")
             if action == "accept" {
                 // Course prise ou terminée : on ferme la fenêtre ; si elle est encore valable (réseau), elle revient.
@@ -422,7 +434,11 @@ struct DriverHomeView: View {
                 idle
             }
         }
+        .animation(.easeOut(duration: 0.2), value: stage)
     }
+
+    /// Course, offre, réservation ou attente : le passage de l'un à l'autre se fait en fondu.
+    private var stage: Int { model.ride != nil ? 1 : model.offer != nil ? 2 : model.reservation != nil ? 3 : 0 }
 
     private var idle: some View { DriverIdleView().environmentObject(model) }
 }

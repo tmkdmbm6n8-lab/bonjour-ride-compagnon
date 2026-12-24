@@ -114,7 +114,6 @@ import {
   driverClass,
   sanitizeAcceptedClasses,
   isLowerClassRide,
-  availabilityByClass,
 } from "./vtc-classes";
 import { approximateRoute, liveTarget, liveRouteFresh, routeQualityLabel } from "./vtc-routing";
 import { directionsUrl, mapboxServerToken, routeFromMapbox } from "./vtc-mapbox.js";
@@ -2062,19 +2061,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     ]);
     return { ok: true };
   }
-  if (p === "/api/drivers/nearby") {
-    const ds = await ownPool();
-    const lat = parseFloat(q.get("lat")),
-      lng = parseFloat(q.get("lng"));
-    const at = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-    // Le passager ne reçoit ni position, ni nombre de chauffeurs : seulement « quelqu’un peut venir » (0 ou 1) et l’attente.
-    const classes = availabilityByClass(
-      ds.filter((driver) => !driver.chainCandidate),
-      at,
-    );
-    for (const entry of Object.values(classes)) entry.count = Math.min(1, entry.count);
-    return { drivers: [], availability: classes };
-  }
+  // Le client ne doit pas savoir s’il y a des chauffeurs, ni combien, ni à quelle distance. Réponse vide pour les apps déjà installées.
+  if (p === "/api/drivers/nearby") return { drivers: [], availability: {} };
   if (p === "/api/wallet") {
     if (method === "POST") throw new Error("Les recharges nécessitent un paiement Stripe vérifié.");
     const tx = required(

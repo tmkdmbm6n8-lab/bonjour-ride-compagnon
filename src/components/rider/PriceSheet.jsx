@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { useEffect, useState } from "react";
 import { Banknote, CreditCard } from "lucide-react";
 import Modal from "@/components/ui/Modal";
@@ -47,7 +48,7 @@ export default function PriceSheet({ open, onClose, pickup, dropoff, summary, co
           <button type="button" aria-pressed={payment === "card"} onClick={() => setPayment("card")}><CreditCard size={17} />Carte</button>
         </div>
         <small>Prix estimé aujourd’hui. {payment === "card" ? "Votre carte est vérifiée 10 minutes avant le départ." : "Vous payez le chauffeur à la fin de la course."}</small>
-        {error && <p role="alert" className="rp-error">{error}</p>}
+        {error && <ErrorCard text={error} />}
         <button type="button" className="rp-btn white" disabled={busy || !estimates} onClick={confirm}>{busy ? "Enregistrement…" : confirmLabel}</button>
       </div>
     </Modal>

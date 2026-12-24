@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import {apiFetch as fetch} from '@/lib/archive-fetch';
 'use client';
 
@@ -102,7 +103,7 @@ export default function ContactForm({ initialTopic = "general", initialMessage =
         style={{ position: 'absolute', left: -9999, height: 0, width: 0, opacity: 0 }}
       />
 
-      {error && <p className="input-error-msg">{error}</p>}
+      {error && <ErrorCard text={error} />}
 
       <button type="submit" className="btn btn-primary" disabled={sending}>
         {sending ? <span className="spinner" /> : <><Send size={16} /> Envoyer le message</>}

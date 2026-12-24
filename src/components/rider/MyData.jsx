@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { useEffect, useState } from "react";
 import { Bell, Camera, Car, ChevronRight, CreditCard, Download, FileText, MapPin, MessageCircle, Trash2, UserRound } from "lucide-react";
 import { apiFetch } from "@/lib/archive-fetch";
@@ -74,7 +75,7 @@ export default function MyData({ onPanel }) {
       {!saved && <button type="button" className="rp-btn" disabled={Boolean(busy)} onClick={download}><Download size={18} />{busy === "export" ? "Préparation…" : "Télécharger mes données"}</button>}</div>
     <h2 className="rp-title">Ce qui sera supprimé</h2>
     <div className="rp-box"><div className="rp-row"><span className="rp-grow">Profil, photo, cartes, favori et messages</span></div><div className="rp-row"><span className="rp-grow">Si vous avez déjà payé une course, le montant et la date restent dans nos comptes, sans votre nom.</span></div></div>
-    {error && <p role="alert" className="rp-error">{error}</p>}
+    {error && <ErrorCard text={error} />}
     <button type="button" className="rp-btn red" style={{ marginTop: 14 }} disabled={Boolean(busy) || !checks || checks.debt || checks.ride} onClick={remove}>{busy === "delete" ? "Suppression…" : "Supprimer mon compte"}</button>
     <button type="button" className="rp-btn text" onClick={() => { setClosing(false); setError(""); }}>Garder mon compte</button>
   </div>;
@@ -88,6 +89,6 @@ export default function MyData({ onPanel }) {
     <div className="rp-box"><Link href="/privacy" className="rp-row"><span className="rp-ic"><FileText size={20} /></span><span className="rp-grow"><b>Politique de confidentialité</b><small>Ce que nous en faisons</small></span><ChevronRight size={18} /></Link>
       <Row icon={Download} title="Télécharger mes données" text={busy === "export" ? "Préparation du fichier…" : "Un fichier à garder"} disabled={Boolean(busy)} onClick={download} />
       <Row icon={Trash2} title="Supprimer mon compte" text="Définitif" danger onClick={() => setClosing(true)} /></div>
-    {error && <p role="alert" className="rp-error">{error}</p>}
+    {error && <ErrorCard text={error} />}
   </div>;
 }

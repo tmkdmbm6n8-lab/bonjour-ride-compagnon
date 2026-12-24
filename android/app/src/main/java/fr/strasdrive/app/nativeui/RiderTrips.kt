@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -88,18 +89,6 @@ fun VoyagerPanel(places: Json, busy: Boolean, error: String, onSearch: () -> Uni
         if (places.o("last").d("total") > 0) Text(euro(places.o("last").d("total")), style = txt(13f, color = Theme.muted))
     }
     ErrorText(error)
-}
-
-/** Affiché seulement quand personne ne peut venir : le passager ne voit rien des chauffeurs. */
-@Composable
-fun NoDriverBadge(availability: Json, modifier: Modifier = Modifier) {
-    if (availability.isEmptyJson() || availability.keys().asSequence().any { availability.o(it).i("count") > 0 }) return
-    Row(
-        modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.85f)).border(1.dp, frameLine, CircleShape).padding(horizontal = 15.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Theme.muted))
-        Text("Aucun chauffeur disponible pour le moment", style = txt(13.5f, FontWeight.SemiBold))
-    }
 }
 
 /** Page pleine : départ, arrivée, adresses enregistrées, récentes, ou un point sur la carte. */
@@ -321,7 +310,7 @@ fun TransportView() {
     OnSaved("/riders/me/scheduled-requests") { load() }
     LaunchedEffect(tab) {
         while (tab == 2) {
-            try { board = NativeAPI.call("GET", "/riders/me/transport-board?day=${LocalDate.now(PARIS)}"); boardError = false } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { boardError = true }
+            try { val fresh = NativeAPI.call("GET", "/riders/me/transport-board?day=${LocalDate.now(PARIS)}"); if (!sameJson(board, fresh)) board = fresh; boardError = false } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { boardError = true }
             load(); delay(30_000)
         }
     }
@@ -335,58 +324,47 @@ fun TransportView() {
         val hub = if (flight) AIRPORT_PLACE else STATION_PLACE
         val at = parseIso(item.s("estimated").ifEmpty { item.s("scheduled") }) ?: return
         // Arrivée : 20 min pour sortir. Départ : 1 h 45 avant un vol, 40 min avant un train.
-        date = at.toInstant().atZone(PARIS).plusMinutes(if (arrival) 20 else if (flight) -105 else -40)
+        // De 5 en 5 minutes, comme la roulette : plus tard à l'arrivée, plus tôt au départ.
+        val wanted = at.time + (if (arrival) 20 else if (flight) -105 else -40) * 60_000L
+        date = java.time.Instant.ofEpochMilli((if (arrival) wanted + 299_999 else wanted) / 300_000 * 300_000).atZone(PARIS)
         if (arrival) { pickup = hub; if (dropoff?.address == hub.address) dropoff = null } else { dropoff = hub; if (pickup?.address == hub.address) pickup = null }
         transport = item; error = ""; info = ""; mode = "address"
     }
-    Column(Modifier.fillMaxSize()) {
-        Screen("Réservation", showBack = false, action = { RpPill("${requests.size}", Lucide.CalendarDays) { listOpen = true } }) {
-            RpSegment(listOf(Triple("address", "Adresse", Lucide.MapPin), Triple("flight", "Vol", Lucide.Plane), Triple("train", "Train", Lucide.TrainFront)), mode) { mode = it; search = "" }
-            if (mode == "address") {
-                transport?.let { t ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(if (t.s("kind") == "flight") Lucide.Plane else Lucide.TrainFront, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text("${t.s("number")} · ${t.s("city", "Strasbourg")} · ${isoFormat(t.s("estimated").ifEmpty { t.s("scheduled") }, "HH:mm")}", style = txt(14f, color = Theme.muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        RpSmall("Retirer") { transport = null }
-                    }
-                }
-                RpRoute(pickup, dropoff, { pickup = it }, { dropoff = it }) { error = it }
-                RpTitle("Quel jour ?")
-                val setDay = { day: LocalDate -> date = day.atTime(date.toLocalTime()).atZone(PARIS) }
-                RpDays(date.toLocalDate(), setDay)
-                val far = date.toLocalDate() > LocalDate.now(PARIS).plusDays(13)
-                RpBox { RpLink(Lucide.CalendarDays, if (far) upperFirst(formatDate(java.util.Date.from(date.toInstant()), "EEEE d MMMM")) else "Une date plus loin", square = false) { pickDay(date.toLocalDate(), setDay) } }
-                RpTitle("À quelle heure ?")
-                RpHour(date.toLocalTime()) { date = date.toLocalDate().atTime(it).atZone(PARIS) }
-                ErrorText(error); OkText(info)
-                RpButton("Voir le prix") {
-                    info = ""
-                    if (pickup == null || dropoff == null) error = "Choisissez le départ et l’arrivée."
-                    else if (date.toInstant().toEpochMilli() - System.currentTimeMillis() < 20 * 60_000) error = "Réservez au moins 20 minutes à l’avance. Pour partir tout de suite, utilisez Voyager."
-                    else { error = ""; price = true }
-                }
-            } else {
-                val flight = mode == "flight"
+    val words = search.trim().lowercase()
+    val minute = System.currentTimeMillis() / 60_000
+    val items = remember(board, mode, direction, words, minute) {
+        (board?.a("items") ?: emptyList()).filter {
+            it.s("kind") == mode && it.s("direction") == direction && it.s("status") !in listOf("completed", "cancelled") && (words.isEmpty() || "${it.s("number")} ${it.s("city")}".lowercase().contains(words)) &&
+                (parseIso(it.s("estimated").ifEmpty { it.s("scheduled") })?.time ?: 0L) > minute * 60_000 // déjà parti : plus rien à réserver
+        }.distinctBy { it.s("id") }
+    }
+    val flight = mode == "flight"
+    LazyScreen("Réservation", action = { RpPill("${requests.size}", Lucide.CalendarDays) { listOpen = true } }) {
+        item(key = "onglets") { RpSegment(listOf(Triple("address", "Adresse", Lucide.MapPin), Triple("flight", "Vol", Lucide.Plane), Triple("train", "Train", Lucide.TrainFront)), mode) { mode = it; search = "" } }
+        if (mode == "address") item(key = "adresse") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            transport?.let { t -> TransportCard(t, bottom = { RpButton(if (t.s("kind") == "flight") "Retirer ce vol" else "Retirer ce train", white = false, small = true) { transport = null } }) }
+            RpRoute(pickup, dropoff, { pickup = it }, { dropoff = it }) { error = it }
+            RpLabel("Jour")
+            RpDays(date.toLocalDate()) { day -> date = day.atTime(date.toLocalTime()).atZone(PARIS) }
+            RpLabel("Heure")
+            RpHour(date.toLocalTime()) { date = date.toLocalDate().atTime(it).atZone(PARIS) }
+            ErrorText(error); OkText(info)
+            RpButton("Voir le prix") {
+                info = ""
+                if (pickup == null) error = "Il manque le départ. Dites-nous d’où vous partez."
+                else if (dropoff == null) error = "Il manque l’arrivée. Dites-nous où vous allez."
+                else if (date.toInstant().toEpochMilli() - System.currentTimeMillis() < 20 * 60_000) error = "C’est trop tôt. Réservez au moins 20 minutes à l’avance, ou partez tout de suite avec Voyager."
+                else { error = ""; price = true }
+            }
+        } } else {
+            item(key = "recherche") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RpSegment(listOf(Triple("departure", "Je pars", null), Triple("arrival", "J’arrive", null)), direction, soft = true) { direction = it }
                 BasicTextField(search, { search = it }, Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(Theme.card).border(1.dp, frameLine, RoundedCornerShape(16.dp)).padding(16.dp),
                     singleLine = true, textStyle = txt(16f), cursorBrush = SolidColor(Color.White),
                     decorationBox = { inner -> if (search.isEmpty()) Text(if (flight) "Numéro de vol ou ville" else "Numéro de train ou ville", style = txt(16f, color = Theme.muted)); inner() })
-                val words = search.trim().lowercase()
-                val items = (board?.a("items") ?: emptyList()).filter { it.s("kind") == mode && it.s("direction") == direction && it.s("status") !in listOf("completed", "cancelled") && (words.isEmpty() || "${it.s("number")} ${it.s("city")}".lowercase().contains(words)) }
-                RpTitle(if (direction == "departure") "Prochains départs" else "Prochaines arrivées")
-                RpBox {
-                    if (items.isEmpty()) RpEmpty(if (board == null) (if (boardError) "Horaires indisponibles pour le moment." else "Chargement…") else if (flight) "Aucun vol pour le moment." else "Aucun train pour le moment.")
-                    items.forEachIndexed { i, item ->
-                        if (i > 0) RpLine()
-                        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(isoFormat(item.s("scheduled"), "HH:mm"), style = txt(17f, FontWeight.Bold), modifier = Modifier.width(54.dp))
-                            RpText(item.s("city", "Strasbourg"), listOf(item.s("number"), if (item.s("platform").isEmpty()) "" else "Voie ${item.s("platform")}", item.s("statusText")).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f), tint = if (item.s("status") == "delayed") Theme.warning else Theme.muted)
-                            RpSmall("Choisir", white = true) { choose(item) }
-                        }
-                    }
-                }
-                RpNote(if (flight) "L’adresse de l’aéroport et l’heure se remplissent toutes seules." else "L’adresse de la gare et l’heure se remplissent toutes seules.", Lucide.Clock)
-            }
+                if (items.isEmpty()) RpBox { RpEmpty(if (board == null) (if (boardError) "Horaires indisponibles pour le moment." else "Chargement…") else if (flight) "Aucun vol pour le moment." else "Aucun train pour le moment.") }
+            } }
+            items(items, key = { it.s("id") }) { item -> TransportCard(item, bottom = { RpButton(if (flight) "Choisir ce vol" else "Choisir ce train") { choose(item) } }) }
         }
     }
     val p = pickup; val d = dropoff
@@ -548,29 +526,29 @@ private fun NewTripForm(onSaved: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         RpSegment(listOf("Travail", "École", "Loisirs", "Autre").map { Triple(it, it, null) }, label) { label = it }
         RpRoute(pickup, dropoff, { pickup = it }, { dropoff = it }) { error = it }
-        RpTitle("Quels jours ?")
+        RpLabel("Jours")
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             for ((day, letter, _) in WEEK) {
                 val on = day in days
-                Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(15.dp)).background(if (on) Color.White else Theme.card).border(1.dp, if (on) Color.Transparent else frameLine, RoundedCornerShape(15.dp)).clickable { days = if (on) days - day else days + day }, contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).height(62.dp).clip(RoundedCornerShape(15.dp)).background(if (on) Color.White else Theme.card).border(1.dp, if (on) Color.Transparent else frameLine, RoundedCornerShape(15.dp)).clickable { days = if (on) days - day else days + day }, contentAlignment = Alignment.Center) {
                     Text(letter, style = txt(16f, FontWeight.Bold, if (on) Color.Black else Theme.muted), textAlign = TextAlign.Center)
                 }
             }
         }
-        RpTitle("À quelle heure ?")
+        RpLabel(if (back) "Heure de l’aller" else "Heure")
         RpHour(time) { time = it }
         RpBox {
             Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Lucide.Repeat2, null, tint = Color.White, modifier = Modifier.size(20.dp))
                 RpText("Ajouter le retour", "Même trajet dans l’autre sens", Modifier.weight(1f))
-                if (back) RpSmall(clockText(backTime)) { pickTime(backTime) { backTime = it } }
                 RpSwitch(back, "Ajouter le retour") { back = !back }
             }
         }
+        if (back) { RpLabel("Heure du retour"); RpHour(backTime) { backTime = it } }
         RpNote("${days.size} jour${if (days.size > 1) "s" else ""} par semaine · $count", Lucide.Repeat2)
         ErrorText(error)
         RpButton("Voir le prix") {
-            error = if (pickup == null || dropoff == null) "Choisissez le départ et l’arrivée." else if (days.isEmpty()) "Choisissez au moins un jour." else if (back && backTime <= time) "L’heure du retour doit être après celle de l’aller." else ""
+            error = if (pickup == null) "Il manque le départ. Dites-nous d’où vous partez." else if (dropoff == null) "Il manque l’arrivée. Dites-nous où vous allez." else if (days.isEmpty()) "Il manque les jours. Choisissez au moins un jour." else if (back && backTime <= time) "Le retour est trop tôt. Choisissez une heure après l’aller." else ""
             if (error.isEmpty()) price = true
         }
     }

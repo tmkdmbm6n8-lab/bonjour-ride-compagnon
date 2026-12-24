@@ -1,16 +1,15 @@
 package fr.strasdrive.app.nativeui
 
 import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,7 +37,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -161,22 +163,37 @@ fun RpPill(title: String, icon: ImageVector, onClick: () -> Unit) = Row(
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
 ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text(title, style = txt(14f, FontWeight.Bold)) }
 
+/** La pastille glisse jusqu'à l'option touchée. */
 @Composable
-fun RpSegment(options: List<Triple<String, String, ImageVector?>>, value: String, soft: Boolean = false, onSelect: (String) -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(CircleShape).background(Theme.card).border(1.dp, frameLine, CircleShape).padding(4.dp),
-) {
-    for ((key, name, icon) in options) {
-        val on = key == value
-        val color = if (!on) Theme.muted else if (soft) Color.White else Color.Black
-        Row(
-            Modifier.weight(1f).heightIn(min = 42.dp).clip(CircleShape).background(if (!on) Color.Transparent else if (soft) Color.White.copy(alpha = 0.12f) else Color.White).clickable { onSelect(key) },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-        ) {
-            if (icon != null) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
-            Text(name, style = txt(14.5f, FontWeight.SemiBold, color), maxLines = 1)
+fun RpSegment(options: List<Triple<String, String, ImageVector?>>, value: String, soft: Boolean = false, onSelect: (String) -> Unit) = SlidingTabs(
+    options.map { it.first }, value, onSelect, Modifier.fillMaxWidth().clip(CircleShape).background(Theme.card).border(1.dp, frameLine, CircleShape).padding(4.dp),
+    CircleShape, if (soft) Color.White.copy(alpha = 0.12f) else Color.White, 42,
+) { i, on ->
+    val (_, name, icon) = options[i]
+    val color by androidx.compose.animation.animateColorAsState(if (!on) Theme.muted else if (soft) Color.White else Color.Black, androidx.compose.animation.core.tween(160), label = "texte")
+    if (icon != null) { Icon(icon, null, tint = color, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(7.dp)) }
+    Text(name, style = txt(14.5f, FontWeight.SemiBold, color), maxLines = 1)
+}
+
+@Composable
+fun SlidingTabs(keys: List<String>, value: String, onSelect: (String) -> Unit, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, fill: Color, height: Int, content: @Composable androidx.compose.foundation.layout.RowScope.(Int, Boolean) -> Unit) {
+    val at by androidx.compose.animation.core.animateFloatAsState(keys.indexOf(value).coerceAtLeast(0).toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 500f), label = "pastille")
+    Box(modifier) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
+            val width = constraints.maxWidth / keys.size.toFloat()
+            Box(Modifier.width(maxWidth / keys.size).fillMaxHeight().graphicsLayer { translationX = at * width }.clip(shape).background(fill))
+        }
+        Row {
+            keys.forEachIndexed { i, key ->
+                Row(Modifier.weight(1f).heightIn(min = height.dp).clip(shape).clickable { onSelect(key) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) { content(i, key == value) }
+            }
         }
     }
 }
+
+/** Petit titre gris au-dessus d'un choix : « Jour », « Heure ». */
+@Composable
+fun RpLabel(text: String) = Text(text, style = txt(13.5f, color = Theme.muted), modifier = Modifier.padding(start = 2.dp, top = 4.dp))
 
 /** Départ et arrivée l'un sous l'autre ; chaque ligne ouvre la recherche d'adresse. */
 @Composable
@@ -212,11 +229,6 @@ fun RpRoute(pickup: Place?, dropoff: Place?, onPickup: (Place) -> Unit, onDropof
     }
 }
 
-fun pickTime(start: LocalTime, onPick: (LocalTime) -> Unit) {
-    val activity = Host.activity ?: return
-    TimePickerDialog(activity, android.R.style.Theme_DeviceDefault_Dialog, { _, h, m -> onPick(LocalTime.of(h, m)) }, start.hour, start.minute, true).show()
-}
-
 fun pickDay(start: LocalDate, onPick: (LocalDate) -> Unit) {
     val activity = Host.activity ?: return
     DatePickerDialog(activity, android.R.style.Theme_DeviceDefault_Dialog, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) }, start.year, start.monthValue - 1, start.dayOfMonth).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
@@ -224,19 +236,61 @@ fun pickDay(start: LocalDate, onPick: (LocalDate) -> Unit) {
 
 fun clockText(time: LocalTime): String = String.format(Locale.FRANCE, "%02d:%02d", time.hour, time.minute)
 
-/** − 07:30 + : l'heure se touche aussi directement. */
+private val HOURS = (0..23).map { "%02d".format(it) }
+private val MINUTES = (0..55 step 5).map { "%02d".format(it) }
+
+/** Heures et minutes en grand, à faire défiler au doigt. */
 @Composable
-fun RpHour(time: LocalTime, onChange: (LocalTime) -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, frameLine, RoundedCornerShape(18.dp)).padding(9.dp), verticalAlignment = Alignment.CenterVertically,
-) {
-    @Composable
-    fun step(icon: ImageVector, minutes: Int) = Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f)).clickable {
-        val total = time.hour * 60 + time.minute + minutes
-        if (total in 0..1439) onChange(LocalTime.of(total / 60, total % 60))
-    }, contentAlignment = Alignment.Center) { Icon(icon, if (minutes < 0) "5 minutes plus tôt" else "5 minutes plus tard", tint = Color.White, modifier = Modifier.size(20.dp)) }
-    step(Lucide.Minus, -5)
-    Text(clockText(time), style = txt(28f, FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.weight(1f).clickable { pickTime(time, onChange) })
-    step(Lucide.Plus, 5)
+fun RpHour(time: LocalTime, onChange: (LocalTime) -> Unit) {
+    // Toujours la dernière heure : les deux roulettes peuvent tourner en même temps.
+    val now by androidx.compose.runtime.rememberUpdatedState(time)
+    val change by androidx.compose.runtime.rememberUpdatedState(onChange)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+        Wheel(HOURS, time.hour, "Heure") { change(LocalTime.of(it, now.minute)) }
+        Text(":", style = txt(34f, FontWeight.Bold), modifier = Modifier.padding(bottom = 6.dp))
+        Wheel(MINUTES, time.minute / 5, "Minutes") { change(LocalTime.of(now.hour, it * 5)) }
+    }
+}
+
+/** Roulette sans fin : la valeur du milieu est grande et blanche, ses voisines petites et grises. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Wheel(values: List<String>, index: Int, name: String, onPick: (Int) -> Unit) {
+    val turns = 400
+    val start = values.size * turns / 2
+    val list = androidx.compose.foundation.lazy.rememberLazyListState(start + index)
+    val scope = rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val row = 46.dp
+    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { row.roundToPx() }
+    fun middle() = list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > rowPx / 2) 1 else 0
+    val pick by androidx.compose.runtime.rememberUpdatedState(onPick)
+    val wanted by androidx.compose.runtime.rememberUpdatedState(index)
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { middle() }.collect {
+            val value = it % values.size
+            if (list.isScrollInProgress && value != wanted) { view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); pick(value) }
+        }
+    }
+    // Valeur changée ailleurs (vol choisi) : la roulette la rejoint, sauf si le doigt est dessus.
+    LaunchedEffect(index) { if (!list.isScrollInProgress && middle() % values.size != index) list.scrollToItem(start + index) }
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.width(96.dp).height(row * 3).semantics(mergeDescendants = true) { contentDescription = "$name : ${values[index]}" },
+        state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = row),
+        flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(list),
+    ) {
+        items(values.size * turns) { i ->
+            Box(
+                Modifier.width(96.dp).height(row).graphicsLayer {
+                    val far = kotlin.math.abs(i - list.firstVisibleItemIndex - list.firstVisibleItemScrollOffset / rowPx.toFloat())
+                    val scale = 1f - minOf(far, 1f) * 0.5f
+                    scaleX = scale; scaleY = scale
+                    alpha = if (far < 1f) 1f - far * 0.62f else maxOf(0f, 0.38f - (far - 1f) * 0.38f)
+                }.silentClickable { scope.launch { list.animateScrollToItem(i) } },
+                contentAlignment = Alignment.Center,
+            ) { Text(values[i % values.size], style = txt(42f, FontWeight.Bold), maxLines = 1, softWrap = false) }
+        }
+    }
 }
 
 @Composable
@@ -334,19 +388,21 @@ fun PriceSheet(pickup: Place, dropoff: Place, summary: String, confirm: String, 
     }
 }
 
-/** Jours qui défilent sur le côté. */
+/** Cinq prochains jours, puis « Autre » qui ouvre le calendrier. */
 @Composable
-fun RpDays(selected: LocalDate, onSelect: (LocalDate) -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+fun RpDays(selected: LocalDate, onSelect: (LocalDate) -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
     val today = LocalDate.now(PARIS)
-    for (i in 0L..13L) {
-        val day = today.plusDays(i); val on = day == selected
-        Column(
-            Modifier.size(54.dp, 62.dp).clip(RoundedCornerShape(15.dp)).background(if (on) Color.White else Theme.card).border(1.dp, if (on) Color.Transparent else frameLine, RoundedCornerShape(15.dp)).clickable { onSelect(day) },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            Text(if (i == 0L) "Auj." else upperFirst(day.format(java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.FRANCE))), style = txt(12f, color = if (on) rgb(0x55585F) else Theme.muted))
-            Text("${day.dayOfMonth}", style = txt(18f, FontWeight.Bold, if (on) Color.Black else Color.White))
-        }
+    fun short(day: LocalDate, pattern: String) = upperFirst(day.format(java.time.format.DateTimeFormatter.ofPattern(pattern, Locale.FRANCE)))
+    @Composable
+    fun tile(on: Boolean, small: String, big: String?, onClick: () -> Unit) = Column(
+        Modifier.weight(1f).height(62.dp).clip(RoundedCornerShape(15.dp)).background(if (on) Color.White else Theme.card).border(1.dp, if (on) Color.Transparent else frameLine, RoundedCornerShape(15.dp)).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        if (big == null) Icon(Lucide.CalendarDays, null, tint = Color.White, modifier = Modifier.padding(bottom = 3.dp).size(20.dp))
+        Text(small, style = txt(12f, color = if (on) rgb(0x55585F) else Theme.muted), maxLines = 1)
+        if (big != null) Text(big, style = txt(18f, FontWeight.Bold, if (on) Color.Black else Color.White))
     }
-    Spacer(Modifier.width(1.dp))
+    for (i in 0L..4L) { val day = today.plusDays(i); tile(day == selected, if (i == 0L) "Auj." else short(day, "EEE"), "${day.dayOfMonth}") { onSelect(day) } }
+    val other = selected > today.plusDays(4)
+    tile(other, if (other) short(selected, "MMM") else "Autre", if (other) "${selected.dayOfMonth}" else null) { pickDay(selected, onSelect) }
 }

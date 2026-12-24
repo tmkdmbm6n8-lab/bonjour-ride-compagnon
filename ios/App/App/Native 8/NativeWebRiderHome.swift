@@ -19,9 +19,6 @@ struct WebRideMap: UIViewRepresentable {
     var pins: [RidePin]
     var route: [CLLocationCoordinate2D] = []
     var bottomPad: CGFloat = 280
-    /// Faux pendant le choix du véhicule : seulement le départ et l'arrivée.
-    var showsPerson = true
-    @ObservedObject var location = NativeLocation.shared
 
     func makeUIView(context: Context) -> MapView {
         let center = NativeLocation.shared.last?.coordinate ?? CLLocationCoordinate2D(latitude: 48.5734, longitude: 7.7521)
@@ -36,15 +33,13 @@ struct WebRideMap: UIViewRepresentable {
         c.lines = map.annotations.makePolylineAnnotationManager()
         c.lines?.lineCap = .round
         c.points = map.annotations.makePointAnnotationManager()
-        c.zoomed = map.mapboxMap.onCameraChanged.observe { [weak c] _ in c?.keepApart() }
         return map
     }
 
     func updateUIView(_ map: MapView, context: Context) {
         let c = context.coordinator
-        c.person = showsPerson ? location.last?.coordinate : nil
         let key = pins.map { "\($0.kind)\($0.coordinate.latitude),\($0.coordinate.longitude)" }.joined(separator: "|") + "|r\(route.count)"
-        if key == c.key { c.keepApart(); return }
+        if key == c.key { return }
         let fixedKey = pins.filter { $0.kind != .car }.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" }.joined(separator: "|") + "|r\(route.count)"
         let refit = fixedKey != c.fixedKey
         c.key = key; c.fixedKey = fixedKey
@@ -55,7 +50,7 @@ struct WebRideMap: UIViewRepresentable {
         guard refit else { return }
         var coords = pins.filter { $0.kind != .car }.map { $0.coordinate } + route
         if coords.isEmpty { return }
-        if coords.count == 1, let here = location.last?.coordinate, !pins.contains(where: { $0.kind == .dropoff }) { coords.append(here) }
+        if coords.count == 1, let here = NativeLocation.shared.last?.coordinate, !pins.contains(where: { $0.kind == .dropoff }) { coords.append(here) }
         let lats = coords.map { $0.latitude }, lngs = coords.map { $0.longitude }
         let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lngs.min()! + lngs.max()!) / 2)
         let span = max(lngs.max()! - lngs.min()!, (lats.max()! - lats.min()!) * 1.6, 0.004)
@@ -72,16 +67,13 @@ struct WebRideMap: UIViewRepresentable {
         weak var map: MapView?
         var points: PointAnnotationManager?
         var lines: PolylineAnnotationManager?
-        var zoomed: Any?
         var key = ""
         var fixedKey = ""
         var pins: [RidePin] = []
-        var person: CLLocationCoordinate2D?
         var timer: Timer?
         private var route: [CLLocationCoordinate2D] = []
         private var car: CLLocationCoordinate2D?
         private var opacity = 1.0
-        private var drawn = ""
 
         func setRoute(_ next: [CLLocationCoordinate2D]) {
             let smooth = RouteInk.rounded(next)
@@ -146,30 +138,15 @@ struct WebRideMap: UIViewRepresentable {
                 if let goal = goal { line = RouteInk.tail(route, from: goal).map { left.dropLast() + $0 } ?? route }
                 lines?.annotations = RouteInk.lines(line, width: 4.5, opacity: opacity)
             }
-            drawn = ""
-            keepApart()
+            mark()
         }
 
-        /// Voiture trop près du bonhomme : il se décale sur le côté, relié à sa vraie place par un petit trait.
-        func keepApart() {
-            var side = ""
-            if let map = map, let me = person, let car = car {
-                let a = map.mapboxMap.point(for: me), b = map.mapboxMap.point(for: car)
-                if abs(a.x - b.x) < 42, abs(a.y - b.y) < 42 { side = b.x > a.x ? "left" : "right" }
-            }
-            let now = "\(side)|\(person?.latitude ?? 0),\(person?.longitude ?? 0)"
-            guard now != drawn else { return }
-            drawn = now
+        /// Départ, arrivée et voiture : le passager n'est pas dessiné, le point blanc suffit.
+        private func mark() {
             var marks: [PointAnnotation] = pins.map { pin in
                 var a = PointAnnotation(id: "\(pin.kind)", coordinate: pin.coordinate)
                 a.image = pin.kind == .pickup ? .init(image: WebRideMap.pickupImage, name: "sd-pickup") : .init(image: WebRideMap.dropoffImage, name: "sd-dropoff")
                 return a
-            }
-            if let me = person {
-                var a = PointAnnotation(id: "person", coordinate: me)
-                a.image = side.isEmpty ? .init(image: WebRideMap.person, name: "sd-person")
-                    : (side == "left" ? .init(image: WebRideMap.personLeft, name: "sd-person-left") : .init(image: WebRideMap.personRight, name: "sd-person-right"))
-                marks.append(a)
             }
             if let car = car {
                 var a = PointAnnotation(id: "car", coordinate: car)
@@ -180,15 +157,10 @@ struct WebRideMap: UIViewRepresentable {
         }
     }
 
-    /// Position du passager : bonhomme blanc, sans rond.
-    static let person = MapMark.person(.white)
-    static let personLeft = MapMark.aside(left: true)
-    static let personRight = MapMark.aside(left: false)
-
-    /// Départ : point vert cerclé de noir.
+    /// Départ : point blanc cerclé de noir.
     static let pickupImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in
         let o = UIBezierPath(ovalIn: CGRect(x: 3, y: 3, width: 14, height: 14))
-        MapMark.green.setFill(); o.fill(); UIColor.black.setStroke(); o.lineWidth = 2.5; o.stroke()
+        UIColor.white.setFill(); o.fill(); UIColor.black.setStroke(); o.lineWidth = 2.5; o.stroke()
     }
 
     /// Arrivée : carré rouge arrondi, cerclé de noir.
@@ -284,7 +256,7 @@ private struct TripCard: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(spacing: 2) {
-                line(Circle().fill(MapMarkColor.green), pickup, onPickup)
+                line(Circle().fill(Color.white), pickup, onPickup)
                 line(RoundedRectangle(cornerRadius: 2).fill(MapMarkColor.red), dropoff, onDropoff)
             }
             if let close = onClose { CloseX(close) }
@@ -305,7 +277,6 @@ private struct TripCard: View {
 }
 
 private enum MapMarkColor {
-    static let green = Color(sd: 0x3FBF87)
     static let red = Color(sd: 0xFF5C5C)
 }
 
@@ -330,14 +301,12 @@ final class BookingDraft: ObservableObject {
 struct WebRiderHomeView: View {
     @EnvironmentObject var model: RiderModel
     @StateObject private var draft = BookingDraft()
-    @State private var seen = false
-    @State private var availability: JSON = [:]
     @State private var cancelOpen = false
     @State private var chatOpen = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(470, UIScreen.main.bounds.height * 0.55) : 280, showsPerson: model.ride.map { $0.s("status") != "in_progress" } ?? (draft.estimate == nil)).ignoresSafeArea()
+            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(470, UIScreen.main.bounds.height * 0.55) : 280).ignoresSafeArea()
             Group {
                 if model.ride == nil && !model.loaded {
                     RiderPanel { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -345,7 +314,7 @@ struct WebRiderHomeView: View {
                     if ride.s("status") == "searching" { SearchingPanel(ride: ride) { cancelOpen = true } }
                     else { ActivePanel(ride: ride, onCancel: { cancelOpen = true }, onChat: openChat) }
                 } else {
-                    BookingPanel(draft: draft, availability: availability)
+                    BookingPanel(draft: draft)
                 }
             }
             .padding(.horizontal, 12).padding(.bottom, 22)
@@ -357,7 +326,11 @@ struct WebRiderHomeView: View {
                              onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" }) {
                         draft.dropoff = nil; draft.estimate = nil; draft.favoriteSelected = false
                     }
-                } else if model.loaded && seen { NoDriverBadge(availability: availability).padding(.top, 6) }
+                }
+                if model.missed && model.ride == nil {
+                    ErrorText(message: "Votre course n’a pas pu être confirmée. Réessayez dans quelques instants.")
+                        .task { try? await Task.sleep(nanoseconds: 7_000_000_000); model.missed = false }
+                }
                 Spacer()
             }.padding(.horizontal, 12).padding(.top, 8)
             if let ride = model.ride, let msg = model.lastMessage, !chatOpen {
@@ -365,15 +338,6 @@ struct WebRiderHomeView: View {
             }
         }
         .navigationBarHidden(true)
-        .task(id: "\(model.ride == nil)|\(draft.pickup?.id ?? "")") {
-            guard model.ride == nil, let p = draft.pickup else { availability = [:]; seen = false; return }
-            while !Task.isCancelled {
-                if let res = try? await NativeAPI.shared.call("GET", "/drivers/nearby?lat=\(p.lat)&lng=\(p.lng)") {
-                    availability = res.o("availability"); seen = true
-                }
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-            }
-        }
         .sheet(isPresented: $chatOpen, onDismiss: { model.chatOpen = false }) {
             if let ride = model.ride { ChatView(rideId: ride.s("id"), me: "rider") }
         }
@@ -416,7 +380,6 @@ struct WebRiderHomeView: View {
 private struct BookingPanel: View {
     @EnvironmentObject var model: RiderModel
     @ObservedObject var draft: BookingDraft
-    let availability: JSON
     @State private var payOpen = false
     @ObservedObject private var flow = RiderFlow.shared
     @State private var places: JSON = [:]
@@ -435,7 +398,6 @@ private struct BookingPanel: View {
         let favorite = est?.o("favorite") ?? [:]
         let favoriteChosen = draft.favoriteSelected && favorite.s("status") == "available" && favorite.has("fare")
         let fare: JSON? = favoriteChosen ? favorite.o("fare") : est?.o("estimates").o(draft.vehicle)
-        let noDriver = !favoriteChosen && availability.has(draft.vehicle) && availability.o(draft.vehicle).i("count") == 0
         return Group {
             if let est = est, !draft.estimating {
                 RiderPanel(inset: 12, maxHeight: max(190, min(410, UIScreen.main.bounds.height - 460))) {
@@ -448,8 +410,8 @@ private struct BookingPanel: View {
                     VStack(spacing: 10) {
                         payment
                         ErrorText(message: error)
-                        bookButton(label: noDriver ? "Aucun chauffeur disponible" : (draft.payment == "card" ? "Payer et réserver" : "Commander et payer"),
-                                   amount: noDriver ? nil : euro(fare?.d("total") ?? 0), enabled: !booking && !noDriver) { book(favoriteChosen: favoriteChosen, favorite: favorite) }
+                        bookButton(label: draft.payment == "card" ? "Payer et réserver" : "Commander et payer",
+                                   amount: euro(fare?.d("total") ?? 0), enabled: !booking) { book(favoriteChosen: favoriteChosen, favorite: favorite) }
                         Button { AppPage.open("https://strasdrive.fr/terms") } label: {
                             Text("Prix TTC garanti · Conditions d’annulation applicables").font(.system(size: 11.5)).foregroundColor(slate).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
                         }.buttonStyle(TapStyle())
@@ -488,16 +450,14 @@ private struct BookingPanel: View {
 
     /// Un véhicule par ligne : icône, nom, temps d'arrivée, prix.
     private func vehicleRow(_ item: (String, String, String), _ est: JSON, favoriteChosen: Bool) -> some View {
-        let type = item.0, fare = est.o("estimates").o(type), avail = availability.o(type)
+        let type = item.0, fare = est.o("estimates").o(type)
         let on = !favoriteChosen && draft.vehicle == type
-        let known = availability.has(type), free = avail.i("count") > 0
-        let sub = !known ? item.2 : (free ? (avail.i("etaMinutes") > 0 ? "\(avail.i("etaMinutes")) min" : "Disponible") : "Aucun chauffeur disponible")
         return Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { draft.favoriteSelected = false; draft.vehicle = type } } label: {
             HStack(spacing: 14) {
                 Image(systemName: ["pet": "pawprint", "xl": "person.3", "comfort": "star"][type] ?? "car").font(.system(size: 19)).foregroundColor(.white).scaleEffect(CGFloat(on ? 1.25 : 1)).frame(width: 34)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.1).font(.system(size: 16, weight: .bold)).foregroundColor(.white).scaleEffect(CGFloat(on ? 1.2 : 1), anchor: .leading)
-                    Text(sub).font(.system(size: 13)).foregroundColor(slate).lineLimit(1)
+                    Text(item.2).font(.system(size: 13)).foregroundColor(slate).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 1) {
@@ -508,9 +468,8 @@ private struct BookingPanel: View {
             .padding(.horizontal, 12).frame(minHeight: on ? 76 : 58)
             .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(sd: 0x242428) : Color.clear))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color.white : Color.clear, lineWidth: 2).padding(1))
-            .opacity(known && !free && !on ? 0.55 : 1)
             .contentShape(Rectangle())
-        }.buttonStyle(TapStyle()).accessibilityLabel("\(item.1), \(sub), \(euro(fare.d("total")))\(on ? ", choisi" : "")")
+        }.buttonStyle(TapStyle()).accessibilityLabel("\(item.1), \(euro(fare.d("total")))\(on ? ", choisi" : "")")
     }
 
     /// Trajet et remise : tout ce qu'il faut savoir avant de payer, en petit.
@@ -804,21 +763,6 @@ private struct VoyagerPanel: View {
             .background(LinearGradient(colors: [Color(sd: 0x1F1F23), Color(sd: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
         }.buttonStyle(TapStyle()).disabled(busy)
-    }
-}
-
-/// Affiché seulement quand personne ne peut venir : le passager ne voit rien des chauffeurs.
-private struct NoDriverBadge: View {
-    let availability: JSON
-    private var none: Bool { !availability.isEmpty && !availability.keys.contains { availability.o($0).i("count") > 0 } }
-    var body: some View {
-        if none {
-            HStack(spacing: 8) {
-                Circle().fill(slate).frame(width: 8, height: 8)
-                Text("Aucun chauffeur disponible pour le moment").font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white)
-            }
-            .padding(.horizontal, 15).padding(.vertical, 9).background(Capsule().fill(Color.black.opacity(0.85))).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-        }
     }
 }
 

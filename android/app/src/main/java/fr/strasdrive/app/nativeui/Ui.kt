@@ -224,10 +224,23 @@ fun Field(
     }
 }
 
+/** Message d'erreur : carte douce, première phrase en gras, le reste en gris. */
 @Composable
 fun ErrorText(message: String) {
-    if (message.isNotEmpty()) Text(message, style = txt(14f, color = Theme.danger), modifier = Modifier.fillMaxWidth())
+    if (message.isBlank()) return
+    val parts = remember(message) { message.trim().split(Regex("(?<=[.!?]) +(?=\\p{Lu})"), 2) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x1C1516)).border(1.dp, rgb(0x4A2A2C), RoundedCornerShape(18.dp)).padding(horizontal = 15.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(AlertRound, null, tint = rgb(0xFF6B6B), modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(parts[0].removeSuffix("."), style = txt(15f, FontWeight.Bold))
+            if (parts.size > 1) Text(parts[1], style = txt(13.5f, color = rgb(0xB3A4A5)))
+        }
+    }
 }
+private val AlertRound = lucide("alert-round", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18", "M12 7.5v5.2", "M12 16.3h.01")
 
 @Composable
 fun OkText(message: String) {
@@ -371,6 +384,17 @@ fun Screen(title: String, showBack: Boolean = true, subtitle: String? = null, on
             content()
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+/** Même page, mais les lignes sont construites au fil du défilement : une liste de 300 trains s'ouvre aussitôt. */
+@Composable
+fun LazyScreen(title: String, action: (@Composable () -> Unit)? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().background(Theme.bg).windowInsetsPadding(WindowInsets.statusBars)) {
+        PageHeader(title, action, null)
+        androidx.compose.foundation.lazy.LazyColumn(
+            Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content,
+        )
     }
 }
 

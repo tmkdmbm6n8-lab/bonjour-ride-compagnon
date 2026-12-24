@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { supabase } from "@/integrations/supabase/client";
 import CloseControl from "@/components/ui/CloseControl";
 import { apiFetch as fetch } from "@/lib/archive-fetch";
@@ -275,7 +276,7 @@ function LoginForm() {
             </div>
           </div>
 
-          {error && <p className="input-error-msg">{error}</p>}
+          {error && <ErrorCard text={error} />}
 
           <button type="submit" className="btn btn-primary btn-lg btn-full" disabled={loading || Boolean(oauthLoading)}>
             {loading ? (

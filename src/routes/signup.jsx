@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import PhoneVerification from '@/components/profile/PhoneVerification';
 import CloseControl from "@/components/ui/CloseControl";
 import { createFileRoute } from "@tanstack/react-router";
@@ -457,7 +458,7 @@ function SignupForm() {
             </div>
           </div>
 
-          {error && <p className="input-error-msg">{error}</p>}
+          {error && <ErrorCard text={error} />}
 
           <label
             htmlFor="acceptTerms"

@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { useCallback, useEffect, useState } from "react";
 import { Check, HelpCircle } from "lucide-react";
 import EmbeddedPayment from "@/components/payments/EmbeddedPayment";
@@ -37,7 +38,7 @@ export default function DebtSteps({ onContest }) {
         <div className="rp-step"><i>3</i><div><b>Régler le montant</b><small>Puis vous pouvez commander de nouveau</small></div></div>
         {paying ? <EmbeddedPayment key="debt" fetchClientSecret={() => secret().catch((e) => { setError(e.message); setPaying(false); throw e; })} onComplete={() => setTimeout(load, 1500)} />
           : <button type="button" className="rp-btn white" onClick={() => { setError(""); setPaying(true); }}>Payer {money(total / 100)}</button>}
-        {error && <p role="alert" className="rp-error">{error}</p>}
+        {error && <ErrorCard text={error} />}
       </div>}
     {due.length > 0 && <div className="rp-box" style={{ marginTop: 12 }}><button type="button" className="rp-row" onClick={() => onContest(due[0])}><HelpCircle size={20} /><span className="rp-grow"><b>Ce montant me paraît faux</b></span></button></div>}
     {paid.length > 0 && <><h2 className="rp-title">Déjà réglé</h2><div className="rp-box">{paid.map((d) => <div key={d.id} className="rp-row"><span className="rp-ic"><Check size={19} /></span><span className="rp-grow"><b>{d.label.replace(" impayés", "")}</b><small>{d.settledAt ? `Payé le ${day(d.settledAt)}` : "Payé"}</small></span><b>{money(d.repaidCents / 100)}</b></div>)}</div></>}

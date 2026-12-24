@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { useEffect, useRef, useState } from "react";
 import { Camera, ChevronRight, Lock, Mail, Phone, UserRound } from "lucide-react";
 import Modal from "@/components/ui/Modal";
@@ -47,7 +48,7 @@ function EmailChange({ onDone }) {
   return <form className="rp-modal" onSubmit={(e) => { e.preventDefault(); if (sent) verify(); else send(); }}>
     <input className="rp-field" type="email" autoComplete="email" required aria-label="Nouvelle adresse e-mail" placeholder="Nouvelle adresse e-mail" value={email} onChange={(e) => { setEmail(e.target.value); setSent(null); }} />
     {sent && <><p className="rp-note">Un code a été envoyé à {sent.email}. Il est valable 10 minutes.</p><input className="rp-field" inputMode="numeric" autoComplete="one-time-code" maxLength={6} aria-label="Code reçu par e-mail" placeholder="Code à 6 chiffres" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></>}
-    {error && <p role="alert" className="rp-error">{error}</p>}
+    {error && <ErrorCard text={error} />}
     <button className="rp-btn white" disabled={busy || (sent ? code.length !== 6 : !email)}>{sent ? "Valider" : "Recevoir le code"}</button>
     {sent && <button type="button" className="rp-btn" disabled={busy} onClick={send}>Renvoyer le code</button>}
   </form>;
@@ -62,7 +63,7 @@ function NameChange({ name, onDone }) {
   return <form className="rp-modal" onSubmit={save}>
     <input className="rp-field" autoComplete="name" required maxLength={100} aria-label="Nom et prénom" value={value} onChange={(e) => setValue(e.target.value)} />
     <p className="rp-note">Mettez votre vrai nom : il ne pourra plus être changé une fois validé.</p>
-    {error && <p role="alert" className="rp-error">{error}</p>}
+    {error && <ErrorCard text={error} />}
     <button className="rp-btn white" disabled={busy || value.trim().length < 2}>Enregistrer</button>
   </form>;
 }
@@ -81,7 +82,7 @@ export default function ProfileIdentity({ mode = "rider" }) {
     } catch (e) { setError(e.message); }
   };
   useEffect(() => { load(); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!user || !info) return error ? <p role="alert" className="rp-error">{error}</p> : <Loading label="Chargement du profil…" />;
+  if (!user || !info) return error ? <ErrorCard text={error} /> : <Loading label="Chargement du profil…" />;
 
   const pending = info.photoRequest?.status === "pending";
   async function upload(event) {

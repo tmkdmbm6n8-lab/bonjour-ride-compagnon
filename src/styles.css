@@ -12715,7 +12715,7 @@ body:has(.mobile-ride-chat input:focus) {
 .rider-trip-card > div > * { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 32px; padding: 0; border: 0; background: none; color: #fff; font-size: 14.5px; text-align: left; }
 .rider-trip-card > div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rider-trip-card i { flex: none; width: 9px; height: 9px; }
-.rider-trip-card i.from { border-radius: 50%; background: #3fbf87; }
+.rider-trip-card i.from { border-radius: 50%; background: #fff; }
 .rider-trip-card i.to { border-radius: 2px; background: #ff5c5c; }
 .shell-rider .rider-trip-panel.is-choosing { display: flex; flex-direction: column; overflow: hidden; }
 .shell-rider .rider-trip-panel.is-choosing > .rider-booking-card { flex: 0 1 auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px !important; border: 1px solid #2f2f33; border-radius: 22px; background: #000 !important; overflow: hidden; }
@@ -12906,3 +12906,19 @@ body:has(.sd-in-app) { background: #000; }
 .modern-map .marker-dot-simple.aside-right svg{transform:translateX(52px)}
 .modern-map .marker-dot-simple.aside-left::after,.modern-map .marker-dot-simple.aside-right::after{width:36px;opacity:1}
 .modern-map .marker-dot-simple.aside-left::after{transform:translateX(-36px)}
+
+/* Message d’erreur : carte douce, la même partout. */
+.error-card { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 13px 15px; border: 1px solid #4a2a2c; border-radius: 18px; background: #1c1516; text-align: left; animation: error-in .18s ease-out; }
+.error-card > svg { flex: none; color: #ff6b6b; }
+.error-card p { min-width: 0; margin: 0; }
+.error-card b { display: block; color: #fff; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.error-card small { display: block; margin-top: 2px; color: #b3a4a5; font-size: 13.5px; line-height: 1.4; }
+.input-error-msg { padding: 13px 15px; border: 1px solid #4a2a2c; border-radius: 18px; background: #1c1516; color: #fff; font-size: 14px; }
+@keyframes error-in { from { opacity: 0; transform: translateY(4px); } }
+/* Trafic : la pastille glisse, les cartes hors de l’écran ne sont pas calculées. */
+.drv-traffic-tabs { position: relative; isolation: isolate; gap: 0; }
+.drv-traffic-tabs::before { content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 2); border-radius: var(--drv-radius-sm); background: var(--drv-surface-2); transform: translateX(calc(var(--at, 0) * 100%)); transition: transform .26s cubic-bezier(.3, 1.2, .5, 1); }
+.drv-traffic-tab.active { background: none; box-shadow: none; }
+.discover-events { animation: error-in .18s ease-out; }
+.discover-events > .drv-train-card { content-visibility: auto; contain-intrinsic-size: auto 192px; }
+.rider-workspace .modern-map .marker-pin.pickup { background: #fff; color: #fff; }

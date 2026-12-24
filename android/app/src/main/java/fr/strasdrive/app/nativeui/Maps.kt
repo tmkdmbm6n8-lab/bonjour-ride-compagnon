@@ -126,10 +126,10 @@ object MapImages {
     val personLeft: Bitmap by lazy { aside(true) }
     val personRight: Bitmap by lazy { aside(false) }
 
-    /** Départ : point vert cerclé de noir. */
+    /** Départ : point blanc cerclé de noir. */
     val ridePickup: Bitmap by lazy {
         bitmap(20) { c, _ ->
-            c.drawOval(RectF(3f, 3f, 17f, 17f), paint(MARK_GREEN))
+            c.drawOval(RectF(3f, 3f, 17f, 17f), paint(0xFFFFFFFF.toInt()))
             c.drawOval(RectF(3f, 3f, 17f, 17f), paint(0xFF000000.toInt(), 2.5f))
         }
     }

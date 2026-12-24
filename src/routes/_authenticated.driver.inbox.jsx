@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import SwipeInboxItem from "@/components/driver/SwipeInboxItem";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -164,7 +165,7 @@ function InboxPage() {
       <Modal open={Boolean(deleteTarget)} onClose={() => { if (!deleting) setDeleteTarget(null); }} title="Supprimer cette conversation ?" portal keyboardSafe sheetOnMobile={false} closable={!deleting}>
         <p>Êtes-vous sûr de vouloir retirer cette conversation de votre Inbox ?</p>
         <p className="small muted mt-2">L’administration conserve sa copie. Une nouvelle réponse fera réapparaître la conversation.</p>
-        {deleteError && <p role="alert" className="driver-notice mt-3">{deleteError}</p>}
+        {deleteError && <ErrorCard text={deleteError} className="mt-3" />}
         <div className="flex gap-2 mt-4">
           <button className="btn btn-secondary flex-1" disabled={deleting} onClick={() => setDeleteTarget(null)}>Annuler</button>
           <button className="btn btn-primary flex-1" disabled={deleting} onClick={confirmDelete}>{deleting ? 'Suppression…' : 'Supprimer'}</button>

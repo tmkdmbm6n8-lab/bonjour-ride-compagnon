@@ -28,21 +28,9 @@ enum WebTheme {
     static let red = Theme.danger
 }
 
-func webParseIso(_ iso: String) -> Date? {
-    let f = ISO8601DateFormatter()
-    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let d = f.date(from: iso) { return d }
-    f.formatOptions = [.withInternetDateTime]
-    return f.date(from: iso)
-}
+func webParseIso(_ iso: String) -> Date? { Formats.iso(iso) }
 
-func webFormat(_ date: Date, _ pattern: String) -> String {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "fr_FR")
-    f.timeZone = TimeZone(identifier: "Europe/Paris")
-    f.dateFormat = pattern
-    return f.string(from: date)
-}
+func webFormat(_ date: Date, _ pattern: String) -> String { Formats.text(date, pattern) }
 
 func webFormatIso(_ iso: String, _ pattern: String) -> String {
     guard let d = webParseIso(iso) else { return "" }
@@ -264,6 +252,16 @@ struct SDTabBar: View {
     }
 }
 
+private struct TabVisibleKey: EnvironmentKey { static let defaultValue = true }
+
+extension EnvironmentValues {
+    /// Faux dans un onglet caché : ses animations s'arrêtent, tout le téléphone reste disponible pour l'onglet ouvert.
+    var tabVisible: Bool {
+        get { self[TabVisibleKey.self] }
+        set { self[TabVisibleKey.self] = newValue }
+    }
+}
+
 /// Garde chaque onglet en vie (état et défilement conservés), comme le SDTabHost Android.
 struct SDTabHost: View {
     let tabs: [SDTab]
@@ -276,6 +274,7 @@ struct SDTabHost: View {
                 ForEach(pages.indices, id: \.self) { i in
                     NavigationView { pages[i] }
                         .navigationViewStyle(StackNavigationViewStyle())
+                        .environment(\.tabVisible, i == selected)
                         .opacity(i == selected ? 1 : 0)
                         .allowsHitTesting(i == selected)
                 }
@@ -1450,7 +1449,8 @@ struct WebDriverReservationsView: View {
 
     private func load() async {
         do {
-            items = try await NativeAPI.shared.call("GET", "/drivers/me/accepted-reservations").a("reservations")
+            let fresh = try await NativeAPI.shared.call("GET", "/drivers/me/accepted-reservations").a("reservations")
+            if !sameJSON(["list": items], ["list": fresh]) { items = fresh }
             NativePush.scheduleReminders(items)
             error = ""
         } catch { self.error = error.localizedDescription }
@@ -1580,7 +1580,7 @@ struct WebPrivateClientsView: View {
         .onSaved("/drivers/me/gold") { _ in tick += 1 }
         .task(id: tick) {
             while !Task.isCancelled {
-                do { data = try await NativeAPI.shared.call("GET", "/drivers/me/private-clients"); error = "" } catch { self.error = error.localizedDescription }
+                do { let fresh = try await NativeAPI.shared.call("GET", "/drivers/me/private-clients"); if !sameJSON(data, fresh) { data = fresh }; error = "" } catch { self.error = error.localizedDescription }
                 if goldActive && qrImage == nil { await loadQr() }
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
@@ -1762,6 +1762,149 @@ private struct FlightLine: View {
     }
 }
 
+private struct TrafficTabs: View {
+    @Binding var kind: String
+    @Namespace private var space
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach([("flight", "Aéroport d'Entzheim", "airplane"), ("train", "Gare Centrale", "tram.fill")], id: \.0) { k, label, icon in
+                let on = kind == k
+                Button { kind = k } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: icon)
+                        Text(label).font(.system(size: 14.5, weight: .semibold)).multilineTextAlignment(.center)
+                    }
+                    .foregroundColor(on ? WebTheme.accent : Color(sd: 0xA4A9B4))
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ZStack { if on { RoundedRectangle(cornerRadius: 20).fill(Color(sd: 0x242428)).matchedGeometryEffect(id: "pastille", in: space) } })
+                    .contentShape(Rectangle())
+                }.buttonStyle(TapStyle())
+            }
+        }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: kind)
+        .padding(5).background(RoundedRectangle(cornerRadius: 24).fill(WebTheme.stone))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+}
+
+/// Un vol ou un train : départ, arrivée, heure, voie ou porte. La même fiche pour le chauffeur et le client.
+struct TransportInfo: View {
+    let item: JSON
+    var notes: [String] = []
+    /// Place gardée à droite du titre (signet du chauffeur).
+    var side: CGFloat = 0
+
+    private static func planned(_ item: JSON) -> Bool { item.s("status") == "scheduled" || ["", "Prévu", "Statut non publié"].contains(item.s("statusText")) }
+    static func label(_ item: JSON) -> String { planned(item) ? "Prévu" : item.s("statusText") }
+    private var tint: Color {
+        switch item.s("status") {
+        case "cancelled": return Color(sd: 0xFF5C5C)
+        case "delayed": return Color(sd: 0xE9A23B)
+        default: return TransportInfo.planned(item) ? Color(sd: 0xA4A9B4) : Color(sd: 0x3FBF87)
+        }
+    }
+    private var flight: Bool { item.s("kind") == "flight" }
+
+    /// « Air France 7748 » : le code de la compagnie n'est pas répété.
+    private var name: String {
+        var number = item.s("number")
+        if flight, !item.s("carrier").isEmpty { number = number.replacingOccurrences(of: "^[A-Z0-9]{2}\\s*(?=\\d)", with: "", options: .regularExpression) }
+        return [item.s("carrier"), number].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: flight ? "airplane" : "tram.fill").font(.system(size: 17)).foregroundColor(.white)
+                    .frame(width: 38, height: 38).background(RoundedRectangle(cornerRadius: 11).fill(Color.white.opacity(0.1)))
+                Text(name).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(TransportInfo.label(item)).font(.system(size: 12, weight: .semibold)).foregroundColor(tint).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(tint.opacity(0.13)))
+            }.padding(.trailing, side)
+            Rectangle().fill(Color(sd: 0x242428)).frame(height: 1).padding(.top, 12).padding(.bottom, 6)
+            VStack(spacing: 0) {
+                end(from: true)
+                if flight { FlightLine(item: item).id(item.s("id")) }
+                end(from: false)
+            }
+            .background(Rectangle().fill(flight ? Color.clear : Color(sd: 0x3A3A40)).frame(width: 2).padding(.vertical, 28).padding(.leading, 4), alignment: .leading)
+            ForEach(notes, id: \.self) { note in
+                Text(note).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(sd: 0xE9A23B)).padding(.top, 4)
+            }
+        }
+    }
+
+    private func clock(_ iso: String) -> String { webFormatIso(iso, "HH:mm") }
+
+    private func end(from: Bool) -> some View {
+        let here = from == (item.s("direction") == "departure") // cette ligne est Strasbourg
+        let late = here && item.s("status") != "cancelled" && !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled")
+        let voie = flight ? item.s("gate") : (here ? item.s("platform") : item.s("otherPlatform"))
+        let on = here && !voie.isEmpty
+        return HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: from ? 5 : 2).fill(from ? Color(sd: 0x3FBF87) : Color(sd: 0xFF5C5C)).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(from ? "Départ" : "Arrivée").font(.system(size: 11.5)).foregroundColor(Color(sd: 0xA4A9B4))
+                Text(here ? "Strasbourg" : item.s("city", "—")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if here {
+                HStack(spacing: 6) {
+                    if late { Text(clock(item.s("scheduled"))).font(.system(size: 13)).strikethrough().foregroundColor(Color(sd: 0x6F737C)) }
+                    Text(clock(late ? item.s("estimated") : item.s("scheduled"))).font(.system(size: 17, weight: .bold)).foregroundColor(late ? Color(sd: 0xE9A23B) : .white)
+                }.fixedSize()
+            }
+            if !flight || on { platform(voie, on) }
+        }.frame(minHeight: 56)
+    }
+
+    private func platform(_ voie: String, _ on: Bool) -> some View {
+        let text: Color = on ? .black : (voie.isEmpty ? Color(sd: 0x6F737C) : .white)
+        let back: Color = on ? .white : (voie.isEmpty ? Color(sd: 0x1A1A1D) : Color(sd: 0x242428))
+        return VStack(spacing: 0) {
+            Text(flight ? "Porte" : "Voie").font(.system(size: 10)).foregroundColor(on ? Color(sd: 0x55585F) : Color(sd: 0xA4A9B4))
+            Text(voie.isEmpty ? "–" : voie).font(.system(size: 17, weight: .bold)).foregroundColor(text).lineLimit(1)
+        }
+        .padding(.horizontal, 6).frame(minWidth: 52, minHeight: 46).background(RoundedRectangle(cornerRadius: 12).fill(back))
+    }
+}
+
+extension View {
+    func transportBox() -> some View {
+        padding(14).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x141416)))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    }
+}
+
+/// Liste construite au fil du défilement : même avec 300 trains, le changement d'onglet est immédiat.
+struct TransportList<Card: View>: View {
+    let items: [JSON]
+    /// Change avec l'onglet : la nouvelle liste apparaît en douceur.
+    let key: String
+    let card: (JSON) -> Card
+    init(_ items: [JSON], key: String, @ViewBuilder card: @escaping (JSON) -> Card) {
+        var seen = Set<String>()
+        self.items = items.filter { seen.insert($0.s("id")).inserted }
+        self.key = key
+        self.card = card
+    }
+    var body: some View {
+        LazyVStack(spacing: 12) {
+            ForEach(items.map { IdentifiedJSON(json: $0) }) { wrap in card(wrap.json) }
+        }
+        .modifier(FadeIn())
+        .id(key)
+    }
+}
+
+private struct FadeIn: ViewModifier {
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        content.opacity(shown ? 1 : 0).onAppear { withAnimation(.easeOut(duration: 0.18)) { shown = true } }
+    }
+}
+
 struct WebTrafficView: View {
     @EnvironmentObject var session: Session
     @State private var gold: Bool?
@@ -1828,21 +1971,12 @@ struct WebTrafficView: View {
                     }
                 }
             } else { notes = [:] }
-            data = next; error = ""
+            if !sameJSON(data, next) { data = next }
+            error = ""
         } catch { self.error = error.localizedDescription }
     }
 
     private func clock(_ iso: String) -> String { webFormatIso(iso, "HH:mm") }
-
-    private func planned(_ item: JSON) -> Bool { item.s("status") == "scheduled" || ["", "Prévu", "Statut non publié"].contains(item.s("statusText")) }
-    private func statusLabel(_ item: JSON) -> String { planned(item) ? "Prévu" : item.s("statusText") }
-    private func statusColor(_ item: JSON) -> Color {
-        switch item.s("status") {
-        case "cancelled": return Color(sd: 0xFF5C5C)
-        case "delayed": return Color(sd: 0xE9A23B)
-        default: return planned(item) ? Color(sd: 0xA4A9B4) : Color(sd: 0x3FBF87)
-        }
-    }
 
     @ViewBuilder private var traffic: some View {
         let now = Date()
@@ -1856,21 +1990,7 @@ struct WebTrafficView: View {
             Spacer()
             WebSquareIcon(icon: "arrow.clockwise") { tick += 1 }
         }
-        HStack(spacing: 0) {
-            ForEach([("flight", "Aéroport d'Entzheim", "airplane"), ("train", "Gare Centrale", "tram.fill")], id: \.0) { k, label, icon in
-                let on = kind == k
-                Button { kind = k } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: icon).foregroundColor(on ? WebTheme.accent : Color(sd: 0xA4A9B4))
-                        Text(label).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? WebTheme.accent : Color(sd: 0xA4A9B4)).multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(RoundedRectangle(cornerRadius: 20).fill(on ? Color(sd: 0x242428) : Color.clear))
-                }.buttonStyle(TapStyle())
-            }
-        }
-        .padding(5).background(RoundedRectangle(cornerRadius: 24).fill(WebTheme.stone))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        TrafficTabs(kind: $kind)
         HStack(spacing: 7) {
             Image(systemName: "clock").font(.system(size: 13)).foregroundColor(Color(sd: 0xA4A9B4))
             Text("Aujourd'hui · \(webFormat(Date(), "EEEE d MMMM"))").font(.system(size: 12.5)).foregroundColor(Color(sd: 0xA4A9B4))
@@ -1897,9 +2017,7 @@ struct WebTrafficView: View {
                 .background(RoundedRectangle(cornerRadius: 20).fill(WebTheme.stone))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         }
-        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-            trainCard(item)
-        }
+        TransportList(items, key: kind + direction) { trainCard($0) }
     }
 
     private func bookmark(_ item: JSON) -> some View {
@@ -1913,81 +2031,19 @@ struct WebTrafficView: View {
         }.buttonStyle(TapStyle())
     }
 
-    private func noteLines(_ item: JSON) -> some View {
-        ForEach((notes[item.s("id")] ?? [:]).values.sorted(), id: \.self) { note in
-            Text(note).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(sd: 0xE9A23B))
-        }
-    }
-
-    /// « Air France 7748 » : le code de la compagnie n'est pas répété.
-    private func transportNumber(_ item: JSON) -> String {
-        let number = item.s("number")
-        guard item.s("kind") == "flight", !item.s("carrier").isEmpty else { return number }
-        return number.replacingOccurrences(of: "^[A-Z0-9]{2}\\s*(?=\\d)", with: "", options: .regularExpression)
-    }
-
-    /// Train ou avion : départ et arrivée. Strasbourg en blanc.
+    /// Même fiche que côté client ; ici, un appui ouvre le détail et le signet l'enregistre.
     private func trainCard(_ item: JSON) -> some View {
         Button { selected = item } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
-                    Image(systemName: item.s("kind") == "flight" ? "airplane" : "tram.fill").font(.system(size: 17)).foregroundColor(.white)
-                        .frame(width: 38, height: 38).background(RoundedRectangle(cornerRadius: 11).fill(Color.white.opacity(0.1)))
-                    Text([item.s("carrier"), transportNumber(item)].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(statusLabel(item)).font(.system(size: 12, weight: .semibold)).foregroundColor(statusColor(item)).lineLimit(1).fixedSize()
-                        .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(statusColor(item).opacity(0.13)))
-                }.padding(.trailing, 46)
-                Rectangle().fill(Color(sd: 0x242428)).frame(height: 1).padding(.top, 12).padding(.bottom, 6)
-                VStack(spacing: 0) {
-                    trainEnd(item, from: true)
-                    if item.s("kind") == "flight" { FlightLine(item: item).id(item.s("id")) }
-                    trainEnd(item, from: false)
-                }
-                .background(Rectangle().fill(item.s("kind") == "flight" ? Color.clear : Color(sd: 0x3A3A40)).frame(width: 2).padding(.vertical, 28).padding(.leading, 4), alignment: .leading)
-                noteLines(item).padding(.top, 4)
-            }
-            .padding(14)
-            .background(Color(sd: 0x141416)).clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-            .contentShape(Rectangle())
+            TransportInfo(item: item, notes: (notes[item.s("id")] ?? [:]).values.sorted(), side: 46).transportBox().contentShape(Rectangle())
         }
         .buttonStyle(TapStyle())
         .overlay(bookmark(item).padding(.top, 15).padding(.trailing, 14), alignment: .topTrailing)
     }
 
-    private func trainEnd(_ item: JSON, from: Bool) -> some View {
-        let here = from == (item.s("direction") == "departure") // cette ligne est Strasbourg
-        let late = here && item.s("status") != "cancelled" && !item.s("estimated").isEmpty && item.s("estimated") != item.s("scheduled")
-        let flight = item.s("kind") == "flight"
-        let voie = flight ? item.s("gate") : (here ? item.s("platform") : item.s("otherPlatform"))
-        let on = here && !voie.isEmpty
-        return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: from ? 5 : 2).fill(from ? Color(sd: 0x3FBF87) : Color(sd: 0xFF5C5C)).frame(width: 10, height: 10)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(from ? "Départ" : "Arrivée").font(.system(size: 11.5)).foregroundColor(Color(sd: 0xA4A9B4))
-                Text(here ? "Strasbourg" : item.s("city", "—")).font(.system(size: 15.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            if here {
-                HStack(spacing: 6) {
-                    if late { Text(clock(item.s("scheduled"))).font(.system(size: 13)).strikethrough().foregroundColor(Color(sd: 0x6F737C)) }
-                    Text(clock(late ? item.s("estimated") : item.s("scheduled"))).font(.system(size: 17, weight: .bold)).foregroundColor(late ? Color(sd: 0xE9A23B) : .white)
-                }.fixedSize()
-            }
-            if !flight || (here && !voie.isEmpty) { VStack(spacing: 0) {
-                Text(flight ? "Porte" : "Voie").font(.system(size: 10)).foregroundColor(on ? Color(sd: 0x55585F) : Color(sd: 0xA4A9B4))
-                Text(voie.isEmpty ? "–" : voie).font(.system(size: 17, weight: .bold)).foregroundColor(on ? .black : (voie.isEmpty ? Color(sd: 0x6F737C) : .white)).lineLimit(1)
-            }
-            .padding(.horizontal, 6).frame(minWidth: 52, minHeight: 46)
-            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.white : (voie.isEmpty ? Color(sd: 0x1A1A1D) : Color(sd: 0x242428)))) }
-        }.frame(minHeight: 56)
-    }
-
     private func detail(_ sel: JSON) -> some View {
         let rows: [(String, String)] = [
             ("Trajet", sel.s("direction") == "arrival" ? "\(sel.s("city")) → Strasbourg" : "Strasbourg → \(sel.s("city"))"),
-            ("Heure prévue", clock(sel.s("scheduled"))), ("Heure estimée", clock(sel.s("estimated"))), ("Statut", statusLabel(sel)),
+            ("Heure prévue", clock(sel.s("scheduled"))), ("Heure estimée", clock(sel.s("estimated"))), ("Statut", TransportInfo.label(sel)),
             ("Transporteur", sel.s("carrier")), ("Voie à Strasbourg", sel.s("platform")), ("Voie à \(sel.s("city"))", sel.s("otherPlatform")), ("Porte", sel.s("gate")), ("Terminal", sel.s("terminal")),
             ("Dernière mise à jour", clock(sel.s("updatedAt"))),
         ].filter { !$0.1.isEmpty }
@@ -2253,7 +2309,6 @@ struct WebTransportView: View {
         let step = 300.0
         return Date(timeIntervalSince1970: (Date().addingTimeInterval(3600).timeIntervalSince1970 / step).rounded(.up) * step)
     }
-    private var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Paris") ?? .current; return c }
 
     var body: some View {
         WebScreen(rider: true) {
@@ -2271,7 +2326,7 @@ struct WebTransportView: View {
         .task {
             while !Task.isCancelled {
                 if flow.tab == 2 || board == nil {
-                    if let b = try? await NativeAPI.shared.call("GET", "/riders/me/transport-board?day=\(WebEarningsView.parisDay())") { board = b; boardError = false } else { boardError = true }
+                    if let b = try? await NativeAPI.shared.call("GET", "/riders/me/transport-board?day=\(WebEarningsView.parisDay())") { if !sameJSON(board, b) { board = b }; boardError = false } else { boardError = true }
                     await load()
                 }
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
@@ -2291,51 +2346,19 @@ struct WebTransportView: View {
 
     @ViewBuilder private var address: some View {
         if let t = transport {
-            HStack(spacing: 10) {
-                Image(systemName: t.s("kind") == "flight" ? "airplane" : "tram.fill").foregroundColor(.white)
-                Text("\(t.s("number")) · \(t.s("city", "Strasbourg")) · \(webFormatIso(t.s("estimated", t.s("scheduled")), "HH:mm"))").font(.system(size: 14)).foregroundColor(Theme.muted).lineLimit(1)
-                Spacer()
-                RPSmall(title: "Retirer") { transport = nil }
-            }
+            VStack(spacing: 12) {
+                TransportInfo(item: t)
+                RPButton(title: t.s("kind") == "flight" ? "Retirer ce vol" : "Retirer ce train", white: false, height: 44) { transport = nil }
+            }.transportBox()
         }
         RPRoute(pickup: $pickup, dropoff: $dropoff) { error = $0 }
-        RPTitle(text: "Quel jour ?")
-        days
-        HStack {
-            Label("Une date plus loin", systemImage: "calendar").font(.system(size: 14)).foregroundColor(Theme.muted)
-            Spacer()
-            DatePicker("", selection: $date, in: Date()..., displayedComponents: .date).labelsHidden().colorScheme(.dark).environment(\.locale, Locale(identifier: "fr_FR"))
-        }
-        RPTitle(text: "À quelle heure ?")
-        RPHour(date: $date)
+        RPLabel(text: "Jour")
+        RPDays(date: $date).padding(.top, -6)
+        RPLabel(text: "Heure")
+        RPHour(date: $date).padding(.top, -10)
         ErrorText(message: error)
         if !info.isEmpty { Text(info).font(.system(size: 14)).foregroundColor(Theme.ok) }
         RPButton(title: "Voir le prix") { check() }
-    }
-
-    private var days: some View {
-        let today = calendar.startOfDay(for: Date())
-        let list: [Date] = (0..<14).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                ForEach(Array(list.enumerated()), id: \.offset) { i, day in
-                    let on = calendar.isDate(day, inSameDayAs: date)
-                    Button { setDay(day) } label: {
-                        VStack(spacing: 1) {
-                            Text(i == 0 ? "Auj." : upperFirst(webFormat(day, "EEE"))).font(.system(size: 12)).foregroundColor(on ? Color(sd: 0x55585F) : Theme.muted)
-                            Text(webFormat(day, "d")).font(.system(size: 18, weight: .bold)).foregroundColor(on ? .black : .white)
-                        }
-                        .frame(width: 54, height: 62).background(RoundedRectangle(cornerRadius: 15).fill(on ? Color.white : Theme.card))
-                        .overlay(RoundedRectangle(cornerRadius: 15).stroke(on ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
-                    }.buttonStyle(TapStyle())
-                }
-            }
-        }
-    }
-
-    private func setDay(_ day: Date) {
-        let time = calendar.dateComponents([.hour, .minute], from: date)
-        if let next = calendar.date(bySettingHour: time.hour ?? 8, minute: time.minute ?? 0, second: 0, of: day) { date = next }
     }
 
     @ViewBuilder private var schedule: some View {
@@ -2344,33 +2367,25 @@ struct WebTransportView: View {
         RPSegment(options: [("departure", "Je pars", ""), ("arrival", "J’arrive", "")], value: $direction, soft: true)
         TextField(flight ? "Numéro de vol ou ville" : "Numéro de train ou ville", text: $search).font(.system(size: 16)).foregroundColor(.white).disableAutocorrection(true)
             .padding(.horizontal, 16).frame(minHeight: 52).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
-        RPTitle(text: direction == "departure" ? "Prochains départs" : "Prochaines arrivées")
-        RPBox {
-            if items.isEmpty { RPEmpty(text: board == nil ? (boardError ? "Horaires indisponibles pour le moment." : "Chargement…") : flight ? "Aucun vol pour le moment." : "Aucun train pour le moment.") }
-            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                if i > 0 { RPLine() }
-                transportRow(item)
-            }
+        if items.isEmpty {
+            RPBox { RPEmpty(text: board == nil ? (boardError ? "Horaires indisponibles pour le moment." : "Chargement…") : flight ? "Aucun vol pour le moment." : "Aucun train pour le moment.") }
         }
-        Label(flight ? "L’adresse de l’aéroport et l’heure se remplissent toutes seules." : "L’adresse de la gare et l’heure se remplissent toutes seules.", systemImage: "clock").font(.system(size: 13.5)).foregroundColor(Theme.muted)
+        TransportList(items, key: mode + direction) { item in
+            VStack(spacing: 12) {
+                TransportInfo(item: item)
+                RPButton(title: flight ? "Choisir ce vol" : "Choisir ce train", height: 46) { choose(item) }
+            }.transportBox()
+        }
     }
 
     private var shown: [JSON] {
         let words = search.trimmingCharacters(in: .whitespaces).lowercased()
         return (board?.a("items") ?? []).filter { item in
             guard item.s("kind") == mode, item.s("direction") == direction, !["completed", "cancelled"].contains(item.s("status")) else { return false }
+            // Déjà parti ou arrivé : plus rien à réserver.
+            guard (webParseIso(item.s("estimated", item.s("scheduled"))) ?? .distantPast) > Date() else { return false }
             return words.isEmpty || "\(item.s("number")) \(item.s("city"))".lowercased().contains(words)
         }
-    }
-
-    private func transportRow(_ item: JSON) -> some View {
-        let late = item.s("status") == "delayed"
-        let parts = [item.s("number"), item.s("platform").isEmpty ? "" : "Voie \(item.s("platform"))", item.s("statusText")]
-        return HStack(spacing: 12) {
-            Text(webFormatIso(item.s("scheduled"), "HH:mm")).font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(width: 54, alignment: .leading)
-            RPText(title: item.s("city", "Strasbourg"), detail: parts.filter { !$0.isEmpty }.joined(separator: " · "), tint: late ? Theme.warning : Theme.muted)
-            RPSmall(title: "Choisir", white: true) { choose(item) }
-        }.padding(.vertical, 11)
     }
 
     private func choose(_ item: JSON) {
@@ -2378,7 +2393,9 @@ struct WebTransportView: View {
         let hub = flight ? WebTransportView.airport : WebTransportView.station
         guard let at = webParseIso(item.s("estimated", item.s("scheduled"))) else { return }
         // Arrivée : 20 min pour sortir. Départ : 1 h 45 avant un vol, 40 min avant un train.
-        date = at.addingTimeInterval((arrival ? 20 : flight ? -105 : -40) * 60)
+        // De 5 en 5 minutes, comme la roulette : plus tard à l'arrivée, plus tôt au départ.
+        let wanted = at.addingTimeInterval((arrival ? 20 : flight ? -105 : -40) * 60).timeIntervalSince1970 / 300
+        date = Date(timeIntervalSince1970: (arrival ? wanted.rounded(.up) : wanted.rounded(.down)) * 300)
         if arrival { pickup = hub; if dropoff?.address == hub.address { dropoff = nil } } else { dropoff = hub; if pickup?.address == hub.address { pickup = nil } }
         transport = item; error = ""; info = ""; mode = "address"
     }
@@ -2391,8 +2408,9 @@ struct WebTransportView: View {
 
     private func check() {
         info = ""
-        guard pickup != nil, dropoff != nil else { error = "Choisissez le départ et l’arrivée."; return }
-        guard date.timeIntervalSinceNow >= 20 * 60 else { error = "Réservez au moins 20 minutes à l’avance. Pour partir tout de suite, utilisez Voyager."; return }
+        guard pickup != nil else { error = "Il manque le départ. Dites-nous d’où vous partez."; return }
+        guard dropoff != nil else { error = "Il manque l’arrivée. Dites-nous où vous allez."; return }
+        guard date.timeIntervalSinceNow >= 20 * 60 else { error = "C’est trop tôt. Réservez au moins 20 minutes à l’avance, ou partez tout de suite avec Voyager."; return }
         error = ""; price = true
     }
 
@@ -2603,7 +2621,7 @@ private struct TripSheet: View {
                             time("Aller", trip.s("time"))
                             if !trip.s("returnTime").isEmpty { RPLine(); time("Retour", trip.s("returnTime")) }
                         }
-                        RPTitle(text: "Les 7 prochains jours")
+                        RPLabel(text: "Les 7 prochains jours")
                         RPBox {
                             if paused { RPEmpty(text: "Ce trajet est en pause.") }
                             else if rides.isEmpty { RPEmpty(text: "Aucune course prévue.") }
@@ -2663,24 +2681,26 @@ struct NewTripForm: View {
         VStack(alignment: .leading, spacing: 14) {
             RPSegment(options: [("Travail", "Travail", ""), ("École", "École", ""), ("Loisirs", "Loisirs", ""), ("Autre", "Autre", "")], value: $label)
             RPRoute(pickup: $pickup, dropoff: $dropoff) { error = $0 }
-            RPTitle(text: "Quels jours ?")
-            HStack(spacing: 7) { ForEach(weekDays, id: \.0) { day in dayButton(day) } }
-            RPTitle(text: "À quelle heure ?")
-            RPHour(date: $time)
-            RPBox {
-                HStack(spacing: 12) {
-                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 17)).foregroundColor(.white)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Ajouter le retour").font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
-                        Text("Même trajet dans l’autre sens").font(.system(size: 13)).foregroundColor(Theme.muted)
-                    }
-                    Spacer(minLength: 4)
-                    if back {
-                        DatePicker("", selection: $backTime, displayedComponents: .hourAndMinute).labelsHidden().colorScheme(.dark)
-                            .environment(\.locale, Locale(identifier: "fr_FR")).environment(\.timeZone, TimeZone(identifier: "Europe/Paris") ?? .current)
-                    }
-                    RPSwitch(on: back, label: "Ajouter le retour") { back.toggle() }
-                }.padding(.vertical, 12)
+            RPLabel(text: "Jours")
+            HStack(spacing: 7) { ForEach(weekDays, id: \.0) { day in dayButton(day) } }.padding(.top, -6)
+            RPLabel(text: back ? "Heure de l’aller" : "Heure")
+            RPHour(date: $time).padding(.top, -10)
+            Group {
+                RPBox {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.left.arrow.right").font(.system(size: 17)).foregroundColor(.white)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ajouter le retour").font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+                            Text("Même trajet dans l’autre sens").font(.system(size: 13)).foregroundColor(Theme.muted)
+                        }
+                        Spacer(minLength: 4)
+                        RPSwitch(on: back, label: "Ajouter le retour") { withAnimation(.easeOut(duration: 0.2)) { back.toggle() } }
+                    }.padding(.vertical, 12)
+                }
+                if back {
+                    RPLabel(text: "Heure du retour")
+                    RPHour(date: $backTime).padding(.top, -10)
+                }
             }
             Label("\(days.count) jour\(days.count > 1 ? "s" : "") par semaine · \(rides) course\(rides > 1 ? "s" : "")", systemImage: "repeat").font(.system(size: 14)).foregroundColor(Theme.muted)
             ErrorText(message: error)
@@ -2698,15 +2718,16 @@ struct NewTripForm: View {
     private func dayButton(_ day: (Int, String, String)) -> some View {
         let on = days.contains(day.0)
         return Button { if on { days.remove(day.0) } else { days.insert(day.0) } } label: {
-            Text(day.1).font(.system(size: 16, weight: .bold)).foregroundColor(on ? .black : Theme.muted).frame(maxWidth: .infinity, minHeight: 48)
+            Text(day.1).font(.system(size: 16, weight: .bold)).foregroundColor(on ? .black : Theme.muted).frame(maxWidth: .infinity, minHeight: 62)
                 .background(RoundedRectangle(cornerRadius: 15).fill(on ? Color.white : Theme.card)).overlay(RoundedRectangle(cornerRadius: 15).stroke(on ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
         }.buttonStyle(TapStyle()).accessibilityLabel(day.2)
     }
 
     private func check() {
-        if pickup == nil || dropoff == nil { error = "Choisissez le départ et l’arrivée." }
-        else if days.isEmpty { error = "Choisissez au moins un jour." }
-        else if back && webFormat(backTime, "HH:mm") <= webFormat(time, "HH:mm") { error = "L’heure du retour doit être après celle de l’aller." }
+        if pickup == nil { error = "Il manque le départ. Dites-nous d’où vous partez." }
+        else if dropoff == nil { error = "Il manque l’arrivée. Dites-nous où vous allez." }
+        else if days.isEmpty { error = "Il manque les jours. Choisissez au moins un jour." }
+        else if back && webFormat(backTime, "HH:mm") <= webFormat(time, "HH:mm") { error = "Le retour est trop tôt. Choisissez une heure après l’aller." }
         else { error = ""; price = true }
     }
 

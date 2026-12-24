@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import Link, { useRouter, useSearchParams } from "@/lib/archive-navigation";
 import MapView from "@/components/ArchiveMap";
-import { NoDriverBadge, TripPage, VoyagerPanel, useRiderPlaces } from "@/components/rider/Voyager";
+import { TripPage, VoyagerPanel, useRiderPlaces } from "@/components/rider/Voyager";
 import ChatSheet from "@/components/ride/ChatSheet";
 import MessageAlert from "@/components/ride/MessageAlert";
 import { whenChatMessageReady } from "@/lib/chat-media-cache";
@@ -93,7 +93,6 @@ function RiderDashboard() {
     setPendingClaim(readPendingClaim());
   }, []);
   const [booking, setBooking] = useState(false);
-  const [availability, setAvailability] = useState(null); // {economy:{count,etaMinutes},…}
   const [chatOpen, setChatOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -149,7 +148,7 @@ function RiderDashboard() {
       if (type === "arrived") toast("Votre chauffeur est arrivé", "success", 5000);
       if (type === "started") toast("Course démarrée — bon trajet", "info");
       if (type === "no-drivers")
-        toast("Aucun chauffeur disponible pour le moment. Veuillez réessayer dans quelques instants.", "error", 5000);
+        toast("Votre course n’a pas pu être confirmée. Réessayez dans quelques instants.", "error", 5000);
       if (type === "driver-cancelled") toast("Le chauffeur a annulé — nous vous en cherchons un autre…", "info", 5000);
       if (type === "message" && data?.from === "driver") {
         whenChatMessageReady(data.rideId, data).then(() => {
@@ -244,35 +243,6 @@ function RiderDashboard() {
     router.push("/transport");
   }
 
-  // ── Un chauffeur peut-il venir ? (au repos, toutes les 10 s) ──
-  useEffect(() => {
-    const around = pickup || geo;
-    if (phase !== "idle" || !around) {
-      setAvailability(null);
-      return undefined;
-    }
-    let timer;
-    let stopped = false;
-    async function load() {
-      try {
-        const res = await fetch(`/api/drivers/nearby?lat=${around.lat}&lng=${around.lng}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (!stopped) {
-            setAvailability(data.availability || null);
-          }
-        }
-      } catch {
-        /* ignore */
-      }
-      timer = setTimeout(load, 10000);
-    }
-    load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [phase, pickup?.lat, pickup?.lng, geo?.lat, geo?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Fare estimate when both points set ──
   useEffect(() => {
@@ -453,8 +423,6 @@ function RiderDashboard() {
   }, [favoriteId, phase, pickup?.lat, pickup?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
   const choosing = phase === "idle" && Boolean(estimate) && !estimating && !searchFocused;
   const surge = selectedFare?.surgeMultiplier > 1;
-  const selectedAvailability = availability?.[vehicleType];
-  const noDriverForSelected = !favoriteChosen && selectedAvailability != null && selectedAvailability.count === 0;
 
   const mapProps = useMemo(() => {
     if (phase === "active" && ride) {
@@ -467,8 +435,6 @@ function RiderDashboard() {
           drawableRoute(liveRoute?.geometry) ||
           (ride.status === "in_progress" ? drawableRoute(ride.route?.geometry) : undefined),
         driverPosition,
-        // Une fois à bord, le client est dans la voiture : son bonhomme disparaît.
-        userPosition: beforePickup ? geo || undefined : undefined,
         fit: true,
         // Before pickup, zoom on the driver coming to the rider
         fitTo: beforePickup && driverPosition ? [p, driverPosition] : undefined,
@@ -480,7 +446,6 @@ function RiderDashboard() {
         pickup: { lat: ride.pickup.lat, lng: ride.pickup.lng },
         dropoff: { lat: ride.dropoff.lat, lng: ride.dropoff.lng },
         routeGeometry: drawableRoute(ride.route?.geometry),
-        userPosition: geo || undefined,
         fit: true,
         fitKey: `searching|${ride.id}`,
       };
@@ -489,8 +454,6 @@ function RiderDashboard() {
       pickup: pickup ? { lat: pickup.lat, lng: pickup.lng } : undefined,
       dropoff: dropoff ? { lat: dropoff.lat, lng: dropoff.lng } : undefined,
       routeGeometry: drawableRoute(estimate?.route?.geometry),
-      // Choix du véhicule : seulement le départ et l’arrivée sur la carte.
-      userPosition: choosing ? undefined : geo || undefined,
       followPosition: !pickup && geo ? geo : undefined,
       fit: Boolean(pickup),
       fitTo: pickup
@@ -529,7 +492,6 @@ function RiderDashboard() {
       <div className="map-fill">
         <MapView center={center} zoom={13} {...mapProps} />
       </div>
-      {phase === "idle" && !choosing && !loadingActive && <NoDriverBadge availability={availability} />}
       {phase === "idle" && planning && !loadingActive && (
         <TripPage
           from={{ text: pickupText, point: pickup }}
@@ -603,15 +565,13 @@ function RiderDashboard() {
                     {["economy", "comfort", "pet", "xl"].filter((type) => estimate.estimates[type]).map((type) => {
                       const fare = estimate.estimates[type];
                       const Meta = VEHICLE_META[type];
-                      const avail = availability?.[type];
-                      const free = !avail || avail.count > 0;
                       return (
                         <button
                           key={type}
                           type="button"
                           role="radio"
                           aria-checked={!favoriteChosen && vehicleType === type}
-                          className={`rider-vehicle-line${free ? "" : " is-empty"}`}
+                          className="rider-vehicle-line"
                           onClick={() => {
                             setFavoriteSelected(false);
                             setVehicleType(type);
@@ -621,7 +581,7 @@ function RiderDashboard() {
                           <span>
                             <strong>{Meta.name}</strong>
                             <small>
-                              {!avail ? Meta.blurb : !free ? "Aucun chauffeur disponible" : avail.etaMinutes ? `${avail.etaMinutes} min` : "Disponible"}
+                              {Meta.blurb}
                             </small>
                           </span>
                           <span className="rider-vehicle-price mono-nums">
@@ -693,12 +653,10 @@ function RiderDashboard() {
                 <button
                   className="btn btn-primary btn-lg btn-full rider-book-button"
                   onClick={handleBook}
-                  disabled={booking || noDriverForSelected}
+                  disabled={booking}
                 >
                   {booking ? (
                     <span className="spinner" />
-                  ) : noDriverForSelected ? (
-                    <>Aucun chauffeur disponible</>
                   ) : paymentMethod === "card" ? (
                     <>
                       <CreditCard size={18} />

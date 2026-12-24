@@ -542,7 +542,7 @@ struct DestinationModal: View {
                 RPButton(title: target.map { "Activer vers \(Self.label($0.address, user: session.user.s("id")).0)" } ?? "Activer", busy: busy) { change("activate") }
                     .disabled(target == nil || remaining <= 0).opacity(target == nil || remaining <= 0 ? 0.5 : 1)
             }
-            if status != nil && !error.isEmpty { Text(error).foregroundColor(Theme.danger).font(.system(size: 14)) }
+            if status != nil { ErrorText(message: error) }
         }
         .sheet(isPresented: $picking) {
             PlaceSearchView(title: editing == nil ? "Ma destination" : "Adresse") { p in
@@ -604,6 +604,7 @@ struct DestinationModal: View {
 // MARK: - Accueil chauffeur (hors course)
 
 struct DriverIdleView: View {
+    @Environment(\.tabVisible) private var visible
     @EnvironmentObject var model: DriverModel
     @EnvironmentObject var session: Session
     @State private var destinationLine: [CLLocationCoordinate2D] = []
@@ -859,7 +860,7 @@ struct DriverIdleView: View {
         Button { model.setOnline(true) } label: {
             ZStack {
                 if !model.busy {
-                    TimelineView(.animation) { tl in
+                    TimelineView(.animation(minimumInterval: nil, paused: !visible)) { tl in
                         let t = tl.date.timeIntervalSinceReferenceDate
                         ZStack {
                             ForEach(0..<2, id: \.self) { i in
@@ -949,9 +950,10 @@ private struct SheetReveal: ViewModifier, Animatable {
 
 /// Radar : 3 cercles, croix, balayage tournant (1 tour / 4 s), vert « en ligne ».
 struct SonarRadar: View {
+    @Environment(\.tabVisible) private var visible
     private let c = Theme.ok
     var body: some View {
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: nil, paused: !visible)) { tl in
             let angle = (tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4) * 360
             ZStack {
                 Circle().stroke(c.opacity(0.9), lineWidth: 1)
@@ -970,9 +972,10 @@ struct SonarRadar: View {
 
 /// Vague lumineuse qui traverse la bande pendant les derniers 32 % de chaque cycle de 4 s.
 struct WaveSweep: View {
+    @Environment(\.tabVisible) private var visible
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation) { tl in
+            TimelineView(.animation(minimumInterval: nil, paused: !visible)) { tl in
                 let phase = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4
                 let active = phase > 0.68
                 let p = active ? (phase - 0.68) / 0.32 : 0
@@ -989,6 +992,7 @@ struct WaveSweep: View {
 /// Bouton rouge d'arrêt avec anneau orbital (arcs haut/bas, -60° ↔ 120°, 8 s).
 struct PowerOrbit: View {
     var moving = true
+    @Environment(\.tabVisible) private var visible
     private let red = Color(sd: 0xFF5C5C)
     var body: some View {
         ZStack {
@@ -996,7 +1000,7 @@ struct PowerOrbit: View {
                 .frame(width: 72, height: 72)
             Circle().stroke(red.opacity(0.45), lineWidth: 1.5).frame(width: 72, height: 72)
             Image(systemName: "power").font(.system(size: 30, weight: .medium)).foregroundColor(red)
-            TimelineView(.animation(minimumInterval: nil, paused: !moving)) { tl in
+            TimelineView(.animation(minimumInterval: nil, paused: !moving || !visible)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 8) / 8
                 let eased = 0.5 - 0.5 * cos(t * 2 * .pi)
                 ZStack {

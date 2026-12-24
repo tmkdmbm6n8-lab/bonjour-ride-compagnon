@@ -30,11 +30,63 @@ extension Dictionary where Key == String, Value == Any {
     func has(_ key: String) -> Bool { self[key] != nil && !(self[key] is NSNull) }
 }
 
+/// Dates et prix : créer un formateur est lent, on garde donc les mêmes. Une longue liste s'affiche sans bloquer l'écran.
+enum Formats {
+    private static let lock = NSLock()
+    private static var patterns: [String: DateFormatter] = [:]
+    private static let parsed = NSCache<NSString, NSDate>()
+    private static let isoFine: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let isoPlain: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+    static let money: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .currency
+        f.currencyCode = "EUR"
+        f.locale = Locale(identifier: "fr_FR")
+        return f
+    }()
+
+    static func iso(_ text: String) -> Date? {
+        if text.isEmpty { return nil }
+        let key = text as NSString
+        if let known = parsed.object(forKey: key) { return known as Date }
+        guard let date = isoFine.date(from: text) ?? isoPlain.date(from: text) else { return nil }
+        parsed.setObject(date as NSDate, forKey: key)
+        return date
+    }
+
+    static func text(_ date: Date, _ pattern: String, paris: Bool = true) -> String {
+        let key = paris ? pattern : pattern + "|ici"
+        lock.lock()
+        defer { lock.unlock() }
+        if let f = patterns[key] { return f.string(from: date) }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        if paris { f.timeZone = TimeZone(identifier: "Europe/Paris") }
+        f.dateFormat = pattern
+        patterns[key] = f
+        return f.string(from: date)
+    }
+}
+
+/// Même contenu qu'avant : rien à redessiner.
+func sameJSON(_ a: JSON?, _ b: JSON?) -> Bool {
+    switch (a, b) {
+    case (nil, nil): return true
+    case let (x?, y?): return (x as NSDictionary).isEqual(to: y)
+    default: return false
+    }
+}
+
 func euro(_ value: Double) -> String {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = "EUR"
-    f.locale = Locale(identifier: "fr_FR")
+    let f = Formats.money
     return f.string(from: NSNumber(value: value)) ?? String(format: "%.2f €", value)
 }
 
@@ -49,18 +101,8 @@ func kmLabel(_ meters: Double) -> String {
 }
 
 func shortDate(_ iso: String) -> String {
-    let f = ISO8601DateFormatter()
-    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    var date = f.date(from: iso)
-    if date == nil {
-        f.formatOptions = [.withInternetDateTime]
-        date = f.date(from: iso)
-    }
-    guard let d = date else { return iso }
-    let out = DateFormatter()
-    out.locale = Locale(identifier: "fr_FR")
-    out.dateFormat = "d MMM à HH:mm"
-    return out.string(from: d)
+    guard let date = Formats.iso(iso) else { return iso }
+    return Formats.text(date, "d MMM à HH:mm", paris: false)
 }
 
 // MARK: - Erreur
@@ -523,7 +565,11 @@ enum Theme {
 /// Son du site au toucher. Les boutons qui ont leur propre son (accepter, refuser, en ligne, X) gardent « PlainButtonStyle ».
 struct TapStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.7 : 1).tapSound(configuration.isPressed)
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .animation(.easeOut(duration: configuration.isPressed ? 0.05 : 0.18), value: configuration.isPressed)
+            .tapSound(configuration.isPressed)
     }
 }
 
@@ -547,6 +593,7 @@ struct GoldButtonStyle: ButtonStyle {
             .clipShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: configuration.isPressed ? 0.05 : 0.18), value: configuration.isPressed)
             .tapSound(configuration.isPressed)
     }
 }
@@ -587,11 +634,32 @@ struct Field: View {
     }
 }
 
+/// Message d'erreur : carte douce, première phrase en gras, le reste en gris.
 struct ErrorText: View {
     let message: String
+    private var parts: (String, String) {
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let cut = text.range(of: "(?<=[.!?]) +(?=[A-ZÀ-Ý])", options: .regularExpression) else {
+            return (text.hasSuffix(".") ? String(text.dropLast()) : text, "")
+        }
+        let first = String(text[..<cut.lowerBound])
+        return (first.hasSuffix(".") ? String(first.dropLast()) : first, String(text[cut.upperBound...]))
+    }
     var body: some View {
         if message.isEmpty { EmptyView() } else {
-            Text(message).font(.system(size: 14)).foregroundColor(Theme.danger).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.circle").font(.system(size: 20, weight: .medium)).foregroundColor(Color(sd: 0xFF6B6B))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(parts.0).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    if !parts.1.isEmpty { Text(parts.1).font(.system(size: 13.5)).foregroundColor(Color(sd: 0xB3A4A5)) }
+                }.fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 15).padding(.vertical, 13).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x1C1516)))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x4A2A2C), lineWidth: 1))
+            .accessibilityElement(children: .combine)
+            .transition(.opacity)
         }
     }
 }

@@ -1376,6 +1376,7 @@ struct RPSegment: View {
     let options: [(String, String, String)]
     @Binding var value: String
     var soft = false
+    @Namespace private var space
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.0) { option in
@@ -1387,11 +1388,12 @@ struct RPSegment: View {
                     }
                     .foregroundColor(on ? (soft ? .white : .black) : Theme.muted)
                     .frame(maxWidth: .infinity, minHeight: 42)
-                    .background(Capsule().fill(on ? (soft ? Color.white.opacity(0.12) : Color.white) : Color.clear))
+                    .background(ZStack { if on { Capsule().fill(soft ? Color.white.opacity(0.12) : Color.white).matchedGeometryEffect(id: "pastille", in: space) } })
                     .contentShape(Capsule())
                 }.buttonStyle(TapStyle())
             }
         }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: value)
         .padding(4).background(Capsule().fill(Theme.card)).overlay(Capsule().stroke(Color(sd: 0x2F2F33), lineWidth: 1))
     }
 }
@@ -1449,29 +1451,233 @@ struct RPRoute: View {
     }
 }
 
-/// − 07:30 + : l'heure se touche aussi directement.
+/// Petit titre gris au-dessus d'un choix : « Jour », « Heure ».
+struct RPLabel: View {
+    let text: String
+    var body: some View { Text(text).font(.system(size: 13.5)).foregroundColor(Theme.muted).padding(.horizontal, 2).padding(.top, 4) }
+}
+
+/// Heures et minutes en grand, à faire défiler au doigt.
 struct RPHour: View {
     @Binding var date: Date
-    var body: some View {
-        HStack {
-            step("minus", -5)
-            Spacer()
-            DatePicker("", selection: $date, displayedComponents: .hourAndMinute).labelsHidden().colorScheme(.dark)
-                .environment(\.locale, Locale(identifier: "fr_FR")).environment(\.timeZone, TimeZone(identifier: "Europe/Paris") ?? .current).scaleEffect(CGFloat(1.35))
-            Spacer()
-            step("plus", 5)
-        }
-        .padding(9).background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+    private var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/Paris") ?? .current
+        return c
     }
-    private func step(_ icon: String, _ minutes: Double) -> some View {
-        Button {
-            let next = date.addingTimeInterval(minutes * 60)
-            if webFormat(next, "yyyy-MM-dd") == webFormat(date, "yyyy-MM-dd") { date = next }
-        } label: {
-            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(.white)
-                .frame(width: 48, height: 48).background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.08)))
-        }.buttonStyle(TapStyle()).accessibilityLabel(minutes < 0 ? "5 minutes plus tôt" : "5 minutes plus tard")
+    private static let hours = (0..<24).map { String(format: "%02d", $0) }
+    private static let minutes = stride(from: 0, to: 60, by: 5).map { String(format: "%02d", $0) }
+    var body: some View {
+        let now = calendar.dateComponents([.hour, .minute], from: date)
+        let hour = now.hour ?? 0, minute = now.minute ?? 0
+        return HStack(spacing: 4) {
+            Spacer(minLength: 0)
+            WheelPicker(values: RPHour.hours, index: hour, name: "Heure") { set($0, minute) }.frame(width: 96, height: 138)
+            Text(":").font(.system(size: 34, weight: .bold)).foregroundColor(.white).padding(.bottom, 6)
+            WheelPicker(values: RPHour.minutes, index: minute / 5, name: "Minutes") { set(hour, $0 * 5) }.frame(width: 96, height: 138)
+            Spacer(minLength: 0)
+        }
+    }
+    private func set(_ hour: Int, _ minute: Int) {
+        if let next = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date) { date = next }
+    }
+}
+
+private struct WheelPicker: UIViewRepresentable {
+    let values: [String]
+    let index: Int
+    let name: String
+    let onPick: (Int) -> Void
+    func makeUIView(context: Context) -> WheelView { WheelView(values: values, index: index, name: name) }
+    func updateUIView(_ view: WheelView, context: Context) {
+        view.onPick = onPick
+        view.show(index)
+    }
+}
+
+/// Roulette sans fin : la valeur du milieu est grande et blanche, ses voisines petites et grises.
+private final class WheelView: UIScrollView, UIScrollViewDelegate {
+    var onPick: (Int) -> Void = { _ in }
+    private let values: [String]
+    private let row: CGFloat = 46
+    private let turns = 200
+    private var labels: [UILabel] = []
+    private var current: Int
+    private var placed = false
+    private var touched = false
+    private let haptic = UISelectionFeedbackGenerator()
+
+    init(values: [String], index: Int, name: String) {
+        self.values = values
+        self.current = index
+        super.init(frame: .zero)
+        delegate = self
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        decelerationRate = .fast
+        scrollsToTop = false
+        backgroundColor = .clear
+        contentInsetAdjustmentBehavior = .never
+        for _ in 0..<7 {
+            let label = UILabel()
+            label.font = .monospacedDigitSystemFont(ofSize: 42, weight: .bold)
+            label.textColor = .white
+            label.textAlignment = .center
+            labels.append(label)
+            addSubview(label)
+        }
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+        isAccessibilityElement = true
+        accessibilityTraits = .adjustable
+        accessibilityLabel = name
+        accessibilityValue = values.indices.contains(index) ? values[index] : ""
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:)") }
+
+    private var position: CGFloat { (contentOffset.y + bounds.height / 2) / row - 0.5 }
+    private func offset(_ line: CGFloat) -> CGPoint { CGPoint(x: 0, y: (line + 0.5) * row - bounds.height / 2) }
+    private func wrap(_ line: Int) -> Int { ((line % values.count) + values.count) % values.count }
+
+    /// Valeur changée ailleurs (autre jour, vol choisi) : la roulette la rejoint, sauf si le doigt est dessus.
+    func show(_ index: Int) {
+        guard index != current, !touched else { return }
+        current = index
+        accessibilityValue = values[index]
+        if placed { place() }
+    }
+
+    private func place() { contentOffset = offset(CGFloat(values.count * turns / 2 + current)) }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.height > 0, bounds.width > 0 else { return }
+        let size = CGSize(width: bounds.width, height: row * CGFloat(values.count * turns))
+        if contentSize != size { contentSize = size }
+        if !placed { placed = true; place() }
+        arrange()
+    }
+
+    private func arrange() {
+        let at = position
+        let middle = Int(at.rounded())
+        for (i, label) in labels.enumerated() {
+            let line = middle + i - 3
+            let far = abs(CGFloat(line) - at)
+            let text = values[wrap(line)]
+            if label.text != text { label.text = text }
+            let scale = 1 - min(far, 1) * 0.5
+            label.transform = .identity
+            label.frame = CGRect(x: 0, y: CGFloat(line) * row, width: bounds.width, height: row)
+            label.transform = CGAffineTransform(scaleX: scale, y: scale)
+            label.alpha = far < 1 ? 1 - far * 0.62 : max(0, 0.38 - (far - 1) * 0.38)
+        }
+        let value = wrap(middle)
+        if touched, value != current {
+            current = value
+            accessibilityValue = values[value]
+            haptic.selectionChanged()
+            // Hors de la mise en page en cours.
+            DispatchQueue.main.async { [weak self] in self?.onPick(value) }
+        }
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { touched = true; haptic.prepare() }
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        let line = ((targetContentOffset.pointee.y + bounds.height / 2) / row - 0.5).rounded()
+        targetContentOffset.pointee.y = offset(line).y
+    }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { stop() } }
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { stop() }
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { stop() }
+
+    /// Arrêt : la valeur est pile au milieu, et la roulette repart du centre de sa bande.
+    private func stop() {
+        touched = false
+        place()
+    }
+
+    @objc private func tapped(_ gesture: UITapGestureRecognizer) {
+        let line = Int((gesture.location(in: self).y / row).rounded(.down))
+        turn(line - Int(position.rounded()))
+    }
+    private func turn(_ lines: Int) {
+        guard lines != 0, !isDragging, !isDecelerating else { return }
+        touched = true
+        setContentOffset(offset(CGFloat(Int(position.rounded()) + lines)), animated: true)
+    }
+    override func accessibilityIncrement() { turn(1) }
+    override func accessibilityDecrement() { turn(-1) }
+}
+
+/// Cinq prochains jours, puis « Autre » qui ouvre le calendrier.
+struct RPDays: View {
+    @Binding var date: Date
+    @State private var open = false
+    private var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/Paris") ?? .current
+        return c
+    }
+    var body: some View {
+        let today = calendar.startOfDay(for: Date())
+        let list: [Date] = (0..<5).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        let other = !list.contains { calendar.isDate($0, inSameDayAs: date) }
+        return HStack(spacing: 7) {
+            ForEach(list, id: \.self) { day in
+                let on = calendar.isDate(day, inSameDayAs: date)
+                Button { pick(day) } label: {
+                    tile(on) {
+                        small(calendar.isDateInToday(day) ? "Auj." : upperFirst(webFormat(day, "EEE")), on)
+                        Text(webFormat(day, "d")).font(.system(size: 18, weight: .bold)).foregroundColor(on ? .black : .white)
+                    }
+                }.buttonStyle(TapStyle())
+            }
+            Button { open = true } label: {
+                tile(other) {
+                    if other {
+                        small(upperFirst(webFormat(date, "MMM")), true)
+                        Text(webFormat(date, "d")).font(.system(size: 18, weight: .bold)).foregroundColor(.black)
+                    } else {
+                        Image(systemName: "calendar").font(.system(size: 18, weight: .semibold)).foregroundColor(.white).frame(height: 22)
+                        small("Autre", false)
+                    }
+                }
+            }.buttonStyle(TapStyle()).accessibilityLabel("Choisir une autre date")
+        }
+        .animation(.easeOut(duration: 0.16), value: date)
+        .sheet(isPresented: $open) { RPCalendar(date: date) { pick($0) } }
+    }
+    private func small(_ text: String, _ on: Bool) -> some View {
+        Text(text).font(.system(size: 12)).foregroundColor(on ? Color(sd: 0x55585F) : Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
+    }
+    private func tile<Content: View>(_ on: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 1) { content() }
+            .frame(maxWidth: .infinity, minHeight: 62).background(RoundedRectangle(cornerRadius: 15).fill(on ? Color.white : Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 15).stroke(on ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1)).contentShape(Rectangle())
+    }
+    /// Le jour change, l'heure reste.
+    private func pick(_ day: Date) {
+        let time = calendar.dateComponents([.hour, .minute], from: date)
+        if let next = calendar.date(bySettingHour: time.hour ?? 8, minute: time.minute ?? 0, second: 0, of: day) { date = next }
+    }
+}
+
+private struct RPCalendar: View {
+    @State var date: Date
+    let onPick: (Date) -> Void
+    @Environment(\.presentationMode) private var presentation
+    init(date: Date, onPick: @escaping (Date) -> Void) { _date = State(initialValue: max(date, Date())); self.onPick = onPick }
+    var body: some View {
+        NavigationView {
+            ZStack(alignment: .top) {
+                Theme.bg.ignoresSafeArea()
+                VStack(spacing: 18) {
+                    DatePicker("", selection: $date, in: Date()..., displayedComponents: .date).datePickerStyle(.graphical).labelsHidden().accentColor(Color(sd: 0x6F737C))
+                        .environment(\.locale, Locale(identifier: "fr_FR")).environment(\.timeZone, TimeZone(identifier: "Europe/Paris") ?? .current)
+                    RPButton(title: "Choisir le \(webFormat(date, "d MMMM"))") { onPick(date); presentation.wrappedValue.dismiss() }
+                }.padding(16)
+            }.sheetBar("Quel jour ?") { presentation.wrappedValue.dismiss() }
+        }.preferredColorScheme(.dark)
     }
 }
 

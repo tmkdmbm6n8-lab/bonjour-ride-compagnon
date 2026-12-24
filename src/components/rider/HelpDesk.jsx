@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, Car, ChevronRight, CreditCard, MessageCircle, ShoppingBag, UserRound } from "lucide-react";
 import { money } from "@/components/ui/bits";
@@ -64,9 +65,9 @@ export default function HelpDesk({ start = null }) {
   const waiting = <>{pending && <div className="rp-bubble me">{pending}<small>Envoi</small></div>}{pending && !humanFollows(open) && <div className="rp-bubble"><TypingDots /></div>}<span ref={end} /></>;
   if (open) return <div className="rp-modal">{title(open.subject)}
     {(open.messages || []).map((m, i) => <div key={m.id || i} className={`rp-bubble ${m.from === "admin" ? "" : "me"}`}>{m.text}<small>{m.bot ? "Assistant automatique · " : m.from === "admin" ? "Responsable StrasDrive · " : ""}{stamp(m.createdAt)}</small></div>)}
-    {waiting}{error && <p role="alert" className="rp-error">{error}</p>}{write}</div>;
+    {waiting}{error && <ErrorCard text={error} />}{write}</div>;
   if (step?.needsRide) return <div className="rp-modal">{title(step.topic)}<h2 className="rp-title">Quelle course ?</h2><div className="rp-box">{rides.map((ride) => <RideLine key={ride.id} ride={ride} onClick={() => setStep({ topic: step.topic, about: rideText(ride) })} />)}<button type="button" className="rp-row" onClick={() => setStep({ topic: step.topic })}><span className="rp-grow"><b>Une autre course, ou aucune</b></span><ChevronRight size={18} /></button></div></div>;
-  if (step) return <div className="rp-modal">{title(step.topic)}{step.about && <p className="rp-note" style={{ margin: "0 4px 8px" }}><Car size={18} />{step.about}</p>}<div className="rp-bubble">{step.topic === "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." : "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin."}<small>Assistant automatique</small></div>{waiting}{error && <p role="alert" className="rp-error">{error}</p>}{write}</div>;
+  if (step) return <div className="rp-modal">{title(step.topic)}{step.about && <p className="rp-note" style={{ margin: "0 4px 8px" }}><Car size={18} />{step.about}</p>}<div className="rp-bubble">{step.topic === "Objet oublié" ? "Décrivez l’objet et l’endroit où vous étiez assis. L’assistant automatique note tout, puis un responsable contacte votre chauffeur." : "Expliquez-nous ce qui s’est passé. L’assistant automatique vous répond tout de suite, et un responsable reprend si besoin."}<small>Assistant automatique</small></div>{waiting}{error && <ErrorCard text={error} />}{write}</div>;
   return <div className="rp-modal">
     {rides[0] && <div className="rp-box"><RideLine ride={rides[0]} hint="Un souci avec cette course ?" onClick={() => setStep({ topic: "Une course", about: rideText(rides[0]) })} /></div>}
     <h2 className="rp-title">Comment peut-on vous aider ?</h2>
@@ -74,6 +75,6 @@ export default function HelpDesk({ start = null }) {
     <h2 className="rp-title">Mes messages</h2>
     <div className="rp-box">{rows === null ? <p className="rp-empty">Chargement…</p> : !rows.length ? <p className="rp-empty">Aucun message pour le moment.</p> : rows.map((row) => { const last = row.messages?.[row.messages.length - 1]; const answered = last?.from === "admin"; return <button key={row.id} type="button" className="rp-row" onClick={() => setOpenId(row.id)}><span className="rp-ic"><MessageCircle size={19} /></span><span className="rp-grow"><b style={{ display: "block", whiteSpace: "nowrap" }}>{row.subject}</b><small style={{ whiteSpace: "nowrap" }}>{answered ? "Assistance" : "Vous"} : {last?.text}</small></span><small className={row.status === "resolved" ? "" : answered ? "rp-ok" : "rp-warn"} style={{ fontWeight: 600 }}>{row.status === "resolved" ? "Terminé" : answered ? "Répondu" : "En attente"}</small></button>; })}</div>
     <p className="rp-note">Pour une urgence, appelez le 17, le 15 ou le 112.</p>
-    {error && <p role="alert" className="rp-error">{error}</p>}
+    {error && <ErrorCard text={error} />}
   </div>;
 }

@@ -517,7 +517,7 @@ struct GuidanceOverlayView: View {
                 }
             }
 
-            if !model.error.isEmpty { Text(model.error).font(.system(size: 13)).foregroundColor(Theme.danger) }
+            ErrorText(message: model.error)
 
             HStack(spacing: 10) {
                 mainAction
@@ -711,7 +711,7 @@ struct GuidanceOverlayView: View {
                 }
                 Text("Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination prévue.")
                     .font(.system(size: 15)).foregroundColor(soft).fixedSize(horizontal: false, vertical: true)
-                if !model.error.isEmpty { Text(model.error).font(.system(size: 14)).foregroundColor(Theme.danger) }
+                ErrorText(message: model.error)
                 Button { confirmFinish = false } label: {
                     Text("Non, continuer la course").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
                         .frame(maxWidth: .infinity).frame(height: 54)
@@ -759,7 +759,7 @@ struct GuidanceOverlayView: View {
                         let digits = String(v.filter { $0.isNumber }.prefix(4))
                         if digits != v { model.pin = digits }
                     }
-                if !model.error.isEmpty { Text(model.error).font(.system(size: 13)).foregroundColor(Theme.danger) }
+                ErrorText(message: model.error)
                 Button {
                     Task {
                         await model.act("start", body: ["pin": model.pin])

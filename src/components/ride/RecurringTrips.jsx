@@ -5,6 +5,9 @@ import Modal from "@/components/ui/Modal";
 import CloseControl from "@/components/ui/CloseControl";
 import TripFields, { EMPTY_PLACE } from "@/components/rider/TripFields";
 import PriceSheet from "@/components/rider/PriceSheet";
+import { HourWheel } from "@/components/rider/WhenPicker";
+import ErrorCard from "@/components/ui/ErrorCard";
+import Segment from "@/components/ui/Segment";
 import { apiFetch } from "@/lib/archive-fetch";
 import "@/styles/rider-pages.css";
 
@@ -12,7 +15,6 @@ const API = "/api/riders/me/scheduled-requests";
 const WEEK = [[1, "L", "lundi"], [2, "M", "mardi"], [3, "M", "mercredi"], [4, "J", "jeudi"], [5, "V", "vendredi"], [6, "S", "samedi"], [0, "D", "dimanche"]];
 const ICONS = { Travail: Briefcase, École: GraduationCap, Loisirs: Dumbbell };
 const short = (address) => String(address || "").split(",")[0];
-const shift = (time, minutes) => { const [h, m] = time.split(":").map(Number); const total = Math.min(1435, Math.max(0, h * 60 + m + minutes)); return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`; };
 const dayTime = (at) => new Date(at).toLocaleString("fr-FR", { weekday: "long", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(/^./, (c) => c.toUpperCase());
 
 function NewTrip({ onSaved, onClose }) {
@@ -27,9 +29,10 @@ function NewTrip({ onSaved, onClose }) {
   const [error, setError] = useState("");
   const rides = days.length * (back ? 2 : 1);
   function check() {
-    if (!from.point || !to.point) return setError("Choisissez le départ et l’arrivée dans la liste.");
-    if (!days.length) return setError("Choisissez au moins un jour.");
-    if (back && backTime <= time) return setError("L’heure du retour doit être après celle de l’aller.");
+    if (!from.point) return setError("Il manque le départ. Choisissez l’adresse dans la liste.");
+    if (!to.point) return setError("Il manque l’arrivée. Choisissez l’adresse dans la liste.");
+    if (!days.length) return setError("Il manque les jours. Choisissez au moins un jour.");
+    if (back && backTime <= time) return setError("Le retour est trop tôt. Choisissez une heure après l’aller.");
     setError(""); setPrice(true);
   }
   async function save(choice) {
@@ -41,17 +44,17 @@ function NewTrip({ onSaved, onClose }) {
   }
   return <div className="rp">
     <div className="rp-head"><h1>Trajets récurrents</h1>{onClose && <CloseControl onClick={onClose} label="Fermer" />}</div>
-    <div className="rp-seg">{["Travail", "École", "Loisirs", "Autre"].map((name) => <button key={name} type="button" aria-pressed={label === name} onClick={() => setLabel(name)}>{name}</button>)}</div>
+    <Segment options={["Travail", "École", "Loisirs", "Autre"].map((name) => [name, name])} value={label} onChange={setLabel} />
     <TripFields from={from} to={to} onFrom={setFrom} onTo={setTo} onError={setError} />
-    <h2 className="rp-title">Quels jours ?</h2>
+    <h2 className="rp-label">Jours</h2>
     <div className="rp-week">{WEEK.map(([value, letter, name]) => <button key={value} type="button" aria-label={name} aria-pressed={days.includes(value)} onClick={() => setDays((old) => old.includes(value) ? old.filter((d) => d !== value) : [...old, value])}>{letter}</button>)}</div>
-    <h2 className="rp-title">À quelle heure ?</h2>
-    <div className="rp-hour"><button type="button" onClick={() => setTime(shift(time, -5))} aria-label="5 minutes plus tôt">−</button><input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} aria-label="Heure de départ" /><button type="button" onClick={() => setTime(shift(time, 5))} aria-label="5 minutes plus tard">+</button></div>
+    <h2 className="rp-label">{back ? "Heure de l’aller" : "Heure"}</h2>
+    <HourWheel value={time} onChange={setTime} label="Heure de départ" />
     <div className="rp-box" style={{ marginTop: 14 }}><div className="rp-row"><ArrowLeftRight size={20} /><span className="rp-grow"><b>Ajouter le retour</b><small>Même trajet dans l’autre sens</small></span>
-      {back && <input type="time" className="rp-time" value={backTime} onChange={(e) => e.target.value && setBackTime(e.target.value)} aria-label="Heure du retour" />}
       <button type="button" role="switch" aria-checked={back} aria-label="Ajouter le retour" className="rp-switch" onClick={() => setBack(!back)} /></div></div>
+    {back && <><h2 className="rp-label">Heure du retour</h2><HourWheel value={backTime} onChange={setBackTime} label="Heure du retour" /></>}
     <p className="rp-note"><Repeat2 size={19} /><span><b style={{ color: "#fff" }}>{days.length} jour{days.length > 1 ? "s" : ""} par semaine</b> · {rides} course{rides > 1 ? "s" : ""}</span></p>
-    {error && <p role="alert" className="rp-error">{error}</p>}
+    {error && <ErrorCard text={error} />}
     <button type="button" className="rp-btn white" onClick={check}>Voir le prix</button>
     <PriceSheet open={price} onClose={() => setPrice(false)} pickup={from.point} dropoff={to.point} summary={`Prix d’une course. ${rides} course${rides > 1 ? "s" : ""} par semaine, vous pouvez arrêter quand vous voulez.`} confirmLabel="Enregistrer ce trajet" onConfirm={save} />
   </div>;
@@ -102,20 +105,20 @@ export default function RecurringTrips() {
       </div>
     </div>; })}
     {next && <p className="rp-note"><Clock size={20} /><span>Prochain : <b style={{ color: "#fff" }}>{dayTime(next.at)}</b>, {next.label}</span></p>}
-    {error && <p role="alert" className="rp-error">{error}</p>}
+    {error && <ErrorCard text={error} />}
     <button type="button" className="rp-btn" onClick={() => setAdding(true)}><Plus size={19} />Ajouter un trajet</button>
     <Modal portal open={Boolean(open)} onClose={() => setOpenId(null)} title={open?.label} maxWidth={480}>
       {open && <div className="rp-modal">
         <div className="rp-box"><div className="rp-row"><span className="rp-grow"><b>{open.pickup}</b><small>→ {open.dropoff}</small></span>{toggle(open)}</div>
           <div className="rp-row"><Clock size={20} /><span className="rp-grow"><b>Aller</b></span><b>{open.time}</b></div>
           {open.returnTime && <div className="rp-row"><ArrowLeftRight size={20} /><span className="rp-grow"><b>Retour</b></span><b>{open.returnTime}</b></div>}</div>
-        <h2 className="rp-title">Les 7 prochains jours</h2>
+        <h2 className="rp-label">Les 7 prochains jours</h2>
         <div className="rp-box">
           {(open.paused || !open.occurrences.length) && <p className="rp-empty">{open.paused ? "Ce trajet est en pause." : "Aucune course prévue."}</p>}
           {!open.paused && open.occurrences.map((item) => <div key={item.id} className="rp-row"><span className="rp-grow"><b>{dayTime(item.at)}</b><small className={item.status === "confirmed" ? "rp-ok" : ""}>{item.status === "confirmed" ? "Chauffeur trouvé" : item.status === "skipped" ? "Sautée" : "Prévue"}{item.back ? " · retour" : ""}</small></span>
             <button type="button" className="rp-small" disabled={busy} onClick={() => act(open.id, item.status === "skipped" ? "unskip" : "skip", item.id)}>{item.status === "skipped" ? "Remettre" : "Sauter"}</button></div>)}
         </div>
-        {error && <p role="alert" className="rp-error">{error}</p>}
+        {error && <ErrorCard text={error} />}
         <button type="button" className="rp-btn danger" disabled={busy} onClick={() => { if (window.confirm("Supprimer ce trajet et ses prochaines courses ?")) act(open.id, "delete"); }}>Supprimer ce trajet</button>
       </div>}
     </Modal>

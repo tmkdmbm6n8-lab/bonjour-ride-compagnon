@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { useState } from 'react';
 import { apiFetch } from '@/lib/archive-fetch';
 import { useSearchParams } from '@/lib/archive-navigation';
@@ -108,7 +109,7 @@ function FleetPage() {
                 <div hidden aria-hidden="true">
                   <label>Laisser vide <input name="company" tabIndex={-1} autoComplete="off" /></label>
                 </div>
-                {error && <p role="alert" className="input-error-msg">{error}</p>}
+                {error && <ErrorCard text={error} />}
                 <button type="submit" className="btn btn-primary btn-lg btn-full" disabled={status === "sending"}>
                   {status === "sending" ? "Envoi…" : "Envoyer ma demande"}
                 </button>

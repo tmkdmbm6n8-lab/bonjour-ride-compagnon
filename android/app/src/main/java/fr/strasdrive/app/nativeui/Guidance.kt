@@ -873,7 +873,7 @@ private fun GuidanceSheet(
                 ) { Text("Annuler et recevoir la compensation", style = txt(16f, FontWeight.Bold, Color.White), maxLines = 1) }
             }
         }
-        if (model.error.isNotEmpty()) Text(model.error, style = txt(13f, color = Theme.danger))
+        ErrorText(model.error)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val (title, icon) = when (model.status) {
                 "accepted" -> "Je suis arrivé" to Icons.Outlined.OutlinedFlag
@@ -988,7 +988,7 @@ private fun PinSheet(model: GuidanceModel, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f)).padding(14.dp),
                 decorationBox = { inner -> Box(contentAlignment = Alignment.Center) { if (model.pin.isEmpty()) Text("••••", style = txt(30f, FontWeight.Bold, soft)); inner() } },
             )
-            if (model.error.isNotEmpty()) Text(model.error, style = txt(13f, color = Theme.danger))
+            ErrorText(model.error)
             GoldButton("Démarrer la course", enabled = !model.busy && model.pin.length == 4, loading = model.busy) {
                 scope.launch {
                     model.act("start", json("pin" to model.pin))
@@ -1008,7 +1008,7 @@ private fun FinishSheet(model: GuidanceModel, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Terminer cette course ?", style = txt(22f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f)); CloseCircle(onDismiss) }
             Text("Le passager est-il descendu du véhicule ? Vous pouvez terminer la course maintenant, même avant la destination prévue.", style = txt(15f, color = soft))
-            if (model.error.isNotEmpty()) Text(model.error, style = txt(14f, color = Theme.danger))
+            ErrorText(model.error)
             Box(
                 Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x1A1A1D)).border(1.5.dp, rgb(0x2F2F33), RoundedCornerShape(16.dp))
                     .clickable(enabled = !model.busy, onClick = onDismiss),

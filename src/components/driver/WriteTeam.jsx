@@ -1,3 +1,4 @@
+import ErrorCard from "@/components/ui/ErrorCard";
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import Modal from "@/components/ui/Modal";
@@ -54,7 +55,7 @@ export function TeamConversation({ thread: given, note, onThread }) {
       {pending && <Bubble who="Vous" mine><p>{pending}</p></Bubble>}
       {pending && !humanFollows(thread) && <Bubble><TypingDots /></Bubble>}
     </div>
-    {error && <p role="alert" className="driver-notice">{error}</p>}
+    {error && <ErrorCard text={error} />}
     <form className="inbox-compose drv-chat-compose" onSubmit={send}>
       <textarea className="input drv-textarea" aria-label="Votre message" placeholder="Écrivez votre message…" rows={2} maxLength={note?.feedback ? 2000 : 3800} value={text} onChange={(e) => setText(e.target.value)} />
       <button className="drv-cta-btn" aria-label="Envoyer" disabled={Boolean(pending) || !text.trim()}><Send size={16} /><span>Envoyer</span></button>

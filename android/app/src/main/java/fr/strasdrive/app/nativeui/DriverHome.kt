@@ -78,6 +78,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -435,15 +436,15 @@ private fun RoundButton(icon: ImageVector, label: String, tint: Color, ring: Col
 
 @Composable
 private fun GoButton(model: DriverModel) {
-    val t = rememberInfiniteTransition(label = "go")
-    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(8000, easing = LinearEasing)), label = "ring")
+    val turn = loop(8000)
     Box(Modifier.size(130.dp, 90.dp).offset(y = (-8).dp).silentClickable(enabled = !model.busy) { model.goOnline(true) }, contentAlignment = Alignment.Center) {
         if (!model.busy) {
-            for (o in listOf(0f, 0.5f)) {
-                val p = (phase + o) % 1f
-                val opacity = if (p < 0.2f) 0.6f * (p / 0.2f) else 0.6f * (1 - (p - 0.2f) / 0.8f)
-                Box(Modifier.size(93.dp, 55.dp).scale(1f + 0.45f * p).alpha(opacity).border(2.dp, Theme.accent, CircleShape))
-            }
+            // Lu au moment du dessin : l'animation ne reconstruit pas l'écran.
+            for (o in listOf(0f, 0.5f)) Box(Modifier.size(93.dp, 55.dp).graphicsLayer {
+                val p = (turn.value + o) % 1f
+                scaleX = 1f + 0.45f * p; scaleY = scaleX
+                alpha = if (p < 0.2f) 0.6f * (p / 0.2f) else 0.6f * (1 - (p - 0.2f) / 0.8f)
+            }.border(2.dp, Theme.accent, CircleShape))
         }
         // Comme le site : 93 × 55, fond noir, contour blanc fin.
         Box(
@@ -498,12 +499,17 @@ private fun OnlineStrip(model: DriverModel, open: Boolean, toggle: () -> Unit) {
 
 // MARK: Animations de l'état « en ligne » (identiques au site)
 
+/** Boucle de 0 à 1, arrêtée quand l'onglet est caché : le téléphone reste disponible pour l'onglet ouvert. */
+@Composable
+private fun loop(ms: Int): androidx.compose.runtime.State<Float> =
+    if (LocalTabActive.current) rememberInfiniteTransition(label = "boucle").animateFloat(0f, 1f, infiniteRepeatable(tween(ms, easing = LinearEasing)), label = "tour")
+    else remember { mutableStateOf(0f) }
+
 /** Radar : 3 cercles, croix, balayage tournant (1 tour / 4 s), vert « en ligne ». */
 @Composable
 fun SonarRadar(modifier: Modifier) {
     val c = Theme.ok
-    val t = rememberInfiniteTransition(label = "radar")
-    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "sweep")
+    val turn by loop(4000)
     Canvas(modifier) {
         val r = size.minDimension / 2
         drawCircle(c.copy(alpha = 0.9f), r - 0.5f, style = Stroke(1f))
@@ -511,7 +517,7 @@ fun SonarRadar(modifier: Modifier) {
         drawCircle(c.copy(alpha = 0.4f), r * 0.33f, style = Stroke(1f))
         drawLine(c.copy(alpha = 0.35f), Offset(center.x, 0f), Offset(center.x, size.height), 1f)
         drawLine(c.copy(alpha = 0.35f), Offset(0f, center.y), Offset(size.width, center.y), 1f)
-        rotate(angle - 90f) {
+        rotate(turn * 360f - 90f) {
             drawCircle(Brush.sweepGradient(0f to c.copy(alpha = 0f), 0.7f to c.copy(alpha = 0f), 1f to c.copy(alpha = 0.7f)), r)
         }
     }
@@ -520,8 +526,7 @@ fun SonarRadar(modifier: Modifier) {
 /** Vague lumineuse qui traverse la bande pendant les derniers 32 % de chaque cycle de 4 s. */
 @Composable
 fun WaveSweep(modifier: Modifier) {
-    val t = rememberInfiniteTransition(label = "wave")
-    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "phase")
+    val phase by loop(4000)
     Canvas(modifier) {
         if (phase <= 0.68f) return@Canvas
         val p = (phase - 0.68f) / 0.32f
@@ -538,14 +543,13 @@ fun WaveSweep(modifier: Modifier) {
 @Composable
 fun PowerOrbit() {
     val red = rgb(0xFF5C5C)
-    val t = rememberInfiniteTransition(label = "orbit")
-    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Restart), label = "p")
+    val phase by loop(8000)
     Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(72.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(rgb(0x2A0B0E), rgb(0x141416)))).border(1.5.dp, red.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.PowerSettingsNew, "Passer hors ligne", tint = red, modifier = Modifier.size(32.dp))
         }
-        val eased = 0.5f - 0.5f * cos(phase * 2 * Math.PI).toFloat()
         Canvas(Modifier.size(88.dp)) {
+            val eased = 0.5f - 0.5f * cos(phase * 2 * Math.PI).toFloat()
             rotate(-60f + 180f * eased) {
                 val st = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
                 drawArc(red, 225f, 90f, false, style = st)

@@ -95,7 +95,7 @@ const STATUS_BADGE = {
   in_progress: ["badge-info", "En cours"],
   completed: ["badge-success", "Terminée"],
   cancelled: ["badge-danger", "Annulée"],
-  no_drivers: ["badge-warning", "Aucun chauffeur"],
+  no_drivers: ["badge-warning", "Non confirmée"],
 };
 
 /** Consistent ride status chip. */

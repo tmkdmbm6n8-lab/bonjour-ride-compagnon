@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.rotate
@@ -277,7 +281,7 @@ fun DiscoverView() {
             Text("Les arrivées en gare et à l’aéroport sont incluses dans StrasDrive Gold.", style = txt(15f))
             GoldButton("Découvrir SDGold") { nav.push { GoldView() } }
         }
-        else -> TrafficPage(page)
+        else -> TrafficPage()
     }
 }
 
@@ -286,20 +290,20 @@ private fun statusLabel(item: Json) = if (planned(item)) "Prévu" else item.s("s
 
 private fun statusColor(item: Json) = when { item.s("status") == "cancelled" -> rgb(0xFF5C5C); item.s("status") == "delayed" -> rgb(0xE9A23B); planned(item) -> rgb(0xA4A9B4); else -> rgb(0x3FBF87) }
 
-/** Train : départ et arrivée, chacun avec sa voie. Strasbourg en blanc. */
+/** Un vol ou un train : départ, arrivée, heure, voie ou porte. La même fiche pour le chauffeur et le client. */
 @Composable
-private fun TrainCard(item: Json, clock: (String) -> String, notes: List<String>, isSaved: Boolean, onSave: () -> Unit, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x141416)).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(14.dp)) {
+fun TransportCard(item: Json, notes: List<String> = emptyList(), onClick: (() -> Unit)? = null, corner: (@Composable () -> Unit)? = null, bottom: (@Composable () -> Unit)? = null) {
+    val clock = { iso: String -> isoFormat(iso, "HH:mm") }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x141416)).border(1.dp, rgb(0x2F2F33), RoundedCornerShape(18.dp)).then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
                 Icon(if (item.s("kind") == "flight") Lucide.Plane else Lucide.TrainFront, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
-            Text(listOf(item.s("carrier"), if (item.s("kind") == "flight" && item.s("carrier").isNotEmpty()) item.s("number").replace(Regex("^[A-Z0-9]{2}\\s*(?=\\d)"), "") else item.s("number")).filter { it.isNotEmpty() }.joinToString(" "), style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(remember(item) { listOf(item.s("carrier"), if (item.s("kind") == "flight" && item.s("carrier").isNotEmpty()) item.s("number").replace(Regex("^[A-Z0-9]{2}\\s*(?=\\d)"), "") else item.s("number")).filter { it.isNotEmpty() }.joinToString(" ") },
+                style = txt(15.5f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(statusLabel(item), style = txt(12f, FontWeight.SemiBold, statusColor(item)), maxLines = 1,
                 modifier = Modifier.clip(CircleShape).background(statusColor(item).copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 5.dp))
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = if (isSaved) 0.15f else 0.05f)).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
-                Icon(Lucide.Bookmark, if (isSaved) "Retirer" else "Enregistrer", tint = if (isSaved) Color.White else rgb(0xA4A9B4), modifier = Modifier.size(16.dp))
-            }
+            corner?.invoke()
         }
         Box(Modifier.padding(top = 12.dp, bottom = 6.dp).fillMaxWidth().height(1.dp).background(rgb(0x242428)))
         Box {
@@ -307,6 +311,7 @@ private fun TrainCard(item: Json, clock: (String) -> String, notes: List<String>
             Column { TrainEnd(item, clock, true); if (item.s("kind") == "flight") FlightLine(item); TrainEnd(item, clock, false) }
         }
         for (note in notes) Text(note, style = txt(12.5f, FontWeight.SemiBold, rgb(0xE9A23B)), modifier = Modifier.padding(top = 4.dp))
+        if (bottom != null) { Spacer(Modifier.height(12.dp)); bottom() }
     }
 }
 
@@ -371,7 +376,7 @@ private fun TrainEnd(item: Json, clock: (String) -> String, from: Boolean) {
 }
 
 @Composable
-private fun TrafficPage(page: Modifier) {
+private fun TrafficPage() {
     var kind by remember { mutableStateOf("flight") }
     var direction by remember { mutableStateOf("arrival") }
     var data by remember { mutableStateOf<Json?>(null) }
@@ -398,72 +403,80 @@ private fun TrafficPage(page: Modifier) {
                         }
                     }
                 } else notes = emptyMap()
-                data = next; error = ""
+                if (!sameJson(data, next)) data = next
+                error = ""
             } catch (e: Exception) { error = e.userMessage() }
             delay(60_000)
         }
     }
-    fun clock(iso: String) = parseIso(iso)?.let { formatDate(it, "HH:mm") } ?: ""
+    fun clock(iso: String) = isoFormat(iso, "HH:mm")
     val now = System.currentTimeMillis()
-    val items = (data?.a("items") ?: emptyList()).filter {
+    val items = remember(data, kind, direction, now / 60_000) { (data?.a("items") ?: emptyList()).filter {
         // Les vols restent 20 minutes de plus, le temps de voir l'avion arrivé.
         it.s("kind") == kind && it.s("direction") == direction && (kind == "flight" || it.s("status") != "completed") &&
             (parseIso(it.s("actual").ifEmpty { it.s("estimated").ifEmpty { it.s("scheduled") } })?.time ?: 0L) > now - (if (kind == "flight") 1_200_000 else 0)
-    }
+    }.distinctBy { it.s("id") } }
     val gold = rgb(0xFFFFFF)
-    Column(page, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).clickable { tick++ },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Lucide.RefreshCw, "Actualiser les flux", tint = Color.White, modifier = Modifier.size(20.dp)) }
-        }
-        // Aéroport / Gare (.drv-traffic-tabs).
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).padding(5.dp)) {
-            for ((k, label, icon) in listOf(Triple("flight", "Aéroport d'Entzheim", Lucide.Plane), Triple("train", "Gare Centrale", Lucide.TrainFront))) {
-                val on = kind == k
-                Row(
-                    Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(20.dp)).background(if (on) rgb(0x242428) else Color.Transparent).clickable { kind = k }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                ) {
-                    Icon(icon, null, tint = if (on) gold else rgb(0xA4A9B4), modifier = Modifier.size(18.dp))
-                    Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) gold else rgb(0xA4A9B4)), textAlign = TextAlign.Center)
+    val list = rememberLazyListState()
+    LazyColumn(
+        Modifier.fillMaxSize().background(Theme.bg).windowInsetsPadding(WindowInsets.statusBars), state = list,
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item(key = "haut") { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Trafic", style = txt(30f, FontWeight.Bold, Color.White).copy(letterSpacing = (-0.9).sp), modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).clickable { tick++ },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Lucide.RefreshCw, "Actualiser les flux", tint = Color.White, modifier = Modifier.size(20.dp)) }
+            }
+            // Aéroport / Gare : la pastille glisse.
+            val places = listOf(Triple("flight", "Aéroport d'Entzheim", Lucide.Plane), Triple("train", "Gare Centrale", Lucide.TrainFront))
+            SlidingTabs(
+                places.map { it.first }, kind, { kind = it },
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).padding(5.dp),
+                RoundedCornerShape(20.dp), rgb(0x242428), 54,
+            ) { index, on ->
+                val color = if (on) gold else rgb(0xA4A9B4)
+                Icon(places[index].third, null, tint = color, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                Text(places[index].second, style = txt(14.5f, FontWeight.SemiBold, color), textAlign = TextAlign.Center)
+            }
+            Row(
+                Modifier.clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Icon(Lucide.Clock, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(14.dp))
+                Text("Aujourd'hui · ${formatDate(java.util.Date(), "EEEE d MMMM")}", style = txt(12.5f, color = rgb(0xA4A9B4)))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((d, label) in listOf("arrival" to "Arrivées", "departure" to "Départs")) {
+                    val on = direction == d
+                    Box(
+                        Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp)).background(if (on) rgb(0x1A1A1D) else rgb(0x1A1A1D))
+                            .border(1.dp, if (on) gold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)).clickable { direction = d },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) Color.White else rgb(0x6F737C))) }
                 }
             }
-        }
-        Row(
-            Modifier.clip(CircleShape).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Icon(Lucide.Clock, null, tint = rgb(0xA4A9B4), modifier = Modifier.size(14.dp))
-            Text("Aujourd'hui · ${formatDate(java.util.Date(), "EEEE d MMMM")}", style = txt(12.5f, color = rgb(0xA4A9B4)))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for ((d, label) in listOf("arrival" to "Arrivées", "departure" to "Départs")) {
-                val on = direction == d
+            if (error.isNotEmpty()) { ErrorText(error); GoldButton("Réessayer", filled = false, fill = false) { tick++ } }
+            if (data == null && error.isEmpty()) LoadingBox()
+            if (data != null && items.isEmpty()) {
                 Box(
-                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp)).background(if (on) rgb(0x1A1A1D) else rgb(0x1A1A1D))
-                        .border(1.dp, if (on) gold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)).clickable { direction = d },
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 28.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(label, style = txt(14.5f, FontWeight.SemiBold, if (on) Color.White else rgb(0x6F737C))) }
+                ) { Text("Aucun flux ${if (direction == "arrival") "d'arrivée" else "de départ"} répertorié pour le moment.", style = txt(15f, color = rgb(0xA4A9B4)), textAlign = TextAlign.Center) }
             }
-        }
-        if (error.isNotEmpty()) { ErrorText(error); GoldButton("Réessayer", filled = false, fill = false) { tick++ } }
-        if (data == null && error.isEmpty()) LoadingBox()
-        if (data != null && items.isEmpty()) {
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(rgb(0x1A1A1D)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 28.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text("Aucun flux ${if (direction == "arrival") "d'arrivée" else "de départ"} répertorié pour le moment.", style = txt(15f, color = rgb(0xA4A9B4)), textAlign = TextAlign.Center) }
-        }
-        for (item in items) {
+        } }
+        items(items, key = { it.s("id") }) { item ->
             val isSaved = item.s("id") in saved
-            TrainCard(item, ::clock, notes[item.s("id")]?.values?.toList() ?: emptyList(), isSaved, onSave = {
-                saved = if (isSaved) saved - item.s("id") else (saved + item.s("id")).takeLast(300)
-                Prefs.setString(savedKey, saved.joinToString(","))
-            }) { selected = item }
+            TransportCard(item, notes[item.s("id")]?.values?.toList() ?: emptyList(), onClick = { selected = item }, corner = {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = if (isSaved) 0.15f else 0.05f)).clickable {
+                    saved = if (isSaved) saved - item.s("id") else (saved + item.s("id")).takeLast(300)
+                    Prefs.setString(savedKey, saved.joinToString(","))
+                }, contentAlignment = Alignment.Center) {
+                    Icon(Lucide.Bookmark, if (isSaved) "Retirer" else "Enregistrer", tint = if (isSaved) Color.White else rgb(0xA4A9B4), modifier = Modifier.size(16.dp))
+                }
+            })
         }
     }
     selected?.let { sel ->

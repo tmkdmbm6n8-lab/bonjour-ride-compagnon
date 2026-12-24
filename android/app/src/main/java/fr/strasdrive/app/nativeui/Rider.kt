@@ -61,6 +61,8 @@ class RiderModel {
     var loaded by mutableStateOf(false)
     var unread by mutableStateOf(0)
     var lastMessage by mutableStateOf<Json?>(null)
+    /** La recherche n'a pas abouti : dit au client sans parler des chauffeurs. */
+    var missed by mutableStateOf(false)
     var chatOpen = false
     private var seenDriverMessages = -1
     private var job: Job? = null
@@ -120,7 +122,7 @@ class RiderModel {
                     NativeSound.play("message")
                     if (!chatOpen) { unread += added; lastMessage = fromDriver.last(); Haptics.pattern(longArrayOf(0, 120, 60, 120)) }
                 }
-                ride = next
+                if (!sameJson(ride, next)) ride = next
                 CallCenter.inspect(next, "rider")
             } else ride?.let { old ->
                 seenDriverMessages = -1; unread = 0; lastMessage = null
@@ -137,6 +139,7 @@ class RiderModel {
         val r = if (res.present("ride")) res.o("ride") else res
         if (r.s("status") == "completed") { completed = r; NativeSound.play("completed") }
         else if (r.s("status") == "cancelled") NativeSound.play("cancelled")
+        else if (r.s("status") == "no_drivers") { missed = true; NativeSound.play("cancelled") }
     }
 }
 
