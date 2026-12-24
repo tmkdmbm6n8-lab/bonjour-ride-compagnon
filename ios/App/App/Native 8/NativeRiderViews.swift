@@ -932,6 +932,11 @@ private struct PayWebView: UIViewRepresentable {
             decisionHandler(.cancel)
         }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { view.onReady() }
+        /// Page chargée mais muette : on la montre quand même, jamais de rond sans fin.
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            let show = view.onReady
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { show() }
+        }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             view.onReady()
             webView.loadHTMLString("<meta name=viewport content='width=device-width'><body style='background:#000;color:#a4a9b4;font:16px -apple-system;text-align:center;padding:40px 24px'>Connexion impossible. Vérifiez votre réseau, fermez cette fenêtre puis réessayez.", baseURL: nil)

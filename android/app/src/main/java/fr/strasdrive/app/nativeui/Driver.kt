@@ -531,7 +531,7 @@ fun DriverRootView(model: DriverModel) {
             { val n = remember { NavStack() }; NavHost(n) { DiscoverView() } },
             { val n = remember { NavStack() }; NavHost(n) { EarningsView() } },
             { val n = remember { NavStack() }; NavHost(n) { InboxView() } },
-            { val n = remember { NavStack() }; NavHost(n) { DriverMenuView() } },
+            { val n = remember { NavStack() }; ResetWhenLeft(n); NavHost(n) { DriverMenuView() } },
         ),
         selectedState = tab,
     )

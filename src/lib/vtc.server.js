@@ -222,8 +222,21 @@ function profileShape(p, email) {
     wallet: { balance: Number(p.balance), currency: "EUR" },
   };
 }
-async function serialize(db, r, actor, raw = false) {
+/** Tracé d’une petite carte : 80 points suffisent, la liste arrive bien plus vite. */
+function thinRoute(route) {
+  const line = route?.geometry;
+  if (!Array.isArray(line) || line.length <= 80) return route;
+  const step = (line.length - 1) / 79;
+  return { ...route, geometry: Array.from({ length: 80 }, (_, i) => line[Math.round(i * step)]) };
+}
+/** `memo` : partagé par toutes les courses d’une même liste, chaque chauffeur et chaque passager n’est lu qu’une fois. */
+async function serialize(db, r, actor, raw = false, memo = null) {
   if (!r) return null;
+  const once = (key, load) => {
+    if (!memo) return load();
+    if (!memo.has(key)) memo.set(key, load());
+    return memo.get(key);
+  };
   if (!CHAT_ACTIVE_STATUSES.includes(r.status) && r.status !== "searching" && (r.messages || []).length) {
     try {
       await closeRideChat(db, r.id);
@@ -237,23 +250,23 @@ async function serialize(db, r, actor, raw = false) {
   if (r.driver_id) {
     // Driver card in one call (ride_driver_card, created by Lovable), else two reads.
     const { supabaseAdmin: cardDb } = await import("@/integrations/supabase/client.server");
-    const card = await rpcOr(cardDb, "ride_driver_card", { p_driver: r.driver_id }, async () => ({
+    const card = await once(`card:${r.driver_id}`, () => rpcOr(cardDb, "ride_driver_card", { p_driver: r.driver_id }, async () => ({
       profile: required(await db.from("profiles").select("*").eq("id", r.driver_id).single()),
       driver: required(await db.from("drivers").select("*").eq("user_id", r.driver_id).single()),
-    }), (data) => data?.profile && data?.driver);
+    }), (data) => data?.profile && data?.driver));
     const p = card.profile;
     const d = card.driver;
     isPriorityDriver = Boolean(d.is_priority);
     // A driver's average moves slowly (500 rides, published after 12 h): kept 10 min per server copy.
-    const driverStars = await briefly(`driverRating:${r.driver_id}`, 600000, () => accountRating(db, r.driver_id, "driver"));
+    const driverStars = await once(`stars:${r.driver_id}`, () => briefly(`driverRating:${r.driver_id}`, 600000, () => accountRating(db, r.driver_id, "driver")));
     // Distinction du chauffeur, d’après le total de ses étoiles publiées : elle bouge très lentement.
-    const badge = await briefly(`driverBadge:${r.driver_id}`, 3600000, async () => {
+    const badge = await once(`badge:${r.driver_id}`, () => briefly(`driverBadge:${r.driver_id}`, 3600000, async () => {
       const { DRIVER_BADGE_TIERS, earnedStars } = await import("./driver-achievements");
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const stars = await earnedStars(supabaseAdmin, r.driver_id);
       const tier = [...DRIVER_BADGE_TIERS].reverse().find((item) => stars >= item.threshold);
       return tier ? { threshold: tier.threshold, name: tier.name } : null;
-    }).catch(() => null);
+    }).catch(() => null));
     driver = {
       id: p.id,
       name: p.name,
@@ -332,8 +345,11 @@ async function serialize(db, r, actor, raw = false) {
   // Attacher les coordonnées du passager (nom, téléphone, note) au chauffeur
   if (r.rider_id && (actor === r.driver_id || raw)) {
     try {
-      const rp = required(await db.from("profiles").select("name,phone,rating,avatar").eq("id", r.rider_id).single());
-      const riderStars = await accountRating(db, r.rider_id, "rider");
+      const [profile, riderStars] = await Promise.all([
+        once(`rider:${r.rider_id}`, async () => db.from("profiles").select("name,phone,rating,avatar").eq("id", r.rider_id).single()),
+        once(`riderStars:${r.rider_id}`, () => accountRating(db, r.rider_id, "rider")),
+      ]);
+      const rp = required(profile);
       out.rider = {
         name: raw ? rp.name || "Passager" : passengerDisplayName(rp.name),
         avatar: rp.avatar || "",
@@ -352,7 +368,7 @@ async function serialize(db, r, actor, raw = false) {
     out.cancellationPolicy = await cancellationPolicy(db, r, actor);
 
   if (raw) {
-    const p = required(await db.from("profiles").select("id,name,username").eq("id", r.rider_id).single());
+    const p = required(await once(`owner:${r.rider_id}`, async () => db.from("profiles").select("id,name,username").eq("id", r.rider_id).single()));
     out.riderId = p;
     out.driverId = driver;
   }
@@ -2521,8 +2537,9 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     }
     const res = await query.range((page - 1) * limit, page * limit - 1);
     const rows = required(res);
+    const memo = new Map();
     return {
-      rides: await Promise.all(rows.map((r) => serialize(admin, r, uid, true))),
+      rides: await Promise.all(rows.map((r) => serialize(admin, p === "/api/rides" ? { ...r, route: thinRoute(r.route) } : r, uid, true, memo))),
       pagination: { page, pages: Math.ceil(res.count / limit), total: res.count },
     };
   }

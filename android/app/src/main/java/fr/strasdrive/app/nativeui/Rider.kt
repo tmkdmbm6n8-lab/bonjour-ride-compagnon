@@ -173,7 +173,7 @@ fun RiderRootView() {
             { val n = remember { NavStack() }; NavHost(n) { TransportView() } },
             { val n = remember { NavStack() }; NavHost(n) { RecurringView() } },
             { val n = remember { NavStack() }; NavHost(n) { HelpDeskView() } },
-            { val n = remember { NavStack() }; NavHost(n) { RiderMenuView() } },
+            { val n = remember { NavStack() }; ResetWhenLeft(n); NavHost(n) { RiderMenuView() } },
         ),
         selectedState = RiderFlow.tab,
     )

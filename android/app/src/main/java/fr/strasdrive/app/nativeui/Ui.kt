@@ -339,6 +339,13 @@ val LocalNav = staticCompositionLocalOf { NavStack() }
 /** Vrai pour l'onglet affiché : seul celui-ci répond au bouton retour d'Android. */
 val LocalTabActive = androidx.compose.runtime.compositionLocalOf { true }
 
+/** Onglet quitté : au retour, il montre toujours sa première page (menus). */
+@Composable
+fun ResetWhenLeft(stack: NavStack) {
+    val active = LocalTabActive.current
+    androidx.compose.runtime.LaunchedEffect(active) { if (!active) stack.popToRoot() }
+}
+
 /**
  * La racine reste en place (son état est gardé) et les écrans poussés s'empilent par-dessus,
  * comme dans une NavigationView iOS.

@@ -306,6 +306,7 @@ struct WebDriverMenuView: View {
     @ObservedObject private var badge = MenuBadge.shared
     @State private var papers = ""
     @State private var push: String?
+    @Environment(\.tabVisible) private var tabVisible
     @State private var taps = 0
     @State private var lastTap = Date.distantPast
     @State private var logsOpen = false
@@ -385,6 +386,8 @@ struct WebDriverMenuView: View {
                 Spacer()
             }.padding(.top, 2)
         }
+        // Onglet quitté : au retour, c'est toujours le menu lui-même.
+        .onChange(of: tabVisible) { if !$0 { push = nil } }
         .alert(isPresented: $confirmSignOut) {
             Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
         }
@@ -2768,6 +2771,7 @@ struct WebRiderMenuView: View {
     @State private var confirmSignOut = false
     @State private var due = 0.0
     @State private var push: String?
+    @Environment(\.tabVisible) private var tabVisible
     @State private var taps = 0
     @State private var lastTap = Date.distantPast
     @State private var logsOpen = false
@@ -2848,6 +2852,8 @@ struct WebRiderMenuView: View {
             if let res = try? await NativeAPI.shared.call("GET", "/riders/me/debts") { due = res.a("debts").reduce(0.0) { $0 + $1.d("dueCents") } / 100 }
             do { user = try await NativeAPI.shared.call("GET", "/users/me?view=rider").o("user"); error = "" } catch { if user == nil { self.error = error.localizedDescription } }
         }
+        // Onglet quitté : au retour, c'est toujours le menu lui-même.
+        .onChange(of: tabVisible) { if !$0 { push = nil } }
         .alert(isPresented: $confirmSignOut) {
             Alert(title: Text("Se déconnecter ?"), primaryButton: .destructive(Text("Se déconnecter")) { session.signOut() }, secondaryButton: .cancel(Text("Annuler")))
         }

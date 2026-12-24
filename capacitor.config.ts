@@ -21,7 +21,7 @@ const config: CapacitorConfig = {
     backgroundColor: '#000000',
     scheme: 'StrasDrive',
     // Requis par iOS pour activer le service worker (démarrage en mode avion).
-    limitsNavigationsToAppBoundDomains: true,
+    limitsNavigationsToAppBoundDomains: false,
     allowsLinkPreview: false,
     scrollEnabled: true,
   },

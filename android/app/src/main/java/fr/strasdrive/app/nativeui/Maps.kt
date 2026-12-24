@@ -427,7 +427,7 @@ fun MapPane(pins: List<MapPin>, modifier: Modifier = Modifier, follow: Boolean =
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun OfferMiniMap(offer: Json, modifier: Modifier = Modifier) {
+fun OfferMiniMap(offer: Json, modifier: Modifier = Modifier, still: Boolean = false) {
     val context = LocalContext.current
     fun coord(p: Json): Point? {
         if (!p.present("lat") || !p.present("lng")) return null
@@ -490,7 +490,8 @@ fun OfferMiniMap(offer: Json, modifier: Modifier = Modifier) {
                 map.post { fitCamera(map, state.coords) }
             },
         )
-        Box(
+        // Simple image du trajet : ni gestes, ni bouton « recentrer ».
+        if (still) Box(Modifier.fillMaxSize().blockTouches()) else Box(
             Modifier.align(Alignment.TopEnd).padding(10.dp).size(38.dp).clip(CircleShape)
                 .background(Color(0xD90B0D13)).border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
                 .clickable { state.map?.let { fitCamera(it, state.coords, animated = true) } },

@@ -8,6 +8,7 @@ import Receipt from "@/components/rider/Receipt";
 import { money } from "@/components/ui/bits";
 import Link, { useParams, useRouter } from "@/lib/archive-navigation";
 import { apiFetch } from "@/lib/archive-fetch";
+import { useSession } from "@/lib/archive-auth";
 import { drawableRoute } from "@/lib/utils/route-display";
 import { saveRideDraft } from "@/lib/ride-draft";
 import "@/styles/rider-pages.css";
@@ -18,9 +19,14 @@ const amount = (ride) => money((ride.status === "completed" ? ride.fare?.total :
 const at = (ride) => new Date(ride.completedAt || ride.createdAt);
 const time = (ride) => at(ride).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
+// Courses déjà lues : la page s’ouvre avec, puis se met à jour sans se voir.
+let kept = { user: "", rides: null };
+
 function RidesPage() {
+  const { data: session } = useSession();
+  const user = session?.user?.id || "";
   const router = useRouter();
-  const [rides, setRides] = useState(null);
+  const [rides, setRides] = useState(kept.user === user ? kept.rides : null);
   const [live, setLive] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [receipt, setReceipt] = useState(null);
@@ -35,11 +41,12 @@ function RidesPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       const past = (data.rides || []).filter((ride) => !ACTIVE.includes(ride.status) && ride.status !== "no_drivers");
+      if (next === 1) kept = { user, rides: past };
       setRides((old) => next === 1 ? past : [...(old || []), ...past.filter((ride) => !(old || []).some((known) => known.id === ride.id))]);
       setPage(next); setMore((data.pagination?.pages || 1) > next);
     } catch (e) { setError(e.message || "Impossible de charger vos courses."); setRides((old) => old || []); }
     finally { setBusy(false); }
-  }, []);
+  }, [user]);
   useEffect(() => {
     load(1);
     apiFetch("/api/rides/active?view=rider").then((res) => res.json()).then((data) => setLive(data.ride || null)).catch(() => {});
@@ -63,7 +70,7 @@ function RidesPage() {
     {error && <p role="alert" className="rp-error">{error} <button type="button" className="rp-small" onClick={() => load(page)}>Réessayer</button></p>}
     {rides?.length === 0 && !error && <div className="rp-hero"><h2 style={{ marginTop: 4 }}>Aucune course pour le moment</h2><p>Elles apparaîtront ici après votre premier trajet.</p><Link href="/dashboard" className="rp-btn white">Commander une course</Link></div>}
     {groups.map((group) => group.big ? group.rides.map((ride) => <article key={ride.id} className="rp-ride">
-      {Number.isFinite(ride.pickup?.lat) && <div className="rp-mapbox"><MapView center={ride.pickup} pickup={ride.pickup} dropoff={ride.dropoff} routeGeometry={drawableRoute(ride.route?.geometry)} fit /></div>}
+      {Number.isFinite(ride.pickup?.lat) && <div className="rp-mapbox still"><MapView center={ride.pickup} pickup={ride.pickup} dropoff={ride.dropoff} routeGeometry={drawableRoute(ride.route?.geometry)} fit /></div>}
       <Link href={`/rides/${ride.id}`} className="rp-ride-body" style={{ textDecoration: "none" }}><span className="rp-grow"><small>{ride.id === rides[0].id ? "Dernière course · " : ""}{at(ride).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} · {time(ride)}</small><b>{short(ride.dropoff?.address)}</b><small className={ride.status === "cancelled" ? "rp-bad" : ""}>{ride.status === "cancelled" ? "Annulée" : ride.driver?.name ? `avec ${ride.driver.name}` : "Terminée"}</small></span><b>{amount(ride)}</b><ChevronRight size={18} color="#a4a9b4" /></Link>
       <div className="rp-ride-acts"><button type="button" className="rp-btn white" onClick={() => again(ride)}><Repeat2 size={17} />Refaire ce trajet</button>{(ride.status === "completed" || ride.fare?.cancellationFee > 0) && <button type="button" className="rp-btn" onClick={() => setReceipt(ride)}><ReceiptText size={17} />Reçu</button>}</div>
     </article>) : <div key={group.key} className="rp-box">{group.rides.map((ride) => <button key={ride.id} type="button" className="rp-row" aria-expanded="false" onClick={() => setOpenId(ride.id)}>

@@ -16,7 +16,7 @@
 		"contentInset": "never",
 		"backgroundColor": "#000000",
 		"scheme": "StrasDrive",
-		"limitsNavigationsToAppBoundDomains": true,
+		"limitsNavigationsToAppBoundDomains": false,
 		"allowsLinkPreview": false,
 		"scrollEnabled": true
 	},

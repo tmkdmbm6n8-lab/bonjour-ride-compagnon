@@ -74,20 +74,34 @@ private fun RideThumb(ride: Json) {
     val offer = remember(ride.s("id")) {
         json("rideId" to ride.s("id"), "pickup" to ride.o("pickup"), "dropoff" to ride.o("dropoff")).apply { ride.o("route").optJSONArray("geometry")?.let { put("routeGeometry", it) } }
     }
-    Box(Modifier.fillMaxWidth().height(150.dp)) { OfferMiniMap(offer, Modifier.fillMaxSize()); Box(Modifier.fillMaxSize().blockTouches()) }
+    Box(Modifier.fillMaxWidth().height(150.dp)) { OfferMiniMap(offer, Modifier.fillMaxSize(), still = true) }
+}
+
+/** Courses déjà lues : la page s'ouvre avec, puis se met à jour sans se voir. */
+private object RiderRides {
+    var rides by mutableStateOf(listOf<Json>())
+    var loading by mutableStateOf(true)
+    private var user = ""
+    suspend fun refresh() {
+        val id = Session.user.s("id").ifEmpty { "account" }
+        if (id != user) { user = id; rides = emptyList(); loading = true }
+        try {
+            val fresh = NativeAPI.call("GET", "/rides?view=rider&limit=50").a("rides").filter { it.s("status") in listOf("completed", "cancelled") }
+            if (id == user && fresh.toString() != rides.toString()) rides = fresh
+        } finally { if (id == user) loading = false }
+    }
 }
 
 @Composable
 fun RiderRidesView() {
     val nav = LocalNav.current
-    var rides by remember { mutableStateOf(listOf<Json>()) }
-    var loading by remember { mutableStateOf(true) }
+    val rides = RiderRides.rides
+    val loading = RiderRides.loading && rides.isEmpty()
     var error by remember { mutableStateOf("") }
     var openId by remember { mutableStateOf("") }
     var receipt by remember { mutableStateOf<Json?>(null) }
     LaunchedEffect(Unit) {
-        try { rides = NativeAPI.call("GET", "/rides?view=rider&limit=50").a("rides").filter { it.s("status") in listOf("completed", "cancelled") } } catch (e: Exception) { error = e.userMessage() }
-        loading = false
+        try { RiderRides.refresh() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (RiderRides.rides.isEmpty()) error = e.userMessage() }
     }
     // La dernière course redevient grande quand on quitte l'onglet.
     LaunchedEffect(RiderFlow.tab.intValue) { openId = "" }

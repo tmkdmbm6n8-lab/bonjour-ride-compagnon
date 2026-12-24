@@ -917,6 +917,8 @@ enum ReservationRoute {
 /// à chaque changement de taille tant que le chauffeur ne l'a pas touchée.
 struct OfferMiniMap: UIViewRepresentable {
     let offer: JSON
+    /// Simple image du trajet : ni gestes, ni bouton « recentrer ».
+    var still = false
 
     private var pickup: CLLocationCoordinate2D? { Self.coord(offer.o("pickup")) }
     private var dropoff: CLLocationCoordinate2D? { Self.coord(offer.o("dropoff")) }
@@ -985,6 +987,8 @@ struct OfferMiniMap: UIViewRepresentable {
         recenter.layer.borderColor = UIColor.white.withAlphaComponent(0.15).cgColor
         recenter.accessibilityLabel = "Recentrer sur le trajet"
         recenter.translatesAutoresizingMaskIntoConstraints = false
+        map.isUserInteractionEnabled = !still
+        recenter.isHidden = still
         box.addSubview(recenter)
         NSLayoutConstraint.activate([
             recenter.widthAnchor.constraint(equalToConstant: 38), recenter.heightAnchor.constraint(equalToConstant: 38),

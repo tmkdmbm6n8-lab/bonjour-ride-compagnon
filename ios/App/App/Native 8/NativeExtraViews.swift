@@ -2081,15 +2081,33 @@ struct PriceSheet: View {
 
 // MARK: - Mes courses (client)
 
+/// Courses déjà lues : la page s'ouvre avec, puis se met à jour sans se voir.
+final class RiderRides: ObservableObject {
+    static let shared = RiderRides()
+    @Published var rides: [JSON] = []
+    @Published var loading = true
+    private var user = ""
+
+    @MainActor func refresh(user id: String) async throws {
+        if id != user { user = id; rides = []; loading = true }
+        defer { if id == user { loading = false } }
+        let all = try await NativeAPI.shared.call("GET", "/rides?view=rider&limit=50").a("rides")
+        guard id == user else { return }
+        let fresh = all.filter { ["completed", "cancelled"].contains($0.s("status")) }
+        if !(fresh as NSArray).isEqual(to: rides) { rides = fresh }
+    }
+}
+
 struct RiderRidesView: View {
+    @EnvironmentObject private var session: Session
     @ObservedObject private var flow = RiderFlow.shared
-    @State private var rides: [JSON] = []
-    @State private var loading = true
+    @ObservedObject private var store = RiderRides.shared
+    private var rides: [JSON] { store.rides }
+    private var loading: Bool { store.loading && store.rides.isEmpty }
     @State private var error = ""
     @State private var openId = ""
     @State private var receipt: IdentifiedJSON?
     @State private var detail: IdentifiedJSON?
-    private let over = ["completed", "cancelled"]
 
     var body: some View {
         Screen("Mes courses") {
@@ -2168,10 +2186,8 @@ struct RiderRidesView: View {
 
     private func load() async {
         do {
-            let res = try await NativeAPI.shared.call("GET", "/rides?view=rider&limit=50")
-            rides = res.a("rides").filter { over.contains($0.s("status")) }; error = ""
-        } catch { self.error = error.localizedDescription }
-        loading = false
+            try await store.refresh(user: session.user.s("id", "account")); error = ""
+        } catch { if rides.isEmpty { self.error = error.localizedDescription } }
     }
 }
 
@@ -2185,9 +2201,10 @@ func rideTrip(_ ride: JSON) -> RiderFlow.Trip { RiderFlow.Trip(pickup: RiderFlow
 struct RideThumb: View {
     let ride: JSON
     var body: some View {
-        var offer: JSON = ["pickup": ride.o("pickup"), "dropoff": ride.o("dropoff")]
+        // Sans « rideId », la carte croit que rien n'a changé et ne dessine pas le tracé.
+        var offer: JSON = ["rideId": ride.s("id"), "pickup": ride.o("pickup"), "dropoff": ride.o("dropoff")]
         if let line = ride.o("route")["geometry"] { offer["routeGeometry"] = line }
-        return OfferMiniMap(offer: offer).allowsHitTesting(false).id(ride.s("id"))
+        return OfferMiniMap(offer: offer, still: true).allowsHitTesting(false).id(ride.s("id"))
     }
 }
 

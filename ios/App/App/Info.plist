@@ -98,10 +98,5 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
-	<key>WKAppBoundDomains</key>
-	<array>
-		<string>strasdrive.fr</string>
-		<string>www.strasdrive.fr</string>
-	</array>
 </dict>
 </plist>
