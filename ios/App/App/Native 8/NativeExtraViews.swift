@@ -1179,7 +1179,7 @@ final class OfferIsland {
         let device = SHA256.hash(data: Data(push.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
         UserDefaults.standard.set(device, forKey: Self.deviceKey)
         let on = ActivityAuthorizationInfo().areActivitiesEnabled
-        Task { _ = try? await NativeAPI.shared.call(on ? "POST" : "DELETE", "/notifications/live-activity-token", body: ["token": start, "deviceId": device]) }
+        Task { _ = try? await NativeAPI.shared.call(on ? "POST" : "DELETE", "/notifications/live-activity-token", body: ["token": start, "deviceId": device, "cards": true]) }
     }
 
     private func watch(_ activity: Activity<GenericAttributes>) {

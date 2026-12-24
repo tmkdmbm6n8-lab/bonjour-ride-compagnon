@@ -247,8 +247,8 @@ export async function endDeviceLiveActivities(admin, userId, deviceId) {
   await endLiveActivityRows(admin, activities);
 }
 
-/** Ce téléphone a vraiment affiché une carte : la notification classique ne sera plus envoyée en double. */
-async function rememberIslandDevice(admin, userId, deviceId) {
+/** Ce téléphone sait afficher la carte (app récente, ou carte déjà affichée) : pas de notification classique en double. */
+export async function rememberIslandDevice(admin, userId, deviceId) {
   if (!deviceId) return;
   const row = (await admin.from("drivers").select("stats").eq("user_id", userId).maybeSingle()).data;
   const known = Array.isArray(row?.stats?.islandDevices) ? row.stats.islandDevices : [];
@@ -387,7 +387,7 @@ export async function pushRideOffer(admin, ride, userIds) {
       const device = isApnsHexToken(row.token) ? await pushDeviceId(row.token) : null;
       const island = device && islands.find((item) => item.user_id === row.user_id && item.device_id === device);
       if (island && await startOfferIsland(admin, driverRide, island, offer)
-        // La notification classique ne s’efface que si ce téléphone a déjà prouvé qu’il affiche la carte.
+        // La notification classique ne s’efface que si ce téléphone a confirmé qu’il sait afficher la carte.
         && Array.isArray(d?.islandDevices) && d.islandDevices.includes(device)) return { ok: true, token: row.token };
       // Phones whose app shows the offer itself get it with the « Accepter » button.
       const message = Array.isArray(d?.actionTokens) && d.actionTokens.includes(row.token) ? appDisplayedOffer(offer) : offer;

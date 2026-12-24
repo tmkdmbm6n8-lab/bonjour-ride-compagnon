@@ -161,6 +161,7 @@ import {
   pushRideOffer,
   endRideOfferLiveActivities,
   forgetIslandDevice,
+  rememberIslandDevice,
   endDeviceLiveActivities,
   registerLiveActivityUpdateToken,
   pushUsers,
@@ -1767,6 +1768,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           { onConflict: "token" },
         ),
     );
+    // L’app annonce qu’elle sait afficher la carte : une seule alerte par course, dès la première.
+    if (body.cards === true) await rememberIslandDevice(admin, uid, deviceId).catch((e) => console.error("Téléphone avec carte", e?.message || e));
     return { ok: true };
   }
 

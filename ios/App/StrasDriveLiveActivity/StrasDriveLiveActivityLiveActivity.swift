@@ -20,6 +20,11 @@ private struct Offer {
         let start = Date(timeIntervalSince1970: Double(values["startedAt"] ?? "") ?? 0)
         return start < end ? start...end : end.addingTimeInterval(-15)...end
     }
+    /// « 1 min · 0,0 km » : l'approche, écrite à côté du départ dans la Dynamic Island.
+    var away: String? {
+        values["approach"]?.replacingOccurrences(of: "Client à ", with: "").replacingOccurrences(of: "Client dans ", with: "")
+            .replacingOccurrences(of: ", après votre course", with: "")
+    }
     var accept: URL { URL(string: "strasdrive://offer/accept?ride=\(id)") ?? URL(string: "strasdrive://offer")! }
 }
 
@@ -68,26 +73,31 @@ private struct Heading: View {
 @available(iOS 16.2, *)
 private struct Trip: View {
     let offer: Offer
+    /// Dynamic Island : l'approche se lit à côté du départ.
+    var approach = false
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            if let from = offer.values["pickup"] { line(Circle(), .white, Text(from)) }
+            if let from = offer.values["pickup"] { line(Circle(), .white, from, approach ? offer.away : nil) }
             if let to = offer.values["dropoff"] {
-                line(RoundedRectangle(cornerRadius: 2), refuseRed, Text(to) + Text(offer.values["trip"].map { " · \($0)" } ?? "").foregroundColor(soft))
+                line(RoundedRectangle(cornerRadius: 2), refuseRed, to, offer.values["trip"])
             }
         }
     }
-    private func line<S: Shape>(_ shape: S, _ color: Color, _ text: Text) -> some View {
-        HStack(spacing: 9) {
-            shape.fill(color).frame(width: 8, height: 8)
-            text.font(.system(size: 13.5)).foregroundColor(.white).lineLimit(1)
+    private func line<S: Shape>(_ shape: S, _ color: Color, _ text: String, _ detail: String?) -> some View {
+        HStack(spacing: 0) {
+            shape.fill(color).frame(width: 8, height: 8).padding(.trailing, 9)
+            Text(text).font(.system(size: 13.5)).foregroundColor(.white).lineLimit(1)
+            // La durée reste entière ; seule une adresse trop longue est coupée.
+            if let detail = detail { Text(" · " + detail).font(.system(size: 13.5)).foregroundColor(soft).lineLimit(1).fixedSize() }
             Spacer(minLength: 0)
-        }
+        }.frame(height: 17)
     }
 }
 
 @available(iOS 16.2, *)
 private struct Answers: View {
     let offer: Offer
+    var height: CGFloat = 38
     var body: some View {
         HStack(spacing: 10) {
             if #available(iOS 17.0, *) {
@@ -99,7 +109,7 @@ private struct Answers: View {
     }
     private func label(_ text: String, _ color: Color, _ background: Color) -> some View {
         Text(text).font(.system(size: 15.5, weight: .bold)).foregroundColor(color)
-            .frame(maxWidth: .infinity).frame(height: 38).background(Capsule().fill(background))
+            .frame(maxWidth: .infinity).frame(height: height).background(Capsule().fill(background))
     }
 }
 
@@ -131,19 +141,20 @@ struct StrasDriveLiveActivityLiveActivity: Widget {
             let offer = Offer(context)
             let ride = context.attributes.staticValues["type"] == "driver_offer"
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Mark(size: 40).padding(.leading, 4) }
-                DynamicIslandExpandedRegion(.trailing) { if ride { Countdown(offer: offer, size: 42).padding(.trailing, 4) } }
-                DynamicIslandExpandedRegion(.center) {
-                    HStack {
-                        if ride { Heading(offer: offer) } else { Text("En ligne").font(.system(size: 15, weight: .bold)).foregroundColor(.white) }
-                        Spacer(minLength: 0)
-                    }
+                // iOS coupe tout ce qui dépasse 160 points de haut : rien sous la caméra, le gain reste à côté du logo.
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 6) {
+                        Mark(size: 28)
+                        Text(ride ? offer.price : "En ligne").font(.system(size: ride ? 20 : 15, weight: .heavy)).foregroundColor(.white)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    }.frame(height: 36).padding(.leading, 4)
                 }
+                DynamicIslandExpandedRegion(.trailing) { if ride { Countdown(offer: offer, size: 36).padding(.trailing, 4) } }
                 DynamicIslandExpandedRegion(.bottom) {
                     if ride {
                         VStack(alignment: .leading, spacing: 8) {
-                            Trip(offer: offer)
-                            if !offer.over { Answers(offer: offer) }
+                            Trip(offer: offer, approach: true)
+                            if offer.over { Text("Course terminée").font(.system(size: 13)).foregroundColor(soft) } else { Answers(offer: offer, height: 32) }
                         }.padding(.horizontal, 4)
                     }
                 }
