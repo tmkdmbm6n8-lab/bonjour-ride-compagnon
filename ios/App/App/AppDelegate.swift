@@ -639,9 +639,25 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     @MainActor private func navProvider() -> MapboxNavigationProvider {
         // Un seul MapboxNavigationProvider pour toute la vie de l'app : le SDK plante (checkInstanceIsUnique)
         // si on en crée un deuxième pendant que l'ancien existe encore (ex. passage au guidage vers la destination après le PIN).
+        if LocalizationManager.customLocalizationBundle == nil { LocalizationManager.customLocalizationBundle = Self.frenchTexts() }
         let provider = sharedNavProvider ?? MapboxNavigationProvider(coreConfig: .init(locationSource: .live, locale: Locale(identifier: "fr_FR"), ttsConfig: .localOnly))
         sharedNavProvider = provider
         return provider
+    }
+
+    /// Bulle du deuxième itinéraire en français (l'app n'a pas de version par langue : le module affichait « Similar ETA »).
+    private static func frenchTexts() -> Bundle? {
+        guard let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("sd-navigation-fr.bundle", isDirectory: true) else { return nil }
+        let texts = """
+        "ROUTE_CALLOUT_SIMILAR_ETA" = "Temps similaire";
+        "ROUTE_CALLOUT_FASTER" = "plus rapide";
+        "ROUTE_CALLOUT_SLOWER" = "plus long";
+        """
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try texts.write(to: folder.appendingPathComponent("Localizable.strings"), atomically: true, encoding: .utf8)
+        } catch { return nil }
+        return Bundle(url: folder)
     }
 
     @MainActor private func routes(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> Task<NavigationRoutes, any Error> {
@@ -826,6 +842,11 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         guard embedded, let map = navigationController?.navigationMapView?.mapView.mapboxMap else { return }
         for info in map.allLayerIdentifiers where info.type == .line {
             let id = info.id.lowercased()
+            // Deuxième itinéraire : une ligne grise discrète, sans bord, pour ne pas la confondre avec le trajet.
+            if id.contains("route_line.alternative") {
+                try? map.setLayerProperty(for: info.id, property: "line-opacity", value: id.hasSuffix(".casing") ? 0.0 : 0.35)
+                continue
+            }
             guard id.contains("route"), !id.contains("case"), !id.contains("casing"),
                   !id.contains("alt"), !id.contains("restricted") else { continue }
             // Nette près de la voiture, douce au loin ; la partie déjà parcourue devient transparente.
@@ -928,7 +949,8 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let route = UIColor.white
         let orange = UIColor(red: 255 / 255, green: 140 / 255, blue: 40 / 255, alpha: 1)
         let red = UIColor(red: 239 / 255, green: 68 / 255, blue: 68 / 255, alpha: 1)
-        let casing = UIColor.black
+        // Bord bleu autour de la ligne blanche : la couleur d'origine du module.
+        let casing = UIColor(red: 47 / 255, green: 122 / 255, blue: 198 / 255, alpha: 1)
         let colors: [(String, UIColor)] = [
             ("routeColor", route), ("routeLineColor", route), ("mainRouteColor", route), ("trafficUnknownColor", route), ("trafficLowColor", route), ("trafficModerateColor", orange),
             ("trafficHeavyColor", red), ("trafficSevereColor", red), ("routeCasingColor", casing),
