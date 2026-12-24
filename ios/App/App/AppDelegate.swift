@@ -840,8 +840,14 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
     /// Itinéraire (couleurs de la ligne GPS) : on force la couleur des couches de trait de l'itinéraire.
     @MainActor private func paintRoute() {
         guard embedded, let map = navigationController?.navigationMapView?.mapView.mapboxMap else { return }
-        for info in map.allLayerIdentifiers where info.type == .line {
+        for info in map.allLayerIdentifiers {
             let id = info.id.lowercased()
+            // Pas de flèche de virage dessinée sur le trajet : la seule flèche de la carte est celle de la voiture.
+            if id.hasPrefix("com.mapbox.navigation.arrow") {
+                try? map.setLayerProperty(for: info.id, property: "visibility", value: "none")
+                continue
+            }
+            guard info.type == .line else { continue }
             // Deuxième itinéraire : une ligne grise discrète, sans bord, pour ne pas la confondre avec le trajet.
             if id.contains("route_line.alternative") {
                 try? map.setLayerProperty(for: info.id, property: "line-opacity", value: id.hasSuffix(".casing") ? 0.0 : 0.35)
@@ -953,6 +959,7 @@ public class StrasDriveNavigationPlugin: CAPPlugin, CAPBridgedPlugin, Navigation
         let colors: [(String, UIColor)] = [
             ("routeColor", route), ("routeLineColor", route), ("mainRouteColor", route), ("trafficUnknownColor", route), ("trafficLowColor", route), ("trafficModerateColor", orange),
             ("trafficHeavyColor", red), ("trafficSevereColor", red), ("routeCasingColor", casing),
+            ("maneuverArrowColor", .clear), ("maneuverArrowStrokeColor", .clear),
             ("traversedRouteColor", UIColor(white: 1, alpha: 0.15))
         ]
         for (key, color) in colors {
