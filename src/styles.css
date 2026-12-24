@@ -12946,3 +12946,4 @@ body:has(.sd-in-app) { background: #000; }
 .drv-detail-addresses small { display: block; font-size: 12px; font-weight: 500; color: #a4a9b4; }
 .drv-detail-tiles { width: 78px; flex: none; display: grid; gap: 8px; }
 .drv-detail-tile { width: 100%; min-height: 60px; padding: 7px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 1px solid #2f2f33; border-radius: 16px; background: #1c1c1f; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.2; text-align: center; }
+.drv-ride-map { position: absolute; inset: 0; z-index: 0; }

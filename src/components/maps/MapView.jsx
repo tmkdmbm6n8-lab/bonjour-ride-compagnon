@@ -271,9 +271,10 @@ export default function MapView({
     if (!map || !navigationMode) return;
     const node = markerElement(
       "marker-pin navigation-cursor",
-      '<svg viewBox="0 0 32 32" width="36" height="36"><path d="M16 3 28 28 16 22 4 28Z" fill="#d4af37" stroke="#101827" stroke-width="2.5" stroke-linejoin="round"/></svg>',
+      // Flèche blanche dans un rond noir, la même que dans l'app.
+      '<svg viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="21.5" fill="#000" stroke="#fff" stroke-width="2.6"/><path d="M24 12 33.4 32.9 24 27.1 14.6 32.9Z" fill="#fff"/></svg>',
     );
-    node.style.cssText = "width:36px;height:36px;background:transparent;border:0;box-shadow:none;";
+    node.style.cssText = "width:48px;height:48px;background:transparent;border:0;box-shadow:none;";
     const marker = new Marker({ element: node, rotationAlignment: "map" });
     let frame,
       displayed,
@@ -328,7 +329,7 @@ export default function MapView({
         drawRoute(map, onRoute ? [[pos.lng, pos.lat], ...route.slice(snap.index + 1)] : route);
         if (Date.now() >= zoomAnimUntilRef.current && Date.now() - lastUserMoveRef.current >= 6000)
           // Accueil : la carte avance et tourne avec la voiture, la route vers le haut et le curseur sous le milieu.
-          map.jumpTo({ center: [pos.lng, pos.lat], bearing, pitch: 0, padding: { top: map.getContainer().clientHeight * 0.2, bottom: 0, left: 0, right: 0 } });
+          map.jumpTo({ center: [pos.lng, pos.lat], bearing, pitch: 0, padding: cursorPadding(map) });
       }
     };
     frame = requestAnimationFrame(tick);
@@ -457,6 +458,15 @@ function keepApart(map, markers) {
   node.dataset.side = side;
   node.classList.remove("aside-left", "aside-right");
   if (side) node.classList.add(side);
+}
+
+/** Où se place le curseur : sous le milieu de la carte ; pendant une course, aux deux tiers de la partie visible au-dessus du volet. */
+function cursorPadding(map) {
+  const box = map.getContainer().getBoundingClientRect();
+  const dock = document.querySelector(".drv-ride-dock")?.getBoundingClientRect();
+  if (!dock || dock.height === 0 || dock.width < box.width / 2) return { top: box.height * 0.2, bottom: 0, left: 0, right: 0 };
+  const y = Math.max(80, (dock.top - box.top) * 0.68);
+  return { top: Math.max(0, 2 * y - box.height), bottom: Math.max(0, box.height - 2 * y), left: 0, right: 0 };
 }
 
 function fitPadding(map) {
