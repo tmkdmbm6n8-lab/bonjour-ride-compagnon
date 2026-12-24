@@ -22,17 +22,9 @@ struct MapPane: UIViewRepresentable {
         map.ornaments.options.scaleBar.visibility = .hidden
         map.ornaments.options.compass.visibility = .hidden
 
-        if isClient {
-            // Affiché sur la partie client / passager
-            map.ornaments.options.logo.position = .bottomLeft
-            map.ornaments.options.logo.margins = CGPoint(x: 14, y: 14)
-            map.ornaments.options.attributionButton.position = .bottomRight
-            map.ornaments.options.attributionButton.margins = CGPoint(x: 14, y: 14)
-        } else {
-            // Masqué côté chauffeur (déporté hors écran pour éviter toute erreur de compilation @_spi)
-            map.ornaments.options.logo.margins = CGPoint(x: -9999, y: -9999)
-            map.ornaments.options.attributionButton.margins = CGPoint(x: -9999, y: -9999)
-        }
+        // Logo Mapbox et « i » hors de l'écran sur toutes les cartes.
+        map.ornaments.options.logo.margins = CGPoint(x: -9999, y: -9999)
+        map.ornaments.options.attributionButton.margins = CGPoint(x: -9999, y: -9999)
 
         map.location.options.puckBearingEnabled = true
         context.coordinator.lines = map.annotations.makePolylineAnnotationManager()
