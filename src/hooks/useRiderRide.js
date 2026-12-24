@@ -224,18 +224,7 @@ export default function useRiderRide({ onEvent } = {}) {
     return data.ride;
   }, []);
 
-  const rate = useCallback(async (rideId, rating, comment, outside) => {
-    const res = await fetch(`/api/rides/${rideId}/rate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rating, comment, outside: Boolean(outside) && rating < 5 }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || "Impossible d’envoyer la note");
-    }
-  }, []);
-
+  const clearCompleted = useCallback(() => setCompletedRide(null), []);
   const phase = ride ? (ride.status === "searching" ? "searching" : "active") : completedRide ? "done" : "idle";
 
   return {
@@ -245,12 +234,12 @@ export default function useRiderRide({ onEvent } = {}) {
     etaMinutes,
     offersSent,
     completedRide,
-    clearCompleted: () => setCompletedRide(null),
+    clearCompleted,
+    showCompleted: setCompletedRide,
     loadingActive,
     isConnected,
     book,
     adoptRide,
     cancel,
-    rate,
   };
 }

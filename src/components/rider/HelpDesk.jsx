@@ -14,7 +14,7 @@ const TOPICS = [["Une course", "Trajet, chauffeur, retard", Car, true], ["Un pai
 const iconFor = (subject) => TOPICS.find(([name]) => String(subject || "").startsWith(name))?.[2] || MessagesSquare;
 const stateOf = (row) => row.status === "resolved" ? ["Terminé", ""] : row.waitingHuman ? ["Transmis", ""] : row.messages?.at(-1)?.from === "admin" ? ["Répondu", "rp-ok"] : ["En attente", ""];
 const short = (address) => String(address || "Course").split(",")[0];
-const total = (ride) => money((ride.status === "completed" ? ride.fare?.total : ride.fare?.cancellationFee) || 0);
+const total = (ride) => money((ride.status === "completed" ? (ride.fare?.total || 0) + (ride.tip?.amount || 0) : ride.fare?.cancellationFee) || 0);
 const stamp = (at) => at ? new Date(at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 const rideText = (ride) => `${short(ride.dropoff?.address)}, ${new Date(ride.completedAt || ride.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`;
 

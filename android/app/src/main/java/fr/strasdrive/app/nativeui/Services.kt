@@ -850,7 +850,7 @@ object NativePush {
 
     // offerActions : ce téléphone affiche lui-même les offres, avec le bouton « Accepter ».
     private fun send(token: String) {
-        AppScope.launch { try { NativeAPI.call("POST", "/notifications/push-token", json("token" to token, "platform" to "android", "offerActions" to true)) } catch (_: Exception) { } }
+        AppScope.launch { try { NativeAPI.call("POST", "/notifications/push-token", json("token" to token, "platform" to "android", "offerActions" to true, "tipActions" to true)) } catch (_: Exception) { } }
         // Ce téléphone sait sonner comme un vrai appel, appli fermée comprise.
         AppScope.launch { try { NativeAPI.call("POST", "/notifications/call-device", json("token" to token, "platform" to "android")) } catch (_: Exception) { } }
     }

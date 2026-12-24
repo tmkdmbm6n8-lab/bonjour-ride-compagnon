@@ -10,6 +10,7 @@ import {
   drainCancellationNotifications,
   processCancellationOperation,
   captureCompensatedCompletion,
+  holdCoversRide,
 } from "./cancellation.server";
 import { compensationDriverAllowed, ADVANCE_REFUSAL, advanceCashAllowed } from "./cancellation-rules";
 import { SECURITY_CONTROLS, sanitizeSecuritySettings } from "./security-config";
@@ -30,6 +31,7 @@ import { restoreGoldCommission } from "./driver-gold-fare";
 import { fareForDriver } from "./driver-ride-fare.server";
 import { accountRating } from "./account-ratings.server";
 import { keepSearching, noShowTooEarly } from "./scheduled-rides";
+import { RATE_GRACE_MS, RATE_IDLE_MS, riderTip, tipOf } from "./ride-tips";
 import { recordOnlineTime } from "./driver-online-time.server";
 import { advanceOnlineTime } from "./driver-online-time";
 import { driverReportMessage } from "./driver-reports";
@@ -336,6 +338,13 @@ async function serialize(db, r, actor, raw = false, memo = null) {
     isTest: Boolean(r.is_test),
     live_route: undefined,
   };
+  if (r.status === "completed") {
+    // Le débit et ses étapes restent au serveur ; chacun ne voit que ce qui le concerne.
+    const { charge, charge_tip, charge_at, tip_until, hold_intent_id, ...payment } = r.payment || {};
+    if (!raw || actor === r.driver_id || actor === r.rider_id) out.payment = payment;
+    if (actor === r.rider_id) out.tip = riderTip(r);
+    else if (tipOf(r)) out.tip = { amount: tipOf(r), thanked: Boolean(r.payment.tip_thanked_at) };
+  }
   // Tant que personne n’a accepté, le passager ne sait pas à qui sa course est proposée.
   if (actor === r.rider_id && !raw) {
     out.dispatch_windows = undefined;
@@ -502,7 +511,7 @@ function traceSummary(trace, started) {
   return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), avg: Math.round(dbLoad.avg), busy: serverBusy(), top: sorted.slice(0, 6) };
 }
 /** Même repère que l’API native : les deux doivent toujours être identiques en ligne. */
-export const CORE_VERSION = "2026-12-24.2";
+export const CORE_VERSION = "2026-12-24.3";
 
 export async function handleVtc(input, context) {
   const path = String(input.path || '').split('?')[0];
@@ -1374,6 +1383,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const { favoriteLiveLocation } = await import("./private-clients.server");
     return favoriteLiveLocation(admin, uid, Date.now(), { near: q.get("lat") ? { lat: Number(q.get("lat")), lng: Number(q.get("lng")) } : null, routeBetween, briefly });
   }
+  if (p === "/api/riders/me/rate-reminder" && method === "POST") {
+    if (sandbox || (await hasPassengerRide(admin, uid))) return {};
+    const found = await (await import("./ride-tips.server")).rateReminder(admin, uid);
+    const ride = found.page || found.remind;
+    return ride ? { [found.page ? "page" : "remind"]: await serialize(admin, ride, uid) } : {};
+  }
   if (p === "/api/riders/me/places") {
     const places = await import("./rider-places.server");
     if (method === "GET") return places.riderPlaces(admin, uid);
@@ -1592,7 +1607,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const rows = [];
     for (let offset = 0; ; offset += 1000) {
       const batch = required(
-        await admin.from("rides").select("completed_at,earn:fare->driverEarnings").eq("driver_id", uid).eq("is_test", false).eq("status", "completed")
+        await admin.from("rides").select("completed_at,earn:fare->driverEarnings,tip:payment->tip").eq("driver_id", uid).eq("is_test", false).eq("status", "completed")
           .gte("completed_at", from).lt("completed_at", to).order("completed_at", { ascending: false }).range(offset, offset + 999),
       );
       rows.push(...batch);
@@ -1617,7 +1632,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
             at: last.completed_at,
             minutes: rideMinutes(last),
             cash: last.payment?.method === "cash",
-            earnings: Number(last.fare?.driverEarnings) || 0,
+            earnings: (Number(last.fare?.driverEarnings) || 0) + tipOf(last),
           }
         : null,
     };
@@ -1833,13 +1848,15 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (canDrive) {
       const row = (await admin.from("drivers").select("stats").eq("user_id", uid).maybeSingle()).data;
       if (row) {
-        const listed = Array.isArray(row.stats?.offerActionTokens) ? row.stats.offerActionTokens : [];
-        const next = body.offerActions === true && platform === "android"
-          ? [token, ...listed.filter((t) => t !== token)].slice(0, 5)
-          : listed.filter((t) => t !== token);
-        if (next.length !== listed.length || next[0] !== listed[0]) {
-          await admin.from("drivers").update({ stats: { ...row.stats, offerActionTokens: next } }).eq("user_id", uid);
+        // Même principe pour le bouton « Remercier » d'un pourboire (tipActionTokens).
+        const change = {};
+        for (const [key, able] of [["offerActionTokens", body.offerActions === true], ["tipActionTokens", body.tipActions === true]]) {
+          const listed = Array.isArray(row.stats?.[key]) ? row.stats[key] : [];
+          const others = listed.filter((t) => t !== token);
+          const next = able && platform === "android" ? [token, ...others].slice(0, 5) : others;
+          if (next.length !== listed.length || next[0] !== listed[0]) change[key] = next;
         }
+        if (Object.keys(change).length) await admin.from("drivers").update({ stats: { ...row.stats, ...change } }).eq("user_id", uid);
       }
     }
     required(
@@ -2758,6 +2775,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       return { ok: true };
     }
     if (!participant && role !== "admin") throw new Error("Course inaccessible");
+    if (action === "finish") {
+      if (r.rider_id !== uid) throw new Error("Accès refusé");
+      if (r.is_test) return { tip: 0, refused: false };
+      return (await import("./ride-tips.server")).finishRide(admin, r, body);
+    }
+    if (action === "thank") return (await import("./ride-tips.server")).thankRider(admin, r, uid);
     if (!action) return { ride: await serialize(admin, r, uid) };
     if (action === "stop-check") {
       if (!participant || method !== "POST") throw new Error("Action non autorisée");
@@ -2887,8 +2910,19 @@ async function handleVtcRequest(input, context, loadTestRequest) {
             settings?.finance_enabled &&
             ((await paymentEnvironment()) === "sandbox" || settings.live_authorized)
           ) {
+            // L'empreinte couvre la course : le débit attend la page de note, pour ne faire qu'un paiement avec le pourboire.
+            const deferred = await holdCoversRide({ ...r, fare }).catch((error) => { console.error("Débit différé impossible", id, error?.message || error); return null; });
+            if (deferred) {
+              // Inscrit avant la clôture : même interrompue ici, la course sera débitée par la tâche de chaque minute.
+              const payment = { ...r.payment, charge: "pending", tip_until: new Date(Date.now() + RATE_IDLE_MS + RATE_GRACE_MS).toISOString() };
+              required(await admin.from("rides").update({ payment }).eq("id", id).eq("status", "in_progress"));
+            } else if (r.payment.charge) {
+              // Une première tentative avait différé le débit : il se fait maintenant, il n'attend plus.
+              const { charge, tip_until, ...payment } = r.payment;
+              required(await admin.from("rides").update({ payment }).eq("id", id).eq("status", "in_progress"));
+            }
             // With unpaid balances on, a refused waiting supplement no longer blocks closing the ride.
-            const bank = await captureCompensatedCompletion(
+            const bank = deferred || await captureCompensatedCompletion(
               { ...r, fare },
               { allowAdvance: settings.debt_enabled === true },
             );
@@ -4015,6 +4049,8 @@ export function offerGone(ride, uid) {
 
 /** Tâche régulière des réservations, partagée par plusieurs points d'entrée. */
 export async function runReservations(db) {
+  const { runPendingCharges } = await import("./ride-tips.server");
+  await runPendingCharges(db).catch((error) => console.error("Débits de fin de course", error?.message || error));
   const { runScheduledRides } = await import("./scheduled-rides.server");
   return runScheduledRides(db, launchScheduledRide);
 }

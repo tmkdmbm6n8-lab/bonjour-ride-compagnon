@@ -28,6 +28,12 @@ final class DriverModel: ObservableObject {
     @Published var loaded = false
     @Published var todayEarnings: Double = 0
     @Published var lastRideEarnings: Double = 0
+    /// Pourboire tout juste reçu : montré 3 secondes à côté des montants d'avant, puis additionné.
+    @Published var tip: JSON?
+    @Published var tipThanked = false
+    /// L'onglet Accueil est à l'écran : le pourboire s'y affiche, sans notification en plus.
+    static var homeOnScreen = true
+    private var tipObserver: NSObjectProtocol?
     /// Solde du portefeuille chauffeur (négatif = somme due à StrasDrive). nil tant qu'il n'est pas connu.
     @Published var walletBalance: Double?
     @Published var toggling: String?
@@ -73,6 +79,12 @@ final class DriverModel: ObservableObject {
             savedObserver = NotificationCenter.default.addObserver(forName: .strasDriveSaved, object: nil, queue: .main) { [weak self] note in
                 guard let saved = note.object as? Saved else { return }
                 Task { @MainActor in self?.changed(saved) }
+            }
+        }
+        if tipObserver == nil {
+            tipObserver = NotificationCenter.default.addObserver(forName: .strasDriveTip, object: nil, queue: .main) { [weak self] note in
+                guard let got = note.object as? JSON else { return }
+                Task { @MainActor in await self?.show(tip: got) }
             }
         }
         NativeLocation.shared.onFix = { [weak self] loc in
@@ -135,14 +147,35 @@ final class DriverModel: ObservableObject {
                 if walletBalance != balance { walletBalance = balance }
             }
             if let e = try? await NativeAPI.shared.call("GET", "/drivers/me/earnings") {
-                let today = e.o("today").d("earnings"), last = (e.a("recentRides").first ?? [:]).o("fare").d("driverEarnings")
-                if todayEarnings != today { todayEarnings = today }
-                if lastRideEarnings != last { lastRideEarnings = last }
+                let recent = e.a("recentRides").first ?? [:]
+                let today = e.o("today").d("earnings"), last = recent.o("fare").d("driverEarnings") + recent.o("tip").d("amount")
+                // Pourboire à l'écran : les montants d'avant restent, l'addition suit.
+                if tip == nil {
+                    if todayEarnings != today { todayEarnings = today }
+                    if lastRideEarnings != last { lastRideEarnings = last }
+                }
             }
             if !busy, !switching, version == statusVersion, online != driver.b("isOnline") { online = driver.b("isOnline") }
             updateTracking()
         }
         if !loaded { loaded = true }
+    }
+
+    private func show(tip got: JSON) async {
+        guard got.d("tip") > 0 else { return }
+        tipThanked = false
+        withAnimation(.spring(response: 0.35)) { tip = got }
+        NativeSound.play("offer-accepted")
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        guard tip?.s("rideId") == got.s("rideId") else { return }
+        withAnimation(.easeOut(duration: 0.25)) { tip = nil }
+        await refreshProfile()
+    }
+
+    func thankForTip() {
+        guard let id = tip?.s("rideId"), !id.isEmpty, !tipThanked else { return }
+        tipThanked = true
+        Task { _ = try? await NativeAPI.shared.call("POST", "/rides/\(id)/thank", body: [:]) }
     }
 
     func reloadProfile() { Task { await refreshProfile() } }

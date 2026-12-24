@@ -12933,3 +12933,9 @@ body:has(.sd-in-app) { background: #000; }
 /* Cartes sans logo ni crédits, comme dans les apps. */
 .mapboxgl-ctrl-logo { display: none !important; }
 .drv-nav-app{position:absolute;right:14px;bottom:calc(100% + 12px);padding:0;border:0;border-radius:11px;background:none;cursor:pointer;box-shadow:0 2px 10px #0008}
+/* Accueil chauffeur : dernière course sous le total, et pourboire tout juste reçu. */
+.drv-cockpit-hud .drv-floating-earnings{padding-block:8px;cursor:default}
+.drv-float-last{margin-top:3px;font-size:12.5px;font-weight:600;color:#d5d7dd;font-variant-numeric:tabular-nums}
+.drv-tip{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 0 3px;color:#3fbf87;animation:drvFloatSlideIn .25s ease-out}
+.drv-tip strong{margin-right:6px;font-size:17px;font-variant-numeric:tabular-nums}
+.drv-tip button{display:flex;align-items:center;gap:6px;height:34px;padding:0 13px;border:0;border-radius:99px;background:#fff;color:#000;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}

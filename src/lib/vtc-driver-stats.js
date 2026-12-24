@@ -1,3 +1,4 @@
+import { tipOf } from './ride-tips';
 import { mondayOf, parisDay, parisInstant, shiftDay } from './vtc-dates';
 export function driverWeekSummary(rides, day = parisDay(), now = new Date()) {
   const start = mondayOf(day), end = shiftDay(start, 7);
@@ -7,7 +8,7 @@ export function driverWeekSummary(rides, day = parisDay(), now = new Date()) {
   for (const ride of completed) {
     if (!ride.completed_at || !Number.isFinite(Date.parse(ride.completed_at))) continue;
     const row = byDay.find((d) => d._id === parisDay(ride.completed_at));
-    if (row) { row.earnings += Number(ride.fare?.driverEarnings) || 0; row.trips++; }
+    if (row) { row.earnings += (Number(ride.fare?.driverEarnings) || 0) + tipOf(ride); row.trips++; }
     const until = Date.parse(ride.completed_at);
     const measured = Number.isFinite(ride.fare?.activitySeconds) ? Math.max(0, ride.fare.activitySeconds) : null;
     const accepted = Date.parse(ride.accepted_at || '');

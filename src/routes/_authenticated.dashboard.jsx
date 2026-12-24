@@ -29,11 +29,11 @@ import { whenChatMessageReady } from "@/lib/chat-media-cache";
 import Modal from "@/components/ui/Modal";
 import Segment from "@/components/ui/Segment";
 import { useToast } from "@/components/ui/Toast";
-import { StarPicker, money } from "@/components/ui/bits";
+import { money } from "@/components/ui/bits";
 import useRiderRide from "@/hooks/useRiderRide";
-import { paymentMethodLabel } from "@/lib/vtc-pricing";
 import FavoriteQuoteRow from "@/components/private-clients/FavoriteQuoteRow";
-import FavoriteRideChoice from "@/components/private-clients/FavoriteRideChoice";
+import RideEnd from "@/components/ride/RideEnd";
+import RateReminder from "@/components/ride/RateReminder";
 import { readPendingClaim } from "@/lib/private-client-claim";
 import { playSound } from "@/lib/sounds";
 import useVisualViewport from "@/hooks/useVisualViewport";
@@ -96,10 +96,6 @@ function RiderDashboard() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelPolicy, setCancelPolicy] = useState(null);
-  const [rating, setRating] = useState(0);
-  const [ratingComment, setRatingComment] = useState("");
-  const [ratingOutside, setRatingOutside] = useState(false);
-  const [submittingRating, setSubmittingRating] = useState(false);
   const [unread, setUnread] = useState(0);
   useEffect(() => { setAppBadge(unread); }, [unread]); // pastille sur l'icône = messages non lus
   const [lastMsg, setLastMsg] = useState(null);
@@ -174,7 +170,7 @@ function RiderDashboard() {
     book,
     adoptRide,
     cancel,
-    rate,
+    showCompleted,
   } = useRiderRide({ onEvent: onRideEvent });
 
   const draftRestored = useRef(false);
@@ -326,33 +322,6 @@ function RiderDashboard() {
       toast(err.message, "error");
     } finally {
       setCancelling(false);
-    }
-  }
-
-  const saveFavorite = useCallback(async (driverId, { confirmReplacement, expectedDriverId }) => {
-    const res = await fetch("/api/riders/me/favorite", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ driverId, confirmReplacement, expectedDriverId }),
-    });
-    const data = await res.json();
-    if (!res.ok || data.error) throw new Error(data.error || "Impossible de modifier votre chauffeur favori.");
-    return data;
-  }, []);
-
-  async function handleRate() {
-    if (!completedRide || !rating || submittingRating) return;
-    setSubmittingRating(true);
-    try {
-      await rate(completedRide.id, rating, ratingComment, ratingOutside);
-      toast("Merci pour votre avis !", "success");
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      setSubmittingRating(false);
-      clearCompleted();
-      setRating(0);
-      setRatingComment("");
     }
   }
 
@@ -733,125 +702,9 @@ function RiderDashboard() {
         </div>
       </Modal>
 
-      {/* Receipt + rating */}
-      <Modal
-        open={Boolean(completedRide)}
-        onClose={() => {
-          clearCompleted();
-        }}
-        title="Course terminée"
-      >
-        {completedRide && (
-          <div className="flex-col gap-4">
-            <RideDispute key={completedRide.id} ride={completedRide} ask />
-            <div className="card card-pad" style={{ background: "var(--ink-50)", border: "none" }}>
-              <div className="flex items-center justify-between small">
-                <span className="muted">Prise en charge + distance + durée</span>
-                <span className="mono-nums">
-                  {money(
-                    (completedRide.fare?.baseFare || 0) +
-                      (completedRide.fare?.distanceFare || 0) +
-                      (completedRide.fare?.timeFare || 0),
-                  )}
-                </span>
-              </div>
-              {completedRide.fare?.minimumFareSupplement > 0 && (
-                <div className="flex items-center justify-between small mt-1">
-                  <span className="muted">Application du prix minimum</span>
-                  <span className="mono-nums">{money(completedRide.fare.minimumFareSupplement)}</span>
-                </div>
-              )}
-              {completedRide.fare?.supplement > 0 && (
-                <div className="flex items-center justify-between small mt-1">
-                  <span className="muted">Supplément</span>
-                  <span className="mono-nums">{money(completedRide.fare.supplement)}</span>
-                </div>
-              )}
-              {completedRide.fare?.surgeFare > 0 && (
-                <div className="flex items-center justify-between small mt-1">
-                  <span className="muted">Majoration ({completedRide.fare.surgeMultiplier}×)</span>
-                  <span className="mono-nums">{money(completedRide.fare.surgeFare)}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between small mt-1">
-                <span className="muted">Frais de réservation</span>
-                <span className="mono-nums">{money(completedRide.fare?.bookingFee)}</span>
-              </div>
-              {completedRide.fare?.driverFloorSupplement > 0 && (
-                <div className="flex items-center justify-between small mt-1">
-                  <span className="muted">Complément rémunération minimale chauffeur</span>
-                  <span className="mono-nums">{money(completedRide.fare.driverFloorSupplement)}</span>
-                </div>
-              )}
-              {completedRide.fare?.pickupWaiting?.amount > 0 && (
-                <div className="flex items-center justify-between small mt-1">
-                  <span className="muted">Attente à la prise en charge</span>
-                  <span className="mono-nums">{money(completedRide.fare.pickupWaiting.amount)}</span>
-                </div>
-              )}
-              {completedRide.fare?.discount > 0 && (
-                <div className="flex items-center justify-between small mt-1">
-                  <span className="muted">
-                    {completedRide.fare.priceEndingDiscount > 0
-                      ? "Ajustement du prix"
-                      : `Remise (${Math.round((completedRide.fare.discountRate || 0) * 100)} %)`}
-                  </span>
-                  <span className="mono-nums">−{money(completedRide.fare.discount)}</span>
-                </div>
-              )}
-              <div
-                className="flex items-center justify-between mt-2"
-                style={{ borderTop: "1px solid var(--border)", paddingTop: 10, fontWeight: 700 }}
-              >
-                <span>{`Total (${paymentMethodLabel(completedRide.payment?.method)})`}</span>
-                <span className="mono-nums">{money(completedRide.fare?.total)}</span>
-              </div>
-            </div>
-
-            <div className="text-center">
-              <p className="small muted mb-2">
-                Comment s’est passée votre course{completedRide.driver ? ` avec ${completedRide.driver.name}` : ""} ?
-              </p>
-              <StarPicker value={rating} onChange={setRating} />
-              {completedRide.driver?.id && (
-                <div className="mt-3 flex justify-center">
-                  <FavoriteRideChoice driver={completedRide.driver} onSave={saveFavorite} />
-                </div>
-              )}
-              {rating > 0 && rating < 5 && (
-                <label className="flex items-center gap-3 mt-3 text-left">
-                  <input type="checkbox" checked={ratingOutside} onChange={(e) => setRatingOutside(e.target.checked)} style={{ width: 20, height: 20, accentColor: "#3fbf87" }} />
-                  <span><strong className="small">Pas la faute du chauffeur</strong><br /><span className="tiny muted">Bouchons, météo, prix… : sa note ne baissera pas.</span></span>
-                </label>
-              )}
-              {rating > 0 && (
-                <textarea
-                  className="input mt-3"
-                  placeholder="Laisser un commentaire (facultatif)"
-                  value={ratingComment}
-                  onChange={(e) => setRatingComment(e.target.value)}
-                  maxLength={500}
-                  rows={2}
-                />
-              )}
-            </div>
-
-            <button
-              className="btn btn-primary btn-full"
-              onClick={
-                rating > 0
-                  ? handleRate
-                  : () => {
-                      clearCompleted();
-                    }
-              }
-              disabled={submittingRating}
-            >
-              {submittingRating ? <span className="spinner" /> : rating > 0 ? "Envoyer la note" : "Terminé"}
-            </button>
-          </div>
-        )}
-      </Modal>
+      {/* Fin de course : note, pourboire, débit */}
+      {completedRide && <RideEnd key={completedRide.id} ride={completedRide} onClose={clearCompleted} />}
+      <RateReminder idle={phase === "idle" && !loadingActive} onPage={showCompleted} />
     </div>
   );
 }

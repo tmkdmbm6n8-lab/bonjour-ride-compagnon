@@ -828,7 +828,7 @@ struct DriverTripsView: View {
                         }
                         Spacer(minLength: 0)
                         VStack(alignment: .trailing, spacing: 8) {
-                            if trip.s("status") == "completed" { Text("+" + euro(trip.d("earnings"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.ok) }
+                            if trip.s("status") == "completed" { Text("+" + euro(trip.d("earnings") + trip.d("tip"))).font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.ok) }
                             else { Text("Annulée").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.muted) }
                             Image(systemName: trip.b("cash") ? "banknote" : "creditcard").font(.system(size: 14)).foregroundColor(Theme.muted)
                         }
@@ -885,6 +885,7 @@ private struct DriverTripDetail: View {
     let trip: JSON
     @Environment(\.presentationMode) private var presentation
     @State private var write: TeamNote?
+    @State private var thanked = false
 
     var body: some View {
         let done = trip.s("status") == "completed", at = trip.s("at")
@@ -901,7 +902,15 @@ private struct DriverTripDetail: View {
                 RPBox {
                     DPRow(label: "Prix de la course", value: euro(trip.d("price")))
                     if trip.d("commission") > 0 { RPLine(); DPRow(label: "Commission StrasDrive (\(trip.i("commissionRate")) %)", value: "−" + euro(trip.d("commission"))) }
-                    RPLine(); DPRow(label: "Vous gagnez", value: euro(trip.d("earnings")), tint: Theme.ok)
+                    if trip.d("tip") > 0 { RPLine(); DPRow(label: "Pourboire", value: "+" + euro(trip.d("tip")), tint: Theme.ok) }
+                    RPLine(); DPRow(label: "Vous gagnez", value: euro(trip.d("earnings") + trip.d("tip")), tint: Theme.ok)
+                }
+                if trip.d("tip") > 0 {
+                    let sent = thanked || trip.b("thanked")
+                    RPButton(title: sent ? "Client remercié" : "Remercier le client", icon: sent ? "heart.fill" : "heart") {
+                        thanked = true
+                        Task { do { _ = try await NativeAPI.shared.call("POST", "/rides/\(trip.s("id"))/thank", body: [:]) } catch { thanked = false } }
+                    }.disabled(sent).opacity(sent ? 0.5 : 1)
                 }
             } else { Text("Cette course a été annulée.").font(.system(size: 14)).foregroundColor(Theme.muted) }
             RPBox {

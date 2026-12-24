@@ -1,6 +1,7 @@
 package fr.strasdrive.app.nativeui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -278,7 +279,6 @@ private val SMALL = 36.dp
 @Composable
 fun DriverIdleView(model: DriverModel) {
     var modal by remember { mutableStateOf<String?>(null) }
-    var showLast by remember { mutableStateOf(false) }
     var goldActive by remember { mutableStateOf(false) }
     var supportOpen by remember { mutableStateOf(false) }
     var statusOpen by remember { mutableStateOf(false) }
@@ -339,12 +339,19 @@ fun DriverIdleView(model: DriverModel) {
                     IslandButton(Lucide.Pin, "Mode destination", destinationActive, false) { modal = "destination" }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-                // Gains : appui pour basculer entre « Aujourd'hui » et « Dernière course » (fondu comme le site).
-                Column(Modifier.fillMaxWidth().tap { showLast = !showLast }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    androidx.compose.animation.Crossfade(showLast, label = "earn") { last ->
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (last) "Dernière course" else "Aujourd'hui", style = txt(12f, FontWeight.Medium, rgb(0xA4A9B4)))
-                            Text(euro(if (last) model.lastRideEarnings else model.todayEarnings), style = txt(15f, FontWeight.Bold, Color.White))
+                // Gains du jour, dernière course, et pourboire tout juste reçu.
+                Column(Modifier.fillMaxWidth().animateContentSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Aujourd'hui", style = txt(12f, FontWeight.Medium, rgb(0xA4A9B4)))
+                    Text(euro(model.todayEarnings), style = txt(15f, FontWeight.Bold, Color.White))
+                    if (model.lastRideEarnings > 0) Text("Dernière course · ${euro(model.lastRideEarnings)}", style = txt(12.5f, FontWeight.SemiBold, rgb(0xD5D7DD)))
+                    model.tip?.let { tip ->
+                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(DriverIcons.Coins, null, tint = Theme.ok, modifier = Modifier.size(20.dp))
+                            Text("+ ${euro(tip.d("tip"))}", style = txt(17f, FontWeight.ExtraBold, Theme.ok))
+                            Row(Modifier.padding(start = 6.dp).height(34.dp).clip(CircleShape).background(Color.White).clickable(enabled = !model.tipThanked) { model.thankForTip() }.padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Lucide.Heart, null, tint = Color.Black, modifier = Modifier.size(15.dp))
+                                Text(if (model.tipThanked) "Merci envoyé" else "Remercier", style = txt(13.5f, FontWeight.Bold, Color.Black))
+                            }
                         }
                     }
                 }

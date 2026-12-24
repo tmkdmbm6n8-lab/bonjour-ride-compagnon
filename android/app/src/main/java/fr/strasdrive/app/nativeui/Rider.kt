@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +59,9 @@ import java.util.Locale
 class RiderModel {
     var ride by mutableStateOf<Json?>(null)
     var completed by mutableStateOf<Json?>(null)
+    /** Dernière course jamais notée : rappelée une seule fois, à l'ouverture. */
+    var remind by mutableStateOf<Json?>(null)
+    private var askedAt = 0L
     var loaded by mutableStateOf(false)
     var unread by mutableStateOf(0)
     var lastMessage by mutableStateOf<Json?>(null)
@@ -130,8 +134,20 @@ class RiderModel {
                 loadCompleted(old.s("id"))
             }
             loaded = true; StartupCover.finish()
+            askReminder()
         } catch (_: Exception) { loaded = true; StartupCover.finish() }
     }
+
+    /** App ouverte sans course en cours : la page de fin encore ouverte, ou l'unique rappel pour noter. */
+    private suspend fun askReminder() {
+        val now = System.currentTimeMillis()
+        if (ride != null || completed != null || remind != null || !Host.visible || now - askedAt < 300_000) return
+        askedAt = now
+        val res = NativeAPI.call("POST", "/riders/me/rate-reminder", Json())
+        if (res.present("page")) completed = res.o("page") else if (res.present("remind")) remind = res.o("remind")
+    }
+    /** Retour dans l'app : le rappel est redemandé tout de suite. */
+    fun reopened() { askedAt = 0L; NativeLive.poke() }
 
     private suspend fun loadCompleted(id: String) {
         if (id.isEmpty()) return
@@ -161,6 +177,14 @@ fun RiderRootView() {
             kotlinx.coroutines.delay(60_000)
         }
     }
+    var rating by remember { mutableStateOf<Json?>(null) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_START) model.reopened() }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
+    Box(Modifier.fillMaxSize()) {
     WebTabHost(
         tabs = listOf(
             WebTab("Voyager", Lucide.Navigation), WebTab("Favori", Lucide.Heart),
@@ -177,6 +201,9 @@ fun RiderRootView() {
         ),
         selectedState = RiderFlow.tab,
     )
+    model.remind?.let { late -> RateBanner(late, Modifier.align(Alignment.TopCenter).statusBarsPadding(), onOpen = { rating = late; model.remind = null }, onClose = { model.remind = null }) }
+    }
+    rating?.let { late -> RideEndSheet(late, remind = true) { rating = null } }
 }
 
 // MARK: Historique des courses (passager et chauffeur)

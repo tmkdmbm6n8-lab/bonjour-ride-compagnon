@@ -195,7 +195,7 @@ private struct BalanceMovesView: View {
     @State private var moves: [JSON] = []
     @State private var loading = true
     @State private var error = ""
-    private static let names = ["topup": "Recharge", "ride_payment": "Paiement de course", "ride_earning": "Gain de course", "refund": "Remboursement", "cancellation_fee": "Frais d’annulation", "payout": "Virement vers votre banque", "payout_fee": "Frais de retrait", "payout_reversal": "Virement refusé, recrédité", "cash_commission": "Commission, course en espèces"]
+    private static let names = ["topup": "Recharge", "ride_payment": "Paiement de course", "ride_earning": "Gain de course", "tip": "Pourboire", "refund": "Remboursement", "cancellation_fee": "Frais d’annulation", "payout": "Virement vers votre banque", "payout_fee": "Frais de retrait", "payout_reversal": "Virement refusé, recrédité", "cash_commission": "Commission, course en espèces"]
     var body: some View {
         Screen("Mouvements du solde", onClose: { presentation.wrappedValue.dismiss() }) {
             ErrorText(message: error)
@@ -263,6 +263,7 @@ struct NavAppIcon: View {
             else { Image(systemName: app.symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundColor(.black).frame(width: size, height: size).background(Color(sd: 0xE9EAEE)) }
         }
         .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).stroke(Color(sd: 0x3A3A40), lineWidth: 1))
     }
 }
 

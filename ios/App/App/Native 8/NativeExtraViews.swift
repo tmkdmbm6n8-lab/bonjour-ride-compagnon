@@ -1220,6 +1220,7 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
     static let shared = OfferActionHandler()
     static let acceptAction = "ACCEPT_OFFER"
     static let refuseAction = "REFUSE_OFFER"
+    static let thankAction = "THANK_TIP"
     /// Délégué précédent (Capacitor) : tout ce qui n'est pas le bouton « Accepter » lui est transmis.
     private weak var next: UNUserNotificationCenterDelegate?
 
@@ -1229,9 +1230,11 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
         // Accepter ouvre l'app, qui vérifie la course et lance la navigation ; Refuser répond sans l'ouvrir.
         let accept = UNNotificationAction(identifier: acceptAction, title: "Accepter", options: [.foreground])
         let refuse = UNNotificationAction(identifier: refuseAction, title: "Refuser", options: [.destructive])
+        // Pourboire : remercier répond sans ouvrir l'app.
+        let thank = UNNotificationAction(identifier: thankAction, title: "Remercier", options: [])
         center.getNotificationCategories { existing in
-            let others = existing.filter { $0.identifier != "RIDE_OFFER" }
-            center.setNotificationCategories(others.union([UNNotificationCategory(identifier: "RIDE_OFFER", actions: [accept, refuse], intentIdentifiers: [], options: [])]))
+            let others = existing.filter { $0.identifier != "RIDE_OFFER" && $0.identifier != "RIDE_TIP" }
+            center.setNotificationCategories(others.union([UNNotificationCategory(identifier: "RIDE_OFFER", actions: [accept, refuse], intentIdentifiers: [], options: []), UNNotificationCategory(identifier: "RIDE_TIP", actions: [thank], intentIdentifiers: [], options: [])]))
         }
         let swap = {
             if center.delegate === shared { return }
@@ -1246,6 +1249,11 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         // Réservation annulée pendant que l'app est ouverte : l'onglet « Réserv » se relit tout de suite.
         if notification.request.content.userInfo["type"] as? String == "reservation_canceled" { Saved.publish("PUSH", "/drivers/me/accepted-reservations", nil, [:]) }
+        // Accueil chauffeur à l'écran : il montre déjà le pourboire et son bouton.
+        if notification.request.content.userInfo["type"] as? String == "ride_tip" {
+            Task { @MainActor in completionHandler(DriverModel.homeOnScreen && !NativeGuidance.shared.active && NativeLive.shared.ready ? [] : [.banner, .sound]) }
+            return
+        }
         if let next, next.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))) {
             next.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler)
         } else {
@@ -1257,7 +1265,7 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let offerId = response.notification.request.content.userInfo["rideId"] as? String ?? ""
         if response.actionIdentifier == Self.acceptAction { OfferLink.accept(offerId); completionHandler(); return }
-        guard response.actionIdentifier == Self.refuseAction else {
+        guard response.actionIdentifier == Self.refuseAction || response.actionIdentifier == Self.thankAction else {
             let info = response.notification.request.content.userInfo
             if info["type"] as? String == "ride_stop_check" { Task { @MainActor in StopCheck.reopen() }; completionHandler(); return }
             if info["type"] as? String == "ride_end_check", response.actionIdentifier == UNNotificationDefaultActionIdentifier {
@@ -1271,11 +1279,12 @@ final class OfferActionHandler: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         guard !offerId.isEmpty else { completionHandler(); return }
+        let answer = response.actionIdentifier == Self.thankAction ? "thank" : "decline"
         let background = BackgroundTime()
         background.id = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(background.id) }
         Task {
             // Refus non transmis : l'offre expire toute seule côté serveur.
-            _ = try? await NativeAPI.shared.call("POST", "/rides/\(offerId)/decline", body: [:])
+            _ = try? await NativeAPI.shared.call("POST", "/rides/\(offerId)/\(answer)", body: [:])
             await MainActor.run {
                 completionHandler()
                 UIApplication.shared.endBackgroundTask(background.id)
@@ -2194,7 +2203,7 @@ struct RiderRidesView: View {
 func rideAt(_ ride: JSON) -> String { ride.s("completedAt").isEmpty ? ride.s("createdAt") : ride.s("completedAt") }
 func rideDay(_ ride: JSON) -> String { webFormatIso(rideAt(ride), "EEEE d MMMM · HH:mm") }
 func ridePaid(_ ride: JSON) -> Bool { ride.s("status") == "completed" || ride.o("fare").d("cancellationFee") > 0 }
-func ridePrice(_ ride: JSON) -> String { euro(ride.s("status") == "completed" ? ride.o("fare").d("total") : ride.o("fare").d("cancellationFee")) }
+func ridePrice(_ ride: JSON) -> String { euro(ride.s("status") == "completed" ? ride.o("fare").d("total") + ride.o("tip").d("amount") : ride.o("fare").d("cancellationFee")) }
 func rideTrip(_ ride: JSON) -> RiderFlow.Trip { RiderFlow.Trip(pickup: RiderFlow.place(ride.o("pickup")), dropoff: RiderFlow.place(ride.o("dropoff"))) }
 
 /// Petite carte du trajet.
@@ -2338,7 +2347,7 @@ struct ReceiptView: View {
         let all: [(String, Double)] = [
             ("Prise en charge", f.d("baseFare")), ("Distance", f.d("distanceFare")), ("Durée", f.d("timeFare")), ("Prix minimum", f.d("minimumFareSupplement")),
             ("Supplément", f.d("supplement")), ("Majoration", f.d("surgeFare")), ("Frais de réservation", f.d("bookingFee")), ("Complément chauffeur", f.d("driverFloorSupplement")),
-            ("Attente à la prise en charge", f.o("pickupWaiting").d("amount")), ("Remise", -f.d("discount")),
+            ("Attente à la prise en charge", f.o("pickupWaiting").d("amount")), ("Remise", -f.d("discount")), ("Pourboire", ride.o("tip").d("amount")),
         ]
         return all.filter { $0.1 != 0 }
     }

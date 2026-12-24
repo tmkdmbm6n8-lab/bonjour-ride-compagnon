@@ -601,7 +601,6 @@ struct DriverIdleView: View {
     @State private var destinationLine: [CLLocationCoordinate2D] = []
     @State private var stopping = false
     @State private var modal: String?
-    @State private var showLast = false
     @State private var goldActive = false
     @State private var supportOpen = false
     @State private var statusOpen = false
@@ -705,7 +704,8 @@ struct DriverIdleView: View {
         }
         .navigationBarHidden(true)
         .sheet(isPresented: $supportOpen) { NavigationView { DriverSupportView(onClose: { supportOpen = false }) }.accentColor(Theme.accent) }
-        .onAppear { loadGold(); statusOpen = false }
+        .onAppear { loadGold(); statusOpen = false; DriverModel.homeOnScreen = visible }
+        .onChange(of: visible) { DriverModel.homeOnScreen = $0 }
         .task(id: destinationKey) { await loadLine() }
         .onSaved("/drivers/me/gold") { _ in loadGold() }
         .onChange(of: model.online) { on in
@@ -829,15 +829,21 @@ struct DriverIdleView: View {
                 islandButton("pin", active: destinationActive, busy: false) { modal = "destination" }
             }
             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-            Button { withAnimation { showLast.toggle() } } label: {
-                VStack(spacing: 1) {
-                    Text(showLast ? "Dernière course" : "Aujourd'hui").font(.system(size: 12, weight: .medium)).foregroundColor(Color(sd: 0xA4A9B4))
-                    Text(euro(showLast ? model.lastRideEarnings : model.todayEarnings)).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+            VStack(spacing: 3) {
+                Text("Aujourd'hui").font(.system(size: 12, weight: .medium)).foregroundColor(Color(sd: 0xA4A9B4))
+                Text(euro(model.todayEarnings)).font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundColor(.white)
+                if model.lastRideEarnings > 0 { Text("Dernière course · \(euro(model.lastRideEarnings))").font(.system(size: 12.5, weight: .semibold)).monospacedDigit().foregroundColor(Color(sd: 0xD5D7DD)) }
+                if let tip = model.tip {
+                    HStack(spacing: 8) {
+                        Image(systemName: "eurosign.circle.fill").font(.system(size: 18, weight: .semibold))
+                        Text("+ \(euro(tip.d("tip")))").font(.system(size: 17, weight: .heavy)).monospacedDigit()
+                        Button { model.thankForTip() } label: {
+                            HStack(spacing: 6) { Image(systemName: model.tipThanked ? "heart.fill" : "heart").font(.system(size: 13, weight: .bold)); Text(model.tipThanked ? "Merci envoyé" : "Remercier").font(.system(size: 13.5, weight: .bold)) }
+                                .foregroundColor(.black).padding(.horizontal, 13).frame(height: 34).background(Capsule().fill(Color.white))
+                        }.buttonStyle(TapStyle()).padding(.leading, 6)
+                    }.foregroundColor(Theme.ok).padding(.top, 6).transition(.opacity)
                 }
-                .frame(maxWidth: .infinity)
-                .id(showLast)
-                .transition(.opacity)
-            }
+            }.frame(maxWidth: .infinity)
         }
         // Même section que le site : rayon 24, fond gris, bord gris fin, ombre.
         .padding(.horizontal, 14).padding(.vertical, 10)

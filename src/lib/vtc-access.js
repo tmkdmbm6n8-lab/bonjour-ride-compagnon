@@ -11,6 +11,8 @@ export function assertRideActionMethod(action, method) {
     "cancel",
     "cancel_no_show",
     "rate",
+    "finish",
+    "thank",
     "invoice",
     "report",
     "attachment",

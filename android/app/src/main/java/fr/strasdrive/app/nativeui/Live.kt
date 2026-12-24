@@ -27,6 +27,8 @@ object NativeLive {
     private val wake = Channel<String>(Channel.CONFLATED)
     /** Appelé (fil principal) quand la voiture de la course en cours bouge. */
     var onCarMoved: ((Double, Double, Double?) -> Unit)? = null
+    /** Appelé (fil principal) quand un pourboire arrive. */
+    var onTip: ((Json) -> Unit)? = null
     private var socket: WebSocket? = null
     private var job: Job? = null
     private var heartbeat: Job? = null
@@ -88,7 +90,10 @@ object NativeLive {
                             val lat = p.optDouble("lat"); val lng = p.optDouble("lng")
                             val heading = if (p.has("heading") && !p.isNull("heading")) p.optDouble("heading") else null
                             Main.post { onCarMoved?.invoke(lat, lng, heading) }
-                        } else wake.trySend(event)
+                        } else {
+                            if (event == "tip" && p != null) Main.post { onTip?.invoke(p) }
+                            wake.trySend(event)
+                        }
                     }
                     "phx_error", "phx_close" -> webSocket.close(1000, null)
                 }

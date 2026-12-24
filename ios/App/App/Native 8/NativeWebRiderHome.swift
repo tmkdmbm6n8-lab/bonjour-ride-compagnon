@@ -354,8 +354,8 @@ struct WebRiderHomeView: View {
         .sheet(isPresented: $cancelOpen) {
             if let ride = model.ride { CancelSheet(ride: ride).environmentObject(model) }
         }
-        .sheet(item: Binding(get: { model.completed.map { IdentifiedJSON(json: $0) } }, set: { if $0 == nil { model.completed = nil } })) { wrap in
-            CompletedSheet(ride: wrap.json) { model.completed = nil }
+        .fullScreenCover(item: Binding(get: { model.completed.map { IdentifiedJSON(json: $0) } }, set: { if $0 == nil { model.completed = nil } })) { wrap in
+            RideEndView(ride: wrap.json) { model.completed = nil }
         }
     }
 
@@ -1073,87 +1073,185 @@ private struct CancelSheet: View {
     }
 }
 
-// MARK: - Fin de course : reçu + note
+// MARK: - Fin de course : note et pourboire
 
-private struct CompletedSheet: View {
+/// Barre à faire défiler : 0 € au départ, un euro à la fois.
+struct TipRoll: View {
+    @Binding var value: Int
+    let limit: Int
+    private let step: CGFloat = 68
+    /// Montant au centre, entre deux chiffres pendant que le doigt glisse.
+    @State private var place: CGFloat = 0
+    @State private var base: CGFloat?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Pourboire").font(.system(size: 13.5)).foregroundColor(Theme.muted)
+            ZStack {
+                Capsule().fill(Theme.card)
+                Capsule().fill(Color.white).frame(width: 76, height: 46)
+                ForEach(0...limit, id: \.self) { n in
+                    let away = min(3, abs(n - value))
+                    Text("\(n) €").font(.system(size: 16, weight: .bold)).monospacedDigit()
+                        .foregroundColor(away == 0 ? .black : Color(sd: 0xC6C9D1)).opacity(away == 0 ? 1 : away == 1 ? 0.75 : 0.35)
+                        .frame(width: step, height: 54).contentShape(Rectangle())
+                        .offset(x: (CGFloat(n) - place) * step)
+                        .onTapGesture { settle(n) }
+                }
+            }
+            .frame(height: 54).clipShape(Capsule()).contentShape(Capsule())
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { g in
+                    if base == nil { base = place }
+                    place = bounded((base ?? 0) - g.translation.width / step)
+                    pick(Int(place.rounded()))
+                }
+                .onEnded { g in
+                    let end = bounded((base ?? 0) - g.predictedEndTranslation.width / step)
+                    base = nil
+                    settle(Int(end.rounded()))
+                })
+            .accessibilityElement(children: .ignore).accessibilityLabel("Pourboire").accessibilityValue("\(value) euros")
+            .accessibilityAdjustableAction { way in settle(way == .increment ? value + 1 : value - 1) }
+            Text("Faites glisser").font(.system(size: 12.5)).foregroundColor(Theme.muted)
+        }
+    }
+
+    private func bounded(_ v: CGFloat) -> CGFloat { min(CGFloat(limit), max(0, v)) }
+    private func pick(_ n: Int) {
+        guard n != value else { return }
+        value = n
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+    private func settle(_ n: Int) {
+        let end = min(limit, max(0, n))
+        pick(end)
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { place = CGFloat(end) }
+    }
+}
+
+/// Fin de course : note, puis pourboire si la carte n'est pas encore débitée. Sans aucun geste, la page se ferme seule ;
+/// le débit ne dépend jamais d'elle, le serveur le fait. `remind` : rappel à l'ouverture suivante, sans pourboire.
+struct RideEndView: View {
     let ride: JSON
+    var remind = false
     let onDone: () -> Void
     @State private var rating = 0
     @State private var outside = false
     @State private var comment = ""
+    @State private var tip = 0
     @State private var sending = false
     @State private var error = ""
+    /// Phrase à lire avant de fermer (pourboire refusé par la banque, délai passé).
+    @State private var notice = ""
+    @State private var gestures = 0
+    @State private var left = false
+
+    private var name: String { ride.o("driver").s("name", "votre chauffeur") }
+    private var open: Bool { !remind && ride.o("tip").b("open") }
+    private var total: Double { ride.o("fare").d("total") + (open ? Double(tip) : 0) }
 
     var body: some View {
-        let fare = ride.o("fare")
-        return ZStack {
-            panelBg.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Text("Course terminée").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
-                        Spacer(minLength: 8)
-                        CloseX(onDone)
-                    }
-                    EndCheckCard(ride: ride)
-                    VStack(spacing: 4) {
-                        line("Prise en charge + distance + durée", fare.d("baseFare") + fare.d("distanceFare") + fare.d("timeFare"))
-                        if fare.d("minimumFareSupplement") > 0 { line("Application du prix minimum", fare.d("minimumFareSupplement")) }
-                        if fare.d("supplement") > 0 { line("Supplément", fare.d("supplement")) }
-                        line("Frais de réservation", fare.d("bookingFee"))
-                        if fare.o("pickupWaiting").d("amount") > 0 { line("Attente à la prise en charge", fare.o("pickupWaiting").d("amount")) }
-                        if fare.d("discount") > 0 { line(fare.d("priceEndingDiscount") > 0 ? "Ajustement du prix" : "Remise (\(Int((fare.d("discountRate") * 100).rounded())) %)", -fare.d("discount")) }
-                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 6)
-                        HStack {
-                            Text("Total (\(paymentLabel(ride.o("payment").s("method"))))").fontWeight(.bold)
-                            Spacer()
-                            Text(euro(fare.d("total"))).fontWeight(.bold)
-                        }.font(.system(size: 15)).foregroundColor(.white).padding(.top, 4)
-                    }
-                    .padding(20).background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(0.04)))
-                    VStack(spacing: 10) {
-                        let name = ride.o("driver").s("name")
-                        Text("Comment s’est passée votre course\(name.isEmpty ? "" : " avec \(name)") ?").font(.system(size: 13.6)).foregroundColor(slate).multilineTextAlignment(.center)
-                        HStack(spacing: 6) {
-                            ForEach(1...5, id: \.self) { n in
-                                Button { rating = n } label: {
-                                    Image(systemName: n <= rating ? "star.fill" : "star").font(.system(size: 30))
-                                        .foregroundColor(n <= rating ? WebTheme.accent : Color.white.opacity(0.25))
-                                        .scaleEffect(CGFloat(n <= rating ? 1.05 : 1)).animation(.spring(response: 0.25), value: rating)
-                                }.buttonStyle(TapStyle())
-                            }
-                        }
-                        if rating > 0 {
-                            if rating < 5 { OutsideToggle(on: $outside) }
-                            TextField("Laisser un commentaire (facultatif)", text: $comment)
-                                .foregroundColor(.white).padding(14).frame(minHeight: 72, alignment: .top)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(inputBg))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
-                        }
-                    }.frame(maxWidth: .infinity)
-                    ErrorText(message: error)
-                    WebButton(title: rating > 0 ? "Envoyer la note" : "Terminé", primary: true, busy: sending) { send() }
-                }.padding(20)
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button { leave(["tip": 0, "closed": true]) } label: { Image(systemName: "xmark").font(.system(size: 19, weight: .semibold)).foregroundColor(Theme.muted).frame(width: 44, height: 44) }
+                    .accessibilityLabel("Fermer")
             }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    if !remind { EndCheckCard(ride: ride).padding(.bottom, 24) }
+                    WebAvatar(name: name, url: ride.o("driver").s("avatar"), size: 76)
+                    Text("Votre course avec \(name)").font(.system(size: 21, weight: .bold)).foregroundColor(.white).multilineTextAlignment(.center).padding(.top, 20).padding(.bottom, 22)
+                    HStack(spacing: 9) {
+                        ForEach(1...5, id: \.self) { n in
+                            Button { rating = n } label: {
+                                Image(systemName: n <= rating ? "star.fill" : "star").font(.system(size: 32)).foregroundColor(n <= rating ? .white : Color(sd: 0x55555C)).frame(width: 44, height: 44)
+                            }.buttonStyle(TapStyle()).accessibilityLabel("\(n) étoile\(n > 1 ? "s" : "")")
+                        }
+                    }
+                    if rating > 0 && rating < 5 {
+                        VStack(spacing: 14) {
+                            OutsideToggle(on: $outside)
+                            TextField("Un commentaire (facultatif)", text: $comment).font(.system(size: 16)).foregroundColor(.white)
+                                .padding(15).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        }.padding(.top, 24)
+                    }
+                    if open { TipRoll(value: $tip, limit: max(1, ride.o("tip").i("max"))).padding(.top, 52) }
+                }.padding(.top, 34).padding(.bottom, 24)
+            }
+            ErrorText(message: error)
+            RPButton(title: remind ? "Envoyer la note" : "Valider · \(euro(total))", busy: sending, height: 56) { send() }
+                .disabled(remind && rating == 0).opacity(remind && rating == 0 ? 0.45 : 1)
         }
+        .padding(.horizontal, 24).padding(.vertical, 14)
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .onChange(of: rating) { _ in touched() }
+        .onChange(of: tip) { _ in touched() }
+        .onChange(of: comment) { _ in touched() }
+        .onChange(of: outside) { _ in touched() }
+        // Deux minutes sans rien toucher : la page se ferme, la course est débitée seule.
+        .task(id: gestures) {
+            try? await Task.sleep(nanoseconds: 120_000_000_000)
+            if !Task.isCancelled, !sending, notice.isEmpty { leave(["tip": 0]) }
+        }
+        .alert("Course débitée", isPresented: Binding(get: { !notice.isEmpty }, set: { if !$0 { notice = ""; onDone() } })) { Button("Compris") {} } message: { Text(notice) }
     }
 
-    private func line(_ label: String, _ amount: Double) -> some View {
-        HStack {
-            Text(label).foregroundColor(slate)
-            Spacer()
-            Text(amount < 0 ? "−\(euro(-amount))" : euro(amount)).foregroundColor(.white)
-        }.font(.system(size: 13.6))
+    private func touched() {
+        gestures += 1
+        // Premier geste : le serveur laisse la page ouverte plus longtemps.
+        if gestures == 1, open { Task { _ = try? await finish(["touch": true]) } }
     }
-
+    private func finish(_ body: JSON) async throws -> JSON { try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/finish", body: body) }
+    private func leave(_ body: JSON) {
+        guard !left, !sending else { return }
+        left = true
+        // Même sans réponse, le serveur débite la course seule : la page n'attend pas.
+        Task { _ = try? await finish(body) }
+        onDone()
+    }
     private func send() {
-        if rating == 0 { onDone(); return }
+        guard !left, !sending else { return }
         sending = true; error = ""
         Task {
-            do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/rate", body: ["rating": rating, "comment": String(comment.prefix(500)), "outside": outside && rating < 5]); onDone() }
-            catch { self.error = error.localizedDescription }
+            do {
+                var body: JSON = ["tip": open ? tip : 0, "closed": true]
+                if rating > 0 { body["rating"] = rating; body["comment"] = String(comment.prefix(500)); body["outside"] = outside && rating < 5 }
+                let done = try await finish(body)
+                if done.b("refused") { notice = "Votre banque a refusé le pourboire. Seule la course est débitée." }
+                else if done.b("late") { notice = "Le délai est passé : seule la course est débitée." }
+                else { left = true; onDone() }
+            } catch { self.error = error.localizedDescription }
             sending = false
         }
+    }
+}
+
+/// À l'ouverture : un seul rappel pour noter la dernière course. Le serveur ne le redonne jamais.
+struct RateBanner: View {
+    let ride: JSON
+    let onOpen: () -> Void
+    let onClose: () -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onOpen) {
+                HStack(spacing: 13) {
+                    Image(systemName: "star").font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 40, height: 40).background(Circle().fill(Color(sd: 0x242428)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Notez votre course").font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
+                        Text("Avec \(ride.o("driver").s("name", "votre chauffeur")), en un geste.").font(.system(size: 13)).foregroundColor(Theme.muted)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }.buttonStyle(TapStyle())
+            Button(action: onClose) { Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.muted).frame(width: 44, height: 44) }.accessibilityLabel("Fermer")
+        }
+        .padding(.leading, 14).padding(.vertical, 12).padding(.trailing, 4)
+        .background(RoundedRectangle(cornerRadius: 22).fill(Theme.card)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+        .shadow(color: .black.opacity(0.6), radius: 20, y: 10).padding(.horizontal, 12).padding(.top, 8)
+        .task { try? await Task.sleep(nanoseconds: 12_000_000_000); if !Task.isCancelled { onClose() } }
     }
 }
 

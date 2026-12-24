@@ -34,7 +34,7 @@ export function revenueDays(rides, online = {}) {
   for (const ride of rides) {
     if (!ride.completed_at) continue;
     const entry = row(parisDay(ride.completed_at));
-    entry[0] = Math.round((entry[0] + (Number(ride.earn) || 0)) * 100) / 100;
+    entry[0] = Math.round((entry[0] + (Number(ride.earn) || 0) + (Number(ride.tip) || 0)) * 100) / 100;
     entry[1] += 1;
   }
   for (const [day, seconds] of Object.entries(online)) if (seconds > 0) row(day)[2] = Math.round(seconds);

@@ -186,7 +186,7 @@ fun RiderHomeView(model: RiderModel) {
     LaunchedEffect(chatOpen) { model.chatOpen = chatOpen }
     if (chatOpen && ride != null) ChatSheet(ride.s("id"), "rider") { chatOpen = false }
     if (cancelOpen && ride != null) CancelSheet(model, ride) { cancelOpen = false }
-    if (done != null) CompletedSheet(done) { model.completed = null }
+    if (done != null) androidx.compose.runtime.key(done.s("id")) { RideEndSheet(done) { model.completed = null } }
 }
 
 class BookingState {
@@ -783,68 +783,3 @@ private fun CancelSheet(model: RiderModel, ride: Json, onDismiss: () -> Unit) {
     }
 }
 
-// MARK: Fin de course : reçu + note
-
-@Composable
-private fun CompletedSheet(ride: Json, onDone: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var rating by remember { mutableIntStateOf(0) }
-    var outside by remember { mutableStateOf(false) }
-    var comment by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    val fare = ride.o("fare")
-    FullSheet(onDone, title = "Course terminée") {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            EndCheckCard(ride)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.04f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FareLine("Prise en charge + distance + durée", fare.d("baseFare") + fare.d("distanceFare") + fare.d("timeFare"))
-                if (fare.d("minimumFareSupplement") > 0) FareLine("Application du prix minimum", fare.d("minimumFareSupplement"))
-                if (fare.d("supplement") > 0) FareLine("Supplément", fare.d("supplement"))
-                FareLine("Frais de réservation", fare.d("bookingFee"))
-                if (fare.o("pickupWaiting").d("amount") > 0) FareLine("Attente à la prise en charge", fare.o("pickupWaiting").d("amount"))
-                if (fare.d("discount") > 0) FareLine(if (fare.d("priceEndingDiscount") > 0) "Ajustement du prix" else "Remise (${Math.round(fare.d("discountRate") * 100)} %)", -fare.d("discount"))
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-                Row(Modifier.padding(top = 4.dp)) {
-                    Text("Total (${paymentLabel(ride.o("payment").s("method"))})", style = txt(15f, FontWeight.Bold), modifier = Modifier.weight(1f))
-                    Text(euro(fare.d("total")), style = txt(15f, FontWeight.Bold))
-                }
-            }
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val name = ride.o("driver").s("name")
-                Text("Comment s’est passée votre course${if (name.isNotEmpty()) " avec $name" else ""} ?", style = txt(13.6f, color = slate), textAlign = TextAlign.Center)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (n in 1..5) Icon(Lucide.Star, "$n étoiles", tint = if (n <= rating) rgb(0xFFFFFF) else Color.White.copy(alpha = 0.25f),
-                        modifier = Modifier.size(38.dp).clip(CircleShape).clickable { rating = n }.padding(3.dp))
-                }
-                if (rating in 1..4) OutsideToggle(outside) { outside = it }
-                if (rating > 0) {
-                    BasicTextField(
-                        comment, { comment = it.take(500) }, textStyle = txt(16f), cursorBrush = SolidColor(accentIcon),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(12.dp)).background(inputBg)
-                            .border(1.dp, inputLine, RoundedCornerShape(12.dp)).padding(14.dp),
-                        decorationBox = { inner -> Box { if (comment.isEmpty()) Text("Laisser un commentaire (facultatif)", style = txt(16f, color = slate)); inner() } },
-                    )
-                }
-            }
-            ErrorText(error)
-            GoldButton(if (rating > 0) "Envoyer la note" else "Terminé", loading = sending) {
-                if (rating == 0) { onDone(); return@GoldButton }
-                sending = true; error = ""
-                scope.launch {
-                    try { NativeAPI.call("POST", "/rides/${ride.s("id")}/rate", json("rating" to rating, "comment" to comment, "outside" to (outside && rating < 5))); onDone() }
-                    catch (e: Exception) { error = e.userMessage() }
-                    sending = false
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FareLine(label: String, amount: Double) {
-    Row {
-        Text(label, style = txt(13.6f, color = slate), modifier = Modifier.weight(1f))
-        Text(if (amount < 0) "−${euro(-amount)}" else euro(amount), style = txt(13.6f))
-    }
-}

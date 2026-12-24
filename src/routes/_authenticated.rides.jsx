@@ -15,7 +15,7 @@ import "@/styles/rider-pages.css";
 
 const ACTIVE = ["searching", "queued", "accepted", "arrived", "in_progress"];
 const short = (address) => String(address || "Course StrasDrive").split(",")[0];
-const amount = (ride) => money((ride.status === "completed" ? ride.fare?.total : ride.fare?.cancellationFee) || 0);
+const amount = (ride) => money((ride.status === "completed" ? (ride.fare?.total || 0) + (ride.tip?.amount || 0) : ride.fare?.cancellationFee) || 0);
 const at = (ride) => new Date(ride.completedAt || ride.createdAt);
 const time = (ride) => at(ride).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 

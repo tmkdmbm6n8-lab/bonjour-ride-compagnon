@@ -10,7 +10,7 @@ import PageHead from "@/components/driver/PageHead";
 const euro = (value) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(Number(value) || 0);
 const text = (day, options) => new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 const upper = (value) => value.charAt(0).toUpperCase() + value.slice(1);
-const MOVES = { topup: "Recharge", ride_payment: "Paiement de course", ride_earning: "Gain de course", refund: "Remboursement", cancellation_fee: "Frais d’annulation", payout: "Virement vers votre banque", payout_fee: "Frais de retrait", payout_reversal: "Virement refusé, recrédité", cash_commission: "Commission, course en espèces" };
+const MOVES = { topup: "Recharge", ride_payment: "Paiement de course", ride_earning: "Gain de course", tip: "Pourboire", refund: "Remboursement", cancellation_fee: "Frais d’annulation", payout: "Virement vers votre banque", payout_fee: "Frais de retrait", payout_reversal: "Virement refusé, recrédité", cash_commission: "Commission, course en espèces" };
 
 function state(payout) {
   const bank = payout.bank?.bank_status;

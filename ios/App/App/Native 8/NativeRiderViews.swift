@@ -17,6 +17,9 @@ struct MapPin: Identifiable {
 final class RiderModel: ObservableObject {
     @Published var ride: JSON?
     @Published var completed: JSON?
+    /// Dernière course jamais notée : rappelée une seule fois, à l'ouverture.
+    @Published var remind: JSON?
+    private var askedAt = Date.distantPast
     @Published var loaded = false { didSet { if loaded && !oldValue { StartupCover.shared.finish() } } }
     @Published var unread = 0
     @Published var lastMessage: JSON?
@@ -93,10 +96,21 @@ final class RiderModel: ObservableObject {
                 await loadCompleted(old.s("id"))
             }
             if !loaded { loaded = true }
+            await askReminder()
         } catch {
             if !loaded { loaded = true }
         }
     }
+
+    /// App ouverte sans course en cours : la page de fin encore ouverte, ou l'unique rappel pour noter.
+    private func askReminder() async {
+        guard ride == nil, completed == nil, remind == nil, UIApplication.shared.applicationState == .active, Date().timeIntervalSince(askedAt) > 300 else { return }
+        askedAt = Date()
+        guard let res = try? await NativeAPI.shared.call("POST", "/riders/me/rate-reminder", body: [:]) else { return }
+        if res.has("page") { completed = res.o("page") } else if res.has("remind") { withAnimation(.spring(response: 0.4)) { remind = res.o("remind") } }
+    }
+    /// Retour dans l'app : le rappel est redemandé tout de suite.
+    func reopened() { askedAt = .distantPast; NativeLive.shared.poke() }
 
     private func loadCompleted(_ id: String) async {
         guard !id.isEmpty else { return }
@@ -115,6 +129,7 @@ struct RiderRootView: View {
     @EnvironmentObject var session: Session
     @StateObject private var model = RiderModel()
     @ObservedObject private var flow = RiderFlow.shared
+    @State private var rating: JSON?
 
     // Mêmes onglets que le site (Voyager, Favori, Réservation, Récurrents, Menu).
     var body: some View {
@@ -142,6 +157,15 @@ struct RiderRootView: View {
             NativeLocation.shared.start(background: false)
         }
         .onDisappear { model.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in model.reopened() }
+        .overlay(alignment: .top) {
+            if let ride = model.remind {
+                RateBanner(ride: ride, onOpen: { rating = ride; model.remind = nil }, onClose: { withAnimation { model.remind = nil } }).transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .fullScreenCover(item: Binding(get: { rating.map { IdentifiedJSON(json: $0) } }, set: { if $0 == nil { rating = nil } })) { wrap in
+            RideEndView(ride: wrap.json, remind: true) { rating = nil }
+        }
         // Pastille de l'Inbox : relue toutes les minutes.
         .task {
             while !Task.isCancelled {

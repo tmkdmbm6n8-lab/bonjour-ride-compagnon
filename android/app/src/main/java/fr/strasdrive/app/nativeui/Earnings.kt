@@ -352,6 +352,7 @@ fun TripShape(shape: JSONArray?, modifier: Modifier) = Canvas(modifier.backgroun
 @Composable
 private fun TripDetail(trip: Json, onDismiss: () -> Unit) {
     var write by remember { mutableStateOf<TeamNote?>(null) }
+    var thanked by remember { mutableStateOf(false) }
     val at = trip.s("at"); val done = trip.s("status") == "completed"
     val about = "Course ${trip.s("from")} → ${trip.s("to")}, le ${isoFormat(at, "d MMMM 'à' HH:mm")} (réf. ${trip.s("id").take(8)})."
     RpSheet("${trip.s("from")} → ${trip.s("to")}", onDismiss) {
@@ -364,8 +365,16 @@ private fun TripDetail(trip: Json, onDismiss: () -> Unit) {
         if (done) RpBox {
             DpRow("Prix de la course", euro(trip.d("price")))
             if (trip.d("commission") > 0) { RpLine(); DpRow("Commission StrasDrive (${trip.i("commissionRate")} %)", "−" + euro(trip.d("commission"))) }
-            RpLine(); DpRow("Vous gagnez", euro(trip.d("earnings")), Theme.ok)
+            if (trip.d("tip") > 0) { RpLine(); DpRow("Pourboire", "+" + euro(trip.d("tip")), Theme.ok) }
+            RpLine(); DpRow("Vous gagnez", euro(trip.d("earnings") + trip.d("tip")), Theme.ok)
         } else RpNote("Cette course a été annulée.")
+        if (trip.d("tip") > 0) {
+            val sent = thanked || trip.b("thanked")
+            RpButton(if (sent) "Client remercié" else "Remercier le client", icon = Lucide.Heart, enabled = !sent) {
+                thanked = true
+                AppScope.launch { try { NativeAPI.call("POST", "/rides/${trip.s("id")}/thank", Json()) } catch (_: Exception) { thanked = false } }
+            }
+        }
         RpBox {
             RpLink(Lucide.Archive, "Un objet a été oublié") { write = TeamNote("Objet oublié", "Un objet a été oublié", about, "Décrivez l’objet trouvé…") }
             RpLine()

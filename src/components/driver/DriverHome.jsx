@@ -3,6 +3,7 @@ import { useDriverGold } from "@/components/DriverLayout";
 import { useEffect, useState, useRef } from "react";
 import useSosSettings from "@/hooks/useSosSettings";
 import useDriverData from "@/hooks/useDriverData";
+import { apiFetch } from "@/lib/archive-fetch";
 import Link from "@/lib/archive-navigation";
 import {
   PawPrint,
@@ -16,6 +17,8 @@ import {
   FileText,
   ShieldCheck,
   ChevronUp,
+  HandCoins,
+  Heart,
   Radio,
 } from "lucide-react";
 import MapView from "@/components/ArchiveMap";
@@ -47,38 +50,31 @@ export default function DriverHome({
   reloadDestination,
 }) {
   const gold = useDriverGold();
-  const { data: earnings } = useDriverData("/api/drivers/me/earnings", 30000);
+  const { data: earnings, reload } = useDriverData("/api/drivers/me/earnings", 30000);
+  const reloadEarnings = useRef(reload);
+  reloadEarnings.current = reload;
   const today = earnings?.today;
-  const lastRide = earnings?.recentRides?.[0]?.fare?.driverEarnings;
-  const [earningsView, setEarningsView] = useState("today"); // "today" | "last"
-  const touchStartX = useRef(0);
-  const touchStartY = useRef(0);
-
-  // Détection du glissement du doigt sans flèche
-  const handleTouchStart = (e) => {
-    touchStartX.current = e.touches[0].clientX;
-    touchStartY.current = e.touches[0].clientY;
-  };
-
-  const handleTouchEnd = (e) => {
-    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
-    const deltaY = e.changedTouches[0].clientY - touchStartY.current;
-    // Déclenchement uniquement sur glissement horizontal net (> 20px)
-    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 20) {
-      if (deltaX < 0) {
-        // Droite vers la gauche : Recette aujourd'hui
-        setEarningsView("today");
-      } else {
-        // Gauche vers la droite : Dernière course
-        setEarningsView("last");
-      }
-    }
-  };
-
-  // Clic ou tap pour basculer facilement
-  const handleToggleEarnings = () => {
-    setEarningsView((v) => (v === "today" ? "last" : "today"));
-  };
+  const last = earnings?.recentRides?.[0];
+  const lastRide = last?.fare ? (Number(last.fare.driverEarnings) || 0) + (last.tip?.amount || 0) : null;
+  // Un pourboire arrive : les montants d'avant restent affichés 3 secondes à côté de lui, puis tout s'additionne.
+  const [tip, setTip] = useState(null);
+  const shown = useRef({});
+  if (!tip) shown.current = { today: today?.earnings, last: lastRide };
+  useEffect(() => {
+    let timer;
+    const arrive = (event) => {
+      clearTimeout(timer);
+      setTip({ ...event.detail, thanked: false });
+      reloadEarnings.current();
+      timer = setTimeout(() => setTip(null), 3000);
+    };
+    window.addEventListener("sd-tip", arrive);
+    return () => { clearTimeout(timer); window.removeEventListener("sd-tip", arrive); };
+  }, []);
+  function thank() {
+    setTip((now) => now && { ...now, thanked: true });
+    apiFetch(`/api/rides/${tip.rideId}/thank`, { method: "POST", body: "{}" }).catch(() => {});
+  }
 
   const [helpOpen, setHelpOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
@@ -298,28 +294,18 @@ export default function DriverHome({
         </div>
       </header>
 
-      {/* ── Gains du jour / Dernière course avec geste fluide au doigt ── */}
-      <button
-        type="button"
-        className="drv-floating-earnings"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        onClick={handleToggleEarnings}
-        aria-label="Basculer entre la recette du jour et la dernière course"
-      >
-        <span key={earningsView} className="drv-float-content">
-          <span className="drv-float-label">{earningsView === "today" ? "Aujourd'hui" : "Dernière course"}</span>
-          <strong className="drv-float-val">
-            {earningsView === "today"
-              ? today
-                ? money(today.earnings)
-                : earnings ? "0,00 €" : "—"
-              : lastRide != null
-                ? money(lastRide)
-                : earnings ? "0,00 €" : "—"}
-          </strong>
+      {/* ── Gains du jour, dernière course et pourboire tout juste reçu ── */}
+      <div className="drv-floating-earnings">
+        <span className="drv-float-content">
+          <span className="drv-float-label">Aujourd'hui</span>
+          <strong className="drv-float-val">{earnings ? money(shown.current.today || 0) : "—"}</strong>
+          {shown.current.last != null && <span className="drv-float-last">Dernière course · {money(shown.current.last)}</span>}
         </span>
-      </button>
+        {tip && <div className="drv-tip" role="status">
+          <HandCoins size={20} aria-hidden="true" /><strong>+ {money(tip.tip)}</strong>
+          <button type="button" onClick={thank} disabled={tip.thanked}><Heart size={15} fill={tip.thanked ? "currentColor" : "none"} />{tip.thanked ? "Merci envoyé" : "Remercier"}</button>
+        </div>}
+      </div>
 
       </div>
 

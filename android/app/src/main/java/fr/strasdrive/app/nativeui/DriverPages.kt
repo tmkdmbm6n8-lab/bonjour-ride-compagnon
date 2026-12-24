@@ -89,7 +89,7 @@ private fun payoutState(p: Json): Pair<String, Color> {
     }
 }
 private fun moveName(type: String) = when (type) {
-    "topup" -> "Recharge"; "ride_payment" -> "Paiement de course"; "ride_earning" -> "Gain de course"; "refund" -> "Remboursement"; "cancellation_fee" -> "Frais d’annulation"
+    "topup" -> "Recharge"; "ride_payment" -> "Paiement de course"; "ride_earning" -> "Gain de course"; "tip" -> "Pourboire"; "refund" -> "Remboursement"; "cancellation_fee" -> "Frais d’annulation"
     "payout" -> "Virement vers votre banque"; "payout_fee" -> "Frais de retrait"; "payout_reversal" -> "Virement refusé, recrédité"; "cash_commission" -> "Commission, course en espèces"; else -> type
 }
 

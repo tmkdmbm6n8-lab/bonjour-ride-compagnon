@@ -1306,6 +1306,7 @@ extension View {
 extension Notification.Name {
     static let strasDriveRideEnded = Notification.Name("strasDriveRideEnded")
     static let strasDriveSaved = Notification.Name("strasDriveSaved")
+    static let strasDriveTip = Notification.Name("strasDriveTip")
 }
 
 // MARK: - Combinaison secrète des boutons de volume → journal de l'app

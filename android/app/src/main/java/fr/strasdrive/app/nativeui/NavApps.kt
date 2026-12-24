@@ -2,25 +2,21 @@ package fr.strasdrive.app.nativeui
 
 import android.content.Intent
 import android.net.Uri
+import fr.strasdrive.app.R
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 
 /** Applications GPS proposées en plus de la carte StrasDrive. Le choix reste sur ce téléphone, là où l'application est installée. */
 enum class NavApp(val key: String, val title: String, val pack: String) {
@@ -53,12 +49,9 @@ enum class NavApp(val key: String, val title: String, val pack: String) {
     }
 }
 
-/** L'icône de l'application installée sur le téléphone ; un dessin neutre si elle n'y est pas. */
+/** Logos fournis, posés sur le gris de l'app (mêmes images sur le site et l'iPhone). */
 @Composable
-fun NavAppIcon(app: NavApp, size: Dp = 44.dp) {
-    val real = remember(app) { try { Host.app.packageManager.getApplicationIcon(app.pack).toBitmap(192, 192).asImageBitmap() } catch (_: Exception) { null } }
-    if (real != null) Image(real, null, Modifier.size(size))
-    else Box(Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(Color(0xFFE9EAEE)), contentAlignment = Alignment.Center) {
-        Icon(if (app == NavApp.GOOGLE) Lucide.MapPin else Lucide.Route, null, tint = Color.Black, modifier = Modifier.size(size * 0.56f))
-    }
-}
+fun NavAppIcon(app: NavApp, size: Dp = 44.dp) = Image(
+    painterResource(if (app == NavApp.GOOGLE) R.drawable.nav_google else R.drawable.nav_waze), null,
+    Modifier.size(size).clip(RoundedCornerShape(size / 4)).border(1.dp, Color(0xFF3A3A40), RoundedCornerShape(size / 4)),
+)

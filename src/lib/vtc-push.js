@@ -133,6 +133,17 @@ export function buildOfferMessage(ride, now = Date.now()) {
   };
 }
 
+/** Pourboire reçu : « Remercier » en un geste (iPhone : catégorie RIDE_TIP ; Android : l'app dessine le bouton). */
+export function buildTipMessage({ rideId, tip, rider }) {
+  const title = `Pourboire de ${tip},00 €`, body = `${rider || "Votre client"} vous remercie pour la course.`;
+  return {
+    notification: { title, body },
+    data: { type: "ride_tip", rideId: String(rideId), tip: String(tip), path: "/driver/trips" },
+    apns: { payload: { aps: { category: "RIDE_TIP" } } },
+    android: { priority: "high", notification: { channel_id: "ride_offers", tag: `tip_${rideId}` } },
+  };
+}
+
 /**
  * Same offer for a phone whose app shows the notification itself, with an « Accepter » button:
  * no system notification (Android would display it alone, without the button), everything in data.

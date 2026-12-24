@@ -119,6 +119,9 @@ class DriverModel {
     var loaded by mutableStateOf(false)
     var todayEarnings by mutableStateOf(0.0)
     var lastRideEarnings by mutableStateOf(0.0)
+    /** Pourboire tout juste reçu : montré 3 secondes à côté des montants d'avant, puis additionné. */
+    var tip by mutableStateOf<Json?>(null)
+    var tipThanked by mutableStateOf(false)
     /** Solde du portefeuille chauffeur (négatif = somme due à StrasDrive). null tant qu'il n'est pas connu. */
     var walletBalance by mutableStateOf<Double?>(null)
     var toggling by mutableStateOf<String?>(null)
@@ -149,6 +152,7 @@ class DriverModel {
         loop?.cancel()
         // Fin de course signalée par le guidage : l'accueil oublie la course tout de suite et se met à jour.
         NativeGuidance.onRideEnded = { ride = null; nextRide = null; AppScope.launch { refreshRide() } }
+        NativeLive.onTip = { got -> AppScope.launch { show(got) } }
         NativeLocation.onFix = { loc -> sendLocation(loc) }
         NativeLive.start()
         savedJob?.cancel()
@@ -183,6 +187,7 @@ class DriverModel {
         loop?.cancel()
         savedJob?.cancel()
         NativeLocation.onFix = null
+        NativeLive.onTip = null
     }
 
     private suspend fun refreshProfile() {
@@ -202,13 +207,31 @@ class DriverModel {
             } catch (_: Exception) { }
             try {
                 val e = NativeAPI.call("GET", "/drivers/me/earnings")
-                todayEarnings = e.o("today").d("earnings")
-                lastRideEarnings = (e.a("recentRides").firstOrNull() ?: Json()).o("fare").d("driverEarnings")
+                val recent = e.a("recentRides").firstOrNull() ?: Json()
+                // Pourboire à l'écran : les montants d'avant restent, l'addition suit.
+                if (tip == null) { todayEarnings = e.o("today").d("earnings"); lastRideEarnings = recent.o("fare").d("driverEarnings") + recent.o("tip").d("amount") }
             } catch (_: Exception) { }
             if (!busy && !switching && version == statusVersion) online = driver.b("isOnline")
             updateTracking()
         } catch (_: Exception) { }
         loaded = true
+    }
+
+    private suspend fun show(got: Json) {
+        if (got.d("tip") <= 0) return
+        tipThanked = false; tip = got
+        NativeSound.play("offer-accepted")
+        delay(3_000)
+        if (tip?.s("rideId") != got.s("rideId")) return
+        tip = null
+        refreshProfile()
+    }
+
+    fun thankForTip() {
+        val id = tip?.s("rideId").orEmpty()
+        if (id.isEmpty() || tipThanked) return
+        tipThanked = true
+        AppScope.launch { try { NativeAPI.call("POST", "/rides/$id/thank", Json()) } catch (_: Exception) { } }
     }
 
     fun reloadProfile() { AppScope.launch { refreshProfile() } }
@@ -517,6 +540,7 @@ class DriverModel {
 @Composable
 fun DriverRootView(model: DriverModel) {
     val tab = remember { mutableIntStateOf(0) }
+    androidx.compose.runtime.SideEffect { TipNotifications.homeOnScreen = tab.intValue == 0 }
     // Réservation démarrée : l'accueil ouvre la course et son guidage.
     OnSaved("/drivers/me/accepted-reservations/start") { tab.intValue = 0 }
     // Invitation de flotte ou document refusé : pastille rouge sur Menu, visible de tous les onglets.

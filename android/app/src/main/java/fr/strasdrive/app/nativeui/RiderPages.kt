@@ -65,7 +65,7 @@ import java.util.Locale
 
 fun rideAt(ride: Json) = ride.s("completedAt").ifEmpty { ride.s("createdAt") }
 fun ridePaid(ride: Json) = ride.s("status") == "completed" || ride.o("fare").d("cancellationFee") > 0
-fun ridePrice(ride: Json) = euro(if (ride.s("status") == "completed") ride.o("fare").d("total") else ride.o("fare").d("cancellationFee"))
+fun ridePrice(ride: Json) = euro(if (ride.s("status") == "completed") ride.o("fare").d("total") + ride.o("tip").d("amount") else ride.o("fare").d("cancellationFee"))
 fun rideTrip(ride: Json) = RiderFlow.Trip(placeOf(ride.o("pickup")), placeOf(ride.o("dropoff")))
 private fun rideLabel(ride: Json) = "${shortAddress(ride.o("dropoff").s("address"))}, ${isoFormat(rideAt(ride), "d MMMM")}"
 
@@ -231,7 +231,7 @@ private fun receiptLines(ride: Json): List<Pair<String, Double>> {
     if (ride.s("status") != "completed") return listOf("Frais d’annulation" to f.d("cancellationFee"))
     return listOf(
         "Prise en charge" to f.d("baseFare"), "Distance" to f.d("distanceFare"), "Durée" to f.d("timeFare"), "Prix minimum" to f.d("minimumFareSupplement"), "Supplément" to f.d("supplement"),
-        "Majoration" to f.d("surgeFare"), "Frais de réservation" to f.d("bookingFee"), "Complément chauffeur" to f.d("driverFloorSupplement"), "Attente à la prise en charge" to f.o("pickupWaiting").d("amount"), "Remise" to -f.d("discount"),
+        "Majoration" to f.d("surgeFare"), "Frais de réservation" to f.d("bookingFee"), "Complément chauffeur" to f.d("driverFloorSupplement"), "Attente à la prise en charge" to f.o("pickupWaiting").d("amount"), "Remise" to -f.d("discount"), "Pourboire" to ride.o("tip").d("amount"),
     ).filter { it.second != 0.0 }
 }
 

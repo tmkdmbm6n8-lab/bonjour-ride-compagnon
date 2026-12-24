@@ -1,3 +1,5 @@
+import { tipOf } from "./ride-tips";
+
 // « Mes courses » : ce que le chauffeur revoit d'une course finie, sans jamais redonner les adresses exactes.
 
 /** Forme du trajet dans un carré de 100, sans coordonnées : assez pour reconnaître la course, pas pour retrouver l'adresse. */
@@ -37,6 +39,8 @@ export function driverTrip(ride, cityOf) {
     cash: ride.payment?.method === "cash",
     price,
     earnings,
+    tip: tipOf(ride),
+    thanked: Boolean(ride.payment?.tip_thanked_at),
     commission: commission > 0.004 ? Math.round(commission * 100) / 100 : 0,
     commissionRate: commission > 0.004 && price > 0 ? Math.round((commission / price) * 100) : 0,
     shape: routeShape(ride.route?.geometry),

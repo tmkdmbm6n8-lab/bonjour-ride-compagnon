@@ -13,6 +13,7 @@ const TXN_LABEL = {
   topup: 'Recharge du portefeuille',
   ride_payment: 'Paiement de course',
   ride_earning: 'Revenus de course',
+  tip: 'Pourboire',
   refund: 'Remboursement',
   cancellation_fee: 'Frais d’annulation',
   payout: 'Virement vers votre banque',

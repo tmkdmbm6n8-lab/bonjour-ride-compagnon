@@ -423,6 +423,20 @@ export async function pushUsers(admin, userIds, message) {
   return results.some((row) => row.ok);
 }
 
+/** Pourboire : les Android récents dessinent eux-mêmes le bouton « Remercier » ; les autres reçoivent la notification classique. */
+export async function pushTip(admin, driverId, message) {
+  const [tokens, driver] = await Promise.all([
+    admin.from("push_tokens").select("token").eq("user_id", driverId),
+    admin.from("drivers").select("own:stats->tipActionTokens").eq("user_id", driverId).maybeSingle(),
+  ]);
+  const own = Array.isArray(driver.data?.own) ? driver.data.own : [], headers = fcmHeaders();
+  const { notification, android, ...rest } = message;
+  const drawn = { ...rest, data: { ...message.data, title: notification.title, body: notification.body }, android: { priority: "high" } };
+  const sent = await Promise.all((tokens.data || []).map(async ({ token }) => ({ token, ...(await sendOne(token, own.includes(token) ? drawn : message, headers)) })));
+  const stale = sent.filter((row) => row.stale).map((row) => row.token);
+  if (stale.length) await admin.from("push_tokens").delete().in("token", stale);
+}
+
 const fcmHeaders = () => {
   const { LOVABLE_API_KEY: key, FIREBASE_MESSAGING_API_KEY: connection } = process.env;
   return key && connection ? { Authorization: `Bearer ${key}`, "X-Connection-Api-Key": connection, "Content-Type": "application/json" } : null;

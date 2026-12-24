@@ -156,6 +156,8 @@ export function SocketProvider({ children }) {
               }
               return;
             }
+            // Pourboire : l'accueil le montre quelques secondes avant de l'ajouter aux gains.
+            if (message?.event === "tip" && Number(p.tip) > 0) window.dispatchEvent(new CustomEvent("sd-tip", { detail: { rideId: p.rideId, tip: Number(p.tip) } }));
             if (message?.event === "offer" && typeof p.rideId === "string") hintedRide = p.rideId;
             stopRefresh.wake();
           })

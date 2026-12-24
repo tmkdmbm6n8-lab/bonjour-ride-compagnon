@@ -98,6 +98,7 @@ final class NativeLive {
                 if inner.s("event") == "loc", let lat = p["lat"] as? Double, let lng = p["lng"] as? Double {
                     onCarMoved?(lat, lng, p["heading"] as? Double)
                 } else {
+                    if inner.s("event") == "tip" { NotificationCenter.default.post(name: .strasDriveTip, object: p) }
                     generation += 1
                 }
             case "phx_error", "phx_close":

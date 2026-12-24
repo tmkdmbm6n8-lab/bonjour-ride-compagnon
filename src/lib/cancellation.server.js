@@ -518,3 +518,57 @@ export async function captureCompensatedCompletion(ride, { allowAdvance = false 
   }
   return { status: "succeeded", amountCents: amount, intentId: pi.id };
 }
+
+async function rideBank(ride) {
+  const env = await paymentEnvironment();
+  if (!["sandbox", "live"].includes(env)) throw new Error("Environnement bancaire indisponible");
+  const stripe = createStripeClient(env);
+  const pi = await stripe.paymentIntents.retrieve(ride.payment.intent_id);
+  if (pi.currency !== "eur" || pi.metadata?.user_id !== ride.rider_id || pi.livemode !== (env === "live")) throw new Error("Autorisation non conforme");
+  return { stripe, pi };
+}
+
+/** L'empreinte couvre toute la course : le débit peut attendre le pourboire. Sinon (attente en plus), il se fait tout de suite. */
+export async function holdCoversRide(ride) {
+  const amount = Math.round(Number(ride.fare?.total) * 100);
+  const { pi } = await rideBank(ride);
+  return pi.status === "requires_capture" && amount > 0 && amount <= pi.amount_capturable ? { status: "succeeded", amountCents: amount, intentId: pi.id, deferred: true } : null;
+}
+
+/**
+ * Débit de fin de course, en un seul paiement. Avec un pourboire : un nouveau paiement du total, puis l'empreinte est libérée.
+ * Si la banque refuse ce total, l'empreinte paie la course seule. Les clés sont fixes : une reprise ne débite jamais deux fois.
+ */
+export async function chargeCompletedRide(ride, tip = 0) {
+  const { stripe, pi } = await rideBank(ride);
+  const amount = Math.round(Number(ride.fare.total) * 100);
+  let refused = false;
+  // Empreinte libérée alors que rien n'est inscrit : le paiement du total est déjà passé, ou l'empreinte a expiré.
+  if (pi.status === "canceled" || (tip > 0 && pi.status === "requires_capture")) {
+    let paid, failure;
+    try {
+      paid = await stripe.paymentIntents.create(
+        {
+          amount: amount + tip * 100, currency: "eur", customer: pi.customer, payment_method: pi.payment_method,
+          off_session: true, confirm: true, description: `StrasDrive — Course ${ride.id}`,
+          metadata: { user_id: ride.rider_id, ride_id: ride.id, type: "ride_total", tip_cents: String(tip * 100) },
+        },
+        { idempotencyKey: `ride-total-${pi.id}` },
+      );
+    } catch (error) {
+      failure = error;
+    }
+    const outcome = supplementOutcome(paid, failure);
+    if (outcome === "paid") {
+      if (pi.status === "requires_capture")
+        await stripe.paymentIntents.cancel(pi.id, {}, { idempotencyKey: `ride-cancel-${pi.id}` }).catch((error) => console.error("Empreinte à libérer", pi.id, error?.message || error));
+      return { tip, intentId: paid.id, holdId: pi.id };
+    }
+    if (outcome !== "declined" || pi.status === "canceled") throw new Error("Paiement de la course non confirmé");
+    if (paid?.id && paid.status !== "canceled")
+      await stripe.paymentIntents.cancel(paid.id, {}, { idempotencyKey: `ride-total-cancel-${paid.id}` }).catch(() => {});
+    refused = true;
+  }
+  await captureCompensatedCompletion(ride);
+  return { tip: 0, intentId: pi.id, refused };
+}

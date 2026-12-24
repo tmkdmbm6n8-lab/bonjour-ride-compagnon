@@ -107,6 +107,29 @@ object OfferNotifications {
     }
 }
 
+/** Pourboire reçu : « Remercier » répond sans ouvrir l'appli. */
+object TipNotifications {
+    const val ACTION_THANK = "fr.strasdrive.app.THANK_TIP"
+    /** L'onglet Accueil est à l'écran. */
+    @Volatile var homeOnScreen = true
+    fun id(rideId: String) = "tip-$rideId".hashCode()
+
+    fun show(ctx: Context, data: Map<String, String>) {
+        val rideId = data["rideId"].orEmpty()
+        if (rideId.isEmpty()) return
+        OfferNotifications.ensureChannels(ctx)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val open = PendingIntent.getActivity(ctx, id(rideId), Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
+        val thank = PendingIntent.getBroadcast(ctx, id(rideId), Intent(ctx, OfferActionReceiver::class.java).setAction(ACTION_THANK).putExtra("rideId", rideId), flags)
+        val n = NotificationCompat.Builder(ctx, NativePush.OFFER_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_strasdrive).setColor(0xFF3FBF87.toInt())
+            .setContentTitle(data["title"] ?: "Pourboire").setContentText(data["body"].orEmpty())
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(open)
+            .addAction(0, "Remercier", thank).build()
+        try { ctx.getSystemService(NotificationManager::class.java)?.notify(id(rideId), n) } catch (_: SecurityException) { }
+    }
+}
+
 /** « Accepter » touché sur la notification : l'appli s'ouvre et l'accueil chauffeur envoie la réponse. */
 object OfferLink {
     const val EXTRA = "acceptRide"
@@ -145,6 +168,12 @@ class OfferMessagingService : FirebaseMessagingService() {
             Saved.publish("PUSH", "/drivers/me/accepted-reservations", null, Json())
             return
         }
+        if (data["type"] == "ride_tip") {
+            Host.ensure(applicationContext)
+            // Accueil chauffeur à l'écran : il montre déjà le pourboire et son bouton.
+            if (!Host.visible || !TipNotifications.homeOnScreen || NativeGuidance.active) TipNotifications.show(applicationContext, data)
+            return
+        }
         if (data["type"] != "ride_offer" || data["display"] != "app") return
         Host.ensure(applicationContext)
         // Appli ouverte au premier plan : l'offre s'affiche déjà en plein écran.
@@ -161,6 +190,14 @@ class OfferMessagingService : FirebaseMessagingService() {
 /** Bouton « Refuser » de la notification : répond sans ouvrir l'appli. */
 class OfferActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == TipNotifications.ACTION_THANK) {
+            val id = intent.getStringExtra("rideId") ?: return
+            Host.ensure(context.applicationContext)
+            context.getSystemService(NotificationManager::class.java)?.cancel(TipNotifications.id(id))
+            val waiting = goAsync()
+            AppScope.launch { try { NativeAPI.call("POST", "/rides/$id/thank", Json()) } catch (_: Exception) { } finally { waiting.finish() } }
+            return
+        }
         if (intent.action != OfferNotifications.ACTION_REFUSE) return
         val rideId = intent.getStringExtra("rideId") ?: return
         Host.ensure(context.applicationContext)
