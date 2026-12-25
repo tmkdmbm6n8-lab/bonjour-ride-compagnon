@@ -35,6 +35,7 @@ struct NativeRootView: View {
             }
         }
         .environmentObject(session)
+        .onChange(of: session.phase) { if $0 == .signedOut { DriverModel.sessionEnded() } }
         .buttonStyle(TapStyle())
         .preferredColorScheme(.dark)
         .accentColor(Theme.accent)

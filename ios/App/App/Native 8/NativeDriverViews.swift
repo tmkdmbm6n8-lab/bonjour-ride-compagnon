@@ -62,8 +62,18 @@ final class DriverModel: ObservableObject {
 
     private var endObserver: NSObjectProtocol?
     private var acceptObserver: NSObjectProtocol?
+    /// Accueil chauffeur en service : un seul à la fois, même après une reconnexion.
+    private static weak var running: DriverModel?
+
+    /// Déconnexion : l'accueil chauffeur s'arrête, sinon il continue pour le compte suivant sur ce téléphone.
+    static func sessionEnded() {
+        running?.shutDown()
+        running = nil
+    }
 
     func start() {
+        if let old = DriverModel.running, old !== self { old.shutDown() }
+        DriverModel.running = self
         loop?.cancel()
         if endObserver == nil {
             // Fin de course signalée par le guidage : l'accueil oublie la course tout de suite et se met à jour.
@@ -131,6 +141,18 @@ final class DriverModel: ObservableObject {
     func stop() {
         loop?.cancel()
         NativeLocation.shared.onFix = nil
+    }
+
+    private func shutDown() {
+        stop()
+        // Un passage en ligne encore en route ne doit plus rien changer.
+        statusVersion += 1
+        switching = false
+        stopRing?(); stopRing = nil
+        clearReservation()
+        offer = nil; ride = nil; nextRide = nil
+        online = false
+        updateTracking()
     }
 
     private func refreshProfile() async {
