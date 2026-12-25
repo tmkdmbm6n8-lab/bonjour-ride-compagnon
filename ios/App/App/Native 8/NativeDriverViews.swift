@@ -338,7 +338,7 @@ final class DriverModel: ObservableObject {
 
     private func sendLocation(_ loc: CLLocation) {
         guard online || ride != nil else { return }
-        // Toutes les 5 s en course ; sinon toutes les 30 s ou après 300 m (comme Uber, voir src/lib/live-poll.js).
+        // Toutes les 5 s en course ; sinon toutes les 30 s ou après 300 m (voir src/lib/live-poll.js).
         let elapsed = Date().timeIntervalSince(lastSent)
         let moved = lastPoint.map { loc.distance(from: $0) } ?? .greatestFiniteMagnitude
         let due = ride != nil ? elapsed >= 5 : (elapsed >= 30 || moved >= 300)

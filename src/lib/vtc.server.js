@@ -568,7 +568,7 @@ const PLAN_PER_POLL = 2;
 const RESCUE_LATE_MS = 5000;
 const DISPATCH_DRIVER_COLUMNS =
   "id,user_id,is_online,is_approved,is_priority,location,vehicle,vehicle_class,accepts_classes,trip_prefs,cash_debt_exempt,documents_override,updated_at";
-// Planning may reuse the available-driver list for this long (Uber keeps it in memory); acceptance
+// Planning may reuse the available-driver list for this long (kept in memory); acceptance
 // still re-checks everything in SQL, so a driver who became busy meanwhile only loses a turn.
 const PLANNING_POOL_MS = 5000;
 // A free driver's fix is stored again only after this long or this distance.
@@ -2013,7 +2013,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       return { ok: true };
     }
     // A free driver who barely moved is already where dispatch thinks he is: nothing to write
-    // (positions are the heaviest traffic, Uber keeps them out of the main database).
+    // (positions are the heaviest traffic, kept out of the main database).
     const lastFix = Date.parse(driver.location?.observedAt || "");
     // Under load a free driver's fix is stored three times less often (dispatch still knows where he is).
     const shed = serverBusy() ? 3 : 1;
@@ -2348,7 +2348,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const { driverAccess } = await import("./driver-warnings.server");
     if (!sandbox) void runReservations(admin).catch((error) => console.error("Réservations", error?.message || error));
     // Hot path, woken by the live channel: a driver reads only the rides where he holds a turn
-    // (Uber-style sequential offers), never every driver and every waiting ride (load test, Dec 2026).
+    // (sequential offers), never every driver and every waiting ride (load test, Dec 2026).
     // A load-test driver only ever sees load-test rides; real drivers never see them.
     const world = (q) => (sandbox ? q.eq("load_test", true) : q.eq("is_test", false));
     const searchingRides = () => world(admin.from("rides").select("*").eq("status", "searching"));
@@ -3185,7 +3185,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
               ...r.rating,
               [field]: body.rating,
               [field === "byRider" ? "riderComment" : "driverComment"]: String(body.comment || "").slice(0, 500),
-              // Comme chez Uber : une note basse due aux bouchons ou à la météo ne compte pas dans la moyenne.
+              // Une note basse due aux bouchons ou à la météo ne compte pas dans la moyenne.
               ...(body.outside === true && body.rating < 5 ? { [field === "byRider" ? "riderOutside" : "driverOutside"]: true } : {}),
             },
           })

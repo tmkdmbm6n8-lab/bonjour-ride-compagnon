@@ -1,5 +1,5 @@
 // A passenger receives byDriver; a driver receives byRider. Never merge the roles.
-// Même calcul que chez Uber : moyenne des 500 dernières notes. Chacun commence à 5,00 grâce à 5 notes de départ
+// Calcul : moyenne des 500 dernières notes. Chacun commence à 5,00 grâce à 5 notes de départ
 // de 5 étoiles, les plus anciennes de la fenêtre : elles s'effacent quand 500 vraies notes sont là.
 export const RATING_WINDOW = 500;
 export const STARTING_RATINGS = 5;

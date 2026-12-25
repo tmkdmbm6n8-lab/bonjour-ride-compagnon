@@ -553,7 +553,7 @@ struct RateRideView: View {
     }
 }
 
-/// Comme chez Uber : une note basse due à une cause extérieure ne compte pas dans la moyenne du chauffeur.
+/// Une note basse due à une cause extérieure ne compte pas dans la moyenne du chauffeur.
 struct OutsideToggle: View {
     @Binding var on: Bool
     var body: some View {

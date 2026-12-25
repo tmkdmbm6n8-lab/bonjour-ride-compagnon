@@ -124,7 +124,7 @@ object RiderCards {
 /** Note sur deux décimales, comme sur iPhone : « 5,00 ». */
 fun starsText(rating: Json) = String.format(Locale.FRANCE, "%.2f", rating.d("average", 5.0))
 
-/** Comme chez Uber : une note basse due à une cause extérieure ne compte pas dans la moyenne du chauffeur. */
+/** Une note basse due à une cause extérieure ne compte pas dans la moyenne du chauffeur. */
 @Composable
 fun OutsideToggle(on: Boolean, onChange: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth()) {

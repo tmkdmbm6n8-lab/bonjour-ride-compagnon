@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Canal temps réel (Supabase Realtime, protocole Phoenix) : le serveur réveille l'appli dès qu'une
- * offre, un changement de course ou un message la concerne, comme Uber, au lieu que le téléphone
+ * offre, un changement de course ou un message la concerne, au lieu que le téléphone
  * interroge le serveur toutes les 2,5 s. Les messages ne contiennent que des identifiants ; les
  * détails sont relus par l'API authentifiée. Sans canal (réseau, erreur), l'appli garde son rythme
  * historique de 2,5 s : rien ne se dégrade.

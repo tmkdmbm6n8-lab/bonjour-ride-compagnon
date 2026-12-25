@@ -390,7 +390,7 @@ export default function MapView({
     map.easeTo({ center: [userPosition.lng, userPosition.lat], duration: 600 });
   }, [userPosition?.lat, userPosition?.lng, fit, Boolean(followPosition), navigationMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Passage en ligne (GO) : la carte zoome en douceur sur le curseur, comme sur l'app d'Uber.
+  // Passage en ligne (GO) : la carte zoome en douceur sur le curseur.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !navigationMode || !homeZoomTransition) return;

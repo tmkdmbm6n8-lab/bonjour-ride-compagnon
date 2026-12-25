@@ -2879,19 +2879,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      claim_uber_random_addresses: {
-        Args: {
-          p_dropoff_key: string
-          p_dropoff_lat: number
-          p_dropoff_lng: number
-          p_dropoff_name: string
-          p_pickup_key: string
-          p_pickup_lat: number
-          p_pickup_lng: number
-          p_pickup_name: string
-        }
-        Returns: boolean
-      }
       consume_rider_compensation: {
         Args: { _booking: string; _compensation: string; _ride: string }
         Returns: undefined
@@ -3214,15 +3201,6 @@ export type Database = {
       }
       settle_connect_bank_fee: { Args: { _payout: string }; Returns: undefined }
       settle_ride: { Args: { _actor: string; _id: string }; Returns: Json }
-      uber_benchmark_hourly_summary: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          average: number
-          count: number
-          hour: string
-          product: string
-        }[]
-      }
       wallet_entry: {
         Args: {
           _amount: number

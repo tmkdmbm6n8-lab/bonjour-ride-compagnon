@@ -420,7 +420,7 @@ class DriverModel {
     private fun sendLocation(loc: Location) {
         if (!online && ride == null) return
         val now = System.currentTimeMillis()
-        // Toutes les 5 s en course ; sinon toutes les 30 s ou après 300 m (comme Uber, voir src/lib/live-poll.js).
+        // Toutes les 5 s en course ; sinon toutes les 30 s ou après 300 m (voir src/lib/live-poll.js).
         val last = lastPoint
         val moved = if (last == null) Float.MAX_VALUE else last.distanceTo(loc)
         val due = if (ride != null) now - lastSent >= 5_000 else now - lastSent >= 30_000 || moved >= 300f
