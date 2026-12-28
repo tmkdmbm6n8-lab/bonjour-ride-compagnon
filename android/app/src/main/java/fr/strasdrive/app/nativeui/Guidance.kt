@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Key
@@ -708,31 +707,34 @@ fun GuidanceScreen(model: GuidanceModel) {
                 modifier = Modifier.size(48.dp).align(Alignment.TopCenter).offset { IntOffset(0, (engine.focusY - px / 2f).roundToInt()) },
             )
         }
+        // Étape suivante ou demande du client : le volet revient tout seul.
+        LaunchedEffect(model.status, model.ride.o("stopRequest").s("id")) { if (model.userMoved) engine.recenter() }
+        // Carte déplacée au doigt : tout s'écarte sauf la consigne, et « Recentrer » apparaît en bas.
+        val away by androidx.compose.animation.core.animateFloatAsState(if (model.userMoved) 1f else 0f, androidx.compose.animation.core.tween(280), label = "carte libre")
         Column(Modifier.fillMaxSize()) {
             GuidanceBanner(model, Modifier.onGloballyPositioned { engine.bannerBottom = it.positionInRoot().y + it.size.height }, onChat = { showChat = true }, onProfile = { profileOpen = true })
-            // Son et recentrer : en haut à droite, sous le bandeau. Ils ne bougent plus avec le volet.
-            Column(Modifier.align(Alignment.End).padding(end = 12.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Son : en haut à droite, sous le bandeau. Il ne bouge plus avec le volet.
+            Column(Modifier.align(Alignment.End).offset(x = 120.dp * away).padding(end = 12.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 RoundNavButton(if (model.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "Son du guidage") {
                     model.muted = !model.muted
                     Prefs.setBool("sd-native-guidance-muted", model.muted)
                 }
-                RoundNavButton(Icons.Filled.GpsFixed, "Recentrer la carte", highlight = model.userMoved) { engine.recenter() }
             }
             Spacer(Modifier.weight(1f))
             // Juste au-dessus du volet : la limitation à gauche, l'application GPS à droite.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            if (model.speedLimit > 0) SpeedLimitTab(model.speedLimit, model.tooFast)
+            if (model.speedLimit > 0) Box(Modifier.offset(x = (-140).dp * away)) { SpeedLimitTab(model.speedLimit, model.tooFast) }
             Spacer(Modifier.weight(1f))
             // L'application GPS choisie dans Préférences, de l'acceptation à la fin de la course.
             NavApp.chosen?.let { app ->
-                Box(Modifier.padding(end = 14.dp, bottom = 8.dp).clip(RoundedCornerShape(11.dp)).clickable {
+                Box(Modifier.offset(x = 120.dp * away).padding(end = 14.dp, bottom = 8.dp).clip(RoundedCornerShape(11.dp)).clickable {
                     if (!app.open(target())) missingApp = app.title
                 }) { NavAppIcon(app) }
             }
             }
             GuidanceSheet(
                 model, now, detailsOpen,
-                Modifier.onGloballyPositioned { engine.sheetTop = it.positionInRoot().y },
+                Modifier.offset(y = 800.dp * away).onGloballyPositioned { if (away == 0f) engine.sheetTop = it.positionInRoot().y },
                 toggleDetails = { detailsOpen = !detailsOpen },
                 onSafety = { safetyOpen = true },
                 onWaybill = { waybillOpen = true },
@@ -752,6 +754,14 @@ fun GuidanceScreen(model: GuidanceModel) {
                 onFinish = { confirmFinish = true },
                 onCancel = { confirmCancel = true },
             )
+        }
+        if (model.userMoved) Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp).height(54.dp).clip(CircleShape).background(Color.White)
+                .clickable { engine.recenter() }.padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Icon(Icons.Filled.Navigation, null, tint = Color.Black, modifier = Modifier.size(22.dp))
+            Text("Recentrer", style = txt(17f, FontWeight.Medium, Color.Black))
         }
     }
 

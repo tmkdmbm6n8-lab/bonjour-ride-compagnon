@@ -29,6 +29,7 @@ final class GuidanceModel: ObservableObject {
     @Published var distance = ""
     @Published var arrow: UIImage?
     @Published var userMoved = false
+    var onAttention: (() -> Void)?
     @Published var busy = false
     @Published var error = ""
     @Published var pin = ""
@@ -72,7 +73,7 @@ final class GuidanceModel: ObservableObject {
         let before = status, aim = rideTarget(ride), asked = ride.o("stopRequest").s("id")
         ride = next
         // Le client demande un arrêt : un son, la demande s'affiche dans le volet.
-        if !next.o("stopRequest").s("id").isEmpty, next.o("stopRequest").s("id") != asked { NativeSound.play("message") }
+        if !next.o("stopRequest").s("id").isEmpty, next.o("stopRequest").s("id") != asked { NativeSound.play("message"); onAttention?() }
         await MainActor.run { CallCenter.shared.inspect(next, me: "driver") }
         if next.s("status") != before {
             AppLog.log("guidage : statut \(before) → \(next.s("status"))")
@@ -342,10 +343,31 @@ struct GuidanceOverlayView: View {
     private var target: JSON { rideTarget(model.ride) }
     private var cash: Bool { model.ride.o("payment").s("method") == "cash" }
 
+    /// Carte déplacée au doigt : tout s'écarte sauf la consigne, et « Recentrer » apparaît en bas.
+    private var free: Bool { model.userMoved }
+    private let aside = Animation.easeInOut(duration: 0.28)
+
+    private var recenterPill: some View {
+        Button(action: { model.userMoved = false; recenter() }) {
+            HStack(spacing: 9) {
+                Image(systemName: "location.north.fill").font(.system(size: 20, weight: .semibold))
+                Text("Recentrer").font(.system(size: 17, weight: .medium))
+            }
+            .foregroundColor(.black)
+            .padding(.horizontal, 20).frame(height: 54)
+            .background(Color.white).clipShape(Capsule())
+            .shadow(color: Color.black.opacity(0.3), radius: 8, y: 3)
+        }
+        .accessibilityLabel("Recentrer la carte")
+        .reportsOverlayRect()
+        .padding(.bottom, 66)
+    }
+
     var body: some View {
+        ZStack(alignment: .bottom) {
         VStack(spacing: 0) {
             banner.reportsOverlayRect()
-            // Son et recentrer : en haut à droite, sous le bandeau. Ils ne bougent plus avec le volet
+            // Son : en haut à droite, sous le bandeau. Il ne bouge plus avec le volet
             // (le bouton du son du module de navigation est masqué et piloté par celui-ci).
             HStack {
                 Button(action: toggleSound) {
@@ -366,21 +388,11 @@ struct GuidanceOverlayView: View {
                 .reportsOverlayRect()
             }
             .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 12).padding(.top, 14)
-            HStack {
-                Button(action: { model.userMoved = false; recenter() }) {
-                    Image(systemName: "scope").font(.system(size: roundSize * 0.42, weight: .semibold)).foregroundColor(.white)
-                        .frame(width: roundSize, height: roundSize)
-                        .background(GuidanceOverlayView.rgb(0x000000)).clipShape(Circle())
-                        .overlay(Circle().stroke(GuidanceOverlayView.rgb(0x2F2F33), lineWidth: 1.5))
-                }
-                .accessibilityLabel("Recentrer la carte")
-                .reportsOverlayRect()
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 12).padding(.top, 10)
+            .offset(x: free ? 120 : 0).animation(aside, value: free)
             Spacer(minLength: 0)
             // Juste au-dessus du volet : la limitation à gauche, l'application GPS à droite.
             HStack(alignment: .bottom) {
-                if model.speedLimit > 0 { SpeedLimitTab(limit: model.speedLimit, tooFast: model.tooFast).allowsHitTesting(false) }
+                if model.speedLimit > 0 { SpeedLimitTab(limit: model.speedLimit, tooFast: model.tooFast).allowsHitTesting(false).offset(x: free ? -140 : 0).animation(aside, value: free) }
                 Spacer(minLength: 0)
                 // L'application GPS choisie dans Préférences, de l'acceptation à la fin de la course.
                 if let app = NavApp(rawValue: navApp) {
@@ -388,6 +400,7 @@ struct GuidanceOverlayView: View {
                         .accessibilityLabel("Ouvrir le trajet dans \(app.title)")
                         .reportsOverlayRect()
                         .padding(.trailing, 14)
+                        .offset(x: free ? 120 : 0).animation(aside, value: free)
                         .alert("\(missingApp ?? "") ne s’ouvre pas", isPresented: Binding(get: { missingApp != nil }, set: { if !$0 { missingApp = nil } })) {
                             Button("Compris", role: .cancel) {}
                         } message: { Text("Vérifiez que l’application est installée sur ce téléphone, ou choisissez-en une autre dans Préférences de course.") }
@@ -398,7 +411,13 @@ struct GuidanceOverlayView: View {
                 .background(GeometryReader { g in
                     Color.clear.preference(key: SheetTopKey.self, value: g.frame(in: .global).minY)
                 })
+                .offset(y: free ? UIScreen.main.bounds.height * 0.9 : 0).animation(aside, value: free)
         }
+        if free { recenterPill.transition(.opacity) }
+        }
+        .animation(aside, value: free)
+        // Volet écarté : la carte se déplace aussi au doigt là où il était.
+        .onChange(of: free) { on in if on { NavPassThrough.rect.size.height = UIScreen.main.bounds.height } }
         .buttonStyle(StillButtonStyle())
         .ignoresSafeArea()
         .onPreferenceChange(OverlayRectsKey.self) { rects in NativeGuidance.setOverlayHoles(rects) }
@@ -1091,7 +1110,13 @@ final class NativeGuidance {
         StrasDriveNavigationPlugin.nativeControlled = false
         let model = GuidanceModel(ride: ride)
         self.model = model
-        model.onStatusChange = { [weak self] _ in self?.restartForStatus() }
+        // Étape suivante ou demande du client : le volet revient tout seul.
+        model.onAttention = { [weak self, weak model] in
+            guard let model = model, model.userMoved else { return }
+            model.userMoved = false
+            self?.plugin?.performRecenter {}
+        }
+        model.onStatusChange = { [weak self, weak model] _ in model?.onAttention?(); self?.restartForStatus() }
         model.onEnd = { [weak self] in
             // Course terminée ou annulée : on ne la rouvre plus automatiquement (évite le clignotement de fin de course).
             if let id = self?.model?.id { self?.closedRides.insert(id) }
@@ -1207,6 +1232,8 @@ final class NativeGuidance {
     private var sheetTask: Task<Void, Never>?
 
     func sheetMoved(top: CGFloat) {
+        // Volet écarté (carte déplacée au doigt) : la caméra garde son cadrage pour le retour.
+        if top >= UIScreen.main.bounds.height { return }
         // On attend que le volet ait fini de bouger, puis on replace le bouton du son en une seule fois.
         pendingSheetTop = top
         sheetTask?.cancel()
