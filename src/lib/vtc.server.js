@@ -31,7 +31,7 @@ import { goldDispatchPool, loadDriverGold } from "./driver-gold.server";
 import { restoreGoldCommission } from "./driver-gold-fare";
 import { fareForDriver } from "./driver-ride-fare.server";
 import { accountRating } from "./account-ratings.server";
-import { keepSearching, noShowTooEarly } from "./scheduled-rides";
+import { RECURRING_NUMBER, heldForFavorite, keepSearching, noShowTooEarly } from "./scheduled-rides";
 import { RATE_GRACE_MS, RATE_IDLE_MS, riderTip, tipOf } from "./ride-tips";
 import { recordOnlineTime } from "./driver-online-time.server";
 import { advanceOnlineTime } from "./driver-online-time";
@@ -525,7 +525,7 @@ function traceSummary(trace, started) {
   return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), avg: Math.round(dbLoad.avg), busy: serverBusy(), top: sorted.slice(0, 6) };
 }
 /** Même repère que l’API native : les deux doivent toujours être identiques en ligne. */
-export const CORE_VERSION = "2026-12-28.1";
+export const CORE_VERSION = "2026-12-29.1";
 
 export async function handleVtc(input, context) {
   const path = String(input.path || '').split('?')[0];
@@ -1221,7 +1221,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         .maybeSingle(),
     );
     if (!released) throw new Error("Cette réservation n’est plus annulable");
-    return { ok: true };
+    return (await import("./scheduled-rides.server")).openToOthers(admin, uid, id);
   }
   if (p === "/api/drivers/me/accepted-reservations/confirm-change" && method === "POST") {
     if (!canDrive) throw new Error("Accès chauffeur requis");
@@ -1241,10 +1241,15 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     if (!row) throw new Error("Cette modification n’est plus disponible");
     return { ok: true };
   }
+  if (p === "/api/drivers/me/advance-reservations/decline" && method === "POST") {
+    if (!canDrive) throw new Error("Accès chauffeur requis");
+    return (await import("./scheduled-rides.server")).openToOthers(admin, uid, body.id);
+  }
   if (p === "/api/drivers/me/advance-reservations/accept" && method === "POST") {
     if (!canDrive) throw new Error("Accès chauffeur requis");
     const id = String(body.id || "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Réservation invalide");
+    if (heldForFavorite((await (await import("./scheduled-rides.server")).readPlans(admin, [id])).get(id), uid)) throw new Error("Cette réservation n’est plus disponible");
     const driver = required(
       await admin.from("drivers").select("user_id,is_online,is_approved").eq("user_id", uid).single(),
     );
@@ -1279,9 +1284,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         .is("favorite_driver_id", null)
         .gte("scheduled_at", new Date().toISOString())
         .order("scheduled_at", { ascending: true })
-        .limit(15),
+        .limit(80),
     );
-    return { reservations: rows };
+    // Course réservée au chauffeur favori du client : les autres ne la voient qu'après son refus ou son délai.
+    const repeated = rows.filter((row) => row.transport_number === RECURRING_NUMBER).map((row) => row.id);
+    const plans = repeated.length ? await (await import("./scheduled-rides.server")).readPlans(admin, repeated) : new Map();
+    return { reservations: rows.filter((row) => !heldForFavorite(plans.get(row.id), uid)).slice(0, 15) };
   }
   if (p === "/api/riders/me/transport-board" && method === "GET") {
     return discoverBoard(q.get("day") || parisDay());
@@ -4047,7 +4055,7 @@ export async function advanceIndividualDispatch(db, rideId, expectedAt) {
 }
 
 /** Crée la vraie course d'une réservation, 10 minutes avant l'heure prévue. Son identifiant fixe empêche tout doublon. */
-export async function launchScheduledRide(db, { rideId, request, pickup, dropoff, vehicleType, startedBy = null }) {
+export async function launchScheduledRide(db, { rideId, request, pickup, dropoff, vehicleType, startedBy = null, favoriteDriverId = null }) {
   const uid = request.rider_id;
   const profile = required(await db.from("profiles").select("id,balance").eq("id", uid).maybeSingle());
   if (!profile) return null;
@@ -4083,7 +4091,7 @@ export async function launchScheduledRide(db, { rideId, request, pickup, dropoff
     route: { ...quote.route, scheduledFor: request.scheduled_at, reservedDriverId: reserved, ...(startedBy ? { startedBy } : {}) },
     pin: String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0"),
     payment, rider_rating: (await accountRating(db, uid, "rider")).average,
-    favorite_driver_id: reserved, dispatch_windows: { version: 2, offers: {} },
+    favorite_driver_id: reserved || favoriteDriverId, dispatch_windows: { version: 2, offers: {} },
     // « Démarrer » : proposée à lui seul, le temps de la lui attribuer.
     ...(startedBy ? { dispatch_phase: "private", offer_driver_id: startedBy, offer_expires_at: new Date(Date.now() + 60000).toISOString() } : {}),
   }).select("*").single();

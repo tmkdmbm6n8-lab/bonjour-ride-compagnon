@@ -2550,11 +2550,16 @@ struct WebRecurringView: View {
     struct OpenTrip: Identifiable { let id: String }
 
     var body: some View {
-        WebScreen(rider: true) {
-            if let list = trips {
-                if list.isEmpty && error.isEmpty { WebTitle(text: "Trajets récurrents", rider: true); NewTripForm { Task { await load() } } }
-                else { cards(list) }
-            } else { WebTitle(text: "Trajets récurrents", rider: true); ProgressView().frame(maxWidth: .infinity) }
+        Group {
+            if let list = trips, list.isEmpty, error.isEmpty {
+                // Aucun trajet : les trois questions occupent tout l'onglet.
+                ZStack { WebTheme.riderPage.ignoresSafeArea(); NewTripForm { Task { await load() } } }.navigationBarHidden(true)
+            } else {
+                WebScreen(rider: true) {
+                    if let list = trips { cards(list) }
+                    else { WebTitle(text: "Trajets récurrents", rider: true); ProgressView().frame(maxWidth: .infinity) }
+                }
+            }
         }
         .task { await load() }
         .onSaved("/riders/me/scheduled-requests") { _ in Task { await load() } }
@@ -2563,7 +2568,7 @@ struct WebRecurringView: View {
             NavigationView {
                 ZStack {
                     Theme.bg.ignoresSafeArea()
-                    ScrollView { VStack(alignment: .leading, spacing: 14) { NewTripForm { adding = false; Task { await load() } } }.padding(16) }
+                    NewTripForm { adding = false; Task { await load() } }
                 }.sheetBar("Nouveau trajet") { adding = false }
             }.preferredColorScheme(.dark)
         }
@@ -2706,85 +2711,287 @@ private struct TripSheet: View {
     }
 }
 
-/// Nouveau trajet récurrent : trajet, jours, heure et retour.
+/// Nouveau trajet récurrent : une question par écran (quel trajet, quels jours, à quelle heure).
 struct NewTripForm: View {
     let onSaved: () -> Void
-    @State private var label = "Travail"
+    @State private var step = 0
     @State private var pickup: Place?
     @State private var dropoff: Place?
-    @State private var days: Set<Int> = [1, 2, 4, 5]
+    /// Gamme choisie, ou « favorite » pour le chauffeur favori.
+    @State private var choice = "economy"
+    @State private var estimate: JSON?
+    @State private var estimating = false
+    @State private var days: Set<Int> = []
     @State private var time = NewTripForm.at(7, 30)
     @State private var back = false
-    @State private var backTime = NewTripForm.at(18, 0)
-    /// Trajet dont le prix est affiché. La fenêtre reçoit les adresses elles-mêmes : sinon elle s'ouvrait vide.
-    @State private var quote: Quote?
+    @State private var backTime = NewTripForm.at(16, 30)
+    /// Roulette ouverte : « out », « back » ou aucune.
+    @State private var wheel = "out"
+    @State private var paying = false
     @State private var error = ""
+    private let classes = [("economy", "Go", "car"), ("comfort", "Comfort", "star"), ("pet", "Pet", "pawprint"), ("xl", "XL", "person.2")]
 
     private static func at(_ hour: Int, _ minute: Int) -> Date {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Paris") ?? .current
         return c.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
     }
-    private var rides: Int { days.count * (back ? 2 : 1) }
+    private var favorite: JSON { estimate?.o("favorite") ?? [:] }
+    private var hasFavorite: Bool { !favorite.s("id").isEmpty && favorite.has("fare") }
+    private var favoriteName: String { favorite.s("name", "Favori").components(separatedBy: " ").first ?? "Favori" }
+    private var routeKey: String { [pickup, dropoff].map { $0.map { "\($0.lat),\($0.lng)" } ?? "" }.joined(separator: ";") }
+    private var chosenName: String { choice == "favorite" ? favoriteName : classes.first { $0.0 == choice }?.1 ?? "Go" }
+    private var price: Double? {
+        guard let found = estimate else { return nil }
+        let fare = choice == "favorite" ? favorite.o("fare") : found.o("estimates").o(choice)
+        return fare.has("total") ? fare.d("total") : nil
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            RPSegment(options: [("Travail", "Travail", ""), ("École", "École", ""), ("Loisirs", "Loisirs", ""), ("Autre", "Autre", "")], value: $label)
-            RPRoute(pickup: $pickup, dropoff: $dropoff, onError: { error = $0 })
-            RPLabel(text: "Jours")
-            HStack(spacing: 7) { ForEach(weekDays, id: \.0) { day in dayButton(day) } }.padding(.top, -6)
-            RPLabel(text: back ? "Heure de l’aller" : "Heure")
-            RPHour(date: $time).padding(.top, -10)
-            Group {
-                RPBox {
-                    HStack(spacing: 12) {
-                        Image(systemName: "arrow.left.arrow.right").font(.system(size: 17)).foregroundColor(.white)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Ajouter le retour").font(.system(size: 15.5, weight: .bold)).foregroundColor(.white)
-                            Text("Même trajet dans l’autre sens").font(.system(size: 13)).foregroundColor(Theme.muted)
-                        }
-                        Spacer(minLength: 4)
-                        RPSwitch(on: back, label: "Ajouter le retour") { withAnimation(.easeOut(duration: 0.2)) { back.toggle() } }
-                    }.padding(.vertical, 12)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { i in
+                    // Barre déjà passée : on y revient d'un appui.
+                    Button { if i < step { go(i) } } label: {
+                        Capsule().fill(i <= step ? Color.white : Color(sd: 0x2F2F33)).frame(height: 4).padding(.vertical, 10).contentShape(Rectangle())
+                    }.buttonStyle(TapStyle()).disabled(i >= step).accessibilityLabel("Étape \(i + 1) sur 3")
                 }
-                if back {
-                    RPLabel(text: "Heure du retour")
-                    RPHour(date: $backTime).padding(.top, -10)
-                }
+            }
+            Text(["Quel trajet ?", "Quels jours ?", "À quelle heure ?"][step]).font(.system(size: 26, weight: .semibold)).foregroundColor(.white)
+                .padding(.top, 14).padding(.bottom, 18)
+            ScrollView(showsIndicators: false) {
+                Group { if step == 0 { trip } else if step == 1 { week } else { hours } }.padding(.bottom, 12)
             }
             ErrorText(message: error)
-            RPButton(title: "Voir le prix") { check() }
+            RPButton(title: step == 2 ? "Confirmer" : "Continuer") { next() }.padding(.top, 8)
         }
-        .sheet(item: $quote) { trip in
-            PriceSheet(pickup: trip.pickup, dropoff: trip.dropoff, summary: "Prix d’une course. \(rides) course\(rides > 1 ? "s" : "") par semaine, vous pouvez arrêter quand vous voulez.", confirm: "Enregistrer ce trajet") { vehicle, payment, total in
-                try await save(trip.pickup, trip.dropoff, vehicle, payment, total)
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
+        .task(id: routeKey) { await load() }
+        .sheet(isPresented: $paying) {
+            if let total = price {
+                RecurringPaySheet(total: total, rides: days.count * (back ? 2 : 1)) { payment in try await save(payment, total) }
             }
         }
     }
 
-    private func dayButton(_ day: (Int, String, String)) -> some View {
-        let on = days.contains(day.0)
-        return Button { if on { days.remove(day.0) } else { days.insert(day.0) } } label: {
-            Text(day.1).font(.system(size: 16, weight: .bold)).foregroundColor(on ? .black : Theme.muted).frame(maxWidth: .infinity, minHeight: 62)
-                .background(RoundedRectangle(cornerRadius: 15).fill(on ? Color.white : Theme.card)).overlay(RoundedRectangle(cornerRadius: 15).stroke(on ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
-        }.buttonStyle(TapStyle()).accessibilityLabel(day.2)
+    // MARK: 1. Quel trajet ?
+
+    private var trip: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            RPRoute(pickup: $pickup, dropoff: $dropoff, onError: { error = $0 })
+            HStack(alignment: .top, spacing: 0) {
+                if hasFavorite {
+                    circle("favorite", favoriteName) {
+                        WebAvatar(name: favorite.s("name"), url: favorite.s("avatar"))
+                            .overlay(Circle().stroke(choice == "favorite" ? Color.white : Color.clear, lineWidth: 3))
+                            .overlay(Image(systemName: "heart.fill").font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+                                .frame(width: 22, height: 22).background(Circle().fill(Color.black)).offset(x: 3, y: 3), alignment: .bottomTrailing)
+                    }
+                }
+                ForEach(classes, id: \.0) { item in
+                    circle(item.0, item.1) {
+                        Image(systemName: item.2).font(.system(size: 20)).foregroundColor(choice == item.0 ? .black : .white).frame(width: 56, height: 56)
+                            .background(Circle().fill(choice == item.0 ? Color.white : Theme.card))
+                            .overlay(Circle().stroke(choice == item.0 ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
+                    }
+                }
+            }
+            if let total = price {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("\(chosenName) · par course").font(.system(size: 15)).foregroundColor(Theme.muted)
+                    Spacer()
+                    Text(euro(total)).font(.system(size: 21, weight: .bold)).foregroundColor(.white).monospacedDigit()
+                }.padding(.horizontal, 4)
+            } else if estimating { ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 8) }
+            if let route = estimate?.o("route"), let p = pickup, let d = dropoff {
+                OfferMiniMap(offer: ["rideId": routeKey, "pickup": ["lat": p.lat, "lng": p.lng], "dropoff": ["lat": d.lat, "lng": d.lng], "routeGeometry": route["geometry"] ?? [Any]()], still: true)
+                    .frame(height: 210).frame(maxWidth: .infinity)
+                    .overlay(Text("\(minutesLabel(route.d("durationSeconds"))) · \(kmLabel(route.d("distanceMeters")).replacingOccurrences(of: ".", with: ","))")
+                        .font(.system(size: 14, weight: .bold)).foregroundColor(.white).padding(.horizontal, 13).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black)).padding(12), alignment: .bottomLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                    .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(sd: 0x2F2F33), lineWidth: 1))
+            }
+        }
     }
 
-    private func check() {
-        if pickup == nil { error = "Il manque le départ. Dites-nous d’où vous partez." }
-        else if dropoff == nil { error = "Il manque l’arrivée. Dites-nous où vous allez." }
-        else if days.isEmpty { error = "Il manque les jours. Choisissez au moins un jour." }
-        else if back && webFormat(backTime, "HH:mm") <= webFormat(time, "HH:mm") { error = "Le retour est trop tôt. Choisissez une heure après l’aller." }
-        else if let p = pickup, let d = dropoff { error = ""; quote = Quote(pickup: p, dropoff: d, date: time) }
+    private func circle<Mark: View>(_ id: String, _ name: String, @ViewBuilder _ mark: () -> Mark) -> some View {
+        let icon = mark()
+        return Button { choice = id } label: {
+            VStack(spacing: 7) {
+                icon
+                Text(name).font(.system(size: 13, weight: .medium)).foregroundColor(choice == id ? .white : Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            }.frame(maxWidth: .infinity).contentShape(Rectangle())
+        }.buttonStyle(TapStyle()).accessibilityLabel(id == "favorite" ? "\(name), votre chauffeur favori" : name)
     }
 
-    private func save(_ p: Place, _ d: Place, _ vehicle: String, _ payment: String, _ total: Double) async throws {
+    // MARK: 2. Quels jours ?
+
+    private var week: some View {
+        VStack(spacing: 10) {
+            ForEach(weekDays, id: \.0) { day in
+                let on = days.contains(day.0)
+                Button { if on { days.remove(day.0) } else { days.insert(day.0); error = "" } } label: {
+                    HStack {
+                        Text(upperFirst(day.2)).font(.system(size: 17, weight: on ? .semibold : .regular))
+                        Spacer()
+                        if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)) }
+                    }
+                    .foregroundColor(on ? .black : Theme.muted).padding(.horizontal, 20).frame(height: 56)
+                    .background(RoundedRectangle(cornerRadius: 17).fill(on ? Color.white : Theme.card))
+                    .overlay(RoundedRectangle(cornerRadius: 17).stroke(on ? Color.clear : Color(sd: 0x2F2F33), lineWidth: 1))
+                    .contentShape(Rectangle())
+                }.buttonStyle(TapStyle())
+            }
+        }
+    }
+
+    // MARK: 3. À quelle heure ?
+
+    private var hours: some View {
+        VStack(spacing: 0) {
+            RPLine()
+            hourRow("Départ", $time, "out")
+            RPLine()
+            HStack {
+                Text("Retour").font(.system(size: 17)).foregroundColor(.white)
+                Spacer()
+                RPSwitch(on: back, label: "Ajouter le retour") {
+                    withAnimation(.easeOut(duration: 0.2)) { back.toggle(); wheel = back ? "back" : "out" }
+                    error = ""
+                }
+            }.frame(height: 62)
+            RPLine()
+            if back { hourRow("Départ du retour", $backTime, "back"); RPLine() }
+        }
+    }
+
+    @ViewBuilder private func hourRow(_ name: String, _ date: Binding<Date>, _ id: String) -> some View {
+        let open = wheel == id
+        Button { withAnimation(.easeOut(duration: 0.2)) { wheel = open ? "" : id } } label: {
+            HStack {
+                Text(name).font(.system(size: 17)).foregroundColor(.white)
+                Spacer()
+                Text(webFormat(date.wrappedValue, "HH:mm")).font(.system(size: 19)).foregroundColor(open ? .white : Theme.muted).monospacedDigit()
+            }.frame(height: 62).contentShape(Rectangle())
+        }.buttonStyle(TapStyle())
+        if open { ThinHour(date: date).frame(height: 180).frame(maxWidth: .infinity).clipped().padding(.bottom, 12) }
+    }
+
+    // MARK: Suite
+
+    private func go(_ to: Int) { error = ""; withAnimation(.easeOut(duration: 0.2)) { step = to } }
+
+    private func next() {
+        if step == 0 {
+            if pickup == nil { error = "Il manque le départ. Dites-nous d’où vous partez." }
+            else if dropoff == nil { error = "Il manque l’arrivée. Dites-nous où vous allez." }
+            else if price == nil { if !estimating { Task { await load() } } }
+            else { go(1) }
+        } else if step == 1 {
+            if days.isEmpty { error = "Il manque les jours. Choisissez au moins un jour." } else { go(2) }
+        } else if back && webFormat(backTime, "HH:mm") <= webFormat(time, "HH:mm") { error = "Le retour est trop tôt. Choisissez une heure après l’aller." }
+        else { error = ""; paying = true }
+    }
+
+    private func load() async {
+        estimate = nil
+        guard let p = pickup, let d = dropoff else { estimating = false; return }
+        let key = routeKey
+        estimating = true; error = ""
+        do {
+            let res = try await NativeAPI.shared.call("POST", "/rides/estimate", body: ["pickup": ["lat": p.lat, "lng": p.lng], "dropoff": ["lat": d.lat, "lng": d.lng]])
+            guard key == routeKey, !Task.isCancelled else { return }
+            guard res.has("estimates") else { throw NativeError(message: res.s("error", "Prix indisponible. Réessayez.")) }
+            estimate = res
+            if choice == "favorite" && !hasFavorite { choice = "economy" }
+        } catch {
+            guard key == routeKey, !Task.isCancelled else { return }
+            self.error = error.localizedDescription
+        }
+        estimating = false
+    }
+
+    private func save(_ payment: String, _ total: Double) async throws {
+        guard let p = pickup, let d = dropoff else { return }
         var body: JSON = [
-            "kind": "recurring", "label": label, "weekdays": Array(days), "localTime": webFormat(time, "HH:mm"), "pickupAddress": p.address, "dropoffAddress": d.address,
-            "pickup": ["lat": p.lat, "lng": p.lng], "dropoff": ["lat": d.lat, "lng": d.lng], "vehicleType": vehicle, "paymentMethod": payment, "estimatedPrice": total,
+            "kind": "recurring", "label": String(shortAddress(d.address).prefix(30)), "weekdays": Array(days), "localTime": webFormat(time, "HH:mm"),
+            "pickupAddress": p.address, "dropoffAddress": d.address, "pickup": ["lat": p.lat, "lng": p.lng], "dropoff": ["lat": d.lat, "lng": d.lng],
+            "vehicleType": choice == "favorite" ? favorite.s("vehicleType", "economy") : choice, "favorite": choice == "favorite",
+            "paymentMethod": payment, "estimatedPrice": total,
         ]
         if back { body["returnTime"] = webFormat(backTime, "HH:mm") }
         _ = try await NativeAPI.shared.call("POST", "/riders/me/scheduled-requests", body: body)
+        paying = false
         onSaved()
+    }
+}
+
+/// Dernier geste du trajet récurrent : espèces ou carte.
+private struct RecurringPaySheet: View {
+    let total: Double
+    let rides: Int
+    let onConfirm: (String) async throws -> Void
+    @Environment(\.presentationMode) private var presentation
+    @State private var payment = "cash"
+    @State private var busy = false
+    @State private var error = ""
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("\(rides) course\(rides > 1 ? "s" : "") par semaine").font(.system(size: 15)).foregroundColor(Theme.muted)
+                        Spacer()
+                        Text("\(euro(total)) la course").font(.system(size: 19, weight: .bold)).foregroundColor(.white)
+                    }
+                    RPSegment(options: [("cash", "Espèces", "banknote"), ("card", "Carte", "creditcard")], value: $payment)
+                    Text(payment == "card" ? "Prix estimé aujourd’hui. Votre carte est vérifiée 10 minutes avant le départ." : "Prix estimé aujourd’hui. Vous payez le chauffeur à la fin de la course.")
+                        .font(.system(size: 13)).foregroundColor(Theme.muted)
+                    ErrorText(message: error)
+                    Spacer()
+                    RPButton(title: "Enregistrer ce trajet", busy: busy) { save() }
+                }.padding(16)
+            }.sheetBar("Paiement") { presentation.wrappedValue.dismiss() }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func save() {
+        guard !busy else { return }
+        busy = true; error = ""
+        Task {
+            do { try await onConfirm(payment) } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+/// Roulette fine de l'iPhone, en heures de Paris, de 5 en 5 minutes.
+private struct ThinHour: UIViewRepresentable {
+    @Binding var date: Date
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> UIDatePicker {
+        let picker = UIDatePicker()
+        picker.datePickerMode = .time
+        picker.preferredDatePickerStyle = .wheels
+        picker.locale = Locale(identifier: "fr_FR")
+        picker.timeZone = TimeZone(identifier: "Europe/Paris")
+        picker.minuteInterval = 5
+        picker.overrideUserInterfaceStyle = .dark
+        picker.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        picker.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        return picker
+    }
+    func updateUIView(_ picker: UIDatePicker, context: Context) {
+        context.coordinator.onChange = { date = $0 }
+        if picker.date != date { picker.setDate(date, animated: false) }
+    }
+    final class Coordinator: NSObject {
+        var onChange: (Date) -> Void = { _ in }
+        @objc func changed(_ picker: UIDatePicker) { onChange(picker.date) }
     }
 }
 

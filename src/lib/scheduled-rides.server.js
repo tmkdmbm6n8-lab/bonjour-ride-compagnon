@@ -3,7 +3,7 @@ import { geoSearch } from "./vtc-geocoding.server";
 import { pushUsers } from "./vtc-push.server";
 import {
   DAY_NAMES, LAUNCH_BEFORE_MS, RECURRING_NUMBER, REMIND_BEFORE_MS, SEARCH_AFTER_MS, START_BEFORE_MS,
-  canStart, groupTrips, reservationStep, validTime, weekOccurrences,
+  canStart, favoriteUntil, groupTrips, reservationStep, validTime, weekOccurrences,
 } from "./scheduled-rides";
 
 const required = (result) => { if (result.error) throw new Error(result.error.message); return result.data; };
@@ -65,6 +65,23 @@ export function planFrom(body, uid) {
 
 export const savePlan = (admin, id, plan) => writePlans(admin, [[id, plan]]);
 
+/** Favori actuel des clients dont le trajet récurrent est « avec mon chauffeur favori ». */
+async function currentFavorites(admin, items) {
+  const riders = [...new Set(items.filter(({ plan }) => plan.favoriteDriverId).map(({ row }) => row.rider_id))];
+  const found = new Map();
+  for (let i = 0; i < riders.length; i += 80)
+    for (const link of required(await admin.from("rider_favorite_drivers").select("rider_id,driver_id").in("rider_id", riders.slice(i, i + 80)))) found.set(link.rider_id, link.driver_id);
+  return found;
+}
+
+/** Le favori a refusé ou s'est retiré : la course s'ouvre tout de suite aux autres chauffeurs. */
+export async function openToOthers(admin, uid, id) {
+  if (!UUID.test(String(id || ""))) throw new Error("Réservation invalide");
+  const plan = (await readPlans(admin, [id])).get(id);
+  if (plan?.favoriteDriverId === uid && !plan.favoriteOpen) await writePlans(admin, [[id, { ...plan, favoriteOpen: true }]]);
+  return { ok: true };
+}
+
 /** The week's rides of a recurring trip, offered in advance to drivers like any reservation. Never recreated once skipped. */
 async function fillWeek(admin, rows, plans, now = Date.now()) {
   const wanted = [];
@@ -79,8 +96,10 @@ async function fillWeek(admin, rows, plans, now = Date.now()) {
     for (const found of required(await admin.from(TABLE).select("id").in("id", wanted.slice(i, i + 80).map((w) => w.id)))) known.add(found.id);
   const missing = wanted.filter((w) => !known.has(w.id));
   if (!missing.length) return 0;
-  await writePlans(admin, missing.map(({ id, row, plan }) => [id, {
+  const favorites = await currentFavorites(admin, missing);
+  await writePlans(admin, missing.map(({ id, row, plan, at }) => [id, {
     userId: row.rider_id, vehicleType: plan.vehicleType, pickup: plan.pickup, dropoff: plan.dropoff, recurringId: row.id, label: plan.label,
+    ...(plan.favoriteDriverId && favorites.get(row.rider_id) === plan.favoriteDriverId ? { favoriteDriverId: plan.favoriteDriverId, favoriteUntil: favoriteUntil(at, now) } : {}),
   }]));
   required(await admin.from(TABLE).upsert(missing.map(({ id, row, at }) => ({
     id, rider_id: row.rider_id, kind: "transport", transport_type: "flight", transport_number: RECURRING_NUMBER,
@@ -127,7 +146,8 @@ export async function createRecurring(admin, uid, body, { pickup, dropoff }) {
   const count = required(await admin.from(TABLE).select("id").eq("rider_id", uid).eq("kind", "recurring").neq("status", "canceled").limit(60)).length;
   if (count >= 42) throw new Error("Vous avez déjà beaucoup de trajets récurrents. Supprimez-en un d’abord.");
   const groupId = crypto.randomUUID();
-  const base = { ...planFrom(body, uid), groupId, label: String(body.label || "Trajet").trim().slice(0, 30) || "Trajet", paused: false };
+  const favorite = body.favorite === true ? await (await import("./private-clients.server")).recurringFavorite(admin, uid) : null;
+  const base = { ...planFrom(body, uid), ...(favorite ? { vehicleType: favorite.vehicleType, favoriteDriverId: favorite.driverId } : {}), groupId, label: String(body.label || "Trajet").trim().slice(0, 30) || "Trajet", paused: false };
   const price = body.estimatedPrice == null || body.estimatedPrice === "" ? NaN : Number(body.estimatedPrice);
   const entries = [];
   for (const day of days) for (const leg of back ? ["out", "return"] : ["out"]) {
@@ -362,7 +382,8 @@ export async function runScheduledRides(admin, launch, now = Date.now()) {
       if (required(await admin.from("rides").select("id").eq("id", rideId).limit(1)).length) continue;
       const plan = plans.get(row.id) || {};
       const [pickup, dropoff] = await Promise.all([located(row.pickup_address, plan.pickup), located(row.dropoff_address, plan.dropoff)]);
-      const ride = await launch(admin, { rideId, request: row, pickup, dropoff, vehicleType: plan.vehicleType || "economy" });
+      const ride = await launch(admin, { rideId, request: row, pickup, dropoff, vehicleType: plan.vehicleType || "economy",
+        favoriteDriverId: plan.favoriteOpen ? null : (await currentFavorites(admin, [{ row, plan }])).get(row.rider_id) === plan.favoriteDriverId ? plan.favoriteDriverId || null : null });
       if (!ride) continue;
       launched++;
       await notify(admin, row.rider_id, `Votre course de ${hour(row.scheduled_at)}`, "Nous cherchons votre chauffeur. Vous serez prévenu dès qu’il accepte.", "reservation_started", "/dashboard");

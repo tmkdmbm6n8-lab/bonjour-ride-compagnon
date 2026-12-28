@@ -184,6 +184,15 @@ export async function favoriteBooking(admin, riderId, pool) {
   return { driverId: id, vehicleType: driverClass(fav) };
 }
 
+/** Trajet récurrent « avec mon chauffeur favori » : il n'a pas besoin d'être en ligne au moment du choix. */
+export async function recurringFavorite(admin, riderId) {
+  const id = await favoriteDriverId(admin, riderId);
+  if (!id) throw new Error("Vous n’avez pas de chauffeur favori");
+  const who = await driverIdentity(admin, id);
+  if (!who || !(await driverGold(admin, who.row)).active) throw new Error("L’option chauffeur favori n’est plus disponible — choisissez une autre gamme");
+  return { driverId: id, vehicleType: driverClass(who.row) };
+}
+
 /** Stable, unguessable per-driver QR token; only its fingerprint is stored. */
 async function permanentDriverToken(driverId) {
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;

@@ -389,7 +389,11 @@ class DriverModel {
         val r = reservation ?: return
         rememberReservation(r.s("id"))
         clearReservation()
-        if (!expired) NativeSound.play("offer-dismissed")
+        if (!expired) {
+            NativeSound.play("offer-dismissed")
+            // Client dont il est le favori : la course s'ouvre aussitôt aux autres chauffeurs.
+            AppScope.launch { try { NativeAPI.call("POST", "/drivers/me/advance-reservations/decline", json("id" to r.s("id"))) } catch (_: Exception) { } }
+        }
     }
 
     suspend fun acceptReservation() {

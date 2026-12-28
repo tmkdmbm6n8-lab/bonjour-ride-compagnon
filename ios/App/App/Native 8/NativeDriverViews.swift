@@ -327,7 +327,12 @@ final class DriverModel: ObservableObject {
         guard let r = reservation else { return }
         rememberReservation(r.s("id"))
         clearReservation()
-        if !expired { NativeSound.play("offer-dismissed") }
+        if !expired {
+            NativeSound.play("offer-dismissed")
+            // Client dont il est le favori : la course s'ouvre aussitôt aux autres chauffeurs.
+            let id = r.s("id")
+            Task { _ = try? await NativeAPI.shared.call("POST", "/drivers/me/advance-reservations/decline", body: ["id": id]) }
+        }
     }
 
     func acceptReservation() async {

@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -388,8 +391,13 @@ fun RecurringView() {
         }
     }
     val list = trips
+    // Aucun trajet : les trois questions occupent tout l'onglet.
+    if (list != null && list.isEmpty() && error.isEmpty()) {
+        NewTripForm(Modifier.fillMaxSize().background(Theme.bg).windowInsetsPadding(WindowInsets.statusBars)) { scope.launch { load() } }
+        return
+    }
     Screen("Trajets récurrents", showBack = false, action = if (list.isNullOrEmpty()) null else { { RpRound(Lucide.Plus, "Ajouter un trajet", white = true) { adding = true } } }) {
-        if (list == null) LoadingBox() else if (list.isEmpty() && error.isEmpty()) NewTripForm { scope.launch { load() } } else {
+        if (list == null) LoadingBox() else {
             for (trip in list) {
                 val paused = trip.b("paused"); val days = trip.optJSONArray("days"); val on = (0 until (days?.length() ?: 0)).map { days!!.optInt(it) }
                 RpPanel {
@@ -413,7 +421,7 @@ fun RecurringView() {
             RpButton("Ajouter un trajet", icon = Lucide.Plus, white = false) { adding = true }
         }
     }
-    if (adding) RpSheet("Nouveau trajet", { adding = false }) { NewTripForm { adding = false; scope.launch { load() } } }
+    if (adding) FullSheet({ adding = false }, "Nouveau trajet") { NewTripForm(Modifier.fillMaxSize()) { adding = false; scope.launch { load() } } }
     val open = list?.firstOrNull { it.s("id") == openId }
     if (open != null) TripSheet(open, busy, error, ::act) { openId = null }
 }
@@ -451,57 +459,168 @@ private fun TripSheet(trip: Json, busy: Boolean, error: String, act: (String, St
     if (asking) ConfirmDialog("Supprimer ce trajet ?", "Ses prochaines courses seront annulées.", "Supprimer", cancel = "Garder", onConfirm = { act(id, "delete", null) }, onDismiss = { asking = false })
 }
 
-/** Nouveau trajet récurrent : trajet, jours, heure et retour. */
+private val RECURRING_CLASSES = listOf(Triple("economy", "Go", Lucide.Car), Triple("comfort", "Comfort", Lucide.Star), Triple("pet", "Pet", Lucide.PawPrint), Triple("xl", "XL", Lucide.Users))
+
+/** Nouveau trajet récurrent : une question par écran (quel trajet, quels jours, à quelle heure). */
 @Composable
-private fun NewTripForm(onSaved: () -> Unit) {
-    var label by remember { mutableStateOf("Travail") }
+private fun NewTripForm(modifier: Modifier = Modifier, onSaved: () -> Unit) {
+    var step by remember { mutableStateOf(0) }
     var pickup by remember { mutableStateOf<Place?>(null) }
     var dropoff by remember { mutableStateOf<Place?>(null) }
-    var days by remember { mutableStateOf(setOf(1, 2, 4, 5)) }
+    // Gamme choisie, ou « favorite » pour le chauffeur favori.
+    var choice by remember { mutableStateOf("economy") }
+    var estimate by remember { mutableStateOf<Json?>(null) }
+    var estimating by remember { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(0) }
+    var days by remember { mutableStateOf(setOf<Int>()) }
     var time by remember { mutableStateOf(LocalTime.of(7, 30)) }
     var back by remember { mutableStateOf(false) }
-    var backTime by remember { mutableStateOf(LocalTime.of(18, 0)) }
-    var price by remember { mutableStateOf(false) }
+    var backTime by remember { mutableStateOf(LocalTime.of(16, 30)) }
+    // Roulette ouverte : « out », « back » ou aucune.
+    var wheel by remember { mutableStateOf("out") }
+    var paying by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    val rides = days.size * (if (back) 2 else 1)
-    val count = "$rides course${if (rides > 1) "s" else ""}"
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        RpSegment(listOf("Travail", "École", "Loisirs", "Autre").map { Triple(it, it, null) }, label) { label = it }
-        RpRoute(pickup, dropoff, { pickup = it }, { dropoff = it }) { error = it }
-        RpLabel("Jours")
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            for ((day, letter, _) in WEEK) {
-                val on = day in days
-                Box(Modifier.weight(1f).height(62.dp).clip(RoundedCornerShape(15.dp)).background(if (on) Color.White else Theme.card).border(1.dp, if (on) Color.Transparent else frameLine, RoundedCornerShape(15.dp)).clickable { days = if (on) days - day else days + day }, contentAlignment = Alignment.Center) {
-                    Text(letter, style = txt(16f, FontWeight.Bold, if (on) Color.Black else Theme.muted), textAlign = TextAlign.Center)
+    val key = listOf(pickup, dropoff).joinToString(";") { if (it == null) "" else "${it.lat},${it.lng}" }
+    val favorite = estimate?.o("favorite") ?: Json()
+    val hasFavorite = favorite.s("id").isNotEmpty() && favorite.present("fare")
+    val favoriteName = favorite.s("name", "Favori").substringBefore(" ")
+    val chosenName = if (choice == "favorite") favoriteName else RECURRING_CLASSES.firstOrNull { it.first == choice }?.second ?: "Go"
+    val price = estimate?.let { found -> (if (choice == "favorite") favorite.o("fare") else found.o("estimates").o(choice)).takeIf { it.present("total") }?.d("total") }
+    LaunchedEffect(key, retry) {
+        estimate = null
+        val p = pickup; val d = dropoff
+        if (p == null || d == null) { estimating = false; return@LaunchedEffect }
+        estimating = true; error = ""
+        try {
+            val res = NativeAPI.call("POST", "/rides/estimate", json("pickup" to json("lat" to p.lat, "lng" to p.lng), "dropoff" to json("lat" to d.lat, "lng" to d.lng)))
+            if (!res.present("estimates")) throw NativeError(res.s("error", "Prix indisponible. Réessayez."))
+            estimate = res
+            if (choice == "favorite" && (res.o("favorite").s("id").isEmpty() || !res.o("favorite").present("fare"))) choice = "economy"
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
+        estimating = false
+    }
+    fun next() {
+        when (step) {
+            0 -> if (pickup == null) error = "Il manque le départ. Dites-nous d’où vous partez."
+                else if (dropoff == null) error = "Il manque l’arrivée. Dites-nous où vous allez."
+                else if (price == null) { if (!estimating) retry++ } else { error = ""; step = 1 }
+            1 -> if (days.isEmpty()) error = "Il manque les jours. Choisissez au moins un jour." else { error = ""; step = 2 }
+            else -> if (back && backTime <= time) error = "Le retour est trop tôt. Choisissez une heure après l’aller." else { error = ""; paying = true }
+        }
+    }
+    @Composable
+    fun hourRow(name: String, value: LocalTime, id: String, onChange: (LocalTime) -> Unit) {
+        val open = wheel == id
+        Row(Modifier.fillMaxWidth().height(62.dp).clickable { wheel = if (open) "" else id }, verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = txt(17f), modifier = Modifier.weight(1f))
+            Text(clockText(value), style = txt(19f, color = if (open) Color.White else Theme.muted))
+        }
+        if (open) Box(Modifier.padding(bottom = 14.dp)) { RpHour(value, onChange) }
+    }
+    Column(modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Barre déjà passée : on y revient d'un appui.
+            for (i in 0..2) Box(Modifier.weight(1f).clickable(enabled = i < step) { error = ""; step = i }.padding(vertical = 10.dp)) {
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(if (i <= step) Color.White else frameLine))
+            }
+        }
+        Text(listOf("Quel trajet ?", "Quels jours ?", "À quelle heure ?")[step], style = txt(26f, FontWeight.SemiBold), modifier = Modifier.padding(top = 14.dp, bottom = 18.dp))
+        androidx.compose.runtime.key(step) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+                when (step) {
+                    0 -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        RpRoute(pickup, dropoff, { pickup = it }, { dropoff = it }) { error = it }
+                        Row {
+                            if (hasFavorite) TripCircle(favoriteName, choice == "favorite", { choice = "favorite" }) {
+                                Box(Modifier.size(56.dp).border(if (choice == "favorite") 3.dp else 0.dp, if (choice == "favorite") Color.White else Color.Transparent, CircleShape)) { Avatar(favorite.s("name"), favorite.s("avatar"), 56) }
+                                Box(Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).size(22.dp).clip(CircleShape).background(Color.Black), contentAlignment = Alignment.Center) { Icon(Lucide.Heart, null, tint = Color.White, modifier = Modifier.size(12.dp)) }
+                            }
+                            for ((id, name, icon) in RECURRING_CLASSES) TripCircle(name, choice == id, { choice = id }) {
+                                Box(Modifier.size(56.dp).clip(CircleShape).background(if (choice == id) Color.White else Theme.card).border(1.dp, if (choice == id) Color.Transparent else frameLine, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(icon, null, tint = if (choice == id) Color.Black else Color.White, modifier = Modifier.size(22.dp))
+                                }
+                            }
+                        }
+                        if (price != null) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("$chosenName · par course", style = txt(15f, color = Theme.muted), modifier = Modifier.weight(1f))
+                            Text(euro(price), style = txt(21f, FontWeight.Bold))
+                        } else if (estimating) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { Spinner(Color.White, 20.dp) }
+                        val route = estimate?.o("route"); val p = pickup; val d = dropoff
+                        if (route != null && p != null && d != null) androidx.compose.runtime.key(key) {
+                            Box(Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, frameLine, RoundedCornerShape(22.dp))) {
+                                val shown = remember { json("rideId" to key, "pickup" to json("lat" to p.lat, "lng" to p.lng), "dropoff" to json("lat" to d.lat, "lng" to d.lng)).also { it.put("routeGeometry", route.optJSONArray("geometry")) } }
+                                OfferMiniMap(shown, Modifier.fillMaxSize(), still = true)
+                                Text("${maxOf(1, Math.round(route.d("durationSeconds") / 60).toInt())} min · ${kmLabel(route.d("distanceMeters")).replace(".", ",")}", style = txt(14f, FontWeight.Bold),
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black).padding(horizontal = 13.dp, vertical = 8.dp))
+                            }
+                        }
+                    }
+                    1 -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for ((day, _, name) in WEEK) {
+                            val on = day in days
+                            Row(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Color.White else Theme.card).border(1.dp, if (on) Color.Transparent else frameLine, RoundedCornerShape(17.dp))
+                                .clickable { days = if (on) days - day else days + day; error = "" }.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(upperFirst(name), style = txt(17f, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Color.Black else Theme.muted), modifier = Modifier.weight(1f))
+                                if (on) Icon(Lucide.Check, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    else -> Column {
+                        RpLine(); hourRow("Départ", time, "out") { time = it }
+                        RpLine()
+                        Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Retour", style = txt(17f), modifier = Modifier.weight(1f))
+                            RpSwitch(back, "Ajouter le retour") { back = !back; wheel = if (back) "back" else "out"; error = "" }
+                        }
+                        RpLine()
+                        if (back) { hourRow("Départ du retour", backTime, "back") { backTime = it }; RpLine() }
+                    }
                 }
             }
         }
-        RpLabel(if (back) "Heure de l’aller" else "Heure")
-        RpHour(time) { time = it }
-        RpBox {
-            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Lucide.Repeat2, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                RpText("Ajouter le retour", "Même trajet dans l’autre sens", Modifier.weight(1f))
-                RpSwitch(back, "Ajouter le retour") { back = !back }
-            }
-        }
-        if (back) { RpLabel("Heure du retour"); RpHour(backTime) { backTime = it } }
         ErrorText(error)
-        RpButton("Voir le prix") {
-            error = if (pickup == null) "Il manque le départ. Dites-nous d’où vous partez." else if (dropoff == null) "Il manque l’arrivée. Dites-nous où vous allez." else if (days.isEmpty()) "Il manque les jours. Choisissez au moins un jour." else if (back && backTime <= time) "Le retour est trop tôt. Choisissez une heure après l’aller." else ""
-            if (error.isEmpty()) price = true
-        }
+        RpButton(if (step == 2) "Confirmer" else "Continuer", Modifier.fillMaxWidth().padding(top = 8.dp)) { next() }
     }
     val p = pickup; val d = dropoff
-    if (price && p != null && d != null) PriceSheet(p, d, "Prix d’une course. $count par semaine, vous pouvez arrêter quand vous voulez.", "Enregistrer ce trajet", { price = false }) { vehicle, payment, total ->
+    if (paying && p != null && d != null && price != null) RecurringPaySheet(price, days.size * (if (back) 2 else 1), { paying = false }) { payment ->
         val body = json(
-            "kind" to "recurring", "label" to label, "localTime" to clockText(time), "pickupAddress" to p.address, "dropoffAddress" to d.address,
-            "pickup" to json("lat" to p.lat, "lng" to p.lng), "dropoff" to json("lat" to d.lat, "lng" to d.lng), "vehicleType" to vehicle, "paymentMethod" to payment, "estimatedPrice" to total,
+            "kind" to "recurring", "label" to shortAddress(d.address).take(30), "localTime" to clockText(time), "pickupAddress" to p.address, "dropoffAddress" to d.address,
+            "pickup" to json("lat" to p.lat, "lng" to p.lng), "dropoff" to json("lat" to d.lat, "lng" to d.lng),
+            "vehicleType" to (if (choice == "favorite") favorite.s("vehicleType", "economy") else choice), "favorite" to (choice == "favorite"), "paymentMethod" to payment, "estimatedPrice" to price,
         )
         body.put("weekdays", org.json.JSONArray(days.toList()))
         if (back) body.put("returnTime", clockText(backTime))
         NativeAPI.call("POST", "/riders/me/scheduled-requests", body)
+        paying = false
         onSaved()
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.TripCircle(name: String, on: Boolean, onClick: () -> Unit, mark: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) = Column(
+    Modifier.weight(1f).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
+) {
+    Box(content = mark)
+    Text(name, style = txt(13f, FontWeight.Medium, if (on) Color.White else Theme.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** Dernier geste du trajet récurrent : espèces ou carte. */
+@Composable
+private fun RecurringPaySheet(total: Double, rides: Int, onDismiss: () -> Unit, onConfirm: suspend (String) -> Unit) {
+    var payment by remember { mutableStateOf("cash") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    RpSheet("Paiement", onDismiss) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("$rides course${if (rides > 1) "s" else ""} par semaine", style = txt(15f, color = Theme.muted), modifier = Modifier.weight(1f))
+            Text("${euro(total)} la course", style = txt(19f, FontWeight.Bold))
+        }
+        RpSegment(listOf(Triple("cash", "Espèces", Lucide.Banknote), Triple("card", "Carte", Lucide.CreditCard)), payment) { payment = it }
+        Text(if (payment == "card") "Prix estimé aujourd’hui. Votre carte est vérifiée 10 minutes avant le départ." else "Prix estimé aujourd’hui. Vous payez le chauffeur à la fin de la course.", style = txt(13f, color = Theme.muted))
+        ErrorText(error)
+        RpButton("Enregistrer ce trajet", busy = busy) {
+            busy = true; error = ""
+            AppScope.launch { try { onConfirm(payment) } catch (e: Exception) { error = e.userMessage() }; busy = false }
+        }
     }
 }

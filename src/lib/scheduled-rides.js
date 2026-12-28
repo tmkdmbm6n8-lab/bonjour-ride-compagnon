@@ -48,6 +48,12 @@ export function weekOccurrences(weekday, time, now = Date.now()) {
   return out;
 }
 
+/** Un trajet récurrent « avec mon chauffeur favori » lui est d'abord proposé à lui seul, 24 heures au plus (moins si la course est proche). */
+export const favoriteUntil = (at, now = Date.now()) => new Date(now + Math.min(24 * 3600000, Math.max(0, (new Date(at).getTime() - now) / 2))).toISOString();
+/** Vrai tant que la course reste réservée au favori du client : les autres chauffeurs ne la voient pas encore. */
+export const heldForFavorite = (plan, uid, now = Date.now()) =>
+  Boolean(plan?.favoriteDriverId) && plan.favoriteDriverId !== uid && !plan.favoriteOpen && now < Date.parse(plan.favoriteUntil || "");
+
 /** What to do with a reservation right now. */
 export function reservationStep(request, now = Date.now()) {
   if (!["pending", "confirmed", "modified_pending"].includes(request?.status)) return null;
@@ -82,7 +88,7 @@ export function groupTrips(rows, plans, occurrences, now = Date.now()) {
   for (const row of rows) {
     const plan = plans.get(row.id) || {};
     const id = plan.groupId || row.id;
-    const group = groups.get(id) || { id, ids: [], days: [], occurrences: [], label: plan.label || "Trajet", paused: plan.paused === true, vehicleType: plan.vehicleType || "economy" };
+    const group = groups.get(id) || { id, ids: [], days: [], occurrences: [], label: plan.label || "Trajet", paused: plan.paused === true, vehicleType: plan.vehicleType || "economy", favorite: Boolean(plan.favoriteDriverId) };
     const back = plan.leg === "return";
     group.ids.push(row.id);
     if (!group.days.includes(row.weekday)) group.days.push(row.weekday);
