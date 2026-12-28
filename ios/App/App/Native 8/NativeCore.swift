@@ -105,6 +105,15 @@ func sameJSON(_ a: JSON?, _ b: JSON?) -> Bool {
     }
 }
 
+/// Arrêts d'une course, dans l'ordre : à venir, sur place (« arrivedAt »), passés (« leftAt »).
+func stopHere(_ ride: JSON) -> JSON? { ride.a("stops").first { $0.has("arrivedAt") && !$0.has("leftAt") } }
+func stopNext(_ ride: JSON) -> JSON? { ride.a("stops").first { !$0.has("arrivedAt") } }
+/// Où va la voiture : le client, puis chaque arrêt, puis la destination. Pendant un arrêt, elle n'a pas bougé.
+func rideTarget(_ ride: JSON) -> JSON {
+    guard ride.s("status") == "in_progress" else { return ride.o("pickup") }
+    return stopHere(ride) ?? stopNext(ride) ?? ride.o("dropoff")
+}
+
 func euro(_ value: Double) -> String {
     let f = Formats.money
     return f.string(from: NSNumber(value: value)) ?? String(format: "%.2f €", value)
@@ -521,6 +530,7 @@ final class Session: ObservableObject {
 
     func signOut() {
         NativeAPI.shared.signOut()
+        Task { @MainActor in showRiderIsland(nil) }
         user = [:]
         phase = .signedOut
     }

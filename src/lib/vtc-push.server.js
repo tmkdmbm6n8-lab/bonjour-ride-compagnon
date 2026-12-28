@@ -8,6 +8,7 @@ import { buildOfferMessage, appDisplayedOffer, isStaleTokenError, isApnsHexToken
 import {
   buildLiveActivityEnd,
   buildLiveActivityStart,
+  buildRiderIsland,
   pushDeviceId,
   shouldCloseLiveActivityOffer,
 } from "./live-activity-offers";
@@ -115,7 +116,7 @@ async function sendApple(token, message, options = {}) {
         authorization: "bearer " + jwtCache.value,
         "apns-topic": liveActivity ? `${APPLE_BUNDLE_ID}.push-type.liveactivity` : voip ? `${APPLE_BUNDLE_ID}.voip` : APPLE_BUNDLE_ID,
         "apns-push-type": channel,
-        "apns-priority": "10",
+        "apns-priority": options.quiet ? "5" : "10",
         "apns-expiration": String(options.expiration || message?.apns?.headers?.["apns-expiration"] || "0"),
         "content-type": "application/json",
       };
@@ -227,8 +228,9 @@ async function endLiveActivityRows(admin, activities) {
   );
 }
 
-export async function endRideOfferLiveActivities(admin, rideId, userId, deviceId) {
+export async function endRideOfferLiveActivities(admin, rideId, userId, deviceId, keepUserId) {
   let query = admin.from("live_activity_update_tokens").select("token,user_id,ride_id").eq("ride_id", String(rideId));
+  if (keepUserId) query = query.neq("user_id", keepUserId);
   if (userId !== undefined) query = query.eq("user_id", userId);
   if (deviceId !== undefined) query = query.eq("device_id", deviceId);
   const { data: activities, error } = await query;
@@ -245,6 +247,36 @@ export async function endDeviceLiveActivities(admin, userId, deviceId) {
     .eq("device_id", deviceId);
   if (error) throw error;
   await endLiveActivityRows(admin, activities);
+}
+
+/**
+ * Île du client. Affichée : elle est mise à jour. Pas encore : `open` l'ouvre à distance, app fermée comprise.
+ * `alert` allume l'écran (chauffeur trouvé, chauffeur arrivé) ; sinon la mise à jour est silencieuse.
+ */
+export async function pushRiderIsland(admin, ride, values, { open = false, alert = null } = {}) {
+  const { data: shown, error } = await admin.from("live_activity_update_tokens").select("token,user_id").eq("ride_id", String(ride.id)).eq("user_id", ride.rider_id);
+  if (error) throw error;
+  if (shown?.length) {
+    const update = buildRiderIsland(ride.id, values, { alert });
+    await Promise.all(shown.map(async ({ token }) => {
+      const result = await sendApple(token, update.payload, { liveActivity: true, expiration: update.expiresAt, quiet: !alert });
+      if (result.stale) await admin.from("live_activity_update_tokens").delete().eq("token", token).eq("user_id", ride.rider_id);
+    }));
+    return true;
+  }
+  if (!open) return false;
+  // Un compte chauffeur peut avoir une ancienne app qui ne connaît pas cette île : chez lui, seule l'app ouverte l'affiche.
+  const [{ data: driver }, { data: phones }] = await Promise.all([
+    admin.from("drivers").select("user_id").eq("user_id", ride.rider_id).maybeSingle(),
+    admin.from("live_activity_start_tokens").select("token").eq("user_id", ride.rider_id),
+  ]);
+  if (driver || !phones?.length) return false;
+  const start = buildRiderIsland(ride.id, values, { start: true, alert: alert || { title: values.title, body: values.sub } });
+  await Promise.all(phones.map(async ({ token }) => {
+    const result = await sendApple(token, start.payload, { liveActivity: true, expiration: start.expiresAt, collapseId: `rider-${ride.id}` });
+    if (result.stale) await admin.from("live_activity_start_tokens").delete().eq("token", token);
+  }));
+  return true;
 }
 
 /** Ce téléphone sait afficher la carte (app récente, ou carte déjà affichée) : pas de notification classique en double. */
@@ -282,7 +314,7 @@ export async function registerLiveActivityUpdateToken(admin, { userId, deviceId,
 
   const { data: offer, error: offerError } = await admin
     .from("rides")
-    .select("status,offer_expires_at,declined,is_test,dispatch_phase,dispatch_windows")
+    .select("rider_id,status,offer_expires_at,declined,is_test,dispatch_phase,dispatch_windows")
     .eq("id", rideId)
     .maybeSingle();
   if (offerError) throw offerError;

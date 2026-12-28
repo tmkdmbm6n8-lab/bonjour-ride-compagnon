@@ -40,6 +40,8 @@ export function askedFor(check, still) {
 /** Décision finale avec la course sous les yeux. */
 export function shouldAsk(ride, still, now = Date.now()) {
   if (ride?.status !== "in_progress" || ride.is_test) return false;
+  // Arrêt demandé par le client : la voiture attend, c'est normal.
+  if (ride.fare?.stopTimes?.some((stop) => stop?.arrivedAt && !stop.leftAt)) return false;
   const since = Math.max(still.since, Date.parse(ride.fare?.startedAt || "") || 0);
   if (point(ride.dropoff) && meters(still, ride.dropoff) <= STOP_ARRIVAL_METERS) return false;
   return now - since >= STOP_MS;

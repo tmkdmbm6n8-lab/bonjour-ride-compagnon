@@ -256,6 +256,10 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
       "ride:next": (data) => {
         setNextRide(data.nextRide || null);
       },
+      "ride:refresh": ({ ride: fresh }) => {
+        // Une étape faite sans réseau attend encore : l'écran ne recule pas.
+        setRide((r) => (r?.id === fresh.id && !r.offline ? { ...r, ...fresh, messages: r.messages } : r));
+      },
       "ride:offer-updated": (data) => {
         // Enrich the current offer without restarting the countdown or ringing.
         setOffer((current) =>
@@ -478,6 +482,13 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     setRide((current) => (current?.id === rideId ? data.ride : current));
   }, [act]);
 
+  /** Arrêts en route : répondre au client, arriver, repartir. */
+  const stopAction = useCallback(async (body) => {
+    const rideId = rideRef.current.id;
+    const data = await send(rideId, "stop", body);
+    if (data?.ride) setRide((r) => (r?.id === rideId ? { ...r, ...data.ride, messages: r.messages } : r));
+  }, [send]);
+
   const start = useCallback(
     async (pin) => {
       const rideId = rideRef.current.id;
@@ -524,6 +535,7 @@ export default function useDriverState({ onEvent, enabled = true, userId } = {})
     accept,
     decline,
     arrive,
+    stopAction,
     start,
     complete,
     cancelTrip,

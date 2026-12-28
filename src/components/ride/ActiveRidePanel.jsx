@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Clock, MessageCircle, Phone, Route as RouteIcon, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, MessageCircle, Phone, Plus, Route as RouteIcon, X } from "lucide-react";
 import DriverBadge from "@/components/driver/DriverBadge";
 import Modal from "@/components/ui/Modal";
 import RideSafety from "@/components/ride/RideSafety";
@@ -14,7 +14,7 @@ const TITLES = { queued: "Chauffeur réservé", accepted: "En route", arrived: "
 const STEPS = { queued: 0, accepted: 1, arrived: 2, in_progress: 3 };
 
 /** Course acceptée : étapes, chauffeur, prix et actions ; le reste s'ouvre avec la flèche. */
-export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, cancelling, onChat, onCall, onCancel }) {
+export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, cancelling, onChat, onCall, onCancel, onAddStop, onCancelStop }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [badge, setBadge] = useState(false);
@@ -28,6 +28,7 @@ export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, ca
   const part = liveTrip ? Math.min(96, Math.max(8, 100 - (liveTrip.meters / total) * 100)) : 8;
   const hasPin = (status === "accepted" || status === "arrived") && ride.pin;
   const vehicle = driver?.vehicle || {};
+  const stops = ride.stops || [], atStop = step === 3 && stops.some((stop) => stop.arrivedAt && !stop.leftAt), toStop = step === 3 && !atStop && stops.some((stop) => !stop.arrivedAt);
   return (
     <div className="card animate-in rider-live-card">
       <div className="rider-live-steps" aria-hidden="true">
@@ -35,7 +36,7 @@ export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, ca
           <i key={i}><b style={{ width: `${i < step ? 100 : i > step ? 0 : step === 1 || step === 3 ? part : 100}%` }} /></i>
         ))}
       </div>
-      <div className="rider-live-title" role="status"><strong>{TITLES[status]}</strong><span>{minutes}</span></div>
+      <div className="rider-live-title" role="status"><strong>{atStop ? "Arrêt en cours" : toStop ? "Vers l’arrêt" : TITLES[status]}</strong><span>{atStop ? "" : minutes}</span></div>
       {status === "queued" && <p className="rider-live-note">Il termine une course à proximité, puis il vient vers vous.</p>}
       {driver && (
         <div className="rider-live-driver">
@@ -52,6 +53,13 @@ export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, ca
       )}
       <Modal open={badge && Boolean(driver?.badge)} onClose={() => setBadge(false)} title="" portal>{driver?.badge && <div className="rider-badge-info"><DriverBadge badge={driver.badge} size={110} /><h2>{driver.badge.name}</h2><p>{driver.name} a reçu plus de {driver.badge.threshold.toLocaleString("fr-FR")} étoiles de ses passagers.</p></div>}</Modal>
       <div className="rider-live-price"><span>Prix de la course · {paymentMethodLabel(ride.payment?.method)}</span><strong className="mono-nums">{money(ride.fare?.total)}</strong></div>
+      {ride.stopRequest && (
+        <div className="rider-stop-wait" role="status">
+          <span className="spinner" aria-hidden="true" />
+          <div><strong>Demande envoyée au chauffeur</strong><small>{String(ride.stopRequest.address).split(",")[0]} · nouveau prix {money(ride.stopRequest.total)}</small></div>
+          <button type="button" onClick={onCancelStop}>Annuler</button>
+        </div>
+      )}
       <div className="rider-live-actions">
         {hasPin ? (
           <button
@@ -81,8 +89,9 @@ export default function ActiveRidePanel({ ride, liveTrip, etaMinutes, unread, ca
       {open && (
         <div className="rider-live-more">
           <p><RouteIcon size={19} aria-hidden="true" /><span>Trajet</span><small>{formatDistance(route.distanceMeters || 0)} · {route.approximate ? "~" : ""}{formatDuration(route.durationSeconds || 0)}</small></p>
-          {liveTrip && <p><Clock size={19} aria-hidden="true" /><span>{liveTrip.toDestination ? "Arrivée à destination" : "Chauffeur là"}</span><small>vers {arrivalClock(liveTrip.seconds)}{liveTrip.approximate ? " environ" : ""}</small></p>}
+          {liveTrip && !atStop && <p><Clock size={19} aria-hidden="true" /><span>{!liveTrip.toDestination ? "Chauffeur là" : toStop ? "Arrivée à l’arrêt" : "Arrivée à destination"}</span><small>vers {arrivalClock(liveTrip.seconds)}{liveTrip.approximate ? " environ" : ""}</small></p>}
           {hasPin && <RideSafety ride={ride} label="Sécurité" className="rider-live-line" />}
+          {onAddStop && status !== "queued" && stops.length < 2 && !ride.stopRequest && <button type="button" onClick={onAddStop}><Plus size={19} aria-hidden="true" /><span>Ajouter un arrêt</span></button>}
           <ReportDriverButton key={ride.id} ride={ride} label="Signaler un problème" className="rider-live-line" />
           {status !== "in_progress" && (
             <button type="button" className="rider-live-line is-danger" onClick={onCancel} disabled={cancelling}>

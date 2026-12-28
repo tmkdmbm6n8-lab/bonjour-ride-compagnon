@@ -136,6 +136,20 @@ export async function holdRideFare(admin, { userId, rideId, fareEuros, paymentMe
   return { intentId: intent.id, status: intent.status };
 }
 
+/** Nouveau prix en cours de course : une deuxième empreinte, sur la même carte, avant de libérer la première. */
+export async function replaceRideHold(admin, { userId, paymentIntentId, fareEuros }) {
+  requiredId(paymentIntentId, 'Empreinte');
+  const stripe = await stripeClient();
+  const current = await stripe.paymentIntents.retrieve(paymentIntentId);
+  if (current.status !== 'requires_capture' || current.metadata?.user_id !== userId) throw new Error('Empreinte non modifiable');
+  if (cents(fareEuros) <= current.amount_capturable) return null;
+  const card = typeof current.payment_method === 'string' ? current.payment_method : current.payment_method?.id;
+  const hold = await holdRideFare(admin, { userId, rideId: crypto.randomUUID(), fareEuros, paymentMethodId: card });
+  if (hold.status === 'requires_capture') return hold;
+  await stripe.paymentIntents.cancel(hold.intentId).catch(() => {});
+  throw new Error('La banque demande une validation supplémentaire de la carte.');
+}
+
 /** Encaisse au maximum le montant encore autorisé. Appel réservé au serveur après contrôle de la course. */
 export async function captureRideFare(admin, { paymentIntentId, finalFareEuros }) {
   requiredId(paymentIntentId, 'Empreinte');

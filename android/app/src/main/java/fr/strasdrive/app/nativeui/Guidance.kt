@@ -36,10 +36,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Flag
@@ -195,8 +198,10 @@ class GuidanceModel(ride: Json) {
         if (next == null || next.s("id") != id || next.s("status") !in listOf("accepted", "arrived", "in_progress")) {
             onEnd?.invoke(); return
         }
-        val before = status
+        val before = status; val asked = ride.o("stopRequest").s("id")
         ride = next
+        // Le client demande un arrêt : un son, la demande s'affiche dans le volet.
+        next.o("stopRequest").s("id").let { if (it.isNotEmpty() && it != asked) NativeSound.play("message") }
         CallCenter.inspect(next, "driver")
         if (next.s("status") != before) {
             AppLog.log("guidage : statut $before → ${next.s("status")}")
@@ -232,6 +237,8 @@ object NativeGuidance {
         private set
     var model by mutableStateOf<GuidanceModel?>(null)
         private set
+    /** Secondes avant le prochain point, dites par la navigation ouverte. */
+    val secondsLeft: Double? get() = model?.takeIf { active && it.status != "arrived" && it.remainingSeconds > 0 }?.remainingSeconds
     /** Courses dont le chauffeur a fermé le guidage : il ne se rouvre plus tout seul (bouton « Ouvrir le guidage GPS »). */
     private val closedRides = mutableSetOf<String>()
     var onRideEnded: (() -> Unit)? = null
@@ -647,7 +654,7 @@ fun GuidanceScreen(model: GuidanceModel) {
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
 
     var missingApp by remember { mutableStateOf("") }
-    fun target(): Json = if (model.status == "in_progress") model.ride.o("dropoff") else model.ride.o("pickup")
+    fun target(): Json = rideTarget(model.ride)
 
     // Bouton retour d'Android : ferme le guidage (il se rouvre avec « Ouvrir le guidage GPS »).
     androidx.activity.compose.BackHandler(true) { NativeGuidance.closeByUser() }
@@ -658,7 +665,7 @@ fun GuidanceScreen(model: GuidanceModel) {
     }
 
     // Itinéraire : vers le passager, puis vers la destination une fois la course démarrée.
-    val routeKey = if (model.status == "in_progress") "d" else "p"
+    val routeKey = if (model.status != "in_progress") "p" else (stopHere(model.ride) ?: stopNext(model.ride))?.let { "s${it.i("index")}" } ?: "d"
     LaunchedEffect(routeKey) {
         val here = NativeLocation.last ?: run { NativeGuidance.fail("Position GPS indisponible. Activez la localisation."); return@LaunchedEffect }
         val t = target()
@@ -734,9 +741,15 @@ fun GuidanceScreen(model: GuidanceModel) {
                     when (model.status) {
                         "accepted" -> scope.launch { model.act("arrive") }
                         "arrived" -> { model.pin = ""; pinOpen = true }
-                        else -> confirmFinish = true
+                        else -> {
+                            val here = stopHere(model.ride); val next = stopNext(model.ride)
+                            if (here != null) scope.launch { model.act("stop", json("action" to "leave", "index" to here.i("index"))) }
+                            else if (next != null) scope.launch { model.act("stop", json("action" to "arrive", "index" to next.i("index"))) }
+                            else confirmFinish = true
+                        }
                     }
                 },
+                onFinish = { confirmFinish = true },
                 onCancel = { confirmCancel = true },
             )
         }
@@ -884,12 +897,43 @@ private fun SideTile(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
     Text(title, style = txt(11f, FontWeight.Bold, plain).copy(lineHeight = 13.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
+/** Demande d'arrêt : l'adresse, ce que ça rapporte, et deux réponses. */
+@Composable
+private fun StopRequestCard(model: GuidanceModel, request: Json) {
+    val scope = rememberCoroutineScope()
+    fun answer(action: String) { scope.launch { model.act("stop", json("action" to action, "id" to request.s("id"))) } }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(surface).border(1.dp, lineColor, RoundedCornerShape(18.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Le client demande un arrêt", style = txt(13f, color = soft))
+                Text(request.s("address"), style = txt(16f, FontWeight.Bold, Color.White), maxLines = 2)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("+${euro(request.d("gain"))}", style = txt(18f, FontWeight.Black, Color.White), maxLines = 1)
+                Text("+${max(1, request.i("minutes"))} min", style = txt(13f, color = soft))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((label, action, yes) in listOf(Triple("Refuser", "decline", false), Triple("Accepter", "accept", true))) Box(
+                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (yes) mainBg else sheetBg)
+                    .border(1.dp, if (yes) mainBg else lineColor, RoundedCornerShape(14.dp)).clickable(enabled = !model.busy) { answer(action) },
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = txt(16f, FontWeight.Bold, if (yes) mainText else cancelRed)) }
+        }
+    }
+}
+
 /** Volet du bas (comme sur le site). */
 @Composable
 private fun GuidanceSheet(
     model: GuidanceModel, now: Long, detailsOpen: Boolean, modifier: Modifier,
-    toggleDetails: () -> Unit, onSafety: () -> Unit, onWaybill: () -> Unit, onNoShow: () -> Unit, onMain: () -> Unit, onCancel: () -> Unit,
+    toggleDetails: () -> Unit, onSafety: () -> Unit, onWaybill: () -> Unit, onNoShow: () -> Unit, onMain: () -> Unit, onFinish: () -> Unit, onCancel: () -> Unit,
 ) {
+    val here = stopHere(model.ride).takeIf { model.status == "in_progress" }
+    val ahead = stopNext(model.ride).takeIf { model.status == "in_progress" }
     val cash = model.ride.o("payment").s("method") == "cash"
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(sheetBg)
@@ -899,11 +943,11 @@ private fun GuidanceSheet(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
-                if (model.status != "arrived" && model.remainingSeconds > 0) {
+                if (model.status != "arrived" && here == null && model.remainingSeconds > 0) {
                     Text(durationText(model.remainingSeconds), style = txt(30f, FontWeight.Black, Color.White), maxLines = 1)
                     Text("${kmLabel(model.remainingMeters)} · ${formatDate(Date(now + (model.remainingSeconds * 1000).toLong()), "HH:mm")}", style = txt(15f, color = soft))
                 } else {
-                    Text(stageOf(model.status), style = txt(17f, FontWeight.Bold, Color.White), maxLines = 1)
+                    Text(if (here != null) "À l’arrêt" else if (ahead != null) "Vers l’arrêt" else stageOf(model.status), style = txt(17f, FontWeight.Bold, Color.White), maxLines = 1)
                 }
             }
             Text(euro(model.ride.o("fare").d("driverEarnings")), style = txt(24f, FontWeight.Black, priceColor), maxLines = 1)
@@ -917,6 +961,7 @@ private fun GuidanceSheet(
             Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AddressDetail(Icons.Filled.Circle, payGreen, "Prise en charge", model.ride.o("pickup").s("address", "Non renseignée"), 10)
+                    for (stop in model.ride.a("stops")) AddressDetail(if (stop.present("leftAt")) Icons.Filled.Check else Icons.Filled.Place, Color.White, "Arrêt", stop.s("address"), 14)
                     AddressDetail(Icons.Filled.Flag, cancelRed, "Dépôt", model.ride.o("dropoff").s("address", "Non renseignée"), 14)
                 }
                 Column(Modifier.width(76.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -937,9 +982,12 @@ private fun GuidanceSheet(
                 ) { Text("Annuler et recevoir la compensation", style = txt(16f, FontWeight.Bold, Color.White), maxLines = 1) }
             }
         }
+        // À l'arrêt du client : trois minutes offertes, puis l'attente est payée comme au départ.
+        if (here != null) WaitingBars(max(0, ((now - (parseIso(here.s("arrivedAt"))?.time ?: now)) / 1000).toInt()), Theme.payment(cash), 180, "Arrêt en cours")
+        if (model.ride.present("stopRequest")) StopRequestCard(model, model.ride.o("stopRequest"))
         ErrorText(model.error)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            val (title, icon) = when (model.status) {
+            val (title, icon) = if (here != null) "Repartir" to Icons.AutoMirrored.Filled.ArrowForward else if (ahead != null) "Arrivé à l’arrêt" to Icons.Filled.Place else when (model.status) {
                 "accepted" -> "Je suis arrivé" to Icons.Outlined.OutlinedFlag
                 "arrived" -> "Saisir le PIN pour démarrer" to Icons.Filled.Key
                 else -> "Terminer la course" to Icons.Outlined.CheckCircle
@@ -952,6 +1000,11 @@ private fun GuidanceSheet(
                 if (model.busy) Spinner(mainText, 18.dp) else Icon(icon, null, tint = mainText, modifier = Modifier.size(18.dp))
                 Text(title, style = txt(17f, FontWeight.Bold, mainText), maxLines = 1)
             }
+            // Un arrêt reste à faire : terminer plus tôt reste possible, en petit.
+            if (here != null || ahead != null) Box(
+                Modifier.size(54.dp).clip(CircleShape).background(surface).border(1.dp, lineColor, CircleShape).clickable(enabled = !model.busy, onClick = onFinish),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Flag, "Terminer la course", tint = plain) }
             // Pause et annulation : seulement avant que le client soit à bord.
             if (model.status != "in_progress") {
                 RidePauseControl(model.id)
@@ -985,12 +1038,12 @@ private fun AddressDetail(icon: androidx.compose.ui.graphics.vector.ImageVector,
 
 /** Attente chez le passager : 2 min gratuites (blanc) · 5 min payantes puis délai terminé (couleur du paiement). */
 @Composable
-private fun WaitingBars(elapsed: Int, pay: Color) {
-    val free = 120; val paid = 300
+private fun WaitingBars(elapsed: Int, pay: Color, free: Int = 120, waiting: String = "Attente du passager") {
+    val paid = 300
     val p1 = min(1f, elapsed / free.toFloat())
     val p2 = min(1f, max(0f, (elapsed - free) / paid.toFloat()))
     val p3 = if (elapsed >= free + paid) 1f else 0f
-    val label = if (elapsed >= free + paid) "Attente terminée" else if (elapsed >= free) "Attente payante" else "Attente du passager"
+    val label = if (elapsed >= free + paid) "Attente terminée" else if (elapsed >= free) "Attente payante" else waiting
     Column(Modifier.padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row {
             Text(label, style = txt(16f, FontWeight.Bold, Color.White), modifier = Modifier.weight(1f))
@@ -1109,6 +1162,7 @@ private fun RiderProfileSheet(model: GuidanceModel, onDismiss: () -> Unit) {
                     GoldButton("Appeler", filled = false, icon = Icons.Filled.Phone) { Browser.dial(phone) }
                 }
                 InfoBlock("Prise en charge", model.ride.o("pickup").s("address", "Non renseignée"))
+                for (stop in model.ride.a("stops")) InfoBlock("Arrêt", stop.s("address"))
                 InfoBlock("Destination", model.ride.o("dropoff").s("address", "Non renseignée"))
             }
         }

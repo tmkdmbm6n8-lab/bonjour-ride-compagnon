@@ -8,7 +8,7 @@ import MapboxMaps
 
 // MARK: - Carte
 
-enum RidePinKind { case pickup, dropoff, car }
+enum RidePinKind { case pickup, stop, dropoff, car }
 
 struct RidePin {
     let kind: RidePinKind
@@ -143,9 +143,9 @@ struct WebRideMap: UIViewRepresentable {
 
         /// Départ, arrivée et voiture : le passager n'est pas dessiné, le point blanc suffit.
         private func mark() {
-            var marks: [PointAnnotation] = pins.map { pin in
-                var a = PointAnnotation(id: "\(pin.kind)", coordinate: pin.coordinate)
-                a.image = pin.kind == .pickup ? .init(image: WebRideMap.pickupImage, name: "sd-pickup") : .init(image: WebRideMap.dropoffImage, name: "sd-dropoff")
+            var marks: [PointAnnotation] = pins.enumerated().map { index, pin in
+                var a = PointAnnotation(id: "\(pin.kind)\(index)", coordinate: pin.coordinate)
+                a.image = pin.kind == .stop ? .init(image: MapMark.stop, name: "sd-stop") : pin.kind == .pickup ? .init(image: WebRideMap.pickupImage, name: "sd-pickup") : .init(image: WebRideMap.dropoffImage, name: "sd-dropoff")
                 return a
             }
             if let car = car {
@@ -249,15 +249,37 @@ private extension RiderPanel where Footer == EmptyView {
 /// Départ et arrivée, en haut de la carte pendant le choix du véhicule et la recherche.
 private struct TripCard: View {
     let pickup: String
+    var stops: [String] = []
     let dropoff: String
     var onPickup: (() -> Void)? = nil
     var onDropoff: (() -> Void)? = nil
+    /// Avant de commander : ajouter un arrêt, ou retirer celui de ce rang.
+    var onAddStop: (() -> Void)? = nil
+    var onRemoveStop: ((Int) -> Void)? = nil
     var onClose: (() -> Void)? = nil
     var body: some View {
         HStack(spacing: 10) {
             VStack(spacing: 2) {
                 line(Circle().fill(Color.white), pickup, onPickup)
+                ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
+                    HStack(spacing: 0) {
+                        line(Circle().stroke(Color.white, lineWidth: 2.5), stop, nil)
+                        if let remove = onRemoveStop {
+                            Button { remove(index) } label: { Image(systemName: "minus.circle").font(.system(size: 17)).foregroundColor(slate).frame(width: 40, height: 32).contentShape(Rectangle()) }
+                                .buttonStyle(TapStyle()).accessibilityLabel("Retirer l’arrêt \(stop)")
+                        }
+                    }
+                }
                 line(RoundedRectangle(cornerRadius: 2).fill(MapMarkColor.red), dropoff, onDropoff)
+                if let add = onAddStop {
+                    Button(action: add) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "plus").font(.system(size: 11, weight: .bold)).frame(width: 9)
+                            Text("Ajouter un arrêt").font(.system(size: 13.5, weight: .semibold))
+                            Spacer(minLength: 0)
+                        }.foregroundColor(slate).frame(minHeight: 32).contentShape(Rectangle())
+                    }.buttonStyle(TapStyle())
+                }
             }
             if let close = onClose { CloseX(close) }
         }
@@ -285,6 +307,8 @@ private enum MapMarkColor {
 final class BookingDraft: ObservableObject {
     @Published var pickup: Place?
     @Published var dropoff: Place?
+    /// Deux arrêts au maximum, entre le départ et la destination.
+    @Published var stops: [Place] = []
     /// Départ rempli tout seul avec la position du client, et l'heure de la mesure. Un départ choisi à la main n'y touche pas.
     var here: Place?
     var hereAt = Date.distantPast
@@ -294,7 +318,7 @@ final class BookingDraft: ObservableObject {
     @Published var vehicle = "economy"
     @Published var payment = "card"
     @Published var favoriteSelected = false
-    /// Adresse en cours de modification : « pickup » ou « dropoff ».
+    /// Adresse en cours de modification : « pickup », « dropoff » ou « stop » (nouvel arrêt).
     @Published var picking: String?
     /// Une adresse vient d'être changée : les prix se recalculent.
     @Published var edits = 0
@@ -323,7 +347,12 @@ struct WebRiderHomeView: View {
             .padding(.horizontal, 12).padding(.bottom, 22)
             VStack {
                 if let ride = model.ride {
-                    TripCard(pickup: ride.o("pickup").s("address"), dropoff: ride.o("dropoff").s("address"))
+                    TripCard(pickup: ride.o("pickup").s("address"), stops: ride.a("stops").map { $0.s("address") }, dropoff: ride.o("dropoff").s("address"))
+                } else if draft.picking == "stop", draft.estimate != nil, !draft.estimating {
+                    HStack(alignment: .top, spacing: 8) {
+                        AddressField(hint: "Adresse de l’arrêt", auto: true) { if let place = $0 { draft.stops.append(place); draft.edited() } }
+                        CloseX { draft.picking = nil }
+                    }
                 } else if let key = draft.picking, draft.estimate != nil, !draft.estimating {
                     // On écrit la nouvelle adresse sur place ; l'ancienne reste valable tant qu'aucune autre n'est choisie.
                     HStack(alignment: .top, spacing: 8) {
@@ -332,9 +361,11 @@ struct WebRiderHomeView: View {
                         CloseX { draft.picking = nil }
                     }
                 } else if model.loaded && draft.estimate != nil && !draft.estimating {
-                    TripCard(pickup: draft.pickup?.address ?? "Départ", dropoff: draft.dropoff?.address ?? "Destination",
-                             onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" }) {
-                        draft.dropoff = nil; draft.estimate = nil; draft.favoriteSelected = false
+                    TripCard(pickup: draft.pickup?.address ?? "Départ", stops: draft.stops.map { $0.address }, dropoff: draft.dropoff?.address ?? "Destination",
+                             onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" },
+                             onAddStop: draft.stops.count < 2 ? { draft.picking = "stop" } : nil,
+                             onRemoveStop: { index in if draft.stops.indices.contains(index) { draft.stops.remove(at: index); draft.edited() } }) {
+                        draft.stops = []; draft.dropoff = nil; draft.estimate = nil; draft.favoriteSelected = false
                     }
                 }
                 if model.missed && model.ride == nil {
@@ -366,10 +397,12 @@ struct WebRiderHomeView: View {
         if let ride = model.ride {
             let p = ride.o("pickup"), d = ride.o("dropoff"), l = ride.o("driver").o("location")
             if p.has("lat") { out.append(RidePin(kind: .pickup, coordinate: CLLocationCoordinate2D(latitude: p.d("lat"), longitude: p.d("lng")))) }
+            for s in ride.a("stops") where s.has("lat") && !s.has("leftAt") { out.append(RidePin(kind: .stop, coordinate: CLLocationCoordinate2D(latitude: s.d("lat"), longitude: s.d("lng")))) }
             if d.has("lat") { out.append(RidePin(kind: .dropoff, coordinate: CLLocationCoordinate2D(latitude: d.d("lat"), longitude: d.d("lng")))) }
             if l.has("lat") { out.append(RidePin(kind: .car, coordinate: CLLocationCoordinate2D(latitude: l.d("lat"), longitude: l.d("lng")))) }
         } else {
             if let p = draft.pickup { out.append(RidePin(kind: .pickup, coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng))) }
+            for s in draft.stops { out.append(RidePin(kind: .stop, coordinate: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lng))) }
             if let d = draft.dropoff { out.append(RidePin(kind: .dropoff, coordinate: CLLocationCoordinate2D(latitude: d.lat, longitude: d.lng))) }
         }
         return out
@@ -530,7 +563,7 @@ private struct BookingPanel: View {
         draft.estimating = true; error = ""
         Task {
             do {
-                let res = try await NativeAPI.shared.call("POST", "/rides/estimate", body: ["pickup": ["lat": p.lat, "lng": p.lng], "dropoff": ["lat": d.lat, "lng": d.lng]])
+                let res = try await NativeAPI.shared.call("POST", "/rides/estimate", body: ["pickup": ["lat": p.lat, "lng": p.lng], "dropoff": ["lat": d.lat, "lng": d.lng], "stops": draft.stops.map { $0.payload }])
                 if res.has("estimates") {
                     draft.estimate = res
                     let free = res.o("favorite").s("status") == "available" && res.o("favorite").has("fare")
@@ -545,7 +578,7 @@ private struct BookingPanel: View {
 
     /// Raccourci : l'arrivée est connue, le départ est la position du client.
     private func go(_ place: Place) {
-        opened = false; draft.dropoff = place; draft.favoriteSelected = false
+        opened = false; draft.stops = []; draft.dropoff = place; draft.favoriteSelected = false
         if draft.pickup != nil, !draft.followsMe || Date().timeIntervalSince(draft.hereAt) < 60 { estimate() } else { locate() }
     }
 
@@ -555,7 +588,7 @@ private struct BookingPanel: View {
         guard model.ride == nil else { flow.again = nil; flow.favorite = false; return }
         if let trip = flow.again {
             flow.again = nil
-            draft.pickup = trip.pickup ?? draft.pickup; draft.dropoff = trip.dropoff
+            draft.pickup = trip.pickup ?? draft.pickup; draft.stops = trip.stops; draft.dropoff = trip.dropoff
             estimate()
         } else if flow.favorite, draft.estimate == nil { opened = true }
     }
@@ -641,10 +674,10 @@ private struct BookingPanel: View {
                     }
                 }
                 let res = try await NativeAPI.shared.call("POST", "/rides", body: [
-                    "pickup": p.payload, "dropoff": d.payload, "vehicleType": favoriteChosen ? favorite.s("vehicleType") : draft.vehicle,
+                    "pickup": p.payload, "dropoff": d.payload, "stops": draft.stops.map { $0.payload }, "vehicleType": favoriteChosen ? favorite.s("vehicleType") : draft.vehicle,
                     "paymentMethod": draft.payment, "favorite": favoriteChosen, "deviceKey": InstallKey.value,
                 ])
-                if res.has("ride") { model.ride = res.o("ride") }
+                if res.has("ride") { model.ride = res.o("ride"); draft.stops = [] }
                 model.unread = 0; model.lastMessage = nil
                 await model.refresh()
             } catch { self.error = error.localizedDescription }
@@ -795,6 +828,9 @@ private struct ActivePanel: View {
     @State private var safety = false
     @State private var report = false
     @State private var badgeOpen = false
+    @State private var adding = false
+    @State private var note = ""
+    @State private var error = ""
 
     var body: some View {
         let status = ride.s("status")
@@ -816,6 +852,9 @@ private struct ActivePanel: View {
                     Spacer(minLength: 8)
                     Text(euro(ride.o("fare").d("total"))).font(.system(size: 19, weight: .bold)).foregroundColor(.white).fixedSize()
                 }
+                if ride.has("stopRequest") { waitingStop(ride.o("stopRequest")) }
+                if !note.isEmpty { Text(note).font(.system(size: 14)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true) }
+                ErrorText(message: error)
                 actions(status)
                 if opened { drawer(status, live, hasLive: hasLive) }
             }
@@ -823,16 +862,50 @@ private struct ActivePanel: View {
         .background(Color.clear.sheet(isPresented: $badgeOpen) { DriverBadgeInfo(driver: ride.o("driver")) })
         .background(Color.clear.sheet(isPresented: $safety) { RiderSafetyView(ride: ride) })
         .background(Color.clear.sheet(isPresented: $report) { RiderReportView(ride: ride) })
+        .background(Color.clear.sheet(isPresented: $adding) { AddStopView(ride: ride).environmentObject(model) })
+        // Réponse du chauffeur : dite une fois, puis elle s'efface.
+        .task(id: ride.o("stopAnswer").s("id")) {
+            let answer = ride.o("stopAnswer"), key = "strasdrive.stop.answer"
+            guard !answer.s("id").isEmpty, UserDefaults.standard.string(forKey: key) != answer.s("id") else { return }
+            UserDefaults.standard.set(answer.s("id"), forKey: key)
+            note = answer.s("state") == "accepted" ? "Arrêt ajouté. Le nouveau prix est affiché." : answer.s("state") == "payment" ? "Paiement refusé : l’arrêt n’est pas ajouté." : "Votre chauffeur ne peut pas faire cet arrêt. Le prix ne change pas."
+            try? await Task.sleep(nanoseconds: 9_000_000_000)
+            note = ""
+        }
+    }
+
+    /// Demande envoyée : le chauffeur a deux minutes pour répondre.
+    private func waitingStop(_ request: JSON) -> some View {
+        HStack(spacing: 12) {
+            ProgressView().tint(.white)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Demande envoyée au chauffeur").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
+                Text("\(shortAddress(request.s("address"))) · nouveau prix \(euro(request.d("total")))").font(.system(size: 13)).foregroundColor(slate).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button {
+                error = ""
+                Task {
+                    do { _ = try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/stop", body: ["action": "cancel"]); await model.refresh() } catch { self.error = error.localizedDescription }
+                }
+            } label: { Text("Annuler").font(.system(size: 14, weight: .semibold)).foregroundColor(slate).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(TapStyle())
+        }
+        .padding(.horizontal, 14).padding(.vertical, 4).background(RoundedRectangle(cornerRadius: 16).fill(Color(sd: 0x141416)))
     }
 
     private func title(_ status: String) -> String {
-        ["queued": "Chauffeur réservé", "accepted": "En route", "arrived": "Votre chauffeur est là", "in_progress": "Vers la destination"][status] ?? ""
+        if status == "in_progress" {
+            if stopHere(ride) != nil { return "Arrêt en cours" }
+            if stopNext(ride) != nil { return "Vers l’arrêt" }
+        }
+        return ["queued": "Chauffeur réservé", "accepted": "En route", "arrived": "Votre chauffeur est là", "in_progress": "Vers la destination"][status] ?? ""
     }
     private func minutes(_ status: String, _ live: JSON, hasLive: Bool) -> String {
         if status == "queued" {
             let wait = ride.o("chaining").d("estimatedPickupWaitSeconds")
             return wait > 0 ? "\(max(1, Int((wait / 60).rounded()))) min" : ""
         }
+        if stopHere(ride) != nil { return "" }
         return hasLive ? "\(live.b("approximate") ? "~" : "")\(max(1, Int((live.d("durationSeconds") / 60).rounded()))) min" : ""
     }
 
@@ -922,8 +995,12 @@ private struct ActivePanel: View {
         let route = ride.o("route")
         return VStack(spacing: 0) {
             line("point.topleft.down.curvedto.point.bottomright.up", "Trajet", "\(kmLabel(route.d("distanceMeters"))) · \(route.b("approximate") ? "~" : "")\(durationShort(route.d("durationSeconds")))")
-            if hasLive { line("clock", status == "in_progress" ? "Arrivée à destination" : "Chauffeur là", "vers \(clockIn(live.d("durationSeconds")))\(live.b("approximate") ? " environ" : "")") }
+            if hasLive { line("clock", status != "in_progress" ? "Chauffeur là" : live.s("target") == "stop" ? "Arrivée à l’arrêt" : "Arrivée à destination", "vers \(clockIn(live.d("durationSeconds")))\(live.b("approximate") ? " environ" : "")") }
             if status == "accepted" || status == "arrived" { Button { safety = true } label: { line("checkmark.shield", "Sécurité") }.buttonStyle(TapStyle()) }
+            // Deux arrêts au maximum, une demande à la fois.
+            if status != "queued", ride.a("stops").count < 2, !ride.has("stopRequest") {
+                Button { note = ""; error = ""; adding = true } label: { line("plus", "Ajouter un arrêt") }.buttonStyle(TapStyle())
+            }
             Button { report = true } label: { line("flag", "Signaler un problème") }.buttonStyle(TapStyle())
             if status != "in_progress" {
                 Button(action: onCancel) { line("xmark", "Annuler la course", status == "arrived" ? "3,00 € de frais" : "", color: Color(sd: 0xFF5C5C)) }.buttonStyle(TapStyle())
@@ -942,6 +1019,78 @@ private struct ActivePanel: View {
         .overlay(Rectangle().fill(Color(sd: 0x242428)).frame(height: 1), alignment: .top)
     }
 
+}
+
+/// Ajouter un arrêt pendant la course : l'adresse, le nouveau prix, puis la demande part au chauffeur.
+private struct AddStopView: View {
+    @EnvironmentObject var model: RiderModel
+    @Environment(\.presentationMode) private var presentation
+    let ride: JSON
+    @State private var place: Place?
+    @State private var quote: JSON?
+    @State private var busy = false
+    @State private var error = ""
+
+    var body: some View {
+        ZStack {
+            panelBg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Text("Ajouter un arrêt").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                        Spacer(minLength: 8)
+                        CloseX { presentation.wrappedValue.dismiss() }
+                    }
+                    AddressField(hint: "Adresse de l’arrêt", place: place, auto: true) { picked in
+                        place = picked; quote = nil; error = ""
+                        if picked != nil { price() }
+                    }
+                    if let q = quote {
+                        VStack(spacing: 10) {
+                            HStack { Text("Supplément").foregroundColor(slate); Spacer(); Text("+\(euro(q.d("extra")))").foregroundColor(.white) }
+                            HStack { Text("Temps en plus").foregroundColor(slate); Spacer(); Text("+\(max(1, q.i("minutes"))) min").foregroundColor(.white) }
+                            HStack { Text("Nouveau prix").foregroundColor(.white); Spacer(); Text(euro(q.d("total"))).font(.system(size: 20, weight: .bold)).foregroundColor(.white) }
+                        }.font(.system(size: 15.5)).padding(16).background(RoundedRectangle(cornerRadius: 18).fill(Color(sd: 0x141416)))
+                        Text("3 minutes d’attente offertes à l’arrêt. Votre chauffeur doit accepter ; sinon, le prix ne change pas.").font(.system(size: 13.5)).foregroundColor(slate).fixedSize(horizontal: false, vertical: true)
+                    }
+                    ErrorText(message: error)
+                    if busy && quote == nil { ProgressView().tint(.white).frame(maxWidth: .infinity) }
+                    if quote != nil {
+                        Button(action: send) {
+                            Group { if busy { ProgressView().tint(.black) } else { Text("Demander au chauffeur").font(.system(size: 16, weight: .bold)) } }
+                                .foregroundColor(.black).frame(maxWidth: .infinity, minHeight: 50).background(Capsule().fill(Color.white))
+                        }.buttonStyle(TapStyle()).disabled(busy)
+                    }
+                }.padding(20)
+            }
+        }.preferredColorScheme(.dark)
+    }
+
+    private func call(_ action: String, total: Double? = nil) async throws -> JSON {
+        var body: JSON = ["action": action, "stop": place?.payload ?? [:]]
+        if let total = total { body["total"] = total }
+        return try await NativeAPI.shared.call("POST", "/rides/\(ride.s("id"))/stop", body: body)
+    }
+    private func price() {
+        let asked = place
+        busy = true
+        Task {
+            do { let res = try await call("quote"); if asked == place { quote = res.o("quote") } } catch { if asked == place { self.error = error.localizedDescription } }
+            if asked == place { busy = false }
+        }
+    }
+    private func send() {
+        guard let q = quote else { return }
+        busy = true; error = ""
+        Task {
+            do {
+                let res = try await call("request", total: q.d("total"))
+                if res.b("changed") { quote = res.o("quote"); error = "Le prix vient de changer. Vérifiez-le, puis touchez encore une fois." }
+                else { await model.refresh(); presentation.wrappedValue.dismiss() }
+            } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
 }
 
 /// Plaque : fond blanc, bandes noires.
@@ -1435,6 +1584,7 @@ struct EndCheckView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
                         Row(title: "Départ", value: ride.o("pickup").s("address"))
+                        ForEach(Array(ride.a("stops").enumerated()), id: \.offset) { _, stop in Row(title: "Arrêt", value: stop.s("address")) }
                         Row(title: "Arrivée prévue", value: ride.o("dropoff").s("address"))
                         Row(title: "Total", value: euro(ride.o("fare").d("total")))
                     }

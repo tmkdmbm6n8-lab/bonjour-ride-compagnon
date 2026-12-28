@@ -32,7 +32,7 @@ export class NativeApiError extends Error {
 }
 
 /** Change à chaque ajout côté serveur : permet de savoir quelle version répond vraiment en ligne. */
-const API_VERSION = "2026-12-24.3";
+const API_VERSION = "2026-12-28.1";
 
 function nativeHeaders(): Headers {
   return new Headers({

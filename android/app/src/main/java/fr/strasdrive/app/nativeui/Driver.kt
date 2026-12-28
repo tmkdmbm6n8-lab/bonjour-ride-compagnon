@@ -430,6 +430,8 @@ class DriverModel {
         val body = json("lat" to loc.latitude, "lng" to loc.longitude)
         if (loc.hasBearing()) body.put("heading", loc.bearing.toDouble())
         if (loc.hasSpeed()) body.put("speed", loc.speed.toDouble())
+        // Temps restant calculé par la navigation : le client le voit.
+        NativeGuidance.secondsLeft?.let { body.put("etaSeconds", it) }
         AppScope.launch { try { NativeAPI.call("POST", "/drivers/location", body) } catch (_: Exception) { } }
     }
 
@@ -689,7 +691,8 @@ fun OfferView(model: DriverModel, offer: Json) {
         Text("Prise en charge à ${maxOf(1, offer.i("etaMinutes"))} min · ${kmLabel(offer.d("distanceToPickupMeters"))}",
             style = txt(14f, color = soft), modifier = Modifier.padding(top = 16.dp, bottom = 12.dp))
         OfferMiniMap(offer, Modifier.weight(1f).heightIn(min = 150.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)))
-        Text("${kmLabel(offer.d("distanceMeters"))} · ${minutesLabel(offer.d("durationSeconds"))}", style = txt(14f, color = soft), modifier = Modifier.padding(top = 12.dp, bottom = 16.dp))
+        val stops = offer.a("stops").size
+        Text("${kmLabel(offer.d("distanceMeters"))} · ${minutesLabel(offer.d("durationSeconds"))}${if (stops == 0) "" else " · $stops arrêt${if (stops > 1) "s" else ""}"}", style = txt(14f, color = soft), modifier = Modifier.padding(top = 12.dp, bottom = 16.dp))
         ErrorText(model.error)
         if (model.busy) OfferSpinner() else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
@@ -900,7 +903,8 @@ fun DriverRideView(model: DriverModel, ride: Json) {
     val id = ride.s("id")
     // Course acceptée : le guidage Mapbox intégré (carte + volet comme sur le site) s'ouvre tout seul.
     LaunchedEffect(id) { NativeGuidance.autoBegin(ride) { guideError = it } }
-    val target = if (status == "in_progress") ride.o("dropoff") else ride.o("pickup")
+    val target = rideTarget(ride)
+    val here = stopHere(ride); val ahead = stopNext(ride)
     val pins = if (target.present("lat")) listOf(MapPin(if (status == "in_progress") "Arrivée" else "Passager", target.d("lat"), target.d("lng"), PIN_YELLOW)) else emptyList()
     val title = when (status) { "accepted" -> "En route vers le passager"; "arrived" -> "Arrivé chez le passager"; "in_progress" -> "Course en cours"; else -> "Course" }
 
@@ -913,7 +917,7 @@ fun DriverRideView(model: DriverModel, ride: Json) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = txt(22f, FontWeight.Bold))
                 InfoRow("Passager", ride.o("rider").s("name", "Passager"))
-                InfoRow(if (status == "in_progress") "Destination" else "Prise en charge", target.s("address"))
+                InfoRow(if (status != "in_progress") "Prise en charge" else if (here != null || ahead != null) "Arrêt" else "Destination", target.s("address"))
                 InfoRow("Gains estimés", euro(ride.o("fare").d("driverEarnings")))
             }
         }
@@ -934,7 +938,11 @@ fun DriverRideView(model: DriverModel, ride: Json) {
                     scope.launch { if (model.rideAction(id, "start", json("pin" to pin))) pin = "" }
                 }
             }
-            "in_progress" -> GoldButton("Terminer la course", enabled = !model.busy) { scope.launch { model.rideAction(id, "complete") } }
+            "in_progress" -> {
+                if (here != null) GoldButton("Repartir", enabled = !model.busy) { scope.launch { model.rideAction(id, "stop", json("action" to "leave", "index" to here.i("index"))) } }
+                else if (ahead != null) GoldButton("Arrivé à l’arrêt", enabled = !model.busy) { scope.launch { model.rideAction(id, "stop", json("action" to "arrive", "index" to ahead.i("index"))) } }
+                GoldButton("Terminer la course", enabled = !model.busy) { scope.launch { model.rideAction(id, "complete") } }
+            }
         }
         if (status != "in_progress") GoldButton("Annuler la course", filled = false, danger = true) { confirmCancel = true }
     }

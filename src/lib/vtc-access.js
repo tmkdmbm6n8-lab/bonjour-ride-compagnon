@@ -13,6 +13,7 @@ export function assertRideActionMethod(action, method) {
     "rate",
     "finish",
     "thank",
+    "stop",
     "invoice",
     "report",
     "attachment",

@@ -26,6 +26,7 @@ import {
 import { DRIVER_FEEDBACK_TOPICS, driverFeedbackLabel, driverFeedbackTopic } from "./driver-feedback";
 import { newSupportThread } from "./vtc-support";
 import { addPickupWaiting, waitingRate } from "./ride-waiting";
+import { cleanStops, rideStops, visibleStopRequest } from "./ride-stops";
 import { goldDispatchPool, loadDriverGold } from "./driver-gold.server";
 import { restoreGoldCommission } from "./driver-gold-fare";
 import { fareForDriver } from "./driver-ride-fare.server";
@@ -280,7 +281,7 @@ async function serialize(db, r, actor, raw = false, memo = null) {
       vehicle: { ...d.vehicle, operator: undefined, type: driverClass(d) },
       // A queued rider gets an ETA, never the previous passenger's detailed live trip.
       // Position ancienne ou jamais confirmée : rien, plutôt qu'une voiture affichée au mauvais endroit.
-      location: r.status === "queued" || (!raw && actor !== r.driver_id && !currentFix(d.location)) ? null : d.location && { ...d.location, still: undefined, suspect: undefined, unconfirmed: undefined },
+      location: r.status === "queued" || (!raw && actor !== r.driver_id && !currentFix(d.location)) ? null : d.location && { ...d.location, still: undefined, island: undefined, suspect: undefined, unconfirmed: undefined },
       // Priority is secret: only the driver viewing his own ride sees it, never the rider.
       isPriority: actor === r.driver_id ? isPriorityDriver : undefined,
     };
@@ -322,9 +323,12 @@ async function serialize(db, r, actor, raw = false, memo = null) {
 
   const out = {
     ...r,
-    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined, stopCheck: visibleStopCheck(r, actor), stopChecks: undefined, endCheck: r.fare.endCheck && r.rider_id === actor ? { meters: r.fare.endCheck.meters } : undefined } : r.fare,
+    fare: r.fare ? { ...r.fare, approachTracking: undefined, securityPickupOrigin: undefined, stopCheck: visibleStopCheck(r, actor), stopChecks: undefined, stopTimes: undefined, stopRequest: undefined, stopAnswer: undefined, endCheck: r.fare.endCheck && r.rider_id === actor ? { meters: r.fare.endCheck.meters } : undefined } : r.fare,
     pickup: pickupClean,
     dropoff: dropoffClean,
+    stops: rideStops(r).map((stop) => (mustAnonymize ? { index: stop.index, address: cityFromAddress(stop.address), city: cityFromAddress(stop.address), lat: null, lng: null } : stop)),
+    stopRequest: visibleStopRequest(r, actor),
+    stopAnswer: actor === r.rider_id && CHAT_ACTIVE_STATUSES.includes(r.status) ? r.fare?.stopAnswer || undefined : undefined,
     rating: cleanRating,
     route: mustAnonymize ? undefined : r.route,
     messages: CHAT_ACTIVE_STATUSES.includes(r.status) ? visibleChatMessages(r.messages) : [],
@@ -408,13 +412,16 @@ async function routeBetween(a, b, options) {
   const scoped = routerScope.getStore();
   if (scoped) return scoped(a, b, options);
   // Mapbox driving-traffic only; an outage yields an explicitly approximate estimate without a road line.
-  return (await mapboxRoute(a, b, options)) || approximateRoute(haversineDistance(a.lat, a.lng, b.lat, b.lng));
+  return (await mapboxRoute(a, b, options)) || approximateRoute([...(options?.via || []), b].reduce((sum, p, i, all) => {
+    const from = i ? all[i - 1] : a;
+    return sum + haversineDistance(from.lat, from.lng, p.lat, p.lng);
+  }, 0));
 }
 /** Live leg driver → pickup/destination, shared by rider and driver through rides.live_route. */
 async function liveRoute(admin, r) {
   const target = liveTarget(r);
   if (!target || !r.driver_id) return null;
-  if (liveRouteFresh(r.live_route, r.status)) return r.live_route;
+  if (liveRouteFresh(r.live_route, r.status, Date.now(), target.leg)) return r.live_route;
   const d = required(await admin.from("drivers").select("location").eq("user_id", r.driver_id).single());
   if (!validPoint(d.location) || !currentFix(d.location) || !validPoint(target)) return null;
   // One Mapbox itinerary supplies geometry, distance and traffic-aware duration together.
@@ -425,6 +432,7 @@ async function liveRoute(admin, r) {
     ...route,
     status: r.status,
     target: target.kind,
+    leg: target.leg,
     at,
     trafficRoute: { ...route, status: r.status, target: target.kind, at },
   };
@@ -432,6 +440,8 @@ async function liveRoute(admin, r) {
   return value;
 }
 async function notifyChainedPromotion(admin, ride) {
+  const { syncRiderIsland } = await import("./rider-island.server");
+  await syncRiderIsland(admin, ride.id, "start");
   await pushUsers(admin, [ride.rider_id], {
     notification: {
       title: "Votre chauffeur est en route",
@@ -443,12 +453,16 @@ async function notifyChainedPromotion(admin, ride) {
 }
 
 // === src/lib/vtc.server.js (autour de la ligne 229) ===
-export async function estimates(db, a, b) {
-  const route = await routeBetween(a, b);
-  // Tariffs change only from the admin: shared 15 s per server copy (every estimate and GPS fix read them).
-  const rows = await briefly("pricingRows", 15000, async () =>
+async function pricingRuleRows(db) {
+  return briefly("pricingRows", 15000, async () =>
     required(await db.from("pricing_rules").select("vehicle_type,rule").in("vehicle_type", Object.keys(DEFAULT_PRICING))),
   );
+}
+export async function estimates(db, a, b, stops = []) {
+  const direct = await routeBetween(a, b, stops.length ? { via: stops } : undefined);
+  const route = stops.length ? { ...direct, stops } : direct;
+  // Tariffs change only from the admin: shared 15 s per server copy (every estimate and GPS fix read them).
+  const rows = await pricingRuleRows(db);
   const rules = pricingRules(rows);
   const fares = Object.fromEntries(
     Object.entries(rules).map(([type, rule]) => [
@@ -511,7 +525,7 @@ function traceSummary(trace, started) {
   return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), avg: Math.round(dbLoad.avg), busy: serverBusy(), top: sorted.slice(0, 6) };
 }
 /** Même repère que l’API native : les deux doivent toujours être identiques en ligne. */
-export const CORE_VERSION = "2026-12-24.3";
+export const CORE_VERSION = "2026-12-28.1";
 
 export async function handleVtc(input, context) {
   const path = String(input.path || '').split('?')[0];
@@ -534,13 +548,24 @@ async function handleVtcWithMode(input, context) {
   return result;
 }
 // Ride changes that the other participant's app must see at once (push, don't poll).
+// Étapes que la Dynamic Island du client montre aussi.
+const ISLAND_ACTIONS = new Set(["accept", "arrive", "start", "stop", "complete", "cancel", "cancel_no_show"]);
 const LIVE_RIDE_ACTIONS = new Set(["accept", "arrive", "start", "complete", "cancel", "cancel_no_show", "messages", "attachment", "rate"]);
 async function announceAfter(input, context, run) {
   const result = await run();
   if ((input.method || "GET") === "GET") return result;
   const match = String(input.path || "").match(/^\/api\/rides\/([0-9a-f-]{36})\/([\w-]+)$/i);
   const ringing = match?.[2] === "call" && input.body?.action === "start";
-  if (!match || (!ringing && !LIVE_RIDE_ACTIONS.has(match[2]))) return result;
+  let island = null;
+  if (match && ISLAND_ACTIONS.has(match[2]) && !(match[2] === "stop" && !["accept", "arrive", "leave"].includes(input.body?.action))) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { syncRiderIsland } = await import("./rider-island.server");
+    island = syncRiderIsland(supabaseAdmin, match[1], match[2]);
+  }
+  if (!match || (!ringing && !LIVE_RIDE_ACTIONS.has(match[2]))) {
+    await island;
+    return result;
+  }
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: ride } = await supabaseAdmin
@@ -561,6 +586,7 @@ async function announceAfter(input, context, run) {
   } catch (error) {
     console.error("Annonce temps réel", error?.message || error);
   }
+  await island;
   return result;
 }
 const PLAN_PER_POLL = 2;
@@ -1127,7 +1153,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     return speedCameras(q.get("bbox"));
   }
   if (p === "/api/rides/estimate") {
-    const quote = await compensatedQuote(admin, uid, await estimates(admin, body.pickup, body.dropoff));
+    const quote = await compensatedQuote(admin, uid, await estimates(admin, body.pickup, body.dropoff, cleanStops(body.stops)));
     const { favoriteForQuote } = await import("./private-clients.server");
     const favorite = await favoriteForQuote(admin, uid, validPoint(body.pickup), quote, {
       loadPool: async () => (await ownPool()).filter((driver) => !driver.chainCandidate),
@@ -1769,7 +1795,6 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     return { driver: driverShape(required(await db.from("drivers").select("*").eq("user_id", uid).single())) };
   }
   if (p === "/api/notifications/live-activity-token") {
-    if (!canDrive) throw new Error("Accès refusé");
     if (!["POST", "DELETE"].includes(method)) throw new Error("Méthode non autorisée");
     const token = validLiveActivityToken(body.token);
     const deviceId = validLiveActivityDeviceId(body.deviceId);
@@ -2097,6 +2122,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       }
       location.still = still;
     }
+    // Dynamic Island du client : le temps restant suit, sa mémoire voyage avec la position (aucune écriture de plus).
+    const carrying = ongoing.find((ride) => ["accepted", "in_progress"].includes(ride.status));
+    if (carrying && !sandbox && !serverBusy()) {
+      const { followRiderIsland } = await import("./rider-island.server");
+      location.island = await followRiderIsland(admin, carrying.id, uid, location, Number(body.etaSeconds) || undefined, driver.location?.island);
+    }
     // Position and online time in one write (they were two reads and two writes per fix).
     const lastSeen = Date.parse(driver.stats?.onlineTime?.lastSeen || "");
     const countTime = driver.is_online && !(Date.now() - lastSeen < 10000);
@@ -2160,7 +2191,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   // Validated live quote for a booking (shared by wallet/cash booking and card checkout).
   const quoteRide = async (b) => {
     if (!DEFAULT_PRICING[b.vehicleType]) throw new Error("Gamme invalide");
-    const quote = await compensatedQuote(admin, uid, await estimates(admin, b.pickup, b.dropoff));
+    const quote = await compensatedQuote(admin, uid, await estimates(admin, b.pickup, b.dropoff, cleanStops(b.stops)));
     const fare = quote.estimates[b.vehicleType];
     if (!fare) throw new Error("Tarif indisponible pour cette gamme, réessayez");
     if (quote.route.distanceMeters < 100) throw new Error("Le trajet doit faire au moins 100 m");
@@ -2341,7 +2372,20 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         nextAt: nextDispatchDeadline(fresh) || fresh.offer_expires_at || null,
       };
     }
-    return { ride: await serialize(admin, r, uid), nextRide: null };
+    const shown = await serialize(admin, r, uid);
+    if (shown && ["accepted", "arrived", "in_progress"].includes(r.status)) {
+      // Temps restant et route devant la voiture : le même calcul est partagé 45 s par tous les écrans.
+      const live = await liveRoute(admin, r).catch(() => null);
+      if (live) {
+        const { steps, limits, trafficRoute, ...rest } = live;
+        shown.liveRoute = rest;
+      }
+      if (!r.is_test) {
+        const { etaSeconds, riderIslandValues } = await import("./rider-island");
+        shown.island = riderIslandValues(r, shown.driver, etaSeconds({ ...r, live_route: live || r.live_route }, shown.driver?.location));
+      }
+    }
+    return { ride: shown, nextRide: null };
   }
   if (p === "/api/drivers/offers") {
     if (!canDrive) throw new Error("Accès refusé");
@@ -2498,6 +2542,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         rideId: r.id,
         pickup: r.pickup,
         dropoff: r.dropoff,
+        stops: rideStops(r),
         rider: { ...rider, name: passengerDisplayName(rider.name) },
         earnings: offerFare.driverEarnings,
         distanceMeters: r.route.distanceMeters,
@@ -2741,7 +2786,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         serialize(admin, claimed, uid),
         refreshDriverDestinationOffers(admin, uid),
         // One acceptance closes every Dynamic Island bubble for this offer.
-        endRideOfferLiveActivities(admin, id).catch((error) => {
+        endRideOfferLiveActivities(admin, id, undefined, undefined, r.rider_id).catch((error) => {
           console.error("Fermeture Live Activity après acceptation", error?.message || error);
         }),
       ]);
@@ -2789,6 +2834,15 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       if (!participant || method !== "POST") throw new Error("Action non autorisée");
       const { answerStop } = await import("./ride-stop-check.server");
       return answerStop(admin, { rideId: id, uid, name: profile.name, body });
+    }
+    if (action === "stop") {
+      if (!participant) throw new Error("Action non autorisée");
+      const { stopAction } = await import("./ride-stops.server");
+      const result = await stopAction(admin, { ride: r, uid, body, tools: {
+        routeBetween: r.load_test ? osrmRouteBetween : routeBetween,
+        ruleOf: async (type) => pricingRules(await pricingRuleRows(admin))[type],
+      } });
+      return result.ride ? { ...result, ride: await serialize(admin, result.ride, uid) } : result;
     }
     if (action === "dispute") {
       const { openDispute, rideDispute } = await import("./ride-disputes.server");
@@ -2901,6 +2955,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         const fare = {
           ...settleDriverEarnings(r.fare, r.route.distanceMeters, activitySeconds),
           completedAt: new Date().toISOString(),
+          stopRequest: null,
+          stopAnswer: null,
           ...(away ? { endCheck: away } : {}),
         };
         required(await admin.from("rides").update({ fare }).eq("id", id).eq("status", "in_progress"));
@@ -3030,7 +3086,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
                     : String(body.reason || "driver_cancelled").slice(0, 500),
                 at: new Date().toISOString(),
               },
-              fare: restoreGoldCommission({ ...r.fare, approachTracking: null, securityPickupOrigin: null }),
+              fare: restoreGoldCommission({ ...r.fare, approachTracking: null, securityPickupOrigin: null, stopRequest: null, stopAnswer: null, stopTimes: null }),
               declined: [...r.declined, uid],
             })
             .eq("id", id)
@@ -4405,9 +4461,14 @@ export async function getRandomRealRide() {
     .order("created_at", { ascending: false })
     .limit(20);
   if (error || !rides?.length) return null;
-  const ride = rides[Math.floor(Math.random() * rides.length)];
-  const [{ data: driver }, { data: profile }] = await Promise.all([
-    supabaseAdmin.from("drivers").select("vehicle").eq("user_id", ride.driver_id).maybeSingle(),
+  const { data: drivers } = await supabaseAdmin.from("drivers").select("user_id,vehicle").in("user_id", [...new Set(rides.map((r) => r.driver_id))]);
+  // Les véhicules des comptes d'essai (« Test Sandbox Stripe ») ne sont jamais montrés aux visiteurs.
+  const real = new Map((drivers || []).filter((d) => !/\b(test|sandbox)\b/i.test(`${d.vehicle?.make} ${d.vehicle?.model}`)).map((d) => [d.user_id, d]));
+  const shown = rides.filter((r) => real.has(r.driver_id));
+  if (!shown.length) return null;
+  const ride = shown[Math.floor(Math.random() * shown.length)];
+  const driver = real.get(ride.driver_id);
+  const [{ data: profile }] = await Promise.all([
     supabaseAdmin.from("profiles").select("name, avatar").eq("id", ride.driver_id).maybeSingle(),
   ]);
   const v = driver?.vehicle || {};

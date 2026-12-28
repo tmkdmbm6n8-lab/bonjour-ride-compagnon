@@ -17,8 +17,8 @@ export function isTrafficSource(source) {
 
 const coord = (p) => `${Number(p.lng).toFixed(6)},${Number(p.lat).toFixed(6)}`;
 
-export function directionsUrl(a, b, token, { steps = false } = {}) {
-  const u = new URL(`${MAPBOX_API}/directions/v5/${MAPBOX_PROFILE}/${coord(a)};${coord(b)}`);
+export function directionsUrl(a, b, token, { steps = false, via = [] } = {}) {
+  const u = new URL(`${MAPBOX_API}/directions/v5/${MAPBOX_PROFILE}/${[a, ...via, b].map(coord).join(";")}`);
   u.searchParams.set("geometries", "geojson");
   u.searchParams.set("overview", "full");
   u.searchParams.set("steps", String(steps));

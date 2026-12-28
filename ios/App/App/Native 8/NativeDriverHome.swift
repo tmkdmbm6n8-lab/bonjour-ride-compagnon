@@ -332,6 +332,12 @@ enum MapMark {
     static let green = UIColor(red: 63 / 255, green: 191 / 255, blue: 135 / 255, alpha: 1)
     static let red = UIColor(red: 255 / 255, green: 92 / 255, blue: 92 / 255, alpha: 1)
 
+    /// Arrêt en route : point noir cerclé de blanc.
+    static let stop: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in
+        let o = UIBezierPath(ovalIn: CGRect(x: 4, y: 4, width: 14, height: 14))
+        UIColor.black.setFill(); o.fill(); UIColor.white.setStroke(); o.lineWidth = 3; o.stroke()
+    }
+
     /// Bonhomme décalé sur le côté, relié à sa vraie place (le centre de l'image) par un petit trait.
     static func aside(left: Bool) -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 150, height: 40)).image { _ in

@@ -79,7 +79,26 @@ export function buildLiveActivityEnd(now = Date.now()) {
   };
 }
 
+/** Île du client : ouverture à distance (iOS 17.2 et plus), ou mise à jour d'une île déjà affichée. */
+export function buildRiderIsland(rideId, values, { start = false, alert = null, now = Date.now() } = {}) {
+  const timestamp = Math.floor(now / 1000);
+  return {
+    expiresAt: timestamp + (start || alert ? 600 : 120),
+    payload: {
+      aps: {
+        timestamp,
+        event: start ? "start" : "update",
+        ...(start ? { "input-push-token": 1, "attributes-type": LIVE_ACTIVITY_ATTRIBUTES_TYPE, attributes: { id: String(rideId), staticValues: { type: "rider_ride" } } } : {}),
+        "content-state": { values },
+        ...(alert ? { alert } : {}),
+      },
+    },
+  };
+}
+
 export function shouldCloseLiveActivityOffer(ride, userId, now = Date.now()) {
+  // Île du client : elle reste jusqu'à la fin de sa course.
+  if (ride?.rider_id && ride.rider_id === userId && ride.status !== "searching") return !["accepted", "arrived", "in_progress"].includes(ride.status);
   if (!ride || ride.status !== "searching") return true;
   if (Array.isArray(ride.declined) && ride.declined.includes(userId)) return true;
   // Chaque chauffeur a son propre délai.

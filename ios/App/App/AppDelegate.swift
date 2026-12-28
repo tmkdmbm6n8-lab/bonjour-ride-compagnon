@@ -470,6 +470,7 @@ private final class StrasDriveOfferManager {
         for activity in Activity<GenericAttributes>.activities {
             let values = activity.content.state.values
             let deadline = Double(values["expiresAt"] ?? "") ?? 0
+            if values["type"] == "rider_ride" { continue }
             if values["type"] != "driver_offer" || deadline <= Date().timeIntervalSince1970 {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }

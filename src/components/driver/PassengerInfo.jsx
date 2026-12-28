@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Modal from "@/components/ui/Modal";
 import { Avatar } from "@/components/ui/bits";
 import { passengerDisplayName } from "@/lib/passenger-name";
@@ -57,6 +57,7 @@ export default function PassengerInfo({ ride, open: controlledOpen = undefined, 
           )}
           <dt>Prise en charge</dt>
           <dd>{ride.pickup?.address || "Non renseignée"}</dd>
+          {(ride.stops || []).map((stop) => <Fragment key={stop.index}><dt>Arrêt</dt><dd>{stop.address}</dd></Fragment>)}
           <dt>Destination</dt>
           <dd>{ride.dropoff?.address || "Non renseignée"}</dd>
         </dl>

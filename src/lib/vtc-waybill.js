@@ -27,6 +27,7 @@ export function buildWaybill(ride, client, operator, documents = [], booking = n
     pickupMode: booking ? "scheduled" : "immediate",
     pickup: ride.pickup?.address || "",
     dropoff: ride.dropoff?.address || "",
+    stops: (ride.route?.stops || []).map((stop) => stop.address),
   };
   const fields = [
     [document.operator.legalName, "Nom ou raison sociale de l’exploitant"],
@@ -62,6 +63,7 @@ export function waybillRows(doc) {
     ["Prise en charge souhaitée le", date(doc.pickupAt)],
     ["Type de réservation", doc.pickupMode === "scheduled" ? "Réservation à l’avance" : "Départ immédiat demandé à la réservation"],
     ["Lieu de prise en charge", doc.pickup],
+    ...(doc.stops || []).map((address, i) => [doc.stops.length > 1 ? `Arrêt ${i + 1}` : "Arrêt en route", address]),
     ["Destination", doc.dropoff],
   ];
 }

@@ -69,12 +69,18 @@ final class GuidanceModel: ObservableObject {
               ["accepted", "arrived", "in_progress"].contains(next.s("status")) else {
             onEnd?(); return
         }
-        let before = status
+        let before = status, aim = rideTarget(ride), asked = ride.o("stopRequest").s("id")
         ride = next
+        // Le client demande un arrêt : un son, la demande s'affiche dans le volet.
+        if !next.o("stopRequest").s("id").isEmpty, next.o("stopRequest").s("id") != asked { NativeSound.play("message") }
         await MainActor.run { CallCenter.shared.inspect(next, me: "driver") }
         if next.s("status") != before {
             AppLog.log("guidage : statut \(before) → \(next.s("status"))")
             onStatusChange?(next.s("status"))
+        } else if next.s("status") == "in_progress" {
+            // Arrêt ajouté ou quitté : la navigation part vers le nouveau point.
+            let now = rideTarget(next)
+            if now.d("lat") != aim.d("lat") || now.d("lng") != aim.d("lng") { onStatusChange?("in_progress") }
         }
     }
 
@@ -333,7 +339,7 @@ struct GuidanceOverlayView: View {
     private let plain = GuidanceOverlayView.rgb(0xFFFFFF), payGreen = GuidanceOverlayView.rgb(0x3FBF87), cancelRed = GuidanceOverlayView.rgb(0xFF5C5C)
     private let soft = GuidanceOverlayView.rgb(0xA4A9B4)
 
-    private var target: JSON { model.status == "in_progress" ? model.ride.o("dropoff") : model.ride.o("pickup") }
+    private var target: JSON { rideTarget(model.ride) }
     private var cash: Bool { model.ride.o("payment").s("method") == "cash" }
 
     var body: some View {
@@ -517,6 +523,7 @@ struct GuidanceOverlayView: View {
                                 .buttonStyle(GoldButtonStyle(filled: false))
                         }
                         infoRow("Prise en charge", model.ride.o("pickup").s("address", "Non renseignée"))
+                        ForEach(Array(model.ride.a("stops").enumerated()), id: \.offset) { _, stop in infoRow("Arrêt", stop.s("address")) }
                         infoRow("Destination", model.ride.o("dropoff").s("address", "Non renseignée"))
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -539,7 +546,7 @@ struct GuidanceOverlayView: View {
     private var stage: String {
         switch model.status {
         case "arrived": return "Arrivé chez le passager"
-        case "in_progress": return "Course en cours"
+        case "in_progress": return stopHere(model.ride) != nil ? "À l’arrêt" : stopNext(model.ride) != nil ? "Vers l’arrêt" : "Course en cours"
         default: return "En route vers le passager"
         }
     }
@@ -576,7 +583,7 @@ struct GuidanceOverlayView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if model.status != "arrived" && model.remainingSeconds > 0 {
+                    if model.status != "arrived" && stopHere(model.ride) == nil && model.remainingSeconds > 0 {
                         Text(durationText(model.remainingSeconds)).font(.system(size: 30, weight: .heavy)).foregroundColor(.white)
                             .monospacedDigit().lineLimit(1)
                         Text("\(kmLabel(model.remainingMeters)) · \(arrivalClock(model.remainingSeconds))")
@@ -608,6 +615,9 @@ struct GuidanceOverlayView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         addressLine(icon: "circle.fill", tint: payGreen, title: "Prise en charge",
                                     value: model.ride.o("pickup").s("address", "Non renseignée"))
+                        ForEach(Array(model.ride.a("stops").enumerated()), id: \.offset) { _, stop in
+                            addressLine(icon: stop.has("leftAt") ? "checkmark" : "mappin", tint: .white, title: "Arrêt", value: stop.s("address"))
+                        }
                         addressLine(icon: "flag.fill", tint: cancelRed, title: "Dépôt",
                                     value: model.ride.o("dropoff").s("address", "Non renseignée"))
                     }
@@ -634,10 +644,20 @@ struct GuidanceOverlayView: View {
                 }
             }
 
+            if let stop = stopHere(model.ride) { stopWait(stop) }
+            if model.ride.has("stopRequest") { stopRequest(model.ride.o("stopRequest")) }
+
             ErrorText(message: model.error)
 
             HStack(spacing: 10) {
                 mainAction
+                // Un arrêt reste à faire : terminer plus tôt reste possible, en petit.
+                if model.status == "in_progress", stopHere(model.ride) != nil || stopNext(model.ride) != nil {
+                    Button { confirmFinish = true } label: {
+                        Image(systemName: "flag.checkered").font(.system(size: 18, weight: .bold)).foregroundColor(plain)
+                            .frame(width: 54, height: 54).background(surface).clipShape(Circle()).overlay(Circle().stroke(line, lineWidth: 1))
+                    }.disabled(model.busy).accessibilityLabel("Terminer la course")
+                }
                 // Pause et annulation : seulement avant que le client soit à bord.
                 if model.status != "in_progress" {
                     RidePauseControl(rideId: model.id)
@@ -760,13 +780,47 @@ struct GuidanceOverlayView: View {
 
     private var waitElapsed: Int { max(0, Int(now.timeIntervalSince(arrivedAt ?? now))) }
 
-    private var waitingBars: some View {
-        let elapsed = waitElapsed
-        let free = 120, paid = 300
+    /// À l'arrêt du client : trois minutes offertes, puis l'attente est payée comme au départ.
+    private func stopWait(_ stop: JSON) -> some View {
+        bars(elapsed: max(0, Int(now.timeIntervalSince(isoDate(stop.s("arrivedAt")) ?? now))), free: 180, waiting: "Arrêt en cours")
+    }
+
+    /// Demande d'arrêt : l'adresse, ce que ça rapporte, et deux réponses.
+    private func stopRequest(_ request: JSON) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Le client demande un arrêt").font(.system(size: 13)).foregroundColor(soft)
+                    Text(request.s("address")).font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("+\(euro(request.d("gain")))").font(.system(size: 18, weight: .heavy)).foregroundColor(.white).fixedSize()
+                    Text("+\(max(1, request.i("minutes"))) min").font(.system(size: 13)).foregroundColor(soft)
+                }
+            }
+            HStack(spacing: 10) {
+                Button { Task { await model.act("stop", body: ["action": "decline", "id": request.s("id")]) } } label: {
+                    Text("Refuser").font(.system(size: 16, weight: .bold)).foregroundColor(cancelRed).frame(maxWidth: .infinity).frame(height: 48)
+                        .background(sheetBg).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(line, lineWidth: 1))
+                }
+                Button { Task { await model.act("stop", body: ["action": "accept", "id": request.s("id")]) } } label: {
+                    Text("Accepter").font(.system(size: 16, weight: .bold)).foregroundColor(mainText).frame(maxWidth: .infinity).frame(height: 48)
+                        .background(mainBg).clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+            }.disabled(model.busy)
+        }
+        .padding(14).background(surface).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(line, lineWidth: 1))
+    }
+
+    private var waitingBars: some View { bars(elapsed: waitElapsed, free: 120, waiting: "Attente du passager") }
+
+    private func bars(elapsed: Int, free: Int, waiting: String) -> some View {
+        let paid = 300
         let p1 = min(1, Double(elapsed) / Double(free))
         let p2 = min(1, max(0, Double(elapsed - free) / Double(paid)))
         let p3: Double = elapsed >= free + paid ? 1 : 0
-        let label = elapsed >= free + paid ? "Attente terminée" : elapsed >= free ? "Attente payante" : "Attente du passager"
+        let label = elapsed >= free + paid ? "Attente terminée" : elapsed >= free ? "Attente payante" : waiting
         return VStack(spacing: 8) {
             HStack {
                 Text(label).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
@@ -800,7 +854,9 @@ struct GuidanceOverlayView: View {
         case "arrived":
             mainButton("Saisir le PIN pour démarrer", icon: "key.fill") { model.pin = ""; pinOpen = true }
         default:
-            mainButton("Terminer la course", icon: "checkmark.circle") { confirmFinish = true }
+            if let stop = stopHere(model.ride) { mainButton("Repartir", icon: "arrow.right") { Task { await model.act("stop", body: ["action": "leave", "index": stop.i("index")]) } } }
+            else if let stop = stopNext(model.ride) { mainButton("Arrivé à l’arrêt", icon: "mappin") { Task { await model.act("stop", body: ["action": "arrive", "index": stop.i("index")]) } } }
+            else { mainButton("Terminer la course", icon: "checkmark.circle") { confirmFinish = true } }
         }
     }
 
@@ -973,6 +1029,8 @@ final class NativeGuidance {
     private var hosting: UIHostingController<GuidanceOverlayView>?
     private(set) var active = false
     private var changing = false
+    /// Secondes avant le prochain point, dites par la navigation ouverte.
+    var secondsLeft: Double? { active && !changing && model?.status != "arrived" && (model?.remainingSeconds ?? 0) > 0 ? model?.remainingSeconds : nil }
     /// Zones du bandeau et du volet natifs : les touchers y vont aux boutons, pas à la carte.
     static var overlayHoles: [CGRect] = []
     static func setOverlayHoles(_ rects: [CGRect]) {
@@ -1061,7 +1119,13 @@ final class NativeGuidance {
         }
     }
 
-    private func target(of ride: JSON) -> JSON { ride.s("status") == "in_progress" ? ride.o("dropoff") : ride.o("pickup") }
+    private func target(of ride: JSON) -> JSON { rideTarget(ride) }
+    /// Même étape, même clé : la navigation ne repart que si la destination a vraiment changé.
+    private func leg(of ride: JSON) -> String {
+        guard ride.s("status") == "in_progress" else { return "\(ride.s("id"))-p" }
+        if let stop = stopHere(ride) ?? stopNext(ride) { return "\(ride.s("id"))-s\(stop.i("index"))" }
+        return "\(ride.s("id"))-d"
+    }
 
     private func launch(here: CLLocationCoordinate2D, completion: @escaping (String?) -> Void) {
         guard let plugin = plugin, let model = model, let window = bridgeVC?.view.window else {
@@ -1072,7 +1136,7 @@ final class NativeGuidance {
         let status = model.status
         let focus = lastSheetTop > 0 ? lastSheetTop : window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
         let bannerBottom = window.safeAreaInsets.top + 96
-        let key = "\(model.id)-\(status == "in_progress" ? "d" : "p")"
+        let key = leg(of: model.ride)
         plugin.performStart(a: here.latitude, b: here.longitude, c: t.d("lat"), d: t.d("lng"), wantsEmbedded: true,
                             top: 0, bottom: mapOverscan, focus: focus, key: key,
                             resolve: { [weak self] in
@@ -1217,7 +1281,7 @@ final class NativeGuidance {
             Task { @MainActor in
                 let focus = self.lastSheetTop > 0 ? self.lastSheetTop : window.bounds.height - sheetHeight(status) - window.safeAreaInsets.bottom
                 plugin.performStart(a: here.coordinate.latitude, b: here.coordinate.longitude, c: t.d("lat"), d: t.d("lng"),
-                                    wantsEmbedded: true, top: 0, bottom: mapOverscan, focus: focus, key: "\(model.id)-d",
+                                    wantsEmbedded: true, top: 0, bottom: mapOverscan, focus: focus, key: self.leg(of: model.ride),
                                     resolve: {
                     plugin.applyLayout(top: 0, bottom: mapOverscan, focus: focus, bannerBottom: bannerBottom, interactive: true, holes: NativeGuidance.overlayHoles) {
                         Task { @MainActor in

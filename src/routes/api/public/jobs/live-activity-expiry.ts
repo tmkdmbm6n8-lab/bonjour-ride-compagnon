@@ -31,7 +31,7 @@ export const Route = createFileRoute('/api/public/jobs/live-activity-expiry')({
         const rideIds = [...new Set(activities.map(({ ride_id }) => ride_id))];
         const { data: rides, error: rideError } = await supabaseAdmin
           .from('rides')
-          .select('id,status,offer_expires_at,declined,is_test,dispatch_phase,dispatch_windows')
+          .select('id,rider_id,status,offer_expires_at,declined,is_test,dispatch_phase,dispatch_windows')
           .in('id', rideIds);
         if (rideError) return Response.json({ error: 'Lecture des offres impossible' }, { status: 500 });
 

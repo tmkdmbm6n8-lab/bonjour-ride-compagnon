@@ -168,6 +168,9 @@ export default function useRiderRide({ onEvent } = {}) {
         setDriverPosition(null);
         notify("driver-cancelled", data);
       },
+      "ride:refresh": ({ ride: fresh }) => {
+        setRide((r) => (r?.id === fresh.id ? { ...r, ...fresh, messages: r.messages } : r));
+      },
       "driver:location": (data) => {
         if (data?.location) setDriverPosition(data.location);
       },
@@ -189,11 +192,11 @@ export default function useRiderRide({ onEvent } = {}) {
   }, [socket, isConnected, notify]);
 
   // ── Actions ──
-  const book = useCallback(async ({ pickup, dropoff, vehicleType, paymentMethod, favorite = false }) => {
+  const book = useCallback(async ({ pickup, stops = [], dropoff, vehicleType, paymentMethod, favorite = false }) => {
     const res = await fetch("/api/rides", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pickup, dropoff, vehicleType, paymentMethod, favorite: favorite === true }),
+      body: JSON.stringify({ pickup, stops, dropoff, vehicleType, paymentMethod, favorite: favorite === true }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Impossible de réserver la course");
@@ -207,6 +210,11 @@ export default function useRiderRide({ onEvent } = {}) {
     if (!next) return;
     setOffersSent(0);
     setRide(next);
+  }, []);
+
+  /** Réponse du serveur à une action sur la course affichée. */
+  const refreshRide = useCallback((fresh) => {
+    if (fresh) setRide((r) => (r?.id === fresh.id ? { ...r, ...fresh, messages: r.messages } : r));
   }, []);
 
   const cancel = useCallback(async (reason, expectedCancellationCents) => {
@@ -240,6 +248,7 @@ export default function useRiderRide({ onEvent } = {}) {
     isConnected,
     book,
     adoptRide,
+    refreshRide,
     cancel,
   };
 }

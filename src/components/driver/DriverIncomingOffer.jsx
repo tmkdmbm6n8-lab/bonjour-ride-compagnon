@@ -166,6 +166,7 @@ export default function DriverIncomingOffer() {
         Dépose actuelle : {formatDuration(incoming.nextRide.remainingSeconds)} · Approche après dépose : {formatDuration(incoming.nextRide.approachAfterDropoffSeconds)}
       </p>}
       <div className="driver-incoming-address"><MapPin size={17} /><div><small>Départ</small><p>{pickup}</p></div></div>
+      {!isReservation && (incoming.stops || []).map((stop, index) => <div key={index} className="driver-incoming-address"><MapPin size={17} /><div><small>Arrêt</small><p>{stop.address}</p></div></div>)}
       <div className="driver-incoming-address is-destination"><Flag size={17} /><div><small>Arrivée</small><p>{dropoff}</p></div></div>
       {!isReservation && <p className="driver-incoming-distance">{formatDistance(incoming.distanceMeters)} · {formatDuration(incoming.durationSeconds)}</p>}
       {busy ? <div className="driver-incoming-wait" role="status" aria-label="Vérification de la course"><span className="spinner" /></div> : <div className="driver-incoming-actions">

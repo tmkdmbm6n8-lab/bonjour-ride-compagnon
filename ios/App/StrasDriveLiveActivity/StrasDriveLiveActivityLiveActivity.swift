@@ -113,6 +113,62 @@ private struct Answers: View {
     }
 }
 
+/// Course du client, « le grand chiffre » : minutes, code, puis heure d'arrivée. Les textes viennent tout prêts du serveur.
+@available(iOS 16.2, *)
+private struct RiderTrip {
+    let values: [String: String]
+    init(_ context: ActivityViewContext<GenericAttributes>) { values = context.state.values }
+    func text(_ key: String) -> String { values[key] ?? "" }
+    var arrived: Bool { text("state") == "arrived" }
+    /// Fin de l'attente gratuite, tant qu'elle n'est pas passée.
+    var free: ClosedRange<Date>? {
+        guard let end = Double(text("freeUntil")).map({ Date(timeIntervalSince1970: $0) }), end > Date() else { return nil }
+        return Date()...end
+    }
+}
+
+@available(iOS 16.2, *)
+private struct RiderBlock: View {
+    let trip: RiderTrip
+    /// Écran verrouillé : tout le monde peut le voir, le code n'y est donc jamais écrit.
+    var locked = false
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(trip.text("title")).font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                if let free = trip.free {
+                    HStack(spacing: 4) {
+                        Text("Attente gratuite")
+                        Text(timerInterval: free, countsDown: true, showsHours: false).monospacedDigit().frame(width: 40, alignment: .leading)
+                    }.font(.system(size: 13.5)).foregroundColor(soft)
+                } else if !trip.text("sub").isEmpty {
+                    Text(trip.text("sub")).font(.system(size: 13.5)).foregroundColor(soft)
+                }
+                if !trip.text("plate").isEmpty {
+                    Text(trip.text("plate")).font(.system(size: 13, weight: .heavy)).foregroundColor(.black)
+                        .padding(.horizontal, 7).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 5).fill(Color.white))
+                }
+            }.lineLimit(1).minimumScaleFactor(0.75)
+            Spacer(minLength: 6)
+            if locked && trip.arrived {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Image(systemName: "lock.fill").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    Text("Code dans l’app").font(.system(size: 13)).foregroundColor(soft)
+                }
+            } else if !trip.text("big").isEmpty {
+                VStack(alignment: .trailing, spacing: -2) {
+                    Text(trip.text("big")).font(.system(size: trip.text("big").count > 2 ? 32 : 42, weight: .heavy)).monospacedDigit().foregroundColor(.white)
+                    Text(trip.text("unit")).font(.system(size: 13.5)).foregroundColor(soft)
+                }.lineLimit(1).fixedSize()
+            }
+        }
+    }
+}
+
+/// Trois affichages possibles : offre au chauffeur, chauffeur en ligne, course du client.
+@available(iOS 16.2, *)
+private func isRider(_ context: ActivityViewContext<GenericAttributes>) -> Bool { context.attributes.staticValues["type"] == "rider_ride" }
+
 @available(iOS 16.2, *)
 struct StrasDriveLiveActivityLiveActivity: Widget {
     var body: some WidgetConfiguration {
@@ -127,6 +183,10 @@ struct StrasDriveLiveActivityLiveActivity: Widget {
                 }
                 .padding(.horizontal, 15).padding(.vertical, 11)
                 .activityBackgroundTint(Color(red: 0.055, green: 0.055, blue: 0.063)).activitySystemActionForegroundColor(.white)
+            } else if isRider(context) {
+                RiderBlock(trip: RiderTrip(context), locked: true)
+                    .padding(.horizontal, 18).padding(.vertical, 14)
+                    .activityBackgroundTint(Color.black).activitySystemActionForegroundColor(.white)
             } else {
                 HStack(spacing: 12) {
                     Mark(size: 26)
@@ -140,17 +200,19 @@ struct StrasDriveLiveActivityLiveActivity: Widget {
         } dynamicIsland: { context in
             let offer = Offer(context)
             let ride = context.attributes.staticValues["type"] == "driver_offer"
+            let rider = isRider(context), trip = RiderTrip(context)
             return DynamicIsland {
                 // iOS coupe tout ce qui dépasse 160 points de haut : rien sous la caméra, le gain reste à côté du logo.
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 6) {
+                    if !rider { HStack(spacing: 6) {
                         Mark(size: 28)
                         Text(ride ? offer.price : "En ligne").font(.system(size: ride ? 20 : 15, weight: .heavy)).foregroundColor(.white)
                             .lineLimit(1).minimumScaleFactor(0.6)
-                    }.frame(height: 36).padding(.leading, 4)
+                    }.frame(height: 36).padding(.leading, 4) }
                 }
                 DynamicIslandExpandedRegion(.trailing) { if ride { Countdown(offer: offer, size: 36).padding(.trailing, 4) } }
                 DynamicIslandExpandedRegion(.bottom) {
+                    if rider { RiderBlock(trip: trip).padding(.horizontal, 6).padding(.bottom, 4) }
                     if ride {
                         VStack(alignment: .leading, spacing: 8) {
                             Trip(offer: offer, approach: true)
@@ -160,13 +222,15 @@ struct StrasDriveLiveActivityLiveActivity: Widget {
                 }
             } compactLeading: {
                 HStack(spacing: 5) {
-                    Mark(size: 22)
+                    if rider { Image(systemName: "car.fill").font(.system(size: 14, weight: .semibold)).foregroundColor(.white).padding(.leading, 3) } else { Mark(size: 22) }
                     if ride { Text(offer.price).font(.system(size: 13, weight: .bold)).foregroundColor(.white).lineLimit(1) }
                 }
             } compactTrailing: {
                 if ride { Countdown(offer: offer, size: 22, text: false) }
+                if rider { Text(trip.text("short")).font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundColor(.white).lineLimit(1) }
             } minimal: {
-                if ride { Countdown(offer: offer, size: 20, text: false) } else { Mark(size: 20) }
+                if rider { Image(systemName: "car.fill").font(.system(size: 12, weight: .semibold)).foregroundColor(.white) }
+                else if ride { Countdown(offer: offer, size: 20, text: false) } else { Mark(size: 20) }
             }
             .keylineTint(.white)
         }

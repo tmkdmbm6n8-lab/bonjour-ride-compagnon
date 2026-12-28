@@ -466,7 +466,7 @@ fun EndCheckHost() {
             ErrorText(error)
             if (r != null) {
                 SdCard { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    InfoRow("Départ", r.o("pickup").s("address")); InfoRow("Arrivée prévue", r.o("dropoff").s("address")); InfoRow("Total", euro(r.o("fare").d("total")))
+                    InfoRow("Départ", r.o("pickup").s("address")); for (stop in r.a("stops")) InfoRow("Arrêt", stop.s("address")); InfoRow("Arrivée prévue", r.o("dropoff").s("address")); InfoRow("Total", euro(r.o("fare").d("total")))
                 } }
                 EndCheckCard(r, close)
             }

@@ -92,7 +92,7 @@ object RiderInbox {
 }
 
 object RiderFlow {
-    class Trip(val pickup: Place?, val dropoff: Place?)
+    class Trip(val pickup: Place?, val dropoff: Place?, val stops: List<Place> = emptyList())
     val tab = mutableIntStateOf(0)
     var again by mutableStateOf<Trip?>(null)
     var later by mutableStateOf<Trip?>(null)
@@ -102,6 +102,12 @@ object RiderFlow {
 }
 
 fun placeOf(j: Json): Place? = if (!j.present("lat") || !j.present("lng") || j.s("address").isEmpty()) null else Place(j.s("address"), j.s("address"), j.d("lat"), j.d("lng"))
+/** Arrêts d'une course, dans l'ordre : à venir, sur place (« arrivedAt »), passés (« leftAt »). */
+fun stopHere(ride: Json): Json? = ride.a("stops").firstOrNull { it.present("arrivedAt") && !it.present("leftAt") }
+fun stopNext(ride: Json): Json? = ride.a("stops").firstOrNull { !it.present("arrivedAt") }
+/** Où va la voiture : le client, puis chaque arrêt, puis la destination. Pendant un arrêt, elle n'a pas bougé. */
+fun rideTarget(ride: Json): Json = if (ride.s("status") != "in_progress") ride.o("pickup") else stopHere(ride) ?: stopNext(ride) ?: ride.o("dropoff")
+
 fun shortAddress(address: String) = address.substringBefore(",").trim()
 fun upperFirst(text: String) = text.replaceFirstChar { it.uppercase(Locale.FRANCE) }
 fun isoFormat(iso: String, pattern: String) = parseIso(iso)?.let { formatDate(it, pattern) } ?: ""

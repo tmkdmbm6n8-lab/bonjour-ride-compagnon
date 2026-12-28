@@ -45,10 +45,10 @@ async function readLoadTestAccount(db, userId) {
 }
 
 /** Road route without traffic from the public OSRM server; an explicit estimate with no line when it is busy. */
-export async function osrmRouteBetween(a, b, _options, fetcher = fetch) {
+export async function osrmRouteBetween(a, b, options, fetcher = fetch) {
   if (!point(a) || !point(b)) throw new Error("Adresses invalides");
   try {
-    const url = `${OSRM}/${Number(a.lng).toFixed(6)},${Number(a.lat).toFixed(6)};${Number(b.lng).toFixed(6)},${Number(b.lat).toFixed(6)}?overview=full&geometries=geojson`;
+    const url = `${OSRM}/${[a, ...(options?.via || []), b].map((p) => `${Number(p.lng).toFixed(6)},${Number(p.lat).toFixed(6)}`).join(";")}?overview=full&geometries=geojson`;
     const res = await fetcher(url, {
       headers: { Accept: "application/json", "User-Agent": "StrasDrive/1.0 (+https://strasdrive.fr)" },
       signal: AbortSignal.timeout(5000),

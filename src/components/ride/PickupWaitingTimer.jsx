@@ -3,19 +3,19 @@ import { ChevronRight } from "lucide-react";
 import { FREE_WAIT_SECONDS, MAX_PAID_WAIT_SECONDS, pickupWaiting } from "@/lib/ride-waiting";
 import { money } from "@/components/ui/bits";
 
-export default function PickupWaitingTimer({ arrivedAt, rate = 0, payColor = "#3fbf87", onNoShow, disabled }) {
+export default function PickupWaitingTimer({ arrivedAt, rate = 0, payColor = "#3fbf87", onNoShow, disabled, freeSeconds = FREE_WAIT_SECONDS, title = "Attente du passager" }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const wait = pickupWaiting(arrivedAt, now, rate);
+  const wait = pickupWaiting(arrivedAt, now, rate, freeSeconds);
   const billable = rate > 0;
-  const free = billable && wait.seconds < FREE_WAIT_SECONDS;
-  const ready = wait.seconds >= FREE_WAIT_SECONDS + MAX_PAID_WAIT_SECONDS;
+  const free = billable && wait.seconds < freeSeconds;
+  const ready = wait.seconds >= freeSeconds + MAX_PAID_WAIT_SECONDS;
   const stages = [
-    { label: "Gratuite", color: "#ffffff", progress: Math.min(1, wait.seconds / FREE_WAIT_SECONDS) },
+    { label: "Gratuite", color: "#ffffff", progress: Math.min(1, wait.seconds / freeSeconds) },
     { label: "Payante", color: payColor, progress: wait.billableSeconds / MAX_PAID_WAIT_SECONDS },
     { label: "Délai terminé", color: payColor, progress: ready ? 1 : 0 },
   ];
@@ -32,7 +32,7 @@ export default function PickupWaitingTimer({ arrivedAt, rate = 0, payColor = "#3
                   : "Attente terminée"
                 : billable && !free
                   ? "Attente payante"
-                  : "Attente du passager"}
+                  : title}
             </strong>
             <time className="mono-nums" style={{ fontSize: 16, whiteSpace: "nowrap" }}>
               {elapsedClock}
@@ -59,8 +59,8 @@ export default function PickupWaitingTimer({ arrivedAt, rate = 0, payColor = "#3
         </summary>
         {billable && (
           <div style={{ display: "grid", gap: 6, marginTop: 10, fontSize: 12 }}>
-            <span>2 min gratuites · 5 min payantes</span>
-            {ready && !onNoShow && (
+            <span>{freeSeconds / 60} min gratuites · 5 min payantes</span>
+            {ready && !onNoShow && freeSeconds === FREE_WAIT_SECONDS && (
               <span>Attente maximale facturée atteinte. Compensation non disponible pour cette course.</span>
             )}
             <div className="flex items-center justify-between" style={{ gap: 8 }}>

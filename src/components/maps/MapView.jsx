@@ -39,6 +39,7 @@ export default function MapView({
   center = { lat: 48.5734, lng: 7.7521 },
   zoom = 13,
   pickup,
+  stops,
   dropoff,
   destination,
   routeGeometry: rawRoute,
@@ -165,6 +166,8 @@ export default function MapView({
     if (!map) return;
     const entries = [
       ["pickup", pickup, "marker-pin pickup", DOT],
+      ["stop0", stops?.[0], "marker-pin stop", ""],
+      ["stop1", stops?.[1], "marker-pin stop", ""],
       ["dropoff", dropoff, "marker-pin dropoff", SQUARE],
       ["destination", destination, "marker-pin driver-destination-marker", DOT],
       ["driver", driverPosition, "marker-driver", CAR],
@@ -183,7 +186,7 @@ export default function MapView({
       } else if (key !== "driver") marker.setLngLat([pos.lng, pos.lat]);
       if (key === "destination") marker.getElement().title = pos.address || "";
     }
-  }, [pickup, dropoff, destination, driverPosition, userPosition, navigationMode, hideUser]);
+  }, [pickup, stops, dropoff, destination, driverPosition, userPosition, navigationMode, hideUser]);
 
   useEffect(() => {
     const map = mapRef.current;

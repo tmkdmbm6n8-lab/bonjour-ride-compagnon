@@ -89,12 +89,15 @@ final class RiderModel: ObservableObject {
                     if !chatOpen { unread += added; lastMessage = fromDriver.last }
                 }
                 if !sameJSON(ride, next) { ride = next }
+                showRiderIsland(next)
                 await MainActor.run { CallCenter.shared.inspect(next, me: "rider") }
             } else if let old = ride {
                 seenDriverMessages = -1; unread = 0; lastMessage = nil
                 ride = nil
+                showRiderIsland(nil)
                 await loadCompleted(old.s("id"))
             }
+            else if !loaded { showRiderIsland(nil) }
             if !loaded { loaded = true }
             await askReminder()
         } catch {

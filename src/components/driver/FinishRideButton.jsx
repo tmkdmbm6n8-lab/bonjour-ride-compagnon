@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 
-export default function FinishRideButton({ onConfirm, disabled = false, onOpenChange = undefined }) {
+export default function FinishRideButton({ onConfirm, disabled = false, onOpenChange = undefined, compact = false }) {
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -30,7 +30,8 @@ export default function FinishRideButton({ onConfirm, disabled = false, onOpenCh
     <>
       <button
         type="button"
-        className="btn btn-primary btn-lg btn-full finish-ride-main"
+        className={compact ? "drv-b-pause" : "btn btn-primary btn-lg btn-full finish-ride-main"}
+        aria-label="Terminer la course"
         onClick={() => {
           document.activeElement?.blur?.();
           setOpen(true);
@@ -38,7 +39,7 @@ export default function FinishRideButton({ onConfirm, disabled = false, onOpenCh
         disabled={disabled}
       >
         <CheckCircle2 size={18} />
-        Terminer la course
+        {!compact && "Terminer la course"}
       </button>
       <Modal
         portal

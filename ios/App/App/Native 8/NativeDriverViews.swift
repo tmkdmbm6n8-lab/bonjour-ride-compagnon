@@ -348,6 +348,8 @@ final class DriverModel: ObservableObject {
         var body: JSON = ["lat": loc.coordinate.latitude, "lng": loc.coordinate.longitude]
         if loc.course >= 0 { body["heading"] = loc.course }
         if loc.speed >= 0 { body["speed"] = loc.speed }
+        // Temps restant calculé par la navigation : la Dynamic Island du client le montre.
+        if let left = NativeGuidance.shared.secondsLeft { body["etaSeconds"] = left }
         Task { _ = try? await NativeAPI.shared.call("POST", "/drivers/location", body: body) }
     }
 
@@ -646,7 +648,7 @@ struct OfferView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
                     .accessibilityLabel("Carte : départ \(offer.o("pickup").s("address")), arrivée \(offer.o("dropoff").s("address"))")
-                Text("\(kmLabel(offer.d("distanceMeters"))) · \(minutesLabel(offer.d("durationSeconds")))")
+                Text("\(kmLabel(offer.d("distanceMeters"))) · \(minutesLabel(offer.d("durationSeconds")))\(offer.a("stops").isEmpty ? "" : " · \(offer.a("stops").count) arrêt\(offer.a("stops").count > 1 ? "s" : "")")")
                     .font(.system(size: 14)).foregroundColor(soft).padding(.top, 12).padding(.bottom, 16)
                 ErrorText(message: model.error)
                 if model.busy { OfferSpinner() } else { HStack(spacing: 12) {
@@ -961,6 +963,8 @@ struct OfferMiniMap: UIViewRepresentable {
     private var pickup: CLLocationCoordinate2D? { Self.coord(offer.o("pickup")) }
     private var dropoff: CLLocationCoordinate2D? { Self.coord(offer.o("dropoff")) }
 
+    private var stops: [CLLocationCoordinate2D] { offer.a("stops").compactMap { Self.coord($0) } }
+
     private static func coord(_ p: JSON) -> CLLocationCoordinate2D? {
         guard p["lat"] != nil, p["lng"] != nil, !(p["lat"] is NSNull), !(p["lng"] is NSNull) else { return nil }
         let c = CLLocationCoordinate2D(latitude: p.d("lat"), longitude: p.d("lng"))
@@ -976,7 +980,7 @@ struct OfferMiniMap: UIViewRepresentable {
             return CLLocationCoordinate2D(latitude: lat, longitude: lng)
         }
         if pts.count >= 2 { return pts }
-        if let a = pickup, let b = dropoff { return [a, b] }
+        if let a = pickup, let b = dropoff { return [a] + stops + [b] }
         return []
     }
 
@@ -1063,8 +1067,13 @@ struct OfferMiniMap: UIViewRepresentable {
             a.image = .init(image: Self.pickupImage(), name: "offer-pickup")
             marks.append(a)
         }
+        for stop in stops {
+            var a = PointAnnotation(coordinate: stop)
+            a.image = .init(image: MapMark.stop, name: "sd-stop")
+            marks.append(a)
+        }
         c.points?.annotations = marks
-        var all = route
+        var all = route + stops
         if let p = pickup { all.append(p) }
         if let d = dropoff { all.append(d) }
         c.coords = all
@@ -1219,8 +1228,8 @@ struct DriverRideView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title).font(.system(size: 22, weight: .bold)).foregroundColor(Theme.text)
                         Row(title: "Passager", value: ride.o("rider").s("name", "Passager"))
-                        Row(title: status == "in_progress" ? "Destination" : "Prise en charge",
-                            value: status == "in_progress" ? ride.o("dropoff").s("address") : ride.o("pickup").s("address"))
+                        Row(title: status != "in_progress" ? "Prise en charge" : stopHere(ride) != nil || stopNext(ride) != nil ? "Arrêt" : "Destination",
+                            value: rideTarget(ride).s("address"))
                         Row(title: "Gains estimés", value: euro(ride.o("fare").d("driverEarnings")))
                     }
                 }
@@ -1276,6 +1285,13 @@ struct DriverRideView: View {
             } label: { Text("Démarrer la course") }
                 .buttonStyle(GoldButtonStyle()).disabled(model.busy || pin.count < 4)
         } else if status == "in_progress" {
+            if let stop = stopHere(ride) {
+                Button { Task { _ = await model.rideAction(id, "stop", body: ["action": "leave", "index": stop.i("index")]) } } label: { Text("Repartir") }
+                    .buttonStyle(GoldButtonStyle()).disabled(model.busy)
+            } else if let stop = stopNext(ride) {
+                Button { Task { _ = await model.rideAction(id, "stop", body: ["action": "arrive", "index": stop.i("index")]) } } label: { Text("Arrivé à l’arrêt") }
+                    .buttonStyle(GoldButtonStyle()).disabled(model.busy)
+            }
             Button { Task { _ = await model.rideAction(id, "complete") } } label: { Text("Terminer la course") }
                 .buttonStyle(GoldButtonStyle()).disabled(model.busy)
         }
@@ -1283,7 +1299,7 @@ struct DriverRideView: View {
 
     private var pins: [MapPin] {
         var out: [MapPin] = []
-        let target = status == "in_progress" ? ride.o("dropoff") : ride.o("pickup")
+        let target = rideTarget(ride)
         if target.has("lat") {
             out.append(MapPin(title: status == "in_progress" ? "Arrivée" : "Passager",
                               coordinate: CLLocationCoordinate2D(latitude: target.d("lat"), longitude: target.d("lng")), tint: .systemYellow))

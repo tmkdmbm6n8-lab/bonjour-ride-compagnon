@@ -1140,6 +1140,13 @@ func registerOfferIsland() {
     Task { @MainActor in OfferIsland.shared.register() }
 }
 
+/// Île du client : suit sa course à chaque lecture ; nil la ferme.
+@MainActor
+func showRiderIsland(_ ride: JSON?) {
+    guard #available(iOS 16.2, *) else { return }
+    OfferIsland.shared.showRide(ride)
+}
+
 /// Ferme la carte d'une course (réponse donnée, course partie).
 func closeOfferIsland(_ rideId: String) {
     guard #available(iOS 16.2, *) else { return }
@@ -1182,7 +1189,48 @@ final class OfferIsland {
         Task { _ = try? await NativeAPI.shared.call(on ? "POST" : "DELETE", "/notifications/live-activity-token", body: ["token": start, "deviceId": device, "cards": true]) }
     }
 
+    /// Course du client : ouverte par l'app quand il la regarde, par le serveur quand elle est fermée. Jamais deux îles pour une course.
+    private static let riderKey = "strasdrive.island.ride"
+
+    private func riderCards(_ rideId: String? = nil) -> [Activity<GenericAttributes>] {
+        Activity<GenericAttributes>.activities.filter { $0.attributes.staticValues["type"] == "rider_ride" && (rideId == nil || $0.attributes.id == rideId) }.sorted { $0.id < $1.id }
+    }
+
+    func showRide(_ ride: JSON?) {
+        let id = ride?.s("id") ?? ""
+        let values = (ride?["island"] as? [String: String]) ?? [:]
+        guard !id.isEmpty, !values.isEmpty else {
+            // Plus de course, ou chauffeur reparti : l'île se ferme, et pourra revenir avec un nouveau chauffeur.
+            UserDefaults.standard.removeObject(forKey: Self.riderKey)
+            for old in riderCards() { Task { await old.end(nil, dismissalPolicy: .immediate) } }
+            return
+        }
+        for old in riderCards() where old.attributes.id != id { Task { await old.end(nil, dismissalPolicy: .immediate) } }
+        let cards = riderCards(id)
+        if let card = cards.first {
+            for twin in cards.dropFirst() { Task { await twin.end(nil, dismissalPolicy: .immediate) } }
+            UserDefaults.standard.set(id, forKey: Self.riderKey)
+            if card.content.state.values != values { Task { await card.update(ActivityContent(state: .init(values: values), staleDate: nil)) } }
+            return
+        }
+        // Fermée au doigt par le client : elle ne revient pas toute seule. Sans mise à jour à distance, l'heure resterait figée : pas d'île.
+        guard #available(iOS 17.2, *), UIApplication.shared.applicationState == .active, ActivityAuthorizationInfo().areActivitiesEnabled,
+              UserDefaults.standard.string(forKey: Self.riderKey) != id, UserDefaults.standard.string(forKey: Self.deviceKey) != nil else { return }
+        let attributes = GenericAttributes(id: id, staticValues: ["type": "rider_ride"])
+        if (try? Activity.request(attributes: attributes, content: ActivityContent(state: .init(values: values), staleDate: nil), pushType: .token)) != nil {
+            UserDefaults.standard.set(id, forKey: Self.riderKey)
+        }
+    }
+
+    private func watchRide(_ activity: Activity<GenericAttributes>) {
+        guard watched.insert(activity.id).inserted else { return }
+        let rideId = activity.attributes.id, activityId = activity.id
+        for twin in riderCards(rideId).dropFirst() { Task { await twin.end(nil, dismissalPolicy: .immediate) } }
+        Task { for await data in activity.pushTokenUpdates { await Self.send(Self.hex(data), rideId: rideId, activityId: activityId) } }
+    }
+
     private func watch(_ activity: Activity<GenericAttributes>) {
+        if activity.attributes.staticValues["type"] == "rider_ride" { watchRide(activity); return }
         guard activity.attributes.staticValues["type"] == "driver_offer", watched.insert(activity.id).inserted else { return }
         let rideId = activity.attributes.id, activityId = activity.id
         // Jeton de cette carte : le serveur la ferme dès qu'un autre chauffeur accepte ou que le client annule.
@@ -1313,7 +1361,7 @@ enum ReviewPrompt {
 /// Passage d'un onglet à l'autre : trajet à refaire, réservation pour plus tard, chauffeur favori.
 final class RiderFlow: ObservableObject {
     static let shared = RiderFlow()
-    struct Trip { var pickup: Place?; var dropoff: Place? }
+    struct Trip { var pickup: Place?; var stops: [Place] = []; var dropoff: Place? }
     @Published var tab = 0
     @Published var again: Trip?
     @Published var later: Trip?
@@ -2204,14 +2252,14 @@ func rideAt(_ ride: JSON) -> String { ride.s("completedAt").isEmpty ? ride.s("cr
 func rideDay(_ ride: JSON) -> String { webFormatIso(rideAt(ride), "EEEE d MMMM · HH:mm") }
 func ridePaid(_ ride: JSON) -> Bool { ride.s("status") == "completed" || ride.o("fare").d("cancellationFee") > 0 }
 func ridePrice(_ ride: JSON) -> String { euro(ride.s("status") == "completed" ? ride.o("fare").d("total") + ride.o("tip").d("amount") : ride.o("fare").d("cancellationFee")) }
-func rideTrip(_ ride: JSON) -> RiderFlow.Trip { RiderFlow.Trip(pickup: RiderFlow.place(ride.o("pickup")), dropoff: RiderFlow.place(ride.o("dropoff"))) }
+func rideTrip(_ ride: JSON) -> RiderFlow.Trip { RiderFlow.Trip(pickup: RiderFlow.place(ride.o("pickup")), stops: ride.a("stops").compactMap { RiderFlow.place($0) }, dropoff: RiderFlow.place(ride.o("dropoff"))) }
 
 /// Petite carte du trajet.
 struct RideThumb: View {
     let ride: JSON
     var body: some View {
         // Sans « rideId », la carte croit que rien n'a changé et ne dessine pas le tracé.
-        var offer: JSON = ["rideId": ride.s("id"), "pickup": ride.o("pickup"), "dropoff": ride.o("dropoff")]
+        var offer: JSON = ["rideId": ride.s("id"), "pickup": ride.o("pickup"), "dropoff": ride.o("dropoff"), "stops": ride.a("stops")]
         if let line = ride.o("route")["geometry"] { offer["routeGeometry"] = line }
         return OfferMiniMap(offer: offer, still: true).allowsHitTesting(false).id(ride.s("id"))
     }
@@ -2239,6 +2287,7 @@ struct RiderRideDetail: View {
                         RPBox {
                             leg("Départ", r.o("pickup").s("address"), r.s("started_at"))
                             RPLine()
+                            ForEach(Array(r.a("stops").enumerated()), id: \.offset) { _, stop in leg("Arrêt", stop.s("address"), stop.s("arrivedAt")); RPLine() }
                             leg("Arrivée", r.o("dropoff").s("address"), r.s("completedAt"))
                         }
                         if r.has("driver") { driver(r) }
@@ -2347,7 +2396,7 @@ struct ReceiptView: View {
         let all: [(String, Double)] = [
             ("Prise en charge", f.d("baseFare")), ("Distance", f.d("distanceFare")), ("Durée", f.d("timeFare")), ("Prix minimum", f.d("minimumFareSupplement")),
             ("Supplément", f.d("supplement")), ("Majoration", f.d("surgeFare")), ("Frais de réservation", f.d("bookingFee")), ("Complément chauffeur", f.d("driverFloorSupplement")),
-            ("Attente à la prise en charge", f.o("pickupWaiting").d("amount")), ("Remise", -f.d("discount")), ("Pourboire", ride.o("tip").d("amount")),
+            ("Attente à la prise en charge", f.o("pickupWaiting").d("amount")), ("Arrêt ajouté", f.d("stopExtra")), ("Attente à l’arrêt", f.d("stopWaiting")), ("Remise", -f.d("discount")), ("Pourboire", ride.o("tip").d("amount")),
         ]
         return all.filter { $0.1 != 0 }
     }
@@ -2396,6 +2445,7 @@ struct ReceiptView: View {
             write(upperFirst(webFormatIso(rideAt(ride), "EEEE d MMMM yyyy, HH:mm")), 12, .regular, .darkGray)
             y += 14
             write("Départ : \(ride.o("pickup").s("address"))", 12)
+            for stop in ride.a("stops") { write("Arrêt : \(stop.s("address"))", 12) }
             write("Arrivée : \(ride.o("dropoff").s("address"))", 12)
             if !ride.o("driver").s("name").isEmpty { write("Chauffeur : \(ride.o("driver").s("name"))", 12) }
             y += 14
@@ -2426,6 +2476,7 @@ private struct ReceiptPage: View {
             RPBox {
                 address("Départ", ride.o("pickup").s("address"))
                 RPLine()
+                ForEach(Array(ride.a("stops").enumerated()), id: \.offset) { _, stop in address("Arrêt", stop.s("address")); RPLine() }
                 address("Arrivée", ride.o("dropoff").s("address"))
             }
             RPBox {

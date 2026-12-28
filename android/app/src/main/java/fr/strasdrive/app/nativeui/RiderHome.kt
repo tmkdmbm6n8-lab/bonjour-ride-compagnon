@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -136,6 +138,7 @@ fun RiderHomeView(model: RiderModel) {
     if (ride != null) {
         val p = ride.o("pickup"); val d = ride.o("dropoff"); val loc = ride.o("driver").o("location")
         if (p.present("lat")) pins.add(MapPin("Départ", p.d("lat"), p.d("lng"), kind = PinKind.PICKUP))
+        for (s in ride.a("stops")) if (s.present("lat") && !s.present("leftAt")) pins.add(MapPin("Arrêt", s.d("lat"), s.d("lng"), kind = PinKind.STOP))
         if (d.present("lat")) pins.add(MapPin("Arrivée", d.d("lat"), d.d("lng"), kind = PinKind.DROPOFF))
         if (loc.present("lat")) pins.add(MapPin("Chauffeur", loc.d("lat"), loc.d("lng"), kind = PinKind.CAR))
         route = geometry(ride.o("liveRoute").optJSONArray("geometry")).ifEmpty {
@@ -143,6 +146,7 @@ fun RiderHomeView(model: RiderModel) {
         }
     } else {
         booking.pickup?.let { pins.add(MapPin("Départ", it.lat, it.lng, kind = PinKind.PICKUP)) }
+        for (s in booking.stops) pins.add(MapPin("Arrêt", s.lat, s.lng, kind = PinKind.STOP))
         booking.dropoff?.let { pins.add(MapPin("Arrivée", it.lat, it.lng, kind = PinKind.DROPOFF)) }
         route = geometry(booking.estimate?.o("route")?.optJSONArray("geometry"))
     }
@@ -163,7 +167,12 @@ fun RiderHomeView(model: RiderModel) {
         }
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (ride != null) {
-                TripCard(ride.o("pickup").s("address"), ride.o("dropoff").s("address"))
+                TripCard(ride.o("pickup").s("address"), ride.o("dropoff").s("address"), stops = ride.a("stops").map { it.s("address") })
+            } else if (booking.picking == "stop" && booking.estimate != null && !booking.estimating) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { AddressField("Adresse de l’arrêt", start = true) { if (it != null) { booking.stops = booking.stops + it; booking.edited() } } }
+                    CloseCircle { booking.picking = null }
+                }
             } else if (booking.picking != null && booking.estimate != null && !booking.estimating) {
                 // On écrit la nouvelle adresse sur place ; l'ancienne reste valable tant qu'aucune autre n'est choisie.
                 androidx.compose.runtime.key(booking.picking) {
@@ -173,7 +182,10 @@ fun RiderHomeView(model: RiderModel) {
                     }
                 }
             } else if (model.loaded && booking.estimate != null && !booking.estimating) {
-                TripCard(booking.pickup?.address ?: "Départ", booking.dropoff?.address ?: "Destination", onPickup = { booking.picking = "pickup" }, onDropoff = { booking.picking = "dropoff" }) {
+                TripCard(booking.pickup?.address ?: "Départ", booking.dropoff?.address ?: "Destination", onPickup = { booking.picking = "pickup" }, onDropoff = { booking.picking = "dropoff" },
+                    stops = booking.stops.map { it.address }, onAddStop = if (booking.stops.size < 2) ({ booking.picking = "stop" }) else null,
+                    onRemoveStop = { index -> booking.stops = booking.stops.filterIndexed { i, _ -> i != index }; booking.edited() }) {
+                    booking.stops = emptyList()
                     booking.dropoff = null; booking.estimate = null; booking.favoriteSelected = false
                 }
             } else if (model.missed) {
@@ -192,6 +204,8 @@ fun RiderHomeView(model: RiderModel) {
 class BookingState {
     var pickup by mutableStateOf<Place?>(null)
     var dropoff by mutableStateOf<Place?>(null)
+    /** Deux arrêts au maximum, entre le départ et la destination. */
+    var stops by mutableStateOf<List<Place>>(emptyList())
     /** Départ rempli tout seul avec la position du client, et l'heure de la mesure. Un départ choisi à la main n'y touche pas. */
     var here: Place? = null
     var hereAt = 0L
@@ -201,7 +215,7 @@ class BookingState {
     var vehicle by mutableStateOf("economy")
     var payment by mutableStateOf("card")
     var favoriteSelected by mutableStateOf(false)
-    /** Adresse en cours de modification : « pickup » ou « dropoff ». */
+    /** Adresse en cours de modification : « pickup », « dropoff » ou « stop » (nouvel arrêt). */
     var picking by mutableStateOf<String?>(null)
     /** Une adresse vient d'être changée : les prix se recalculent. */
     var edits by mutableIntStateOf(0)
@@ -222,7 +236,8 @@ private fun RiderPanel(inset: androidx.compose.ui.unit.Dp = 20.dp, footer: (@Com
 
 /** Départ et arrivée, en haut de la carte pendant le choix du véhicule et la recherche. */
 @Composable
-private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = null, onDropoff: (() -> Unit)? = null, onClose: (() -> Unit)? = null) {
+private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = null, onDropoff: (() -> Unit)? = null,
+                     stops: List<String> = emptyList(), onAddStop: (() -> Unit)? = null, onRemoveStop: ((Int) -> Unit)? = null, onClose: (() -> Unit)? = null) {
     @Composable
     fun line(color: Color, round: Boolean, text: String, action: (() -> Unit)?) = Row(
         Modifier.fillMaxWidth().heightIn(min = 32.dp).then(if (action != null) Modifier.clickable(onClick = action) else Modifier),
@@ -236,7 +251,23 @@ private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = 
             .padding(start = 14.dp, end = if (onClose == null) 14.dp else 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(Modifier.weight(1f)) { line(Color.White, true, pickup, onPickup); line(Theme.danger, false, dropoff, onDropoff) }
+        Column(Modifier.weight(1f)) { 
+            line(Color.White, true, pickup, onPickup)
+            stops.forEachIndexed { index, stop ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(9.dp).border(2.5.dp, Color.White, CircleShape))
+                    Text(stop, style = txt(14.5f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (onRemoveStop != null) Box(Modifier.size(40.dp, 32.dp).clickable { onRemoveStop(index) }, contentAlignment = Alignment.Center) {
+                        Icon(androidx.compose.material.icons.Icons.Outlined.RemoveCircleOutline, "Retirer l’arrêt $stop", tint = slate, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+            line(Theme.danger, false, dropoff, onDropoff)
+            if (onAddStop != null) Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).clickable(onClick = onAddStop), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Icon(androidx.compose.material.icons.Icons.Filled.Add, null, tint = slate, modifier = Modifier.size(14.dp))
+                Text("Ajouter un arrêt", style = txt(13.5f, FontWeight.SemiBold, slate))
+            }
+        }
         if (onClose != null) CloseCircle(onClose)
     }
 }
@@ -267,7 +298,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
         b.estimating = true; error = ""
         scope.launch {
             try {
-                val res = NativeAPI.call("POST", "/rides/estimate", json("pickup" to json("lat" to p.lat, "lng" to p.lng), "dropoff" to json("lat" to d.lat, "lng" to d.lng)))
+                val res = NativeAPI.call("POST", "/rides/estimate", json("pickup" to json("lat" to p.lat, "lng" to p.lng), "dropoff" to json("lat" to d.lat, "lng" to d.lng), "stops" to org.json.JSONArray(b.stops.map { it.payload })))
                 if (res.present("estimates")) {
                     b.estimate = res
                     val free = res.o("favorite").s("status") == "available" && res.o("favorite").present("fare")
@@ -331,7 +362,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
         if (trip != null) {
             RiderFlow.again = null
             if (trip.pickup != null) b.pickup = trip.pickup
-            b.dropoff = trip.dropoff; estimate()
+            b.stops = trip.stops; b.dropoff = trip.dropoff; estimate()
         } else if (RiderFlow.favorite && b.estimate == null) opened = true
         try { places = NativeAPI.call("GET", "/riders/me/places") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
@@ -385,7 +416,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
                 }
                 val type = if (favoriteChosen) favorite.s("vehicleType") else b.vehicle
                 val res = NativeAPI.call("POST", "/rides", json(
-                    "pickup" to p.payload, "dropoff" to d.payload, "vehicleType" to type, "paymentMethod" to b.payment,
+                    "pickup" to p.payload, "dropoff" to d.payload, "stops" to org.json.JSONArray(b.stops.map { it.payload }), "vehicleType" to type, "paymentMethod" to b.payment,
                     "favorite" to favoriteChosen, "deviceKey" to InstallKey.value,
                 ))
                 if (res.present("ride")) model.ride = res.o("ride")
@@ -403,7 +434,7 @@ private fun BookingPanel(model: RiderModel, b: BookingState) {
     }
     fun go(place: Place) {
         // L'arrivée est connue, le départ est la position du client ou celui qu'il a écrit.
-        opened = false; b.dropoff = place; b.favoriteSelected = false
+        opened = false; b.stops = emptyList(); b.dropoff = place; b.favoriteSelected = false
         if (b.pickup != null && (!b.followsMe || System.currentTimeMillis() - b.hereAt < 60_000)) estimate() else locate()
     }
     if (est != null && !b.estimating) RiderPanel(8.dp, footer = {
@@ -537,6 +568,22 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
     var report by remember { mutableStateOf(false) }
     if (safety) RiderSafetySheet(ride) { safety = false }
     if (report) RiderReportSheet(ride) { report = false }
+    val scope = rememberCoroutineScope()
+    var adding by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    var stopError by remember { mutableStateOf("") }
+    if (adding) AddStopSheet(model, ride) { adding = false }
+    // Réponse du chauffeur : dite une fois, puis elle s'efface.
+    val answer = ride.o("stopAnswer")
+    LaunchedEffect(answer.s("id")) {
+        if (answer.s("id").isEmpty() || Prefs.json("strasdrive.stop.answer")?.s("id") == answer.s("id")) return@LaunchedEffect
+        Prefs.setJson("strasdrive.stop.answer", json("id" to answer.s("id")))
+        note = when (answer.s("state")) { "accepted" -> "Arrêt ajouté. Le nouveau prix est affiché."; "payment" -> "Paiement refusé : l’arrêt n’est pas ajouté."; else -> "Votre chauffeur ne peut pas faire cet arrêt. Le prix ne change pas." }
+        delay(9000)
+        note = ""
+    }
+    val atStop = status == "in_progress" && stopHere(ride) != null
+    val toStop = status == "in_progress" && !atStop && stopNext(ride) != null
     RiderPanel(16.dp) {
         // Quatre traits : accepté, en route, arrivé, en course.
         val step = when (status) { "accepted" -> 1; "arrived" -> 2; "in_progress" -> 3; else -> 0 }
@@ -551,11 +598,11 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
         val wait = ride.o("chaining").d("estimatedPickupWaitSeconds")
         Row(Modifier.fillMaxWidth().padding(top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                when (status) { "queued" -> "Chauffeur réservé"; "accepted" -> "En route"; "arrived" -> "Votre chauffeur est là"; "in_progress" -> "Vers la destination"; else -> "" },
+                when (status) { "queued" -> "Chauffeur réservé"; "accepted" -> "En route"; "arrived" -> "Votre chauffeur est là"; "in_progress" -> if (atStop) "Arrêt en cours" else if (toStop) "Vers l’arrêt" else "Vers la destination"; else -> "" },
                 style = txt(20f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             val seconds = if (status == "queued") wait else if (hasLive) live.d("durationSeconds") else 0.0
-            if (hasLive || seconds > 0) Text("${if (hasLive && live.b("approximate")) "~" else ""}${maxOf(1, Math.round(seconds / 60).toInt())} min", style = txt(20f, FontWeight.Bold), modifier = Modifier.padding(start = 10.dp))
+            if (!atStop && (hasLive || seconds > 0)) Text("${if (hasLive && live.b("approximate")) "~" else ""}${maxOf(1, Math.round(seconds / 60).toInt())} min", style = txt(20f, FontWeight.Bold), modifier = Modifier.padding(start = 10.dp))
         }
         if (status == "queued") Text("Il termine une course à proximité, puis il vient vers vous.", style = txt(13.5f, color = slate), modifier = Modifier.padding(top = 4.dp))
         if (ride.present("driver")) DriverRow(ride.o("driver"))
@@ -563,6 +610,23 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
             Text("Prix de la course · ${paymentLabel(ride.o("payment").s("method"))}", style = txt(14.5f, color = slate), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(euro(ride.o("fare").d("total")), style = txt(19f, FontWeight.Bold))
         }
+        // Demande envoyée : le chauffeur a deux minutes pour répondre.
+        if (ride.present("stopRequest")) Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(rgb(0x141416)).padding(horizontal = 14.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Spinner(Color.White, 18.dp)
+            Column(Modifier.weight(1f)) {
+                Text("Demande envoyée au chauffeur", style = txt(14.5f, FontWeight.SemiBold), maxLines = 1)
+                Text("${shortAddress(ride.o("stopRequest").s("address"))} · nouveau prix ${euro(ride.o("stopRequest").d("total"))}", style = txt(13f, color = slate), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.heightIn(min = 44.dp).clickable {
+                stopError = ""
+                scope.launch { try { NativeAPI.call("POST", "/rides/${ride.s("id")}/stop", json("action" to "cancel")); model.refresh() } catch (e: Exception) { stopError = e.userMessage() } }
+            }, contentAlignment = Alignment.Center) { Text("Annuler", style = txt(14f, FontWeight.SemiBold, slate)) }
+        }
+        if (note.isNotEmpty()) Text(note, style = txt(14f), modifier = Modifier.padding(top = 14.dp))
+        ErrorText(stopError)
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val pin = ride.s("pin")
             val hasPin = (status == "accepted" || status == "arrived") && pin.isNotEmpty()
@@ -596,10 +660,70 @@ private fun ActivePanel(model: RiderModel, ride: Json, onCancel: () -> Unit, onC
         if (opened) Column(Modifier.padding(top = 14.dp)) {
             val route = ride.o("route")
             DetailLine(Lucide.Route, "Trajet", "${kmLabel(route.d("distanceMeters"))} · ${if (route.b("approximate")) "~" else ""}${durationShort(route.d("durationSeconds"))}")
-            if (hasLive) DetailLine(Lucide.Clock, if (status == "in_progress") "Arrivée à destination" else "Chauffeur là", "vers ${clock(live.d("durationSeconds"))}${if (live.b("approximate")) " environ" else ""}")
+            if (hasLive) DetailLine(Lucide.Clock, if (status != "in_progress") "Chauffeur là" else if (live.s("target") == "stop") "Arrivée à l’arrêt" else "Arrivée à destination", "vers ${clock(live.d("durationSeconds"))}${if (live.b("approximate")) " environ" else ""}")
             if (status == "accepted" || status == "arrived") DetailLine(Lucide.ShieldCheck, "Sécurité") { safety = true }
+            // Deux arrêts au maximum, une demande à la fois.
+            if (status != "queued" && ride.a("stops").size < 2 && !ride.present("stopRequest")) DetailLine(androidx.compose.material.icons.Icons.Filled.Add, "Ajouter un arrêt") { note = ""; stopError = ""; adding = true }
             DetailLine(Lucide.Flag, "Signaler un problème") { report = true }
             if (status != "in_progress") DetailLine(Lucide.X, "Annuler la course", if (status == "arrived") "3,00 € de frais" else "", rgb(0xFF5C5C), onCancel)
+        }
+    }
+}
+
+/** Ajouter un arrêt pendant la course : l'adresse, le nouveau prix, puis la demande part au chauffeur. */
+@Composable
+private fun AddStopSheet(model: RiderModel, ride: Json, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var place by remember { mutableStateOf<Place?>(null) }
+    var quote by remember { mutableStateOf<Json?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    suspend fun call(action: String, total: Double? = null): Json {
+        val body = json("action" to action, "stop" to place!!.payload)
+        if (total != null) body.put("total", total)
+        return NativeAPI.call("POST", "/rides/${ride.s("id")}/stop", body)
+    }
+    LaunchedEffect(place) {
+        quote = null
+        if (place == null) return@LaunchedEffect
+        busy = true; error = ""
+        try { quote = call("quote").o("quote") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
+        busy = false
+    }
+    androidx.compose.ui.window.Dialog(onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(panelBg).windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ajouter un arrêt", style = txt(20f, FontWeight.Bold), modifier = Modifier.weight(1f))
+                CloseCircle(onDismiss)
+            }
+            AddressField("Adresse de l’arrêt", place, start = true) { place = it }
+            quote?.let { q ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rgb(0x141416)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for ((label, value) in listOf("Supplément" to "+${euro(q.d("extra"))}", "Temps en plus" to "+${maxOf(1, q.i("minutes"))} min")) Row {
+                        Text(label, style = txt(15.5f, color = slate), modifier = Modifier.weight(1f)); Text(value, style = txt(15.5f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("Nouveau prix", style = txt(15.5f), modifier = Modifier.weight(1f)); Text(euro(q.d("total")), style = txt(20f, FontWeight.Bold)) }
+                }
+                Text("3 minutes d’attente offertes à l’arrêt. Votre chauffeur doit accepter ; sinon, le prix ne change pas.", style = txt(13.5f, color = slate))
+            }
+            ErrorText(error)
+            if (busy && quote == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner(Color.White, 22.dp) }
+            quote?.let { q ->
+                Box(Modifier.fillMaxWidth().height(50.dp).clip(CircleShape).background(Color.White).clickable(enabled = !busy) {
+                    busy = true; error = ""
+                    scope.launch {
+                        try {
+                            val res = call("request", q.d("total"))
+                            if (res.b("changed")) { quote = res.o("quote"); error = "Le prix vient de changer. Vérifiez-le, puis touchez encore une fois." }
+                            else { model.refresh(); onDismiss() }
+                        } catch (e: Exception) { error = e.userMessage() }
+                        busy = false
+                    }
+                }, contentAlignment = Alignment.Center) { if (busy) Spinner(Color.Black, 20.dp) else Text("Demander au chauffeur", style = txt(16f, FontWeight.Bold, Color.Black)) }
+            }
         }
     }
 }

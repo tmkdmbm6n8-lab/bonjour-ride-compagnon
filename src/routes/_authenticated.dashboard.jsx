@@ -40,6 +40,7 @@ import useVisualViewport from "@/hooks/useVisualViewport";
 import useGeolocation from "@/hooks/useGeolocation";
 import { useLiveRoute } from "@/hooks/useLiveRoute";
 import { riderTripActivity } from "@/lib/live-activity";
+import AddStop, { StopSearch, askStop, useStopAnswer } from "@/components/ride/AddStop";
 import { syncLiveActivity, stopLiveActivity } from "@/lib/live-activity-native";
 import { routeQualityLabel } from "@/lib/vtc-routing";
 import { readRideDraft, clearRideDraft } from "@/lib/ride-draft";
@@ -79,6 +80,9 @@ function RiderDashboard() {
   // Booking form state
   const [pickup, setPickup] = useState(null); // {address, lat, lng}
   const [dropoff, setDropoff] = useState(null);
+  const [stops, setStops] = useState([]); // deux arrêts au maximum
+  const [stopSearch, setStopSearch] = useState(false);
+  const [stopAsk, setStopAsk] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("card"); // 'card' | 'cash'
   const [pickupText, setPickupText] = useState("");
   const [dropoffText, setDropoffText] = useState("");
@@ -169,6 +173,7 @@ function RiderDashboard() {
     loadingActive,
     book,
     adoptRide,
+    refreshRide,
     cancel,
     showCompleted,
   } = useRiderRide({ onEvent: onRideEvent });
@@ -226,6 +231,7 @@ function RiderDashboard() {
     );
   }
   function goTo(place) {
+    setStops([]);
     setDropoff({ address: place.address, lat: place.lat, lng: place.lng });
     setDropoffText(place.address);
     startFromHere();
@@ -250,6 +256,7 @@ function RiderDashboard() {
           body: JSON.stringify({
             pickup: { lat: pickup.lat, lng: pickup.lng },
             dropoff: { lat: dropoff.lat, lng: dropoff.lng },
+            stops,
           }),
         });
         const data = await res.json();
@@ -273,7 +280,7 @@ function RiderDashboard() {
     return () => {
       ignore = true;
     };
-  }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, stops]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Page rouverte ailleurs : le départ suit le client au lieu de rester à l’ancien endroit.
   const followRef = useRef(() => {});
@@ -300,7 +307,8 @@ function RiderDashboard() {
     const bookedType = favoriteChosen ? estimate.favorite.vehicleType : vehicleType;
     setBooking(true);
     try {
-      await book({ pickup, dropoff, vehicleType: bookedType, paymentMethod, favorite: Boolean(favoriteChosen) });
+      await book({ pickup, stops, dropoff, vehicleType: bookedType, paymentMethod, favorite: Boolean(favoriteChosen) });
+      setStops([]);
       setUnread(0);
       setLastMsg(null);
       toast("Recherche d’un chauffeur en cours…", "success");
@@ -327,7 +335,8 @@ function RiderDashboard() {
 
   // Live distance + ETA: traffic-aware route from the server (Google Routes, shared with the driver),
   // with a rough estimate from the driver's GPS until the first answer arrives.
-  const liveRoute = useLiveRoute(phase === "active" ? ride?.id : null, ride?.status);
+  const liveRoute = useLiveRoute(phase === "active" ? ride?.id : null, ride?.status, JSON.stringify(ride?.stops || []));
+  useStopAnswer(ride?.stopAnswer, toast);
   useEffect(() => {
     if (loadingActive) return;
     const activity = riderTripActivity(ride, liveRoute);
@@ -348,7 +357,7 @@ function RiderDashboard() {
       };
     }
     if (!driverPosition) return null;
-    const target = toDestination ? ride.dropoff : ride.pickup;
+    const target = toDestination ? ride.stops?.find((stop) => !stop.arrivedAt) || ride.dropoff : ride.pickup;
     const meters = roadDistanceMeters(driverPosition, { lat: target.lat, lng: target.lng });
     return {
       meters,
@@ -392,6 +401,7 @@ function RiderDashboard() {
       const p = { lat: ride.pickup.lat, lng: ride.pickup.lng };
       return {
         pickup: p,
+        stops: (ride.stops || []).filter((stop) => !stop.leftAt),
         dropoff: { lat: ride.dropoff.lat, lng: ride.dropoff.lng },
         routeGeometry:
           drawableRoute(liveRoute?.geometry) ||
@@ -406,6 +416,7 @@ function RiderDashboard() {
     if (phase === "searching" && ride) {
       return {
         pickup: { lat: ride.pickup.lat, lng: ride.pickup.lng },
+        stops: ride.stops,
         dropoff: { lat: ride.dropoff.lat, lng: ride.dropoff.lng },
         routeGeometry: drawableRoute(ride.route?.geometry),
         fit: true,
@@ -414,6 +425,7 @@ function RiderDashboard() {
     }
     return {
       pickup: pickup ? { lat: pickup.lat, lng: pickup.lng } : undefined,
+      stops,
       dropoff: dropoff ? { lat: dropoff.lat, lng: dropoff.lng } : undefined,
       routeGeometry: drawableRoute(estimate?.route?.geometry),
       followPosition: !pickup && geo ? geo : undefined,
@@ -427,14 +439,15 @@ function RiderDashboard() {
               : []),
           ].filter(Boolean)
         : undefined,
-      fitKey: `${pickup?.lat},${pickup?.lng}|${dropoff?.lat},${dropoff?.lng}|${estimate ? "r" : "-"}`,
+      fitKey: `${pickup?.lat},${pickup?.lng}|${dropoff?.lat},${dropoff?.lng}|${stops.map((stop) => `${stop.lat},${stop.lng}`).join("|")}|${estimate ? "r" : "-"}`,
     };
-  }, [phase, ride, driverPosition, pickup, dropoff, estimate, geo, liveRoute, choosing]);
+  }, [phase, ride, driverPosition, pickup, stops, dropoff, estimate, geo, liveRoute, choosing]);
 
   const closeEstimate = () => {
     clearTimeout(blurTimerRef.current);
     document.activeElement?.blur?.();
     setSearchFocused(false);
+    setStops([]);
     setDropoff(null);
     setDropoffText("");
     setEstimate(null);
@@ -454,8 +467,12 @@ function RiderDashboard() {
       <div className="map-fill">
         <MapView center={center} zoom={13} {...mapProps} />
       </div>
-      {choosing && <TripCard pickup={pickupText} dropoff={dropoffText} onEdit={editTrip} onClose={closeEstimate} disabled={booking} />}
-      {(phase === "searching" || phase === "active") && ride && <TripCard pickup={ride.pickup?.address} dropoff={ride.dropoff?.address} />}
+      {choosing && <TripCard pickup={pickupText} stops={stops.map((stop) => stop.address)} dropoff={dropoffText} onEdit={editTrip} onAddStop={stops.length < 2 ? () => setStopSearch(true) : undefined} onRemoveStop={(index) => setStops((list) => list.filter((_, i) => i !== index))} onClose={closeEstimate} disabled={booking} />}
+      {(phase === "searching" || phase === "active") && ride && <TripCard pickup={ride.pickup?.address} stops={(ride.stops || []).map((stop) => stop.address)} dropoff={ride.dropoff?.address} />}
+      <Modal portal keyboardSafe sheetOnMobile={false} open={stopSearch} onClose={() => setStopSearch(false)} title="Ajouter un arrêt">
+        {stopSearch && <StopSearch bias={pickup} onPick={(stop) => { setStops((list) => [...list, stop].slice(0, 2)); setStopSearch(false); }} />}
+      </Modal>
+      {phase === "active" && ride && <AddStop ride={ride} open={stopAsk} onClose={() => setStopAsk(false)} onRide={refreshRide} />}
 
       <div
         className={`ride-panel rider-trip-panel ${searchFocused ? "is-editing" : ""} ${choosing ? "is-choosing" : ""}`}
@@ -627,6 +644,8 @@ function RiderDashboard() {
               setUnread(0);
               setLastMsg(null);
             }}
+            onAddStop={() => setStopAsk(true)}
+            onCancelStop={() => askStop(ride.id, { action: "cancel" }).then((data) => refreshRide(data.ride)).catch((err) => toast(err.message, "error"))}
             onCall={() => setCallRequest((count) => count + 1)}
             onCancel={() => setCancelOpen(true)}
           />

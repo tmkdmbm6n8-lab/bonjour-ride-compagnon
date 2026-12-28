@@ -66,13 +66,13 @@ import java.util.Locale
 fun rideAt(ride: Json) = ride.s("completedAt").ifEmpty { ride.s("createdAt") }
 fun ridePaid(ride: Json) = ride.s("status") == "completed" || ride.o("fare").d("cancellationFee") > 0
 fun ridePrice(ride: Json) = euro(if (ride.s("status") == "completed") ride.o("fare").d("total") + ride.o("tip").d("amount") else ride.o("fare").d("cancellationFee"))
-fun rideTrip(ride: Json) = RiderFlow.Trip(placeOf(ride.o("pickup")), placeOf(ride.o("dropoff")))
+fun rideTrip(ride: Json) = RiderFlow.Trip(placeOf(ride.o("pickup")), placeOf(ride.o("dropoff")), ride.a("stops").mapNotNull { placeOf(it) })
 private fun rideLabel(ride: Json) = "${shortAddress(ride.o("dropoff").s("address"))}, ${isoFormat(rideAt(ride), "d MMMM")}"
 
 @Composable
 private fun RideThumb(ride: Json) {
     val offer = remember(ride.s("id")) {
-        json("rideId" to ride.s("id"), "pickup" to ride.o("pickup"), "dropoff" to ride.o("dropoff")).apply { ride.o("route").optJSONArray("geometry")?.let { put("routeGeometry", it) } }
+        json("rideId" to ride.s("id"), "pickup" to ride.o("pickup"), "dropoff" to ride.o("dropoff")).apply { ride.optJSONArray("stops")?.let { put("stops", it) }; ride.o("route").optJSONArray("geometry")?.let { put("routeGeometry", it) } }
     }
     Box(Modifier.fillMaxWidth().height(150.dp)) { OfferMiniMap(offer, Modifier.fillMaxSize(), still = true) }
 }
@@ -197,7 +197,7 @@ fun RiderRideDetail(ride: Json) {
                 Text(if (done) "Terminée" else "Annulée", style = txt(13.5f, FontWeight.SemiBold, if (done) Theme.ok else Theme.danger))
             }
         }
-        RpBox { leg("Départ", r.o("pickup").s("address"), r.s("started_at")); RpLine(); leg("Arrivée", r.o("dropoff").s("address"), r.s("completedAt")) }
+        RpBox { leg("Départ", r.o("pickup").s("address"), r.s("started_at")); RpLine(); for (stop in r.a("stops")) { leg("Arrêt", stop.s("address"), stop.s("arrivedAt")); RpLine() }; leg("Arrivée", r.o("dropoff").s("address"), r.s("completedAt")) }
         if (r.present("driver")) RpBox {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Avatar(driver.s("name"), driver.s("avatar"), 44)
@@ -231,7 +231,7 @@ private fun receiptLines(ride: Json): List<Pair<String, Double>> {
     if (ride.s("status") != "completed") return listOf("Frais d’annulation" to f.d("cancellationFee"))
     return listOf(
         "Prise en charge" to f.d("baseFare"), "Distance" to f.d("distanceFare"), "Durée" to f.d("timeFare"), "Prix minimum" to f.d("minimumFareSupplement"), "Supplément" to f.d("supplement"),
-        "Majoration" to f.d("surgeFare"), "Frais de réservation" to f.d("bookingFee"), "Complément chauffeur" to f.d("driverFloorSupplement"), "Attente à la prise en charge" to f.o("pickupWaiting").d("amount"), "Remise" to -f.d("discount"), "Pourboire" to ride.o("tip").d("amount"),
+        "Majoration" to f.d("surgeFare"), "Frais de réservation" to f.d("bookingFee"), "Complément chauffeur" to f.d("driverFloorSupplement"), "Attente à la prise en charge" to f.o("pickupWaiting").d("amount"), "Arrêt ajouté" to f.d("stopExtra"), "Attente à l’arrêt" to f.d("stopWaiting"), "Remise" to -f.d("discount"), "Pourboire" to ride.o("tip").d("amount"),
     ).filter { it.second != 0.0 }
 }
 
@@ -250,6 +250,7 @@ private fun receiptPdf(ride: Json): File {
     write("Reçu de course", 15f, true)
     write(upperFirst(isoFormat(rideAt(ride), "EEEE d MMMM yyyy, HH:mm")), 12f, color = android.graphics.Color.DKGRAY); y += 14
     write("Départ : ${ride.o("pickup").s("address")}", 12f)
+    for (stop in ride.a("stops")) write("Arrêt : ${stop.s("address")}", 12f)
     write("Arrivée : ${ride.o("dropoff").s("address")}", 12f)
     ride.o("driver").s("name").let { if (it.isNotEmpty()) write("Chauffeur : $it", 12f) }; y += 14
     for ((name, value) in receiptLines(ride)) write("$name : ${euro(value)}", 12f)
@@ -278,7 +279,7 @@ fun ReceiptSheet(ride: Json, onDismiss: () -> Unit) {
             Text(receiptMethod(ride) + if (driver.isEmpty()) "" else " · avec $driver", style = txt(13.5f, color = Theme.muted))
         }
         RpBox {
-            for ((i, leg) in listOf("Départ" to ride.o("pickup"), "Arrivée" to ride.o("dropoff")).withIndex()) {
+            for ((i, leg) in (listOf("Départ" to ride.o("pickup")) + ride.a("stops").map { "Arrêt" to it } + ("Arrivée" to ride.o("dropoff"))).withIndex()) {
                 if (i > 0) RpLine()
                 Column(Modifier.padding(vertical = 11.dp)) { Text(leg.first, style = txt(13f, color = Theme.muted)); Text(leg.second.s("address"), style = txt(15.5f, FontWeight.Bold)) }
             }

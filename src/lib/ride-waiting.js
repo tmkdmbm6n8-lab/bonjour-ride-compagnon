@@ -8,12 +8,12 @@ export function waitingRate(category, driverClass) {
   return Object.hasOwn(PICKUP_WAIT_RATE, rate) ? PICKUP_WAIT_RATE[rate] : PICKUP_WAIT_RATE.economy;
 }
 
-export function pickupWaiting(start, end, rate) {
+export function pickupWaiting(start, end, rate, free = FREE_WAIT_SECONDS) {
   const startMs = Date.parse(start);
   const endMs = typeof end === "number" ? end : Date.parse(end);
   const seconds = Number.isFinite(startMs) && Number.isFinite(endMs)
     ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : 0;
-  const billableSeconds = Math.min(MAX_PAID_WAIT_SECONDS, Math.max(0, seconds - FREE_WAIT_SECONDS));
+  const billableSeconds = Math.min(MAX_PAID_WAIT_SECONDS, Math.max(0, seconds - free));
   return { seconds, billableSeconds, cents: Math.floor(billableSeconds * rate / 60) };
 }
 

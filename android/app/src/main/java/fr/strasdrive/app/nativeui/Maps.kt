@@ -67,7 +67,7 @@ import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.tan
 
-enum class PinKind { PIN, PICKUP, DROPOFF, CAR }
+enum class PinKind { PIN, PICKUP, STOP, DROPOFF, CAR }
 
 data class MapPin(val title: String, val lat: Double, val lng: Double, val tint: Int = 0, val kind: PinKind = PinKind.PIN)
 
@@ -137,6 +137,13 @@ object MapImages {
     }
 
     /** Arrivée : carré rouge arrondi, cerclé de noir. */
+    val rideStop: Bitmap by lazy {
+        bitmap(22) { c, _ ->
+            c.drawCircle(11f, 11f, 7f, paint(0xFF000000.toInt()))
+            c.drawCircle(11f, 11f, 7f, paint(0xFFFFFFFF.toInt(), 3f))
+        }
+    }
+
     val rideDropoff: Bitmap by lazy {
         bitmap(22) { c, _ ->
             c.drawRoundRect(RectF(3f, 3f, 19f, 19f), 5f, 5f, paint(MARK_RED))
@@ -327,7 +334,7 @@ private class TripDrawing {
         if (now == drawn) return
         drawn = now
         val marks = pins.map {
-            val icon = when (it.kind) { PinKind.PICKUP -> MapImages.ridePickup; PinKind.DROPOFF -> MapImages.rideDropoff; else -> MapImages.pin(it.tint) }
+            val icon = when (it.kind) { PinKind.PICKUP -> MapImages.ridePickup; PinKind.DROPOFF -> MapImages.rideDropoff; PinKind.STOP -> MapImages.rideStop; else -> MapImages.pin(it.tint) }
             PointAnnotationOptions().withPoint(Point.fromLngLat(it.lng, it.lat)).withIconImage(icon)
         }.toMutableList()
         if (me != null) marks.add(PointAnnotationOptions().withPoint(me).withIconImage(when (side) { "left" -> MapImages.personLeft; "right" -> MapImages.personRight; else -> MapImages.person }))
@@ -440,6 +447,7 @@ fun OfferMiniMap(offer: Json, modifier: Modifier = Modifier, still: Boolean = fa
     }
     val pickup = coord(offer.o("pickup"))
     val dropoff = coord(offer.o("dropoff"))
+    val stops = offer.a("stops").mapNotNull { coord(it) }
     val line: List<Point> = remember(offer.s("rideId")) {
         val arr = offer.optJSONArray("routeGeometry")
         val pts = mutableListOf<Point>()
@@ -447,7 +455,7 @@ fun OfferMiniMap(offer: Json, modifier: Modifier = Modifier, still: Boolean = fa
             val pair = arr.optJSONArray(i) ?: continue
             if (pair.length() >= 2) pts.add(Point.fromLngLat(pair.optDouble(0), pair.optDouble(1)))
         }
-        if (pts.size >= 2) pts else if (pickup != null && dropoff != null) listOf(pickup, dropoff) else emptyList()
+        if (pts.size >= 2) pts else if (pickup != null && dropoff != null) listOf(pickup) + stops + dropoff else emptyList()
     }
     val state = remember {
         object {
@@ -490,7 +498,8 @@ fun OfferMiniMap(offer: Json, modifier: Modifier = Modifier, still: Boolean = fa
                 state.points?.deleteAll()
                 (dropoff ?: line.lastOrNull())?.let { state.points?.create(PointAnnotationOptions().withPoint(it).withIconImage(MapImages.destination)) }
                 (pickup ?: line.firstOrNull())?.let { state.points?.create(PointAnnotationOptions().withPoint(it).withIconImage(MapImages.pickup)) }
-                state.coords = line + listOfNotNull(pickup, dropoff)
+                for (stop in stops) state.points?.create(PointAnnotationOptions().withPoint(stop).withIconImage(MapImages.rideStop))
+                state.coords = line + stops + listOfNotNull(pickup, dropoff)
                 map.post { fitCamera(map, state.coords) }
             },
         )

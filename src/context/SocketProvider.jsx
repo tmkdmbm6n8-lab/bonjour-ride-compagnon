@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/archive-fetch";
 import { watchRefresh } from "@/lib/live-refresh";
 import { supabase } from "@/integrations/supabase/client";
 import { nextPollDelay } from "@/lib/live-poll";
+const rideMark = (ride) => JSON.stringify([ride.fare, ride.stops, ride.stopRequest, ride.stopAnswer]);
 const SocketContext = createContext({ socket: null, isConnected: false });
 export function SocketProvider({ children }) {
   const view = accountView(usePathname());
@@ -107,6 +108,8 @@ export function SocketProvider({ children }) {
               fire("ride:driver-cancelled", { rideId: ride.id });
             }
           }
+          // Prix, arrêts, demandes : la course change aussi sans changer d'étape.
+          if (previous?.id === ride.id && (ride.status !== previous.status || rideMark(ride) !== rideMark(previous))) fire("ride:refresh", { ride });
           // Une position reçue en direct pendant cette lecture est plus récente : la voiture ne recule pas.
           if (ride.driver?.location && carAt <= asked) fire("driver:location", { location: ride.driver.location });
           const oldCount =

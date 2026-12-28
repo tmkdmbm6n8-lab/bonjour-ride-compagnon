@@ -12966,3 +12966,35 @@ body:has(.sd-in-app) { background: #000; }
 .drv-web-limit.fast, .drv-web-limit.fast span { color: #e8112d; }
 /* Page de présentation : jamais montrée à une personne déjà connectée. */
 html[data-returning] .landing-page { visibility: hidden; }
+
+/* Arrêts en route : ligne du trajet, repère sur la carte, demande au chauffeur. */
+.rider-trip-card i.stop { box-sizing: border-box; border: 2.5px solid #fff; border-radius: 50%; }
+.rider-trip-card > div > p > span { flex: 1; min-width: 0; }
+.rider-trip-card .is-remove { display: grid; place-items: center; flex: none; width: 40px; height: 32px; padding: 0; border: 0; background: none; color: #a4a9b4; }
+.rider-trip-card > div > .is-add { gap: 8px; color: #a4a9b4; font-size: 13.5px; font-weight: 600; }
+.rider-trip-card > div > .is-add svg { margin-left: -2px; }
+.modern-map .marker-pin.stop { width: 16px; height: 16px; border: 3px solid #fff; background: #000; color: #000; }
+.ride-add-stop { display: grid; gap: 14px; }
+.ride-add-stop dl { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin: 0; padding: 16px; border-radius: 18px; background: #141416; font-size: 15.5px; }
+.ride-add-stop dt { color: #a4a9b4; }
+.ride-add-stop dd { margin: 0; color: #fff; text-align: right; }
+.ride-add-stop .is-total { color: #fff; align-self: center; }
+.ride-add-stop dd.is-total { font-size: 20px; font-weight: 700; }
+.ride-add-error { color: #ff5c5c; }
+.rider-stop-wait { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 4px 14px; border-radius: 16px; background: #141416; }
+.rider-stop-wait > div { flex: 1; min-width: 0; }
+.rider-stop-wait strong, .rider-stop-wait small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rider-stop-wait strong { font-size: 14.5px; font-weight: 600; color: #fff; }
+.rider-stop-wait small { font-size: 13px; color: #a4a9b4; }
+.rider-stop-wait button { min-height: 44px; padding: 0; border: 0; background: none; color: #a4a9b4; font-size: 14px; font-weight: 600; }
+.drv-stop-request { display: grid; gap: 12px; margin: 4px 0 10px; padding: 14px; border: 1px solid #2f2f33; border-radius: 18px; background: #1a1a1d; }
+.drv-stop-request > div { display: flex; gap: 10px; }
+.drv-stop-request p { flex: 1; min-width: 0; margin: 0; }
+.drv-stop-request p.is-gain { flex: none; text-align: right; }
+.drv-stop-request small, .drv-stop-request strong { display: block; }
+.drv-stop-request small { font-size: 13px; color: #a4a9b4; }
+.drv-stop-request strong { font-size: 16px; color: #fff; }
+.drv-stop-request .is-gain strong { font-size: 18px; font-weight: 800; }
+.drv-stop-request button { flex: 1; height: 48px; border: 1px solid #fff; border-radius: 14px; background: #fff; color: #000; font-size: 16px; font-weight: 700; }
+.drv-stop-request button.is-refuse { border-color: #2f2f33; background: #000; color: #ff5c5c; }
+.drv-stop-request button:disabled { opacity: 0.55; }

@@ -2,6 +2,7 @@ import StopCheck from "@/components/ride/StopCheck";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import PickupWaitingTimer from "@/components/ride/PickupWaitingTimer";
 import { ADVANCE_REFUSAL, advanceCashAllowed } from "@/lib/cancellation-rules";
+import StopRequest from "@/components/driver/StopRequest";
 import RidePauseButton from "@/components/driver/RidePauseButton";
 import FinishRideButton from "@/components/driver/FinishRideButton";
 import DriverNextRideCard from "@/components/driver/DriverNextRideCard";
@@ -117,6 +118,7 @@ function DriverDashboard() {
     goOnline,
     goOffline,
     arrive,
+    stopAction,
     start,
     complete,
     cancelTrip,
@@ -141,9 +143,16 @@ function DriverDashboard() {
     keepScreenAwake(true);
     return () => keepScreenAwake(false);
   }, [moving]);
-  const liveRoute = useLiveRoute(ride?.id, status);
+  // Arrêts en route : la voiture va au prochain, y attend, puis repart.
+  const riding = status === "in_progress";
+  const stopHere = riding ? ride.stops?.find((stop) => stop.arrivedAt && !stop.leftAt) : null;
+  const stopNext = riding && !stopHere ? ride.stops?.find((stop) => !stop.arrivedAt) : null;
+  const liveRoute = useLiveRoute(ride?.id, status, JSON.stringify(ride?.stops || []));
+  const askedStop = ride?.stopRequest?.id;
+  useEffect(() => { if (askedStop) { playSound("message"); vibrate([120, 60, 120]); } }, [askedStop]);
+  const handleStop = (body) => stopAction(body).catch((err) => toast(err.message, "error", 5000));
   const route = liveRoute || (status === "in_progress" ? ride?.route : null);
-  const target = status === "in_progress" ? ride?.dropoff : ride?.pickup;
+  const target = riding ? stopHere || stopNext || ride?.dropoff : ride?.pickup;
   // Site seulement : consigne, limitation et reste à faire, calculés ici (l'app a son guidage natif).
   const webRoute = useMemo(() => (NATIVE_NAV ? null : prepareRoute(route)), [route]);
   const webDone = useRef({ route: null, done: 0 });
@@ -524,7 +533,7 @@ function DriverDashboard() {
   const PaymentIcon = cash ? Banknote : CreditCard;
   const payColor = cash ? "#3fbf87" : "#20c6ff";
   const stage =
-    status === "accepted" ? "Vers la prise en charge" : status === "arrived" ? "Passager prévenu" : "Course en cours";
+    status === "accepted" ? "Vers la prise en charge" : status === "arrived" ? "Passager prévenu" : stopHere ? "À l’arrêt" : stopNext ? "Vers l’arrêt" : "Course en cours";
 
   return (
     <div className="drv-active-ride-page">
@@ -536,6 +545,7 @@ function DriverDashboard() {
             center={currentPosition || target || undefined}
             zoom={15.5}
             pickup={status === "in_progress" ? undefined : ride.pickup}
+            stops={riding ? ride.stops?.filter((stop) => !stop.leftAt) : undefined}
             dropoff={status === "in_progress" ? ride.dropoff : undefined}
             routeGeometry={route?.geometry}
             userPosition={currentPosition || undefined}
@@ -549,9 +559,9 @@ function DriverDashboard() {
       )}
       {!NATIVE_NAV && (
         <WebRideBanner
-          next={status === "arrived" ? null : guide?.next}
-          stage={status === "accepted" ? "En route vers le passager" : status === "arrived" ? "Arrivé chez le passager" : "Course en cours"}
-          target={status === "in_progress" ? "Arrivée à destination" : "Arrivée chez le passager"}
+          next={status === "arrived" || stopHere ? null : guide?.next}
+          stage={status === "accepted" ? "En route vers le passager" : status === "arrived" ? "Arrivé chez le passager" : stage}
+          target={stopNext ? "Arrivée à l’arrêt" : status === "in_progress" ? "Arrivée à destination" : "Arrivée chez le passager"}
           rider={ride.rider}
           unread={unread}
           onChat={openChat}
@@ -656,7 +666,7 @@ function DriverDashboard() {
         <div className="drv-bottom-sheet is-minimal drv-b">
           <div className="drv-b-header">
             <div className="drv-b-eta">
-              {(status === "accepted" || status === "in_progress") && route?.durationSeconds > 0 ? (
+              {(status === "accepted" || (status === "in_progress" && !stopHere)) && route?.durationSeconds > 0 ? (
                 <>
                   <strong>{formatDuration(guide ? guide.seconds : route.durationSeconds)}</strong>
                   <span>
@@ -694,6 +704,7 @@ function DriverDashboard() {
               <div className="drv-detail-row">
                 <div className="drv-detail-addresses">
                   <p><small>Prise en charge</small>{ride.pickup?.address}</p>
+                  {(ride.stops || []).map((stop) => <p key={stop.index}><small>{stop.leftAt ? "Arrêt fait" : "Arrêt"}</small>{stop.address}</p>)}
                   <p><small>Dépôt</small>{ride.dropoff?.address}</p>
                   {!navApp && !nativeNav && <ExternalNavigationButton destination={target} />}
                 </div>
@@ -715,7 +726,15 @@ function DriverDashboard() {
             />
           )}
 
+          {stopHere && <PickupWaitingTimer key={stopHere.index} arrivedAt={stopHere.arrivedAt} rate={ride.fare?.pickupWaitingRate || 0} payColor={payColor} freeSeconds={180} title="Arrêt en cours" />}
+          <StopRequest key={ride.stopRequest?.id} request={ride.stopRequest} onAnswer={handleStop} />
+
           <div className="drv-b-actions">
+            {(stopHere || stopNext) && (
+              <button type="button" className="drv-b-arrive" onClick={() => handleStop(stopHere ? { action: "leave", index: stopHere.index } : { action: "arrive", index: stopNext.index })} disabled={actionBusy}>
+                {stopHere ? <><Navigation size={16} /> Repartir</> : <><Flag size={16} /> Arrivé à l’arrêt</>}
+              </button>
+            )}
             {status === "accepted" && (
               <button type="button" className="drv-b-arrive" onClick={handleArrive} disabled={actionBusy}>
                 <Flag size={16} /> Je suis arrivé
@@ -727,7 +746,7 @@ function DriverDashboard() {
               </button>
             )}
             {status === "in_progress" && (
-              <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} onOpenChange={setFinishOpen} />
+              <FinishRideButton onConfirm={handleComplete} disabled={actionBusy} onOpenChange={setFinishOpen} compact={Boolean(stopHere || stopNext)} />
             )}
             {/* Pause : seulement avant que le client soit à bord. */}
             {status !== "in_progress" && <RidePauseButton key={ride.id} rideId={ride.id} compact className="drv-b-pause" />}

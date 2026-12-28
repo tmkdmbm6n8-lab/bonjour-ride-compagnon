@@ -2,6 +2,8 @@
 // estimation signalée comme approximative et SANS tracé.
 // Pure helpers only (unit-tested); the network calls live in vtc.server.js.
 
+import { nextStop } from './ride-stops';
+
 /** Seconds before a shared live route (driver → pickup/destination) is recomputed. */
 export const LIVE_ROUTE_TTL_SECONDS = 45;
 
@@ -78,13 +80,18 @@ export function approximateRoute(km) {
 export function liveTarget(ride) {
   if (!ride) return null;
   if (ride.status === 'accepted') return { kind: 'pickup', lat: ride.pickup?.lat, lng: ride.pickup?.lng };
-  if (ride.status === 'in_progress') return { kind: 'dropoff', lat: ride.dropoff?.lat, lng: ride.dropoff?.lng };
+  if (ride.status === 'in_progress') {
+    // Arrêts en route : la voiture va d'abord au prochain.
+    const stop = nextStop(ride);
+    if (stop) return { kind: 'stop', leg: stop.index, lat: stop.lat, lng: stop.lng };
+    return { kind: 'dropoff', lat: ride.dropoff?.lat, lng: ride.dropoff?.lng };
+  }
   return null;
 }
 
 /** A cached live route can be reused while fresh and computed for the same leg. */
-export function liveRouteFresh(cached, status, now = Date.now()) {
-  if (!cached || cached.status !== status || !cached.at) return false;
+export function liveRouteFresh(cached, status, now = Date.now(), leg) {
+  if (!cached || cached.status !== status || !cached.at || (cached.leg ?? null) !== (leg ?? null)) return false;
   return now - new Date(cached.at).getTime() < LIVE_ROUTE_TTL_SECONDS * 1000;
 }
 
