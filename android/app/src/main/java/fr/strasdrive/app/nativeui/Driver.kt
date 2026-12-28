@@ -658,7 +658,8 @@ fun OfferView(model: DriverModel, offer: Json) {
     }
     val payment = offer.s("paymentMethod", "wallet")
     val payIcon = when (payment) { "cash" -> Icons.Filled.Payments; "card" -> Icons.Filled.CreditCard; else -> Icons.Filled.AccountBalanceWallet }
-    fun decline() { scope.launch { model.rideAction(offer.s("rideId"), "decline") } }
+    // Hors de la fenêtre : la réponse part même si la fenêtre se ferme aussitôt.
+    fun decline() { AppScope.launch { model.rideAction(offer.s("rideId"), "decline") } }
     val progress by animateFloatAsState(minOf(1f, remaining.toFloat() / duration), tween(1000, easing = LinearEasing), label = "offer")
 
     Column(
@@ -702,7 +703,7 @@ fun OfferView(model: DriverModel, offer: Json) {
             ) { Text("Refuser", style = txt(19f, FontWeight.Black, red)) }
             Box(
                 Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp)).background(Theme.muted)
-                    .silentClickable(enabled = !model.busy && remaining > 0) { scope.launch { model.rideAction(offer.s("rideId"), "accept") } },
+                    .silentClickable(enabled = !model.busy && remaining > 0) { AppScope.launch { model.rideAction(offer.s("rideId"), "accept") } },
             ) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Color.White))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

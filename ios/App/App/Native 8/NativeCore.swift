@@ -467,7 +467,10 @@ final class NativeAPI {
 @MainActor
 final class Session: ObservableObject {
     enum Phase { case loading, signedOut, signedIn }
-    @Published var phase: Phase = .loading
+    @Published var phase: Phase = .loading {
+        // Déconnexion : l'accueil chauffeur s'arrête, sinon il continuait avec le compte suivant.
+        didSet { if phase == .signedOut { DriverModel.current?.shutdown() } }
+    }
     @Published var user: JSON = [:]
     @Published var driverMode: Bool = UserDefaults.standard.bool(forKey: "sd-native-driver-mode")
     @Published var live: JSON = [:]

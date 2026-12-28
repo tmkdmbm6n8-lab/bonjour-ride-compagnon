@@ -21,7 +21,8 @@ export function plausibleDriverLocation(previous, next, now = Date.now()) {
   )
     return true;
   const distance = haversineDistance(previous.lat, previous.lng, next.lat, next.lng);
-  return distance <= Math.max(0.05, (Math.max(0, now - observedAt) / 3600000) * 200);
+  // 500 m toujours admis : après une coupure de réseau, plusieurs positions arrivent d'un coup au serveur.
+  return distance <= Math.max(0.5, (Math.max(0, now - observedAt) / 3600000) * 200);
 }
 
 /**

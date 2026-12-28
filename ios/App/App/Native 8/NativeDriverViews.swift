@@ -63,7 +63,27 @@ final class DriverModel: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var acceptObserver: NSObjectProtocol?
 
+    /// Accueil chauffeur en marche : un seul à la fois, arrêté à la déconnexion.
+    private(set) static weak var current: DriverModel?
+
+    /// Compte déconnecté (ou accueil remplacé) : plus aucune demande au serveur, ni position, ni sonnerie.
+    func shutdown() {
+        stop()
+        for observer in [endObserver, acceptObserver, savedObserver, tipObserver] {
+            if let observer = observer { NotificationCenter.default.removeObserver(observer) }
+        }
+        endObserver = nil; acceptObserver = nil; savedObserver = nil; tipObserver = nil
+        stopRing?(); stopRing = nil
+        clearReservation()
+        if !lastOfferId.isEmpty { closeOfferIsland(lastOfferId); lastOfferId = "" }
+        offer = nil; ride = nil; nextRide = nil; online = false
+        updateTracking()
+        if Self.current === self { Self.current = nil }
+    }
+
     func start() {
+        if let old = Self.current, old !== self { old.shutdown() }
+        Self.current = self
         loop?.cancel()
         if endObserver == nil {
             // Fin de course signalée par le guidage : l'accueil oublie la course tout de suite et se met à jour.
@@ -238,6 +258,7 @@ final class DriverModel: ObservableObject {
         let res: JSON
         let asked = Date()
         do { res = try await NativeAPI.shared.call("GET", "/drivers/offers") } catch {
+            if Task.isCancelled { return }
             AppLog.log("ERREUR lecture des offres : \(error.localizedDescription)", level: "error")
             return
         }
