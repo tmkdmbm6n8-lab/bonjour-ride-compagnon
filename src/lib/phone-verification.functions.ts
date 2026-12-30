@@ -13,7 +13,7 @@ export const signupVerifyPhone = createServerFn({ method: 'POST' }).inputValidat
   const { verifyPhoneCode } = await import('./phone-verification.server');
   return verifyPhoneCode(supabaseAdmin, { ...data, scope: 'signup' });
 });
-export const validateSignupPhone = createServerFn({ method: 'POST' }).inputValidator(data => z.object({ email: z.string().trim().email(), phone: z.string().max(40), phoneVerificationId: z.string().uuid() }).strict().parse(data)).handler(async ({ data }) => {
+export const validateSignupPhone = createServerFn({ method: 'POST' }).inputValidator(data => z.object({ email: z.string().trim().email(), phone: z.string().max(40), phoneVerificationId: z.string().uuid().optional() }).strict().parse(data)).handler(async ({ data }) => {
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const { signupPhoneProof } = await import('./phone-verification.server');
   return signupPhoneProof(supabaseAdmin, data);

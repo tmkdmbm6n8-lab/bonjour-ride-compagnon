@@ -184,7 +184,6 @@ struct SignupView: View {
     @State private var name = ""
     @State private var email = ""
     @State private var phone = ""
-    @State private var phoneProof = ""
     @State private var password = ""
     @State private var confirm = ""
     @State private var driver = false
@@ -214,7 +213,6 @@ struct SignupView: View {
                     Field(title: "Nom complet", text: $name)
                     Field(title: "Adresse e-mail", text: $email, keyboard: .emailAddress)
                     Field(title: "Téléphone mobile", text: $phone, keyboard: .phonePad)
-                    PhoneCodeView(phone: phone, email: email.trimmingCharacters(in: .whitespaces), signup: true) { phoneProof = $0 }
                     Field(title: "Mot de passe (8 caractères minimum)", text: $password, secure: true)
                     Field(title: "Confirmer le mot de passe", text: $confirm, secure: true)
                 }
@@ -248,7 +246,7 @@ struct SignupView: View {
         error = ""
         if name.trimmingCharacters(in: .whitespaces).count < 2 { error = "Indiquez votre nom."; return }
         if !email.contains("@") { error = "Indiquez une adresse e-mail valide."; return }
-        if phoneProof.isEmpty { error = "Validez votre numéro par SMS."; return }
+        if phone.filter({ $0.isNumber }).count < 9 { error = "Indiquez votre numéro de téléphone."; return }
         if password.count < 8 { error = "Le mot de passe doit contenir au moins 8 caractères."; return }
         if password != confirm { error = "Les mots de passe ne correspondent pas."; return }
         if !accepted { error = "Vous devez accepter les conditions d’utilisation."; return }
@@ -259,7 +257,6 @@ struct SignupView: View {
                     "name": name.trimmingCharacters(in: .whitespaces),
                     "email": email.trimmingCharacters(in: .whitespaces),
                     "phone": phone,
-                    "phoneVerificationId": phoneProof,
                     "password": password,
                     "role": driver ? "driver" : "rider",
                 ])

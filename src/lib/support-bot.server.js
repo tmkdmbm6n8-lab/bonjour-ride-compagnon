@@ -1,36 +1,38 @@
 import { cleanText } from "./app-errors.server";
 import { notifyAdmins } from "./admin-notify.server";
+import { assistantChoice } from "./assistant-consent.server";
 import { driverFeedbackLabel } from "./driver-feedback";
 import { parseSupportThread, supportShape } from "./vtc-support";
 import { BOT_INTRO, HANDOFF, MAX_BOT_REPLIES, PRIORITY_ANSWER, asksHuman, asksPriority, botInstructions, currentMessages, humanHandles, isDanger, isSensitiveSubject, parseBotAnswer } from "./support-bot";
 
-const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const MODELS = ["google/gemini-3.7-flash", "openai/gpt-5.5"];
+const CLAUDE = "https://api.anthropic.com/v1/messages";
+const MODEL = "claude-haiku-5-5";
 const MAX_THREADS_PER_DAY = 10;
 const required = (result) => { if (result.error) throw new Error(result.error.message); return result.data; };
 const frenchDate = (at) => new Date(at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
 const euros = (value) => `${Number(value || 0).toFixed(2).replace(".", ",")} €`;
 
-async function askModel(messages) {
-  const key = process.env.LOVABLE_API_KEY;
+async function askClaude(system, messages) {
+  const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (!key) return null;
-  // Deux essais, 16 secondes au plus : l’app attend la réponse 25 secondes.
-  for (const model of MODELS) {
+  // Deux essais, 20 secondes au plus : l’app attend la réponse 25 secondes.
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(GATEWAY, {
-        method: "POST", signal: AbortSignal.timeout(8000),
-        headers: { Authorization: `Bearer ${key}`, "Lovable-API-Key": key, "Content-Type": "application/json" },
-        body: JSON.stringify({ model, messages, response_format: { type: "json_object" } }),
+      const response = await fetch(CLAUDE, {
+        method: "POST", signal: AbortSignal.timeout(attempt ? 7000 : 13000),
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+        body: JSON.stringify({ model: MODEL, max_tokens: 4000, system, messages }),
       });
       if (!response.ok) {
-        console.error("Assistant automatique :", model, response.status);
-        // Plus de crédits : l’autre modèle ne répondrait pas non plus.
-        if (response.status === 402) return null;
+        console.error("Assistant automatique :", response.status);
+        // Clé refusée, crédit épuisé ou demande invalide : un second essai n’y changerait rien.
+        if (response.status < 500 && response.status !== 429) return null;
         continue;
       }
-      const answer = parseBotAnswer((await response.json())?.choices?.[0]?.message?.content);
+      const text = ((await response.json())?.content || []).filter((part) => part.type === "text").map((part) => part.text).join("");
+      const answer = parseBotAnswer(text);
       if (answer) return answer;
-    } catch (error) { console.error("Assistant automatique :", model, error?.message || error); }
+    } catch (error) { console.error("Assistant automatique :", error?.message || error); }
   }
   return null;
 }
@@ -109,13 +111,15 @@ export async function answerSupport(admin, id, { uid, role, push = false }) {
       const recent = await admin.from("contact_messages").select("id", { count: "exact", head: true }).eq("email", row.email).gte("created_at", new Date(Date.now() - 86400000).toISOString());
       if ((recent.count || 0) > MAX_THREADS_PER_DAY) reason = "beaucoup de demandes en une journée";
     }
+    // Sans l’accord de la personne, rien ne part chez Anthropic : un responsable répond.
+    if (!reason && (await assistantChoice(admin, uid).catch(() => null)) !== "yes") reason = "la personne n’a pas choisi l’assistant automatique";
     // Une seule fois par conversation : si la personne insiste ou cite une course, le bot lit sa demande.
     if (!reason && asksPriority(message.text) && !mine.some((m) => m.bot && m.text.includes(PRIORITY_ANSWER)))
       answer = { reply: PRIORITY_ANSWER, escalate: false, solved: false };
     else if (!reason) {
       const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
       const rides = await recentRides(admin, uid, role).catch(() => "");
-      answer = await askModel([{ role: "system", content: botInstructions({ role, dispute: Boolean(thread.disputeRideId), today }) }, ...conversation(thread, rides, row.topic)]);
+      answer = await askClaude(botInstructions({ role, dispute: Boolean(thread.disputeRideId), today }), conversation(thread, rides, row.topic));
       if (!answer) reason = "le bot n’a pas pu répondre";
       else if (answer.escalate) reason = "décision ou action humaine nécessaire";
     }

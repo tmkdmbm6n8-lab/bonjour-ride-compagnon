@@ -218,7 +218,7 @@ fun RiderAccountView(mode: String = "rider") {
             }
             RpBox {
                 row(Lucide.UserRound, "Nom", u.s("name"), if (locked) true else null, locked) { sheet = "name" }; RpLine()
-                row(Lucide.Phone, "Téléphone", u.s("phone"), if (ready) info.b("phoneVerified") else null) { sheet = "phone" }; RpLine()
+                row(Lucide.Phone, "Téléphone", u.s("phone"), null) { sheet = "phone" }; RpLine()
                 row(Lucide.Mail, "E-mail", info.s("email").ifEmpty { u.s("email") }, if (ready) info.b("emailVerified") else null) { sheet = "email" }
             }
         }
@@ -240,11 +240,12 @@ fun RiderAccountView(mode: String = "rider") {
         "phone" -> RpSheet("Téléphone", { sheet = "" }) {
             var phone by remember { mutableStateOf(u?.s("phone") ?: "") }; var failed by remember { mutableStateOf("") }
             Field("Téléphone mobile", phone, { phone = it }, keyboard = KeyboardType.Phone)
-            if (info.b("phoneVerified") && phone == u?.s("phone")) RpNote("Ce numéro est vérifié. Tapez-en un autre pour le changer.")
-            else PhoneCodeView(phone) { proof ->
-                if (proof.isNotEmpty()) { val number = phone; scope.launch { try { patch(json("phone" to number, "phoneVerificationId" to proof), "Numéro vérifié.") } catch (e: Exception) { failed = e.userMessage() } } }
-            }
+            var busy by remember { mutableStateOf(false) }
             ErrorText(failed)
+            RpButton("Enregistrer", busy = busy, enabled = phone.isNotBlank() && phone != u?.s("phone")) {
+                busy = true; failed = ""
+                scope.launch { try { patch(json("phone" to phone), "Numéro enregistré.") } catch (e: Exception) { failed = e.userMessage() }; busy = false }
+            }
         }
         "email" -> RpSheet("Adresse e-mail", { sheet = "" }) {
             var email by remember { mutableStateOf("") }

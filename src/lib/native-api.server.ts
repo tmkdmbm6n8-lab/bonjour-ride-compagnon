@@ -32,7 +32,7 @@ export class NativeApiError extends Error {
 }
 
 /** Change à chaque ajout côté serveur : permet de savoir quelle version répond vraiment en ligne. */
-const API_VERSION = "2026-12-29.1";
+const API_VERSION = "2026-12-30.1";
 
 function nativeHeaders(): Headers {
   return new Headers({
@@ -226,7 +226,7 @@ const signupSchema = z.object({
   username: z.string().trim().max(100).optional(),
   role: z.enum(["rider", "driver"]).default("rider"),
   phone: z.string().max(40),
-  phoneVerificationId: z.string().uuid(),
+  phoneVerificationId: z.string().uuid().optional(),
 }).strict();
 const recoverSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
 
@@ -372,8 +372,9 @@ export async function handleNativeApiRequest(request: Request): Promise<Response
     // Fleet space of the apps: the same SQL functions as the web fleet desk, run with the user's own session,
     // so every permission check stays in the database. Activating a fleet stays an admin action on the web.
     if (pathname === "/api/fleet" && request.method === "POST") {
+      const { PHONE_SMS_ENABLED } = await import('./phone-verification');
       const account = await context.supabase.from('profiles').select('phone_verification_required').eq('id', context.userId).single();
-      if (account.error || account.data.phone_verification_required) throw new NativeApiError(403, 'Vérifiez votre téléphone pour terminer votre inscription.');
+      if (account.error || (PHONE_SMS_ENABLED && account.data.phone_verification_required)) throw new NativeApiError(403, 'Vérifiez votre téléphone pour terminer votre inscription.');
       const { fleetRequest } = await import("./fleet.server");
       try {
         return jsonResponse({ result: await fleetRequest(context, body) });

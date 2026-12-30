@@ -1,5 +1,6 @@
 import ErrorCard from "@/components/ui/ErrorCard";
 import PhoneVerification from '@/components/profile/PhoneVerification';
+import { PHONE_SMS_ENABLED } from '@/lib/phone-verification';
 import CloseControl from "@/components/ui/CloseControl";
 import { createFileRoute } from "@tanstack/react-router";
 import { apiFetch as fetch } from "@/lib/archive-fetch";
@@ -122,7 +123,7 @@ function SignupForm() {
       return;
     }
 
-    if (!phoneProof || phoneProof.originalPhone !== form.phone) { setError("Validez votre numéro de téléphone par SMS."); return; }
+    if (PHONE_SMS_ENABLED && (!phoneProof || phoneProof.originalPhone !== form.phone)) { setError("Validez votre numéro de téléphone par SMS."); return; }
     setLoading(true);
 
     try {
@@ -132,8 +133,7 @@ function SignupForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          phone: phoneProof.phone,
-          phoneVerificationId: phoneProof.id,
+          ...(phoneProof ? { phone: phoneProof.phone, phoneVerificationId: phoneProof.id } : {}),
           username: autoUsername,
         }),
       });
@@ -385,7 +385,7 @@ function SignupForm() {
           <div className="field">
             <label htmlFor="phone">Téléphone mobile</label>
             <input id="phone" className="input" type="tel" autoComplete="tel" placeholder="06 12 34 56 78" value={form.phone} onChange={set("phone")} required />
-            <PhoneVerification phone={form.phone} email={form.email} signup onVerified={setPhoneProof} onReset={() => setPhoneProof(null)} />
+            {PHONE_SMS_ENABLED && <PhoneVerification phone={form.phone} email={form.email} signup onVerified={setPhoneProof} onReset={() => setPhoneProof(null)} />}
           </div>
           <div className="field">
             <label htmlFor="username">Nom d’utilisateur</label>

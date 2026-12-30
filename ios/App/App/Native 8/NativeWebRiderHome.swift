@@ -19,6 +19,8 @@ struct WebRideMap: UIViewRepresentable {
     var pins: [RidePin]
     var route: [CLLocationCoordinate2D] = []
     var bottomPad: CGFloat = 280
+    /// Hauteur cachée en haut par la fiche des adresses.
+    var topPad: CGFloat = 40
 
     func makeUIView(context: Context) -> MapView {
         let center = NativeLocation.shared.last?.coordinate ?? CLLocationCoordinate2D(latitude: 48.5734, longitude: 7.7521)
@@ -52,11 +54,24 @@ struct WebRideMap: UIViewRepresentable {
         if coords.isEmpty { return }
         if coords.count == 1, let here = NativeLocation.shared.last?.coordinate, !pins.contains(where: { $0.kind == .dropoff }) { coords.append(here) }
         let lats = coords.map { $0.latitude }, lngs = coords.map { $0.longitude }
-        let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lngs.min()! + lngs.max()!) / 2)
-        let span = max(lngs.max()! - lngs.min()!, (lats.max()! - lats.min()!) * 1.6, 0.004)
-        let zoom = max(3.0, min(16.0, log2(360.0 / (span * 2.0))))
-        let target = CameraOptions(center: center, padding: UIEdgeInsets(top: route.isEmpty ? 40 : 110, left: 36, bottom: bottomPad, right: 36), zoom: CGFloat(zoom), bearing: 0, pitch: 0)
+        // Tout le trajet, arrêts compris, tient dans la partie visible : entre la fiche du haut et le volet du bas.
+        func up(_ lat: Double) -> Double { let angle: Double = Double.pi / 4 + lat * Double.pi / 360; return log(tan(angle)) }
+        let low: Double = up(lats.min()!), high: Double = up(lats.max()!)
+        let turn: Double = 2 * atan(exp((low + high) / 2)) - Double.pi / 2
+        let midLat: Double = turn * 180 / Double.pi
+        let center = CLLocationCoordinate2D(latitude: midLat, longitude: (lngs.min()! + lngs.max()!) / 2)
+        let size = map.bounds.height > 50 ? map.bounds.size : UIScreen.main.bounds.size
+        let wide = max(60, Double(size.width) - 100), tall = max(60, Double(size.height - topPad - bottomPad) - 36)
+        let spanX: Double = max((lngs.max()! - lngs.min()!) / 360, 0.00001), spanY = max((high - low) / (2 * .pi), 0.00001)
+        let zoomX: Double = log2(wide / (512 * spanX)), zoomY: Double = log2(tall / (512 * spanY))
+        let zoom: Double = max(3.0, min(15.5, zoomX, zoomY))
+        let target = CameraOptions(center: center, padding: UIEdgeInsets(top: topPad, left: 0, bottom: bottomPad, right: 0), zoom: CGFloat(zoom), bearing: 0, pitch: 0)
         _ = map.camera.ease(to: target, duration: 0.6, curve: .easeInOut, completion: nil)
+        // Mouvement coupé en route (clavier qui se ferme, doigt posé) : la carte finit son cadrage.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak map, weak c] in
+            guard let map = map, c?.fixedKey == fixedKey, abs(Double(map.mapboxMap.cameraState.zoom) - zoom) > 0.2 else { return }
+            _ = map.camera.ease(to: target, duration: 0.4, curve: .easeInOut, completion: nil)
+        }
     }
 
     static func dismantleUIView(_ uiView: MapView, coordinator: Coordinator) { coordinator.timer?.invalidate() }
@@ -333,7 +348,7 @@ struct WebRiderHomeView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(450, UIScreen.main.bounds.height * 0.55) : 120).ignoresSafeArea()
+            WebRideMap(pins: pins, route: route, bottomPad: model.ride == nil && draft.estimate != nil ? min(490, UIScreen.main.bounds.height * 0.58) : 120, topPad: topPad).ignoresSafeArea()
             Group {
                 if model.ride == nil && !model.loaded {
                     RiderPanel { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -391,6 +406,15 @@ struct WebRiderHomeView: View {
     }
 
     private func openChat() { chatOpen = true; model.chatOpen = true; model.unread = 0; model.lastMessage = nil }
+
+    /// Fiche des adresses : une ligne de 34 points par adresse, plus « Ajouter un arrêt ».
+    private var topPad: CGFloat {
+        guard !route.isEmpty else { return 40 }
+        let stops = model.ride?.a("stops").count ?? draft.stops.count
+        let rows = 2 + stops + (model.ride == nil && stops < 2 ? 1 : 0)
+        let safe = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.windows.first { $0.isKeyWindow }?.safeAreaInsets.top ?? 59
+        return safe + 20 + CGFloat(rows) * 34
+    }
 
     private var pins: [RidePin] {
         var out: [RidePin] = []

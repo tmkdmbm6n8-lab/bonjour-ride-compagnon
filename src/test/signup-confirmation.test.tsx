@@ -25,10 +25,6 @@ describe('Signup email confirmation', () => {
     fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'SecurePass123!' } });
     fireEvent.change(screen.getByLabelText('Confirmer le mot de passe'), { target: { value: 'SecurePass123!' } });
     fireEvent.change(screen.getByLabelText('Téléphone mobile'), { target: { value: '0612345678' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Envoyer le code SMS' }));
-    fireEvent.change(await screen.findByLabelText('Code de sécurité SMS'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Valider le numéro' }));
-    await screen.findByText('Numéro vérifié par SMS.');
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: /Créer un compte/ }));
     await screen.findByRole('heading', { name: 'Vérifiez votre adresse email' });

@@ -395,6 +395,7 @@ final class NativeAPI {
     /// Appel métier authentifié : /rides/active?view=rider, etc.
     @discardableResult
     func call(_ method: String, _ path: String, body: JSON? = nil) async throws -> JSON {
+        if method == "POST" && AssistantConsent.asks(path) { await AssistantConsent.ensure() }
         if paused && !path.hasSuffix("/call") { throw NativeError(message: "En pause", code: "PAUSED") }
         guard currentTokens() != nil else { throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
         if !(await refreshIfNeeded()) { expire(); throw NativeError(message: "Votre session a expiré : reconnectez-vous", code: "SESSION_EXPIRED") }
@@ -471,7 +472,8 @@ final class Session: ObservableObject {
         // Déconnexion : l'accueil chauffeur s'arrête, sinon il continuait avec le compte suivant.
         didSet { if phase == .signedOut { DriverModel.current?.shutdown() } }
     }
-    @Published var user: JSON = [:]
+    @Published var user: JSON = [:] { didSet { NativeLocation.demo = user.b("demo") && !user.b("canDrive") } }
+    static weak var current: Session?
     @Published var driverMode: Bool = UserDefaults.standard.bool(forKey: "sd-native-driver-mode")
     @Published var live: JSON = [:]
 
@@ -484,6 +486,7 @@ final class Session: ObservableObject {
     private var savedObserver: NSObjectProtocol?
 
     init() {
+        Self.current = self
         AppLog.shared.start()
         // Nom, téléphone ou photo changés : visibles partout tout de suite.
         savedObserver = NotificationCenter.default.addObserver(forName: .strasDriveSaved, object: nil, queue: .main) { [weak self] note in
@@ -883,6 +886,7 @@ final class NativeLocation: NSObject, ObservableObject, CLLocationManagerDelegat
     /// centrer la carte (`last`), jamais à dire au serveur où est le chauffeur.
     private(set) var live: CLLocation?
     @Published var simulated = false
+    static var demo = false
     var onFix: ((CLLocation) -> Void)?
 
     override init() {
@@ -938,6 +942,8 @@ final class NativeLocation: NSObject, ObservableObject, CLLocationManagerDelegat
 
     /// Où se trouve vraiment le téléphone, pour le départ d'une course : une mesure de moins de 20 s, jamais un ancien endroit.
     func here() async -> CLLocation? {
+        // Compte de démonstration d'Apple : le testeur commande depuis Strasbourg, où qu'il soit.
+        if NativeLocation.demo { return CLLocation(coordinate: CLLocationCoordinate2D(latitude: 48.5833, longitude: 7.7458), altitude: 0, horizontalAccuracy: 10, verticalAccuracy: 10, timestamp: Date()) }
         if let fix = await MainActor.run(body: { self.live }), abs(fix.timestamp.timeIntervalSinceNow) < 20 { return fix }
         return await freshFix()
     }

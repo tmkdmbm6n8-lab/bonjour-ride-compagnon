@@ -580,6 +580,9 @@ struct ChatView: View {
     @State private var error = ""
     @State private var task: Task<Void, Never>?
     @State private var pickingPhoto = false
+    @State private var reported = ""
+    @State private var reporting = false
+    @State private var notice = ""
     @StateObject private var voice = VoiceRecorder()
     @ObservedObject private var calls = CallCenter.shared
 
@@ -594,6 +597,7 @@ struct ChatView: View {
                         }.padding(14)
                     }
                     ErrorText(message: error).padding(.horizontal, 14)
+                    if !notice.isEmpty { Text(notice).font(.system(size: 14)).foregroundColor(Theme.ok).padding(.horizontal, 14) }
                     if voice.recording {
                         VoiceBar(voice: voice, onCancel: { withAnimation(.easeOut(duration: 0.2)) { voice.cancel() } }, onSend: { sendVoice() })
                             .padding(12).transition(.opacity)
@@ -617,6 +621,11 @@ struct ChatView: View {
         }
         .accentColor(Theme.accent)
         .sheet(isPresented: $pickingPhoto) { PhotoPicker { sendPhoto($0) } }
+        .confirmationDialog("Message déplacé ou menaçant ?", isPresented: $reporting, titleVisibility: .visible) {
+            Button("Signaler ce message") { moderate("report-message", ["messageId": reported], "Signalement envoyé à StrasDrive.") }
+            Button(me == "rider" ? "Bloquer ce chauffeur" : "Bloquer ce client", role: .destructive) { moderate("block", [:], "Personne bloquée pour vos prochaines courses.") }
+            Button("Annuler", role: .cancel) {}
+        }
         .onAppear { poll() }
         .onDisappear { task?.cancel(); voice.cancel() }
         .onChange(of: voice.full) { full in if full { sendVoice() } }
@@ -630,16 +639,28 @@ struct ChatView: View {
         }
     }
 
+    private func moderate(_ action: String, _ body: JSON, _ done: String) {
+        error = ""; notice = ""
+        Task {
+            do { _ = try await NativeAPI.shared.call("POST", "/rides/\(rideId)/\(action)", body: body); notice = done } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func bubble(_ m: JSON) -> some View {
         let mine = m.s("from") == me
         let kind = m.s("type")
         return HStack {
             if mine { Spacer() }
+            VStack(alignment: .leading, spacing: 4) {
             if kind == "image" || kind == "audio" {
                 ChatMediaView(rideId: rideId, message: m, mine: mine)
             } else {
                 Text(kind == "location" ? "📍 Position partagée" : m.s("text")).foregroundColor(mine ? .black : .white).padding(10)
                     .background(mine ? Theme.accent : Theme.card).clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+            if !mine && !m.s("id").isEmpty {
+                Button("Signaler") { reported = m.s("id"); reporting = true }.font(.system(size: 12)).foregroundColor(Theme.muted).padding(.leading, 4)
+            }
             }
             if !mine { Spacer() }
         }

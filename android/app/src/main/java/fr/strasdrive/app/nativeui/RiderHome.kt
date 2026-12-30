@@ -153,7 +153,10 @@ fun RiderHomeView(model: RiderModel) {
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val choosing = ride == null && booking.estimate != null
-        MapPane(pins, Modifier.fillMaxSize(), route = route, bottomPad = if (choosing) minOf(440.0, LocalConfiguration.current.screenHeightDp * 0.55) else 120.0, topPad = if (route.isEmpty()) 0.0 else 80.0, showsPerson = false)
+        // Fiche des adresses en haut : une ligne par adresse, plus « Ajouter un arrêt ». Un arrêt ne se cache plus dessous.
+        val stopCount = if (ride != null) ride.a("stops").size else booking.stops.size
+        val tripPad = if (route.isEmpty()) 0.0 else 44.0 + 34 * (2 + stopCount + (if (ride == null && stopCount < 2) 1 else 0))
+        MapPane(pins, Modifier.fillMaxSize(), route = route, bottomPad = if (choosing) minOf(480.0, LocalConfiguration.current.screenHeightDp * 0.58) else 120.0, topPad = tripPad, showsPerson = false)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 22.dp)
                 .heightIn(max = 560.dp),

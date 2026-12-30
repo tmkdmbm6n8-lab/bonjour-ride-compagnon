@@ -162,9 +162,10 @@ function TermsPage() {
         </li>
         <li>
           StrasDrive Gold donne accès au QR code d’invitation, à la liste active de clients privés et à la mise en avant
-          du chauffeur auprès de ses clients. L’abonnement coûte 19,99 € TTC par mois après sept jours d’essai offerts à
-          la première souscription. Sans carte enregistrée, l’essai prend fin sans prélèvement. L’abonnement est
-          renouvelé chaque mois et peut être résilié depuis le portail de facturation. Une résiliation programmée prend
+          du chauffeur auprès de ses clients. Le prix TTC par mois et l’essai offert éventuel sont affichés sur la page
+          Gold avant toute souscription. L’abonnement est renouvelé chaque mois et peut être résilié à tout moment.
+          Souscrit dans l’application iPhone, il est facturé par Apple, au prix affiché par l’App Store, et se gère dans
+          les réglages du compte Apple. Une résiliation programmée prend
           effet à la fin de la période en cours. La commission
           standard est de 10 %. Avec un abonnement Gold payant actif, elle passe à 5 % sur les courses ordinaires. Gold
           payant actif donne droit à 0 % sur les courses avec les propres

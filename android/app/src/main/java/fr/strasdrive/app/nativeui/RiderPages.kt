@@ -596,6 +596,8 @@ fun PrivacyView() {
     var tick by remember { mutableIntStateOf(0) }
     var closing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var assistant by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { try { assistant = NativeAPI.call("GET", "/users/me/assistant").s("choice") } catch (_: Exception) { } }
     var saved by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var asked by remember { mutableStateOf(setOf<String>()) }
@@ -663,6 +665,9 @@ fun PrivacyView() {
         RpTitle("Ce que vous pouvez faire")
         RpBox {
             RpLink(Lucide.FileText, "Politique de confidentialité", "Ce que nous en faisons") { Browser.open("https://strasdrive.fr/privacy") }; RpLine()
+            RpLink(Lucide.MessageCircle, "Assistant automatique", when (assistant) { "yes" -> "Accepté : Claude, d’Anthropic"; "no" -> "Refusé : une personne vous répond"; else -> "Demandé à votre premier message" }) {
+                scope.launch { val choice = AssistantConsent.ask() ?: return@launch; try { assistant = NativeAPI.call("POST", "/users/me/assistant", json("choice" to choice)).s("choice") } catch (e: Exception) { error = e.userMessage() } }
+            }; RpLine()
             RpLink(Lucide.Download, "Télécharger mes données", if (exporting) "Préparation du fichier…" else "Un fichier à garder") { if (!exporting) export() }; RpLine()
             RpLink(Lucide.Trash2, "Supprimer mon compte", "Définitif", danger = true) { closing = true }
         }

@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/archive-fetch";
 import { useSession } from "@/lib/archive-auth";
 import { LOCKED_NAME, PHOTO_REASONS } from "@/lib/identity";
 import PhoneVerification from "./PhoneVerification";
+import { PHONE_SMS_ENABLED } from "@/lib/phone-verification";
 import "@/styles/rider-pages.css";
 import "@/styles/profile-identity.css";
 
@@ -122,13 +123,14 @@ export default function ProfileIdentity({ mode = "rider" }) {
     {mode === "rider" && <div className="pi-stats"><div><b>{Number(user.rating?.average ?? 5).toFixed(2).replace(".", ",")}</b><small>Note</small></div><div><b>{info.rides === undefined ? "—" : Number(info.rides).toLocaleString("fr-FR")}</b><small>Courses</small></div></div>}
     <div className="rp-box">
       {row(UserRound, "Nom", user.name, info.locked ? true : null, () => setSheet("name"), info.locked)}
-      {row(Phone, "Téléphone", user.phone, info.phoneVerified ?? null, () => { setPhone(user.phone || ""); setSheet("phone"); })}
+      {row(Phone, "Téléphone", user.phone, PHONE_SMS_ENABLED ? info.phoneVerified ?? null : null, () => { setPhone(user.phone || ""); setSheet("phone"); })}
       {row(Mail, "E-mail", info.email, info.emailVerified ?? null, () => setSheet("email"))}
     </div>
     <Modal open={sheet === "name"} onClose={() => setSheet("")} title="Nom et prénom" portal keyboardSafe>{info.locked ? <div className="rp-modal"><p>{LOCKED_NAME}</p></div> : <NameChange name={user.name} onDone={(name) => patch({ name }, "Nom enregistré")} />}</Modal>
     <Modal open={sheet === "phone"} onClose={() => setSheet("")} title="Téléphone" portal keyboardSafe><div className="rp-modal">
       <input className="rp-field" type="tel" autoComplete="tel" aria-label="Numéro de téléphone" placeholder="06 12 34 56 78" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      {info.phoneVerified && phone === user.phone ? <p className="rp-note">Ce numéro est vérifié. Tapez-en un autre pour le changer.</p>
+      {!PHONE_SMS_ENABLED ? <button type="button" className="rp-btn white" disabled={!phone.trim() || phone === user.phone} onClick={() => patch({ phone }, "Numéro enregistré").catch((e) => toast(e.message, "error"))}>Enregistrer</button>
+        : info.phoneVerified && phone === user.phone ? <p className="rp-note">Ce numéro est vérifié. Tapez-en un autre pour le changer.</p>
         : <PhoneVerification phone={phone} onVerified={(proof) => patch({ phone: proof.phone, phoneVerificationId: proof.id }, "Numéro vérifié").catch((e) => toast(e.message, "error"))} />}
     </div></Modal>
     <Modal open={sheet === "email"} onClose={() => setSheet("")} title="Adresse e-mail" portal keyboardSafe><EmailChange onDone={async () => { await supabase.auth.refreshSession().catch(() => {}); setSheet(""); toast("Adresse e-mail changée", "success"); await load(); }} /></Modal>

@@ -5,6 +5,7 @@ import {isLoadTestEmail} from './load-test';
 import {supabase} from '@/integrations/supabase/client';
 import {publishRefresh} from './live-refresh';
 import {rememberRead,recallRead,queueSetting,flushSettings,clearOfflineData} from './offline-cache';
+import {asksAssistant,ensureAssistantChoice,forgetAssistantChoice} from './assistant-consent';
 import {isNetworkFailure} from './offline-queue';
 import {storedSessionUser} from './offline-session';
 const json=(d,status=200)=>new Response(JSON.stringify(d),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
@@ -14,7 +15,7 @@ function wireOffline(){
  if(offlineWired||typeof window==='undefined')return;offlineWired=true;
  const flush=()=>flushSettings((i)=>vtcRequest({data:{path:i.path,method:i.method,body:i.body}}),isNetworkFailure).then(()=>publishRefresh(true)).catch(()=>{});
  window.addEventListener('online',flush);setTimeout(flush,3000);
- supabase.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')clearOfflineData();});
+ supabase.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){clearOfflineData();forgetAssistantChoice();}});
 }
 const PUBLIC_PAGES=['/','/login','/signup','/recover-account','/contact','/privacy','/terms','/mentions-legales','/join'];
 let redirecting=false;
@@ -42,7 +43,7 @@ export async function apiFetch(path,options={}) {
   else if(path==='/api/auth/signup'){
    const check = await publicVtcRequest({data:{path:'/api/public/signup-email-check',body:{email:body.email}}});
    if (!check.allowed) return json({error:'Les adresses e-mail jetables ne sont pas autorisées.',field:'email'},400);
-   const phoneProof=await validateSignupPhone({data:{email:body.email,phone:body.phone,phoneVerificationId:body.phoneVerificationId}});
+   const phoneProof=await validateSignupPhone({data:{email:body.email,phone:body.phone,...(body.phoneVerificationId?{phoneVerificationId:body.phoneVerificationId}:{})}});
    const {data:result,error}=await supabase.auth.signUp({email:body.email,password:body.password,options:{emailRedirectTo:window.location.origin+'/login',data:{...phoneProof,name:body.name,username:body.username,role:body.role,consent:{termsVersion:LEGAL_VERSION,privacyVersion:LEGAL_VERSION,acceptedAt:new Date().toISOString()}}}});if(error)throw error;data={ok:true,needsConfirmation:!result.session};
   }else if(path==='/api/contact')data=await contactRequest({data:body});
   // Address search is a public map service: never tied to the session, so an expired token cannot break it.
@@ -53,6 +54,7 @@ export async function apiFetch(path,options={}) {
   else{
    // Without a session the request would be refused: send the user back to sign in with a clear message.
    const {data:{session}}=await supabase.auth.getSession().catch(()=>({data:{session:null}}));
+   if(session&&asksAssistant(method,path))await ensureAssistantChoice((p,m,b={})=>vtcRequest({data:{path:p,method:m,body:b}}));
    try{if(!session)throw sessionExpired();data=await vtcRequest({data:{path,method,body},signal:options.signal});if(method==='GET')rememberRead(path,data);}catch(e){
     // No network: reads come from the phone, settings wait to be sent; everything else still needs the server.
     if(isNetworkFailure(e)){

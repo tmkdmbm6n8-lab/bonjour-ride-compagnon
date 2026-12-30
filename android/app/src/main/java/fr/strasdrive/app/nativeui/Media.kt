@@ -112,6 +112,20 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
         if (granted) voice.start() else error = "Autorisez le micro pour envoyer un message vocal."
     }
 
+    var notice by remember { mutableStateOf("") }
+    fun moderate(action: String, body: Json, done: String) {
+        error = ""; notice = ""
+        scope.launch { try { NativeAPI.call("POST", "/rides/$rideId/$action", body); notice = done } catch (e: Exception) { error = e.userMessage() } }
+    }
+    fun report(id: String) {
+        val act = Host.activity ?: return
+        android.app.AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Message déplacé ou menaçant ?")
+            .setItems(arrayOf("Signaler ce message", if (me == "rider") "Bloquer ce chauffeur" else "Bloquer ce client")) { _, which ->
+                if (which == 0) moderate("report-message", json("messageId" to id), "Signalement envoyé à StrasDrive.")
+                else moderate("block", json(), "Personne bloquée pour vos prochaines courses.")
+            }.setNegativeButton("Annuler", null).show()
+    }
+
     fun sendVoice() {
         if (!voice.recording) return
         val result = voice.stop()
@@ -128,17 +142,20 @@ fun ChatSheet(rideId: String, me: String, onDismiss: () -> Unit) {
                     val kind = m.s("type")
                     Row(Modifier.fillMaxWidth()) {
                         if (mine) Spacer(Modifier.weight(1f))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (kind == "image" || kind == "audio") ChatMediaView(rideId, m, mine)
                         else Text(
                             if (kind == "location") "📍 Position partagée" else m.s("text"),
                             style = txt(15f, color = if (mine) Color.Black else Color.White),
                             modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(if (mine) Theme.accent else Theme.card).padding(10.dp),
                         )
+                        if (!mine && m.s("id").isNotEmpty()) Text("Signaler", style = txt(12f, color = Theme.muted), modifier = Modifier.clickable { report(m.s("id")) }.padding(horizontal = 4.dp, vertical = 2.dp))
+                        }
                         if (!mine) Spacer(Modifier.weight(1f))
                     }
                 }
             }
-            Box(Modifier.padding(horizontal = 14.dp)) { ErrorText(error) }
+            Box(Modifier.padding(horizontal = 14.dp)) { ErrorText(error); OkText(notice) }
             if (voice.recording) VoiceBar(voice, Modifier.padding(12.dp), onCancel = { voice.cancel() }, onSend = { sendVoice() })
             else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Filled.Photo, "Photo", tint = Theme.accent, modifier = Modifier.clip(CircleShape).clickable {

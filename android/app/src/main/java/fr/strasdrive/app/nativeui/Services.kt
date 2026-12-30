@@ -444,7 +444,11 @@ object NativeLocation {
     }
 
     /** Où se trouve vraiment le téléphone, pour le départ d'une course : jamais un ancien endroit gardé en mémoire. */
-    suspend fun here(): Location? { start(background = false); return freshFix() }
+    suspend fun here(): Location? {
+        // Compte de démonstration : commande depuis Strasbourg, où qu'il soit.
+        if (Session.user.b("demo") && !Session.user.b("canDrive")) return Location("demo").apply { latitude = 48.5833; longitude = 7.7458; accuracy = 10f; time = System.currentTimeMillis() }
+        start(background = false); return freshFix()
+    }
 
     fun hasPermission(ctx: Context = Host.app) =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||

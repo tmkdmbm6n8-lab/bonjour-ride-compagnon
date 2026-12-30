@@ -3128,7 +3128,7 @@ struct RiderAccountView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sheet = .photo }
             }
             case .name: NameSheet(name: user?.s("name") ?? "", locked: info.b("locked")) { try await patch(["name": $0], "Nom enregistré.") }
-            case .phone: PhoneSheet(phone: user?.s("phone") ?? "", verified: info.b("phoneVerified")) { try await patch(["phone": $0, "phoneVerificationId": $1], "Numéro vérifié.") }
+            case .phone: PhoneSheet(phone: user?.s("phone") ?? "") { try await patch(["phone": $0], "Numéro enregistré.") }
             case .email: EmailSheet { sheet = nil; notice = "Adresse e-mail changée."; Task { await load() } }
             }
         }
@@ -3165,7 +3165,7 @@ struct RiderAccountView: View {
         RPBox {
             row("person", "Nom", u.s("name"), info.b("locked") ? true : nil, locked: info.b("locked")) { sheet = .name }
             RPLine()
-            row("phone", "Téléphone", u.s("phone"), ready ? info.b("phoneVerified") : nil) { sheet = .phone }
+            row("phone", "Téléphone", u.s("phone"), nil) { sheet = .phone }
             RPLine()
             row("envelope", "E-mail", info.s("email", u.s("email")), ready ? info.b("emailVerified") : nil) { sheet = .email }
         }
@@ -3293,23 +3293,19 @@ private struct NameSheet: View {
 
 private struct PhoneSheet: View {
     let phone: String
-    let verified: Bool
-    let save: (String, String) async throws -> Void
+    /// Sans code SMS pour le moment : la vérification est en pause.
+    let save: (String) async throws -> Void
+    @State private var busy = false
     @State private var text = ""
     @State private var error = ""
     var body: some View {
         AccountPanel("Téléphone") {
             Field(title: "Téléphone mobile", text: $text, keyboard: .phonePad)
-            if verified && text == phone {
-                Text("Ce numéro est vérifié. Tapez-en un autre pour le changer.").font(.system(size: 14)).foregroundColor(Theme.muted)
-            } else {
-                PhoneCodeView(phone: text) { proof in
-                    if proof.isEmpty { return }
-                    let number = text
-                    Task { do { try await save(number, proof) } catch { self.error = error.localizedDescription } }
-                }
-            }
             ErrorText(message: error)
+            RPButton(title: "Enregistrer", busy: busy) {
+                busy = true; error = ""
+                Task { do { try await save(text) } catch { self.error = error.localizedDescription }; busy = false }
+            }.disabled(text == phone || text.isEmpty).opacity(text == phone || text.isEmpty ? 0.5 : 1)
         }.onAppear { text = phone }
     }
 }

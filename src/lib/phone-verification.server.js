@@ -1,4 +1,4 @@
-import { normalizePhone } from './phone-verification';
+import { PHONE_SMS_ENABLED, contactPhone, normalizePhone } from './phone-verification';
 import { createHmac } from 'node:crypto';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,7 +56,8 @@ async function assertPhoneFree(admin, phone, uid) {
   if (uid) query = query.neq('id', uid);
   if (result(await query.limit(1)).length) throw new Error('Ce numéro est déjà utilisé par un autre compte. Connectez-vous à ce compte ou écrivez à l’assistance.');
 }
-export async function signupPhoneProof(admin, { phoneVerificationId, phone, email }) {
+export async function signupPhoneProof(admin, { phoneVerificationId, phone, email }, sms = PHONE_SMS_ENABLED) {
+  if (!sms) return { phone: contactPhone(phone) };
   if (!uuid.test(String(phoneVerificationId))) throw new Error('Validez votre numéro de téléphone par SMS.');
   const normalized = normalizePhone(phone);
   const proof = result(await admin.from('phone_verifications').select('phone,verified_at,expires_at,consumed_at').eq('id', phoneVerificationId).eq('scope', 'signup').eq('subject', identity('signup', email)).maybeSingle());

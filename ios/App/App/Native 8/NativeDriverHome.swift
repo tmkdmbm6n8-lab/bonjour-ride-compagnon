@@ -187,15 +187,6 @@ enum RouteInk {
         CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t)
     }
 
-    static func color(_ t: Double) -> UIColor {
-        let stops: [(Double, Double, Double, Double)] = [(0, 255, 255, 255), (0.45, 213, 215, 220), (1, 108, 111, 120)]
-        let hi = t <= 0.45 ? 1 : 2
-        let a = stops[hi - 1], b = stops[hi]
-        let f = max(0, min(1, (t - a.0) / (b.0 - a.0)))
-        func part(_ from: Double, _ to: Double) -> CGFloat { CGFloat((from + (to - from) * f) / 255) }
-        return UIColor(red: part(a.1, b.1), green: part(a.2, b.2), blue: part(a.3, b.3), alpha: 1)
-    }
-
     /// Arrondit les virages : la courbe quitte la route d'au plus quelques mètres.
     static func rounded(_ p: [CLLocationCoordinate2D], radius: Double = 9) -> [CLLocationCoordinate2D] {
         guard p.count > 2 else { return p }
@@ -282,7 +273,7 @@ enum RouteInk {
         return ahead(p, from: car)
     }
 
-    /// Le tracé découpé en petits morceaux de plus en plus doux, sur un fin contour noir.
+    /// Le tracé blanc, sur un fin contour noir.
     static func lines(_ p: [CLLocationCoordinate2D], width: Double, opacity: Double = 1) -> [PolylineAnnotation] {
         guard p.count > 1 else { return [] }
         var total = 0.0
@@ -296,24 +287,8 @@ enum RouteInk {
             a.lineOpacity = alpha * opacity
             return a
         }
-        var out = [piece(p, .black, width + 3, 0.5)]
-        let parts = 28
-        var current = [p[0]], done = 0.0, part = 1
-        for i in 1..<p.count {
-            var a = p[i - 1]
-            let b = p[i]
-            var left = meters(a, b)
-            while part < parts, left > 0, done + left >= total * Double(part) / Double(parts) {
-                let step = max(0, total * Double(part) / Double(parts) - done)
-                let cut = mix(a, b, min(1, step / left))
-                current.append(cut)
-                out.append(piece(current, color((Double(part) - 0.5) / Double(parts)), width, 1))
-                current = [cut]; a = cut; done += step; left -= step; part += 1
-            }
-            current.append(b); done += left
-        }
-        out.append(piece(current, color((Double(part) - 0.5) / Double(parts)), width, 1))
-        return out
+        // Blanche d'un bout à l'autre, sans dégradé.
+        return [piece(p, .black, width + 3, 0.5), piece(p, .white, width, 1)]
     }
 
     /// Vrai quand le nouveau tracé prend un autre chemin, et pas seulement un tracé raccourci.

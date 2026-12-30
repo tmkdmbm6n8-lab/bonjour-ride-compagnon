@@ -31,6 +31,8 @@ import { goldDispatchPool, loadDriverGold } from "./driver-gold.server";
 import { restoreGoldCommission } from "./driver-gold-fare";
 import { fareForDriver } from "./driver-ride-fare.server";
 import { accountRating } from "./account-ratings.server";
+import { REVIEW_DRIVER, REVIEW_RIDER, isReviewAccount } from "./review-accounts";
+import { PHONE_SMS_ENABLED, contactPhone } from "./phone-verification";
 import { RECURRING_NUMBER, heldForFavorite, keepSearching, noShowTooEarly } from "./scheduled-rides";
 import { RATE_GRACE_MS, RATE_IDLE_MS, riderTip, tipOf } from "./ride-tips";
 import { recordOnlineTime } from "./driver-online-time.server";
@@ -222,6 +224,9 @@ function profileShape(p, email) {
     _id: p.id,
     createdAt: p.created_at,
     email: email || "",
+    // Vérification par SMS en pause : les apps déjà installées n'affichent plus l'écran du code.
+    ...(PHONE_SMS_ENABLED ? {} : { phone_verification_required: false }),
+    ...(isReviewAccount(p.id) ? { demo: true } : {}),
     wallet: { balance: Number(p.balance), currency: "EUR" },
   };
 }
@@ -525,7 +530,7 @@ function traceSummary(trace, started) {
   return { n: trace.length, wall: Date.now() - started, sum: trace.reduce((t, x) => t + x[2], 0), avg: Math.round(dbLoad.avg), busy: serverBusy(), top: sorted.slice(0, 6) };
 }
 /** Même repère que l’API native : les deux doivent toujours être identiques en ligne. */
-export const CORE_VERSION = "2026-12-29.1";
+export const CORE_VERSION = "2026-12-30.1";
 
 export async function handleVtc(input, context) {
   const path = String(input.path || '').split('?')[0];
@@ -845,6 +850,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const { readSiteActivity } = await import("./site-monitoring.server");
     return readSiteActivity(admin);
   }
+  if (p === "/api/users/me/assistant") {
+    const consent = await import("./assistant-consent.server");
+    if (method === "GET") return { choice: await consent.assistantChoice(admin, uid) };
+    if (method === "POST") return consent.setAssistantChoice(admin, uid, body.choice);
+    throw new Error("Méthode non autorisée");
+  }
   if (p === "/api/users/me/blocks") {
     if (method !== "GET") throw new Error("Méthode non autorisée");
     return { blocks: await listUserBlocks(admin, uid) };
@@ -1120,7 +1131,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       }
       if (typeof body.phone === 'string') {
         const { phoneNeedsProof } = await import('./phone-verification');
-        if (phoneNeedsProof(profile.phone, body.phone) || profile.phone_verification_required) {
+        if (!PHONE_SMS_ENABLED) {
+          if (phoneNeedsProof(profile.phone, body.phone))
+            required(await admin.from("profiles").update({ phone: contactPhone(body.phone), phone_verified_at: null }).eq("id", uid));
+        } else if (phoneNeedsProof(profile.phone, body.phone) || profile.phone_verification_required) {
           const { applyPhoneProof } = await import('./phone-verification.server');
           await applyPhoneProof(admin, uid, body.phoneVerificationId, body.phone);
         }
@@ -1128,6 +1142,12 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       for (const k of ["name", "username"])
         if (typeof body[k] === "string") payload[k] = body[k].slice(0, 100);
       if (Object.keys(payload).length) required(await db.from("profiles").update(payload).eq("id", uid));
+    }
+    // Numéro donné à l'inscription, sans code SMS : rangé dans le profil à la première ouverture.
+    const given = context.claims?.user_metadata?.phone;
+    if (!PHONE_SMS_ENABLED && method === "GET" && !profile.phone && typeof given === "string" && given) {
+      const { error } = await admin.from("profiles").update({ phone: given.slice(0, 20) }).eq("id", uid);
+      if (!error) profile.phone = given.slice(0, 20);
     }
     const fresh = method === "PATCH" ? required(await db.from("profiles").select("*").eq("id", uid).single()) : profile;
     const mode = q.get("view") === "driver" && canDrive ? "driver" : "rider";
@@ -1976,7 +1996,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         throw new Error("Votre inscription doit être approuvée");
       }
       if (!d.vehicle.plate) throw new Error("Envoyez la plaque de votre véhicule dans votre profil et attendez sa validation.");
-      if (!d.documents_override) {
+      if (!d.documents_override && uid !== REVIEW_DRIVER) {
         const dc = driverCompliance(
           required(await db.from("driver_documents").select("doc_type,status,valid_until").eq("user_id", uid)),
         );
@@ -1986,7 +2006,9 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       if (!validLocation(body.location)) throw new Error("Position invalide");
       const { deviceIntegrity, fakeGps } = await getSecuritySettings(admin);
       const signals = body.securitySignals;
+      // Compte de démonstration d'Apple : son réseau passe souvent par un VPN.
       if (
+        uid !== REVIEW_DRIVER &&
         deviceIntegrity.enabled &&
         Object.keys(SECURITY_CONTROLS.deviceIntegrity.options).some(
           (option) => deviceIntegrity[option] && signals?.[option] === true,
@@ -1995,6 +2017,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         throw new Error("Votre appareil présente un signal de sécurité incompatible avec le passage en ligne.");
       }
       if (
+        uid !== REVIEW_DRIVER &&
         fakeGps.enabled &&
         ((fakeGps.androidMock && signals?.mockLocation === true) ||
           (fakeGps.iosMock && signals?.simulatedLocation === true) ||
@@ -2062,7 +2085,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
       return { ok: true, unchanged: true };
     }
     const { fakeGps } = await briefly("securitySettings", 15000, () => getSecuritySettings(admin));
-    const check = fakeGps.enabled && fakeGps.serverKinematicCheck ? checkDriverFix(driver.location, body) : { ok: true };
+    const check = uid !== REVIEW_DRIVER && fakeGps.enabled && fakeGps.serverKinematicCheck ? checkDriverFix(driver.location, body) : { ok: true };
     if (!check.ok) {
       const { recordAnomaly } = await import("./app-errors.server");
       const km = Math.round(haversineDistance(driver.location.lat, driver.location.lng, body.lat, body.lng));
@@ -2287,6 +2310,10 @@ async function handleVtcRequest(input, context, loadTestRequest) {
     const quoted = await quoteRide({ ...body, vehicleType });
     const { fare } = quoted;
     const { route } = quoted;
+    if (uid === REVIEW_RIDER) {
+      const { createReviewRide } = await import("./review-accounts.server");
+      return { ride: await serialize(admin, await createReviewRide(admin, { vehicleType, pickup: body.pickup, dropoff: body.dropoff, route, fare }), uid) };
+    }
     let paymentMeta = { method: paymentMethod };
     let holdIntentId = null;
     if (paymentMethod === "card" && sandbox) {
@@ -2340,6 +2367,14 @@ async function handleVtcRequest(input, context, loadTestRequest) {
         }
       }
       throw error;
+    }
+  }
+  if (uid === REVIEW_RIDER && p === "/api/rides/active" && q.get("view") !== "driver") {
+    const { advanceReviewRide } = await import("./review-accounts.server");
+    const open = required(await admin.from("rides").select("*").eq("rider_id", uid).in("status", active).order("created_at", { ascending: false }).limit(1))[0];
+    if (open?.route?.review) {
+      const ride = await advanceReviewRide(admin, open);
+      return { ride: active.includes(ride.status) ? await serialize(admin, ride, uid) : null, nextRide: null, nextAt: ride.status === "searching" ? new Date(Date.now() + 3000).toISOString() : null };
     }
   }
   if (p === "/api/rides/active") {
@@ -2398,6 +2433,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
   if (p === "/api/drivers/offers") {
     if (!canDrive) throw new Error("Accès refusé");
     const { driverAccess } = await import("./driver-warnings.server");
+    if (uid === REVIEW_DRIVER) await (await import("./review-accounts.server")).offerReviewRide(admin, { estimates, offerSeconds: TEST_OFFER_SECONDS + ANSWER_GRACE_SECONDS }).catch((error) => console.error("Course de démonstration", error?.message || error));
     if (!sandbox) void runReservations(admin).catch((error) => console.error("Réservations", error?.message || error));
     // Hot path, woken by the live channel: a driver reads only the rides where he holds a turn
     // (sequential offers), never every driver and every waiting ride (load test, Dec 2026).
@@ -3216,6 +3252,8 @@ async function handleVtcRequest(input, context, loadTestRequest) {
             message: report,
           }),
       );
+      const { tellAdminsDirectly } = await import("./support-bot.server");
+      await tellAdminsDirectly(admin, { name: profile.name, title: "Message signalé dans une discussion", text: `Le ${reporter} signale un message de l’autre participant (course ${r.id}).\nMotif : ${reason}\n${msg.type === "text" || !msg.type ? `Message : ${msg.text || ""}` : `Contenu : ${msg.type}`}`, key: `chat-report-${r.id}-${msg.id}` });
       return { ok: true };
     } else if (action === "call") {
       const { rideCall } = await import("./ride-call.server");
@@ -3749,7 +3787,7 @@ async function handleVtcRequest(input, context, loadTestRequest) {
           .not(
             "topic",
             "in",
-            `(ride_chat_archive,ride_chat_cleanup,${Object.values(DRIVER_FEEDBACK_TOPICS).join(",")})`,
+            `(ride_chat_archive,ride_chat_cleanup,gold_apple,${Object.values(DRIVER_FEEDBACK_TOPICS).join(",")})`,
           )
       ).count,
       recentRides: await Promise.all(rs.slice(0, 10).map((r) => serialize(admin, r, uid, true))),

@@ -511,21 +511,116 @@ struct SafetyView: View {
 
 // MARK: - Chauffeur : Gold, feuille de route, notes
 
-/// Carte de membre Gold, avantages, puis carte bancaire, factures et résiliation.
+/// Abonnement Gold vendu par Apple dans l'app : prix de l'App Store, achat, restauration, reçu envoyé au serveur.
+@MainActor
+final class AppleGold: ObservableObject {
+    static let shared = AppleGold()
+    static let productId = "fr.strasdrive.gold.monthly"
+    @Published var product: StoreKit.Product?
+    /// Jours d'essai offerts à ce compte Apple ; 0 s'il n'y a pas droit.
+    @Published var trialDays = 0
+    @Published var ready = false
+    private var updates: Task<Void, Never>?
+
+    func load() async {
+        if product == nil { product = try? await StoreKit.Product.products(for: [Self.productId]).first }
+        trialDays = 0
+        if let plan = product?.subscription, let offer = plan.introductoryOffer, offer.paymentMode == .freeTrial, await plan.isEligibleForIntroOffer {
+            let unit = offer.period.unit
+            trialDays = offer.period.value * (unit == .day ? 1 : unit == .week ? 7 : unit == .month ? 30 : 365)
+        }
+        ready = true
+    }
+
+    /// Renouvellements et achats terminés plus tard (accord d'un parent, banque).
+    func listen() {
+        guard updates == nil else { return }
+        updates = Task {
+            for await result in StoreKit.Transaction.updates {
+                if (try? await self.send([result.jwsRepresentation])) != nil, case .verified(let done) = result { await done.finish() }
+            }
+        }
+    }
+
+    /// Achat : nil si la personne a annulé.
+    func buy(for userId: String) async throws -> JSON? {
+        guard let product = product, let account = UUID(uuidString: userId) else { throw NativeError(message: "L’abonnement n’est pas disponible pour le moment. Réessayez.") }
+        switch try await product.purchase(options: [.appAccountToken(account)]) {
+        case .success(let result):
+            let answer = try await send([result.jwsRepresentation])
+            if case .verified(let done) = result { await done.finish() }
+            return answer
+        case .pending: throw NativeError(message: "Achat en attente. Gold s’activera dès qu’Apple l’aura validé.")
+        case .userCancelled: return nil
+        @unknown default: return nil
+        }
+    }
+
+    /// Abonnement déjà payé sur ce compte Apple.
+    func sync() async throws -> JSON? {
+        var receipts: [String] = []
+        for await result in StoreKit.Transaction.currentEntitlements where result.unsafePayloadValue.productID == Self.productId { receipts.append(result.jwsRepresentation) }
+        return receipts.isEmpty ? nil : try await send(receipts)
+    }
+
+    private func send(_ receipts: [String]) async throws -> JSON {
+        try await NativeAPI.shared.call("POST", "/drivers/me/gold/account", body: ["action": "apple", "receipts": receipts]).o("account")
+    }
+}
+
+/// Accord pour l'assistant automatique (Claude, d'Anthropic), demandé une seule fois, avant le premier message à l'assistance.
+@MainActor
+enum AssistantConsent {
+    static let title = "Réponse par une intelligence artificielle"
+    static let text = "Un assistant automatique peut vous répondre tout de suite. C’est Claude, une intelligence artificielle de la société Anthropic (États-Unis).\n\nIl reçoit votre message et un résumé de vos cinq dernières courses : date, état, prix, moyen de paiement et distance. Votre nom et votre e-mail ne lui sont pas envoyés."
+    /// Compte dont le choix est déjà connu.
+    private static var known = ""
+
+    nonisolated static func asks(_ path: String) -> Bool {
+        ["/users/me/support", "/drivers/me/inbox/support", "/drivers/me/feedback"].contains(path) || (path.hasPrefix("/rides/") && path.hasSuffix("/dispute"))
+    }
+
+    /// Une panne ici n'empêche jamais d'écrire : sans accord enregistré, un responsable répond.
+    static func ensure() async {
+        let me = Session.current?.user.s("id") ?? ""
+        guard known != me || me.isEmpty, let res = try? await NativeAPI.shared.call("GET", "/users/me/assistant") else { return }
+        if res.s("choice").isEmpty {
+            guard let choice = await ask() else { return }
+            guard (try? await NativeAPI.shared.call("POST", "/users/me/assistant", body: ["choice": choice])) != nil else { return }
+        }
+        known = me
+    }
+
+    static func ask() async -> String? {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        guard var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return nil }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return await withCheckedContinuation { done in
+            let alert = UIAlertController(title: title, message: text, preferredStyle: .alert)
+            alert.overrideUserInterfaceStyle = .dark
+            alert.addAction(UIAlertAction(title: "Parler à une personne", style: .default) { _ in done.resume(returning: "no") })
+            let yes = UIAlertAction(title: "Accepter", style: .default) { _ in done.resume(returning: "yes") }
+            alert.addAction(yes); alert.preferredAction = yes
+            top.present(alert, animated: true)
+        }
+    }
+}
+
+/// Carte de membre Gold, avantages, puis abonnement vendu et géré par Apple.
 struct GoldView: View {
     @EnvironmentObject var session: Session
+    @ObservedObject private var store = AppleGold.shared
     @State private var account: JSON = [:]
     @State private var loading = true
     @State private var busy = false
     @State private var error = ""
     @State private var info = ""
-    @State private var form: PayForm?
     @State private var confirmCancel = false
-    @State private var bills = false
     private static let gold = Color(sd: 0xE5B869)
 
+    private var byApple: Bool { account.b("apple") }
     private var ending: Bool { account.b("canceling") && account.b("gold") }
-    private var price: String { euro(account.d("monthlyCents", 1999) / 100) }
+    private var price: String { store.product.map { "\($0.displayPrice) par mois" } ?? "Abonnement mensuel" }
     private var subscribed: Bool { ["trialing", "active", "past_due"].contains(account.s("status")) }
     /// Accès sans abonnement payant : rien à payer ni à résilier.
     private var free: Bool { account.b("included") && !subscribed }
@@ -547,23 +642,62 @@ struct GoldView: View {
                     RPLine(); benefit("clock", "45 secondes pour vous seul", "Quand un client favori commande")
                     RPLine(); benefit("tram", "Gare et aéroport en direct", "Arrivées et départs des trains et avions")
                 }
-                if !member {
-                    RPButton(title: account.b("trialAvailable") ? "Essayer \(account.i("trialDays", 7)) jours gratuits" : "Activer Gold · \(price) par mois", busy: busy) { act("start") }
-                    DPNote(text: account.b("trialAvailable") ? "Sans carte. Ensuite \(price) par mois.\nCommission réduite dès le premier paiement." : "Sans engagement, résiliable ici à tout moment.")
-                }
-                money
+                if !member { offer }
                 if subscribed {
-                    if account.b("canceling") { RPButton(title: "Reprendre mon abonnement", busy: busy) { act("resume") } }
+                    if byApple { RPButton(title: "Gérer mon abonnement", white: false) { manage() } }
+                    else if account.b("canceling") { RPButton(title: "Reprendre mon abonnement", busy: busy) { act("resume") } }
                     else { Button("Résilier") { confirmCancel = true }.font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.danger).frame(maxWidth: .infinity, minHeight: 46).disabled(busy) }
                 }
             }
         }
-        .sheet(item: $form) { f in PaySheet(form: f) { card in finish(f, card) } }
         .alert("Résilier StrasDrive Gold ?", isPresented: $confirmCancel) {
             Button("Résilier", role: .destructive) { act("cancel") }
             Button("Garder Gold", role: .cancel) {}
         } message: { Text("Vous gardez Gold jusqu’à la fin de la période en cours. Rien ne sera prélevé ensuite.") }
-        .task { await load(["action": "refresh"], quiet: true) }
+        .task {
+            await store.load()
+            if let mine = try? await store.sync() { account = mine; loading = false } else { await load(["action": "refresh"], quiet: true) }
+        }
+    }
+
+    /// Prix, durée, conditions et restauration : demandés par Apple à côté du bouton d'achat.
+    @ViewBuilder private var offer: some View {
+        if store.product != nil {
+            RPButton(title: store.trialDays > 0 ? "Essayer \(store.trialDays) jours gratuits" : "Activer Gold · \(price)", busy: busy) { buy() }
+            DPNote(text: (store.trialDays > 0 ? "Ensuite \(price), commission réduite dès le premier paiement. " : "") + "Abonnement d’un mois, renouvelé automatiquement et débité par Apple. Résiliable à tout moment dans les réglages de votre compte Apple, au moins 24 heures avant la fin de la période.")
+        } else if store.ready { DPNote(text: "L’abonnement n’est pas disponible pour le moment.") }
+        HStack(spacing: 18) {
+            Button("Restaurer") { restore() }.disabled(busy)
+            Button("Conditions") { AppPage.open("https://strasdrive.fr/terms") }
+            Button("Confidentialité") { AppPage.open("https://strasdrive.fr/privacy") }
+        }.font(.system(size: 13.5)).foregroundColor(Theme.muted).frame(maxWidth: .infinity)
+    }
+
+    private func buy() {
+        guard !busy else { return }
+        if !account.b("approved") { error = "Votre compte chauffeur doit être approuvé avant d’activer Gold."; return }
+        busy = true; error = ""; info = ""
+        Task {
+            do { if let mine = try await store.buy(for: session.user.s("id")) { account = mine } } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func restore() {
+        guard !busy else { return }
+        busy = true; error = ""; info = ""
+        Task {
+            do {
+                try await AppStore.sync()
+                if let mine = try await store.sync() { account = mine } else { info = "Aucun abonnement Gold sur ce compte Apple." }
+            } catch StoreKitError.userCancelled { } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func manage() {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }) else { return }
+        Task { try? await AppStore.showManageSubscriptions(in: scene) }
     }
 
     private var card: some View {
@@ -577,7 +711,7 @@ struct GoldView: View {
                     else { Image(systemName: "crown").font(.system(size: 20)).foregroundColor(Self.gold) }
                 }
                 Spacer(minLength: 50)
-                Text(member ? (session.name.isEmpty ? "Membre Gold" : session.name) : "\(price) par mois").font(.system(size: 22, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
+                Text(member ? (session.name.isEmpty ? "Membre Gold" : session.name) : price).font(.system(size: 22, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
                 if !sentence.isEmpty { Text(sentence).font(.system(size: 14)).foregroundColor(Color(sd: 0xE6DCC6)).padding(.top, 4).fixedSize(horizontal: false, vertical: true) }
             }.padding(20)
         }
@@ -594,11 +728,12 @@ struct GoldView: View {
     private var tint: Color { account.s("status") == "past_due" ? Theme.danger : ending ? Theme.warning : Theme.ok }
     private var sentence: String {
         if free { return "" }
+        if byApple { return (account.s("status") == "trialing" ? "Essai gratuit jusqu’au " : "Actif jusqu’au ") + day(account.s("endsAt")) + ", puis renouvelé par Apple." }
         if ending { return "Actif jusqu’au \(day(account.s("endsAt"))), puis plus aucun prélèvement." }
         switch account.s("status") {
-        case "trialing": return account.has("renewsAt") ? "Gratuit jusqu’au \(day(account.s("renewsAt"))), puis \(price) par mois." : "Gratuit jusqu’au \(day(account.s("endsAt")))."
+        case "trialing": return account.has("renewsAt") ? "Gratuit jusqu’au \(day(account.s("renewsAt")))." : "Gratuit jusqu’au \(day(account.s("endsAt")))."
         case "active": return "Prochain paiement le \(day(account.s("renewsAt")))"
-        case "past_due": return "Votre banque a refusé le dernier paiement. Changez de carte pour garder Gold."
+        case "past_due": return "Votre banque a refusé le dernier paiement."
         default: return "Sans engagement"
         }
     }
@@ -610,36 +745,9 @@ struct GoldView: View {
         }.frame(minHeight: 54)
     }
 
-    @ViewBuilder private var money: some View {
-        let list = account.a("invoices"), card = account.o("card")
-        if subscribed || !list.isEmpty {
-            RPBox {
-                if subscribed { DPLink(icon: "creditcard", title: "Carte", value: card.isEmpty ? "Ajouter" : RiderCards.label(card)) { act("card") }.disabled(busy) }
-                if subscribed && !list.isEmpty { RPLine() }
-                if !list.isEmpty { DPLink(icon: "doc.text", title: "Factures", value: "\(list.count)") { withAnimation { bills.toggle() } } }
-                if bills {
-                    ForEach(Array(list.enumerated()), id: \.offset) { _, f in
-                        RPLine()
-                        Button { AppPage.open(f.s("pdf")) } label: {
-                            HStack(spacing: 12) {
-                                RPText(title: day(f.s("createdAt")), detail: f.s("status") == "paid" ? "Payée" : "À payer", tint: f.s("status") == "paid" ? Theme.muted : Theme.danger)
-                                Text(euro(f.d("cents") / 100)).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                                Image(systemName: "arrow.down.circle").foregroundColor(Theme.muted)
-                            }.frame(minHeight: 58).contentShape(Rectangle())
-                        }.buttonStyle(TapStyle()).disabled(f.s("pdf").isEmpty)
-                    }
-                }
-            }
-        }
-    }
-
     private func day(_ iso: String) -> String { webFormatIso(iso, "d MMMM yyyy") }
 
     private func act(_ action: String) { Task { await load(["action": action]) } }
-
-    private func finish(_ f: PayForm, _ card: String) {
-        Task { await load(f.type == "setup" ? ["action": "card-save", "paymentMethodId": card] : ["action": "refresh"]) }
-    }
 
     private func load(_ body: JSON, quiet: Bool = false) async {
         guard !busy else { return }
@@ -648,11 +756,6 @@ struct GoldView: View {
             var res: JSON
             do { res = try await NativeAPI.shared.call("POST", "/drivers/me/gold/account", body: body) }
             catch { if quiet { res = try await NativeAPI.shared.call("GET", "/drivers/me/gold/account") } else { throw error } }
-            if res.has("form") {
-                let f = res.o("form")
-                form = try PayForm(title: f.s("type") == "setup" ? "Carte de l’abonnement" : "Activer Gold",
-                                   button: f.s("type") == "setup" ? "Enregistrer la carte" : "Payer \(price) par mois", type: f.s("type"), from: f)
-            }
             if res.has("account") { account = res.o("account") }
             info = res.s("message")
         } catch { self.error = error.localizedDescription }
@@ -2972,6 +3075,7 @@ struct PrivacyView: View {
     @State private var exporting = false
     @State private var saved = false
     @State private var error = ""
+    @State private var assistant = ""
 
     var body: some View {
         Screen("Mes données") {
@@ -2995,6 +3099,8 @@ struct PrivacyView: View {
             RPBox {
                 RPLink(icon: "doc.text", title: "Politique de confidentialité", detail: "Ce que nous en faisons") { AppPage.open("https://strasdrive.fr/privacy") }
                 RPLine()
+                RPLink(icon: "sparkles", title: "Assistant automatique", detail: assistant == "yes" ? "Accepté : Claude, d’Anthropic" : assistant == "no" ? "Refusé : une personne vous répond" : "Demandé à votre premier message") { changeAssistant() }
+                RPLine()
                 RPLink(icon: "square.and.arrow.down", title: "Télécharger mes données", detail: exporting ? "Préparation du fichier…" : "Un fichier à garder") { exportData() }.disabled(exporting)
                 RPLine()
                 RPLink(icon: "trash", title: "Supprimer mon compte", detail: "Définitif", danger: true) { closing = true }
@@ -3003,6 +3109,7 @@ struct PrivacyView: View {
         }
         .background(links)
         .onAppear { refresh() }
+        .task { if let res = try? await NativeAPI.shared.call("GET", "/users/me/assistant") { assistant = res.s("choice") } }
         .onChange(of: phase) { if $0 == .active { refresh() } }
         .sheet(isPresented: $closing) { CloseAccountView(saved: $saved, exportData: exportData, exporting: exporting).environmentObject(session) }
     }
@@ -3014,6 +3121,13 @@ struct PrivacyView: View {
             NavigationLink(destination: RiderWalletView(), tag: "wallet", selection: $push) { EmptyView() }
             NavigationLink(destination: SupportView(), tag: "support", selection: $push) { EmptyView() }
         }.hidden()
+    }
+
+    private func changeAssistant() {
+        Task {
+            guard let choice = await AssistantConsent.ask() else { return }
+            do { assistant = try await NativeAPI.shared.call("POST", "/users/me/assistant", body: ["choice": choice]).s("choice") } catch { self.error = error.localizedDescription }
+        }
     }
 
     private func permission(_ key: String, _ name: String, _ icon: String) -> some View {

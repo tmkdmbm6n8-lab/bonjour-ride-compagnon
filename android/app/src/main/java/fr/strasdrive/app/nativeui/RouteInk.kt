@@ -18,14 +18,6 @@ object RouteInk {
     private fun meters(a: Point, b: Point) = hypot((b.longitude() - a.longitude()) * 111_320 * cos(a.latitude() * PI / 180), (b.latitude() - a.latitude()) * 110_540)
     private fun mix(a: Point, b: Point, t: Double): Point = Point.fromLngLat(a.longitude() + (b.longitude() - a.longitude()) * t, a.latitude() + (b.latitude() - a.latitude()) * t)
 
-    private fun color(t: Double): String {
-        val near = t <= 0.45
-        val a = if (near) intArrayOf(255, 255, 255) else intArrayOf(213, 215, 220)
-        val b = if (near) intArrayOf(213, 215, 220) else intArrayOf(108, 111, 120)
-        val f = if (near) t / 0.45 else (t - 0.45) / 0.55
-        return "#" + (0..2).joinToString("") { "%02x".format((a[it] + (b[it] - a[it]) * f.coerceIn(0.0, 1.0)).toInt()) }
-    }
-
     /** Arrondit les virages : la courbe quitte la route d'au plus quelques mètres. */
     fun rounded(p: List<Point>, radius: Double = 9.0): List<Point> {
         if (p.size < 3) return p
@@ -100,30 +92,15 @@ object RouteInk {
     /** Le trajet à partir de `car`, ou null si elle roule ailleurs. */
     fun tail(p: List<Point>, car: Point): List<Point>? = place(p, car)?.takeIf { it.away < 40 }?.let { ahead(p, car) }
 
-    /** Le tracé découpé en petits morceaux de plus en plus doux, sur un fin contour noir. */
+    /** Le tracé blanc, sur un fin contour noir. */
     fun lines(p: List<Point>, width: Double, opacity: Double = 1.0): List<PolylineAnnotationOptions> {
         if (p.size < 2) return emptyList()
         val total = (1 until p.size).sumOf { meters(p[it - 1], p[it]) }
         if (total <= 0) return emptyList()
         fun piece(c: List<Point>, color: String, w: Double, alpha: Double) =
             PolylineAnnotationOptions().withPoints(c).withLineColor(color).withLineWidth(w).withLineJoin(LineJoin.ROUND).withLineOpacity(alpha * opacity)
-        val parts = 28
-        val out = mutableListOf(piece(p, "#000000", width + 3, 0.5))
-        var current = mutableListOf(p.first()); var done = 0.0; var part = 1
-        for (i in 1 until p.size) {
-            var a = p[i - 1]; val b = p[i]
-            var left = meters(a, b)
-            while (part < parts && left > 0 && done + left >= total * part / parts) {
-                val step = max(0.0, total * part / parts - done)
-                val cut = mix(a, b, min(1.0, step / left))
-                current.add(cut)
-                out.add(piece(current, color((part - 0.5) / parts), width, 1.0))
-                current = mutableListOf(cut); a = cut; done += step; left -= step; part++
-            }
-            current.add(b); done += left
-        }
-        out.add(piece(current, color((part - 0.5) / parts), width, 1.0))
-        return out
+        // Blanche d'un bout à l'autre, sans dégradé.
+        return listOf(piece(p, "#000000", width + 3, 0.5), piece(p, "#ffffff", width, 1.0))
     }
 
     /** Vrai quand le nouveau tracé prend un autre chemin, et pas seulement un tracé raccourci. */

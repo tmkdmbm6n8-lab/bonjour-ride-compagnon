@@ -1,9 +1,14 @@
 export const GOLD_MONTHLY_CENTS = 1999;
 export const GOLD_TRIAL_DAYS = 7;
 
-export function goldEntitlement(driver, billing, now = Date.now()) {
+export function goldEntitlement(driver, billing, now = Date.now(), apple = null) {
   if (driver?.is_priority === true) {
     return { active: true, included: true, status: "active", endsAt: null, trialAvailable: false, canManage: billing?.can_manage === true };
+  }
+
+  // Acheté dans l'app iPhone : Apple encaisse et renouvelle.
+  if (apple && apple.until > now) {
+    return { active: true, included: false, status: apple.trial ? "trialing" : "active", endsAt: new Date(apple.until).toISOString(), trialAvailable: false, canManage: false, apple: true };
   }
 
   const status = billing?.gold_status || "inactive";

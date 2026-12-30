@@ -92,7 +92,6 @@ fun SignupView() {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var phoneProof by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var driver by remember { mutableStateOf(false) }
@@ -117,7 +116,6 @@ fun SignupView() {
             Field("Nom complet", name, { name = it })
             Field("Adresse e-mail", email, { email = it }, keyboard = KeyboardType.Email)
             Field("Téléphone mobile", phone, { phone = it }, keyboard = KeyboardType.Phone)
-            PhoneCodeView(phone, email, signup = true) { phoneProof = it }
             Field("Mot de passe (8 caractères minimum)", password, { password = it }, secure = true)
             Field("Confirmer le mot de passe", confirm, { confirm = it }, secure = true)
             SdSwitchRow("J’accepte les conditions d’utilisation et la politique de confidentialité", accepted, { accepted = it }, 14f, Theme.muted)
@@ -133,13 +131,13 @@ fun SignupView() {
                     !email.contains("@") -> error = "Indiquez une adresse e-mail valide."
                     password.length < 8 -> error = "Le mot de passe doit contenir au moins 8 caractères."
                     password != confirm -> error = "Les mots de passe ne correspondent pas."
-                    phoneProof.isEmpty() -> error = "Validez votre numéro par SMS."
+                    phone.count { it.isDigit() } < 9 -> error = "Indiquez votre numéro de téléphone."
                     !accepted -> error = "Vous devez accepter les conditions d’utilisation."
                     else -> {
                         loading = true
                         scope.launch {
                             try {
-                                NativeAPI.signup(json("phone" to phone, "phoneVerificationId" to phoneProof, "name" to name.trim(), "email" to email.trim(), "password" to password, "role" to if (driver) "driver" else "rider"))
+                                NativeAPI.signup(json("phone" to phone, "name" to name.trim(), "email" to email.trim(), "password" to password, "role" to if (driver) "driver" else "rider"))
                                 sent = true
                             } catch (e: Exception) { error = e.userMessage() }
                             loading = false

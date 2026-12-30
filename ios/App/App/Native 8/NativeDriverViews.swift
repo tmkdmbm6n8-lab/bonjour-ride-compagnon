@@ -84,6 +84,9 @@ final class DriverModel: ObservableObject {
     func start() {
         if let old = Self.current, old !== self { old.shutdown() }
         Self.current = self
+        // Abonnement Gold pris dans l'app : achat ou renouvellement transmis au serveur.
+        AppleGold.shared.listen()
+        Task { _ = try? await AppleGold.shared.sync() }
         loop?.cancel()
         if endObserver == nil {
             // Fin de course signalée par le guidage : l'accueil oublie la course tout de suite et se met à jour.

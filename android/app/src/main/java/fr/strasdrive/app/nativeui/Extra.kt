@@ -143,6 +143,7 @@ fun GoldView() {
             val sentence = when {
                 free -> ""
                 ending -> "Actif jusqu’au ${day(a.s("endsAt"))}, puis plus aucun prélèvement."
+                a.b("apple") -> "Actif jusqu’au ${day(a.s("endsAt"))}, puis renouvelé par Apple."
                 status == "trialing" -> if (a.present("renewsAt")) "Gratuit jusqu’au ${day(a.s("renewsAt"))}, puis $price par mois." else "Gratuit jusqu’au ${day(a.s("endsAt"))}."
                 status == "active" -> "Prochain paiement le ${day(a.s("renewsAt"))}"
                 status == "past_due" -> "Votre banque a refusé le dernier paiement. Changez de carte pour garder Gold."
@@ -178,7 +179,9 @@ fun GoldView() {
                 DpNote(if (trial) "Sans carte. Ensuite $price par mois.\nCommission réduite dès le premier paiement." else "Sans engagement, résiliable ici à tout moment.")
             }
             val invoices = a.a("invoices")
-            if (subscribed || invoices.isNotEmpty()) RpBox {
+            // Abonnement pris sur iPhone : payé, changé et résilié chez Apple.
+            if (subscribed && a.b("apple")) DpNote("Abonnement géré par Apple. Pour le résilier : réglages de votre compte Apple, puis Abonnements.")
+            else if (subscribed || invoices.isNotEmpty()) RpBox {
                 if (subscribed) { val card = a.o("card"); DpLink(Lucide.CreditCard, "Carte", value = if (card.isEmptyJson()) "Ajouter" else RiderCards.label(card)) { if (!busy) act("card") } }
                 if (subscribed && invoices.isNotEmpty()) RpLine()
                 if (invoices.isNotEmpty()) DpLink(Lucide.FileText, "Factures", value = "${invoices.size}") { bills = !bills }
@@ -192,7 +195,7 @@ fun GoldView() {
                     }
                 }
             }
-            if (subscribed) {
+            if (subscribed && !a.b("apple")) {
                 if (a.b("canceling")) RpButton("Reprendre mon abonnement", busy = busy) { act("resume") }
                 else Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(enabled = !busy) { confirmCancel = true }, contentAlignment = Alignment.Center) { Text("Résilier", style = txt(15.5f, FontWeight.Bold, Theme.danger)) }
             }

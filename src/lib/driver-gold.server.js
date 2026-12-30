@@ -1,5 +1,6 @@
 import { createStripeClient } from "./stripe.server";
 import { paymentPublicKeys } from "./payment-public-keys";
+import { appleGolds, saveAppleGold } from "./apple-gold.server";
 import { GOLD_MONTHLY_CENTS, GOLD_TRIAL_DAYS, goldEntitlement } from "./driver-gold";
 
 const KIND = "strasdrive_gold";
@@ -27,6 +28,8 @@ function billingRow(admin, driverId, env) {
 export async function driverGold(admin, driver) {
   const env = billingEnv();
   if (!driver) return goldEntitlement(driver, null);
+  const apple = driver.is_priority ? null : (await appleGolds(admin)).get(driver.user_id);
+  if (apple) return goldEntitlement(driver, null, Date.now(), apple);
   if (!env) return { ...goldEntitlement(driver, null), unavailable: !driver.is_priority };
   const result = await billingRow(admin, driver.user_id, env).maybeSingle();
   if (result.error) return { ...goldEntitlement(driver, null), unavailable: !driver.is_priority };
@@ -36,15 +39,18 @@ export async function driverGold(admin, driver) {
 export async function goldDispatchPool(admin, drivers) {
   const env = billingEnv();
   const ids = drivers.filter((driver) => !driver.is_priority).map((driver) => driver.user_id);
-  if (!env || !ids.length) return drivers;
+  if (!ids.length) return drivers;
+  const apple = await appleGolds(admin);
+  if (!env) return apple.size ? drivers.map((driver) => (apple.has(driver.user_id) ? { ...driver, gold_active: true } : driver)) : drivers;
   const { data } = await admin.from(TABLE)
     .select("driver_id,gold_status,gold_trial_ends_at,gold_current_period_end")
     .eq("environment", env).in("driver_id", ids);
   const billing = new Map((data || []).map((row) => [row.driver_id, row]));
-  return drivers.map((driver) => ({ ...driver, gold_active: goldEntitlement(driver, billing.get(driver.user_id)).active }));
+  return drivers.map((driver) => ({ ...driver, gold_active: goldEntitlement(driver, billing.get(driver.user_id), Date.now(), apple.get(driver.user_id)).active }));
 }
 
 export async function hasPaidDriverGold(admin, driverId) {
+  if ((await appleGolds(admin)).get(driverId)?.paid) return true;
   const env = billingEnv();
   if (!env) return false;
   const { data, error } = await billingRow(admin, driverId, env).maybeSingle();
@@ -210,7 +216,7 @@ const endsSoon = (subscription) => Boolean(subscription?.cancel_at_period_end ||
 /** Tout ce que montre l'écran Gold de l'app : état, prix, prochain paiement, carte et factures. */
 async function goldAccountView(admin, stripe, driver, owner) {
   const gold = await driverGold(admin, driver);
-  const view = { gold: gold.active === true, included: Boolean(driver.is_priority), monthlyCents: GOLD_MONTHLY_CENTS, trialDays: GOLD_TRIAL_DAYS,
+  const view = { approved: driver.is_approved === true, gold: gold.active === true, included: Boolean(driver.is_priority), monthlyCents: GOLD_MONTHLY_CENTS, trialDays: GOLD_TRIAL_DAYS,
     trialAvailable: !owner?.trial_used, status: "none", endsAt: null, renewsAt: null, canceling: false, card: null, invoices: [] };
   if (!owner) return view;
   const subscription = (await goldSubscriptions(stripe, owner.stripe_customer_id)).find(({ status }) => !terminal.has(status) && status !== "incomplete");
@@ -234,6 +240,20 @@ async function goldAccountView(admin, stripe, driver, owner) {
 
 async function goldAction(admin, driverId, action, body, email) {
   const driver = required(await admin.from("drivers").select("user_id,is_priority,is_approved").eq("user_id", driverId).single());
+  // Reçus signés par Apple, envoyés par l'app iPhone après un achat, un renouvellement ou une restauration.
+  if (action === "apple") {
+    try { await saveAppleGold(admin, driverId, body.receipts); }
+    catch (error) { throw /compte StrasDrive|non reconnu/.test(error?.message) ? new GoldMessage(error.message) : error; }
+  }
+  const apple = driver.is_priority ? null : (await appleGolds(admin)).get(driverId);
+  if (apple || action === "apple") {
+    if (action === "start") throw new GoldMessage("Gold est déjà actif : votre abonnement est géré par Apple.");
+    if (["view", "refresh", "apple"].includes(action)) {
+      const until = apple ? new Date(apple.until).toISOString() : null;
+      return { account: { gold: Boolean(apple) || Boolean(driver.is_priority), included: Boolean(driver.is_priority), approved: driver.is_approved === true, monthlyCents: GOLD_MONTHLY_CENTS, trialDays: GOLD_TRIAL_DAYS, trialAvailable: false,
+        status: apple ? (apple.trial ? "trialing" : "active") : "none", apple: Boolean(apple), endsAt: until, renewsAt: null, canceling: false, card: null, invoices: [] } };
+    }
+  }
   const env = billingEnv();
   if (!env) {
     if (action === "view") return { account: await goldAccountView(admin, null, driver, null) };

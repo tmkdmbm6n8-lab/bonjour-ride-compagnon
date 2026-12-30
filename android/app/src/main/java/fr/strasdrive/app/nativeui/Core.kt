@@ -408,6 +408,7 @@ object NativeAPI {
 
     /** Appel métier authentifié : /rides/active?view=rider, etc. */
     suspend fun call(method: String, path: String, body: Json? = null): Json {
+        if (method == "POST" && AssistantConsent.asks(path)) AssistantConsent.ensure()
         if (paused && !path.endsWith("/call")) throw NativeError("En pause", "PAUSED")
         if (current() == null) throw NativeError("Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED")
         if (!refreshIfNeeded()) { expire(); throw NativeError("Votre session a expiré : reconnectez-vous", "SESSION_EXPIRED") }
@@ -476,4 +477,40 @@ object Main {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     fun post(block: () -> Unit) { handler.post(block) }
     fun postDelayed(ms: Long, block: () -> Unit) { handler.postDelayed(block, ms) }
+}
+
+/** Accord pour l'assistant automatique (Claude, d'Anthropic), demandé une seule fois, avant le premier message à l'assistance. */
+object AssistantConsent {
+    private const val TITLE = "Réponse par une intelligence artificielle"
+    private const val TEXT = "Un assistant automatique peut vous répondre tout de suite. C’est Claude, une intelligence artificielle de la société Anthropic (États-Unis).\n\nIl reçoit votre message et un résumé de vos cinq dernières courses : date, état, prix, moyen de paiement et distance. Votre nom et votre e-mail ne lui sont pas envoyés."
+    private val paths = setOf("/users/me/support", "/drivers/me/inbox/support", "/drivers/me/feedback")
+    /** Compte dont le choix est déjà connu. */
+    @Volatile private var known = ""
+
+    fun asks(path: String) = path in paths || (path.startsWith("/rides/") && path.endsWith("/dispute"))
+
+    /** Une panne ici n'empêche jamais d'écrire : sans accord enregistré, un responsable répond. */
+    suspend fun ensure() {
+        val me = Session.user.s("id")
+        if (me.isNotEmpty() && known == me) return
+        try {
+            if (NativeAPI.call("GET", "/users/me/assistant").s("choice").isEmpty()) {
+                val choice = ask() ?: return
+                NativeAPI.call("POST", "/users/me/assistant", json("choice" to choice))
+            }
+            known = me
+        } catch (_: NativeError) { }
+    }
+
+    suspend fun ask(): String? = withContext(Dispatchers.Main) {
+        val act = Host.activity ?: return@withContext null
+        kotlinx.coroutines.suspendCancellableCoroutine { done ->
+            val box = android.app.AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(TITLE).setMessage(TEXT).setCancelable(false)
+                .setPositiveButton("Accepter") { _, _ -> if (done.isActive) done.resumeWith(Result.success("yes")) }
+                .setNegativeButton("Parler à une personne") { _, _ -> if (done.isActive) done.resumeWith(Result.success("no")) }
+                .show()
+            box.setOnDismissListener { if (done.isActive) done.resumeWith(Result.success(null)) }
+            done.invokeOnCancellation { act.runOnUiThread { box.dismiss() } }
+        }
+    }
 }

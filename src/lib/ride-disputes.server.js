@@ -1,7 +1,6 @@
 import { awayLabel, disputeText } from "./ride-disputes";
 import { newSupportThread } from "./vtc-support";
 import { rejectInappropriateMessage } from "./message-moderation";
-import { moderateMessageText } from "./message-moderation.server";
 import { answerSupport } from "./support-bot.server";
 import { pushUsers } from "./vtc-push.server";
 
@@ -28,7 +27,6 @@ export async function openDispute(admin, { ride, uid, email, name, body }) {
   if (previous) return { dispute: previous };
   if (details) {
     rejectInappropriateMessage(details);
-    await moderateMessageText(details);
   }
   const thread = { ...newSupportThread(uid, subject, text, new Date().toISOString(), "rider"), disputeRideId: ride.id };
   const row = required(await admin.from("contact_messages").insert({

@@ -107,15 +107,6 @@ beforeEach(() => {
   fake.rpc = [];
 });
 describe("autorisations réelles du gestionnaire serveur", () => {
-  it('bloque une réservation et la flotte avant vérification du nouveau compte',async()=>{
-    fake.phoneRequired=true;
-    for(const path of ['/api/rides','/api/fleet']) await expect(handleVtc({path,method:'POST',body:{}},context())).rejects.toThrow('Vérifiez votre téléphone');
-    expect(fake.writes).toEqual([]);
-  });
-  it('refuse de remplacer le téléphone sans preuve SMS',async()=>{
-    await expect(handleVtc({path:'/api/users/me',method:'PATCH',body:{phone:'0671234567'}},context())).rejects.toThrow('Vérifiez le nouveau numéro');
-    expect(fake.writes).toEqual([]);
-  });
   it("renvoie à nouveau le profil chauffeur et son compteur d’avertissements", async () => {
     fake.role = "driver";
     const result = await handleVtc({ path: "/api/drivers/me", method: "GET" }, context());

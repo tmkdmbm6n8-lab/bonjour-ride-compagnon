@@ -1,4 +1,3 @@
-import { moderateMessageText } from "./message-moderation.server";
 import { rejectInappropriateMessage } from "./message-moderation";
 import { DRIVER_FEEDBACK_TOPICS, driverFeedbackLabel } from "./driver-feedback";
 import { newSupportThread, parseSupportThread, supportOwnedBy, supportShape, supportHiddenForOwner } from "./vtc-support";
@@ -60,7 +59,6 @@ export async function sendSupportMessage(admin, { uid, email, name, role, body }
     if (typeof body.subject === "string") rejectInappropriateMessage(body.subject.slice(0, 160));
     if (!["driver", "rider"].includes(role) || !email)
       throw new Error("Compte et adresse e-mail requis");
-    await moderateMessageText(text);
     const thread = newSupportThread(uid, body.subject, text, new Date().toISOString(), role);
     const row = required(
       await admin
@@ -86,7 +84,6 @@ export async function sendSupportMessage(admin, { uid, email, name, role, body }
     const thread = parseSupportThread(row);
     if (thread.messages.length >= 500)
       throw new Error("Cette conversation est pleine. Ouvrez une nouvelle demande.");
-    if (attempt === 0) await moderateMessageText(text);
     if (role === "admin") {
       // Vous répondez : le bot se tait jusqu’à la clôture, puis il reprend les nouvelles demandes.
       thread.escalated = closing ? undefined : thread.escalated || { at: new Date().toISOString(), reason: "repris par un responsable" };
