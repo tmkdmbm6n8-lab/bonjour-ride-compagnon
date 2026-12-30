@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -187,7 +188,13 @@ fun RiderHomeView(model: RiderModel) {
             } else if (model.loaded && booking.estimate != null && !booking.estimating) {
                 TripCard(booking.pickup?.address ?: "Départ", booking.dropoff?.address ?: "Destination", onPickup = { booking.picking = "pickup" }, onDropoff = { booking.picking = "dropoff" },
                     stops = booking.stops.map { it.address }, onAddStop = if (booking.stops.size < 2) ({ booking.picking = "stop" }) else null,
-                    onRemoveStop = { index -> booking.stops = booking.stops.filterIndexed { i, _ -> i != index }; booking.edited() }) {
+                    onRemoveStop = { index -> booking.stops = booking.stops.filterIndexed { i, _ -> i != index }; booking.edited() },
+                    onSwapStop = { index ->
+                        // L'arrêt et l'adresse qui le suit changent de place ; le trajet et le prix sont recalculés.
+                        val list = booking.stops.toMutableList(); val last = booking.dropoff
+                        if (index + 1 < list.size) { list.add(index + 1, list.removeAt(index)); booking.stops = list; booking.edited() }
+                        else if (last != null) { booking.dropoff = list[index]; list[index] = last; booking.stops = list; booking.edited() }
+                    }) {
                     booking.stops = emptyList()
                     booking.dropoff = null; booking.estimate = null; booking.favoriteSelected = false
                 }
@@ -240,7 +247,7 @@ private fun RiderPanel(inset: androidx.compose.ui.unit.Dp = 20.dp, footer: (@Com
 /** Départ et arrivée, en haut de la carte pendant le choix du véhicule et la recherche. */
 @Composable
 private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = null, onDropoff: (() -> Unit)? = null,
-                     stops: List<String> = emptyList(), onAddStop: (() -> Unit)? = null, onRemoveStop: ((Int) -> Unit)? = null, onClose: (() -> Unit)? = null) {
+                     stops: List<String> = emptyList(), onAddStop: (() -> Unit)? = null, onRemoveStop: ((Int) -> Unit)? = null, onSwapStop: ((Int) -> Unit)? = null, onClose: (() -> Unit)? = null) {
     @Composable
     fun line(color: Color, round: Boolean, text: String, action: (() -> Unit)?) = Row(
         Modifier.fillMaxWidth().heightIn(min = 32.dp).then(if (action != null) Modifier.clickable(onClick = action) else Modifier),
@@ -260,6 +267,9 @@ private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = 
                 Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(9.dp).border(2.5.dp, Color.White, CircleShape))
                     Text(stop, style = txt(14.5f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (onSwapStop != null) Box(Modifier.size(40.dp, 32.dp).clickable { onSwapStop(index) }, contentAlignment = Alignment.Center) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.SwapVert, "Échanger $stop avec l’adresse suivante", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
                     if (onRemoveStop != null) Box(Modifier.size(40.dp, 32.dp).clickable { onRemoveStop(index) }, contentAlignment = Alignment.Center) {
                         Icon(androidx.compose.material.icons.Icons.Outlined.RemoveCircleOutline, "Retirer l’arrêt $stop", tint = slate, modifier = Modifier.size(19.dp))
                     }

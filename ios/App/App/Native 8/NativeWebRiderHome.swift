@@ -271,6 +271,8 @@ private struct TripCard: View {
     /// Avant de commander : ajouter un arrêt, ou retirer celui de ce rang.
     var onAddStop: (() -> Void)? = nil
     var onRemoveStop: ((Int) -> Void)? = nil
+    /// Échange cet arrêt avec l'adresse juste en dessous (arrêt suivant ou destination).
+    var onSwapStop: ((Int) -> Void)? = nil
     var onClose: (() -> Void)? = nil
     var body: some View {
         HStack(spacing: 10) {
@@ -279,6 +281,10 @@ private struct TripCard: View {
                 ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
                     HStack(spacing: 0) {
                         line(Circle().stroke(Color.white, lineWidth: 2.5), stop, nil)
+                        if let swap = onSwapStop {
+                            Button { swap(index) } label: { Image(systemName: "arrow.up.arrow.down").font(.system(size: 14, weight: .semibold)).foregroundColor(.white).frame(width: 40, height: 32).contentShape(Rectangle()) }
+                                .buttonStyle(TapStyle()).accessibilityLabel("Échanger \(stop) avec l’adresse suivante")
+                        }
                         if let remove = onRemoveStop {
                             Button { remove(index) } label: { Image(systemName: "minus.circle").font(.system(size: 17)).foregroundColor(slate).frame(width: 40, height: 32).contentShape(Rectangle()) }
                                 .buttonStyle(TapStyle()).accessibilityLabel("Retirer l’arrêt \(stop)")
@@ -338,6 +344,14 @@ final class BookingDraft: ObservableObject {
     /// Une adresse vient d'être changée : les prix se recalculent.
     @Published var edits = 0
     func edited() { favoriteSelected = false; picking = nil; edits += 1 }
+    /// L'arrêt de ce rang et l'adresse qui le suit changent de place ; le trajet et le prix sont recalculés.
+    func swap(_ index: Int) {
+        guard stops.indices.contains(index) else { return }
+        if index + 1 < stops.count { stops.swapAt(index, index + 1) }
+        else if let last = dropoff { dropoff = stops[index]; stops[index] = last }
+        else { return }
+        edited()
+    }
 }
 
 struct WebRiderHomeView: View {
@@ -379,7 +393,8 @@ struct WebRiderHomeView: View {
                     TripCard(pickup: draft.pickup?.address ?? "Départ", stops: draft.stops.map { $0.address }, dropoff: draft.dropoff?.address ?? "Destination",
                              onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" },
                              onAddStop: draft.stops.count < 2 ? { draft.picking = "stop" } : nil,
-                             onRemoveStop: { index in if draft.stops.indices.contains(index) { draft.stops.remove(at: index); draft.edited() } }) {
+                             onRemoveStop: { index in if draft.stops.indices.contains(index) { draft.stops.remove(at: index); draft.edited() } },
+                             onSwapStop: { index in draft.swap(index) }) {
                         draft.stops = []; draft.dropoff = nil; draft.estimate = nil; draft.favoriteSelected = false
                     }
                 }
