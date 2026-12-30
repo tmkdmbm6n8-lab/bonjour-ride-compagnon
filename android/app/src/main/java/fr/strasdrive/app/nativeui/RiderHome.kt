@@ -36,7 +36,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,7 +59,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -189,11 +193,12 @@ fun RiderHomeView(model: RiderModel) {
                 TripCard(booking.pickup?.address ?: "Départ", booking.dropoff?.address ?: "Destination", onPickup = { booking.picking = "pickup" }, onDropoff = { booking.picking = "dropoff" },
                     stops = booking.stops.map { it.address }, onAddStop = if (booking.stops.size < 2) ({ booking.picking = "stop" }) else null,
                     onRemoveStop = { index -> booking.stops = booking.stops.filterIndexed { i, _ -> i != index }; booking.edited() },
-                    onSwapStop = { index ->
-                        // L'arrêt et l'adresse qui le suit changent de place ; le trajet et le prix sont recalculés.
-                        val list = booking.stops.toMutableList(); val last = booking.dropoff
-                        if (index + 1 < list.size) { list.add(index + 1, list.removeAt(index)); booking.stops = list; booking.edited() }
-                        else if (last != null) { booking.dropoff = list[index]; list[index] = last; booking.stops = list; booking.edited() }
+                    onMove = { from, to ->
+                        // Nouvel ordre après le départ : la dernière adresse est la destination. Le trajet et le prix sont recalculés.
+                        booking.dropoff?.let { last ->
+                            val all = (booking.stops + last).toMutableList()
+                            if (from != to && from in all.indices && to in all.indices) { all.add(to, all.removeAt(from)); booking.dropoff = all.last(); booking.stops = all.dropLast(1); booking.edited() }
+                        }
                     }) {
                     booking.stops = emptyList()
                     booking.dropoff = null; booking.estimate = null; booking.favoriteSelected = false
@@ -244,10 +249,59 @@ private fun RiderPanel(inset: androidx.compose.ui.unit.Dp = 20.dp, footer: (@Com
     }
 }
 
+/** Arrêts et destination : on tient les deux traits pour changer l'ordre, on glisse un arrêt vers la gauche pour le retirer. */
+@Composable
+private fun OrderRows(names: List<String>, onLast: () -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val step = with(density) { 34.dp.toPx() }
+    val move by androidx.compose.runtime.rememberUpdatedState(onMove)
+    val remove by androidx.compose.runtime.rememberUpdatedState(onRemove)
+    var held by remember(names) { mutableStateOf(-1) }
+    var by by remember(names) { mutableStateOf(0f) }
+    var slid by remember(names) { mutableStateOf(-1) }
+    var side by remember(names) { mutableStateOf(0f) }
+    fun target() = (held + kotlin.math.round(by / step).toInt()).coerceIn(0, names.lastIndex)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        names.forEachIndexed { index, name ->
+            val last = index == names.lastIndex; val lifted = held == index
+            val to = if (held >= 0) target() else -1
+            val rest = when { held < 0 || lifted -> 0f; index in (held + 1)..to -> -step; index in to until held -> step; else -> 0f }
+            val glide by androidx.compose.animation.core.animateFloatAsState(rest, tween(if (held < 0) 0 else 180), label = "ordre")
+            val y = if (lifted) by.coerceIn(-index * step - 12, (names.lastIndex - index) * step + 12) else glide
+            val x = if (slid == index) side else 0f
+            Box(
+                Modifier.fillMaxWidth().height(32.dp).zIndex(if (lifted) 1f else 0f).offset { IntOffset(0, y.toInt()) }
+                    .then(if (last) Modifier else Modifier.pointerInput(names) {
+                        detectHorizontalDragGestures(onDragStart = { slid = index; side = 0f }, onDragCancel = { slid = -1; side = 0f },
+                            onDragEnd = { val gone = side < -70.dp.toPx(); slid = -1; side = 0f; if (gone) remove(index) }) { change, amount -> change.consume(); side = (side + amount).coerceIn(-110.dp.toPx(), 0f) }
+                    }),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (x < 0) Text("Retirer", style = txt(13.5f, FontWeight.SemiBold, Theme.danger), modifier = Modifier.padding(end = 6.dp))
+                Row(
+                    Modifier.fillMaxSize().offset { IntOffset(x.toInt(), 0) }.clip(RoundedCornerShape(10.dp)).background(if (lifted) rgb(0x2A2A2E) else panelBg),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(Modifier.weight(1f).fillMaxHeight().then(if (last) Modifier.clickable(onClick = onLast) else Modifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (last) Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(Theme.danger)) else Box(Modifier.size(9.dp).border(2.5.dp, Color.White, CircleShape))
+                        Text(name, style = txt(14.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Box(
+                        Modifier.size(44.dp, 32.dp).pointerInput(names) {
+                            detectDragGestures(onDragStart = { held = index; by = 0f }, onDragCancel = { held = -1; by = 0f },
+                                onDragEnd = { val end = target(); held = -1; by = 0f; if (end != index) move(index, end) }) { change, amount -> change.consume(); by += amount.y }
+                        }, contentAlignment = Alignment.Center,
+                    ) { Icon(androidx.compose.material.icons.Icons.Filled.DragHandle, "Déplacer $name", tint = slate, modifier = Modifier.size(20.dp)) }
+                }
+            }
+        }
+    }
+}
+
 /** Départ et arrivée, en haut de la carte pendant le choix du véhicule et la recherche. */
 @Composable
 private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = null, onDropoff: (() -> Unit)? = null,
-                     stops: List<String> = emptyList(), onAddStop: (() -> Unit)? = null, onRemoveStop: ((Int) -> Unit)? = null, onSwapStop: ((Int) -> Unit)? = null, onClose: (() -> Unit)? = null) {
+                     stops: List<String> = emptyList(), onAddStop: (() -> Unit)? = null, onRemoveStop: ((Int) -> Unit)? = null, onMove: ((Int, Int) -> Unit)? = null, onClose: (() -> Unit)? = null) {
     @Composable
     fun line(color: Color, round: Boolean, text: String, action: (() -> Unit)?) = Row(
         Modifier.fillMaxWidth().heightIn(min = 32.dp).then(if (action != null) Modifier.clickable(onClick = action) else Modifier),
@@ -263,19 +317,14 @@ private fun TripCard(pickup: String, dropoff: String, onPickup: (() -> Unit)? = 
     ) {
         Column(Modifier.weight(1f)) { 
             line(Color.White, true, pickup, onPickup)
-            stops.forEachIndexed { index, stop ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (onMove != null && onRemoveStop != null && stops.isNotEmpty()) OrderRows(stops + dropoff, { onDropoff?.invoke() }, onMove, onRemoveStop)
+            else {
+                for (stop in stops) Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(9.dp).border(2.5.dp, Color.White, CircleShape))
                     Text(stop, style = txt(14.5f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (onSwapStop != null) Box(Modifier.size(40.dp, 32.dp).clickable { onSwapStop(index) }, contentAlignment = Alignment.Center) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.SwapVert, "Échanger $stop avec l’adresse suivante", tint = Color.White, modifier = Modifier.size(20.dp))
-                    }
-                    if (onRemoveStop != null) Box(Modifier.size(40.dp, 32.dp).clickable { onRemoveStop(index) }, contentAlignment = Alignment.Center) {
-                        Icon(androidx.compose.material.icons.Icons.Outlined.RemoveCircleOutline, "Retirer l’arrêt $stop", tint = slate, modifier = Modifier.size(19.dp))
-                    }
                 }
+                line(Theme.danger, false, dropoff, onDropoff)
             }
-            line(Theme.danger, false, dropoff, onDropoff)
             if (onAddStop != null) Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).clickable(onClick = onAddStop), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 Icon(androidx.compose.material.icons.Icons.Filled.Add, null, tint = slate, modifier = Modifier.size(14.dp))
                 Text("Ajouter un arrêt", style = txt(13.5f, FontWeight.SemiBold, slate))

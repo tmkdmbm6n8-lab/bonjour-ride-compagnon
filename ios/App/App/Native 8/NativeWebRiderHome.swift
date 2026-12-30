@@ -261,6 +261,90 @@ private extension RiderPanel where Footer == EmptyView {
     init(@ViewBuilder _ content: () -> Content) { self.init(content, footer: { EmptyView() }) }
 }
 
+/// Arrêts et destination : on tient les deux traits pour changer l'ordre, on glisse un arrêt vers la gauche pour le retirer.
+private struct OrderRows: View {
+    let names: [String]
+    let onLast: () -> Void
+    let onMove: (Int, Int) -> Void
+    let onRemove: (Int) -> Void
+    private struct Drag: Equatable { let index: Int; let by: CGFloat }
+    /// Remis à zéro par iOS, même si le geste est interrompu.
+    @GestureState private var held: Drag? = nil
+    @GestureState private var slid: Drag? = nil
+    private let step: CGFloat = 34
+
+    private func target(_ from: Int, _ by: CGFloat) -> Int { max(0, min(names.count - 1, from + Int((by / step).rounded()))) }
+
+    private func shift(_ index: Int) -> CGFloat {
+        guard let drag = held else { return 0 }
+        if drag.index == index {
+            let top = -CGFloat(index) * step, bottom = CGFloat(names.count - 1 - index) * step
+            return max(top - 6, min(bottom + 6, drag.by))
+        }
+        let to = target(drag.index, drag.by)
+        if drag.index < index && index <= to { return -step }
+        if to <= index && index < drag.index { return step }
+        return 0
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(Array(names.enumerated()), id: \.offset) { index, name in row(index, name) }
+        }
+    }
+
+    private func row(_ index: Int, _ name: String) -> some View {
+        let last = index == names.count - 1
+        let lifted = held?.index == index
+        let slide: CGFloat = slid?.index == index ? (slid?.by ?? 0) : 0
+        return ZStack(alignment: .trailing) {
+            if slide < 0 {
+                Text("Retirer").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.danger).opacity(slide < -70 ? 1 : 0.5).padding(.trailing, 6)
+            }
+            HStack(spacing: 0) {
+                Button { if last { onLast() } } label: {
+                    HStack(spacing: 12) {
+                        Group {
+                            if last { RoundedRectangle(cornerRadius: 2).fill(MapMarkColor.red) } else { Circle().stroke(Color.white, lineWidth: 2.5) }
+                        }.frame(width: 9, height: 9)
+                        Text(name).font(.system(size: 14.5)).foregroundColor(.white).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }.frame(height: 32).contentShape(Rectangle())
+                }.buttonStyle(TapStyle()).disabled(!last)
+                Image(systemName: "equal").font(.system(size: 16, weight: .medium)).foregroundColor(slate)
+                    .frame(width: 44, height: 32).contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                            .updating($held) { value, state, _ in state = Drag(index: index, by: value.translation.height) }
+                            .onEnded { value in
+                                let to = target(index, value.translation.height)
+                                if to != index { onMove(index, to) }
+                            }
+                    )
+                    .accessibilityLabel("Déplacer \(name)")
+                    .accessibilityAdjustableAction { way in
+                        if way == .increment, index > 0 { onMove(index, index - 1) }
+                        if way == .decrement, !last { onMove(index, index + 1) }
+                    }
+            }
+            .background(RoundedRectangle(cornerRadius: 10).fill(lifted ? Color(sd: 0x2A2A2E) : panelBg).padding(.leading, -8))
+            .offset(x: slide)
+        }
+        .frame(height: 32)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                .updating($slid) { value, state, _ in state = Drag(index: index, by: min(0, max(-110, value.translation.width))) }
+                .onEnded { value in if value.translation.width < -70 { onRemove(index) } },
+            including: last ? .subviews : .all
+        )
+        .offset(y: shift(index))
+        .animation(held == nil || lifted ? nil : Animation.easeOut(duration: 0.18), value: held.map { target($0.index, $0.by) } ?? -1)
+        .zIndex(lifted ? 1 : 0)
+        .onChange(of: lifted) { if $0 { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
+    }
+}
+
 /// Départ et arrivée, en haut de la carte pendant le choix du véhicule et la recherche.
 private struct TripCard: View {
     let pickup: String
@@ -268,30 +352,21 @@ private struct TripCard: View {
     let dropoff: String
     var onPickup: (() -> Void)? = nil
     var onDropoff: (() -> Void)? = nil
-    /// Avant de commander : ajouter un arrêt, ou retirer celui de ce rang.
+    /// Avant de commander : ajouter un arrêt, retirer celui de ce rang, ou déplacer une adresse (arrêts puis destination).
     var onAddStop: (() -> Void)? = nil
     var onRemoveStop: ((Int) -> Void)? = nil
-    /// Échange cet arrêt avec l'adresse juste en dessous (arrêt suivant ou destination).
-    var onSwapStop: ((Int) -> Void)? = nil
+    var onMove: ((Int, Int) -> Void)? = nil
     var onClose: (() -> Void)? = nil
     var body: some View {
         HStack(spacing: 10) {
             VStack(spacing: 2) {
                 line(Circle().fill(Color.white), pickup, onPickup)
-                ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
-                    HStack(spacing: 0) {
-                        line(Circle().stroke(Color.white, lineWidth: 2.5), stop, nil)
-                        if let swap = onSwapStop {
-                            Button { swap(index) } label: { Image(systemName: "arrow.up.arrow.down").font(.system(size: 14, weight: .semibold)).foregroundColor(.white).frame(width: 40, height: 32).contentShape(Rectangle()) }
-                                .buttonStyle(TapStyle()).accessibilityLabel("Échanger \(stop) avec l’adresse suivante")
-                        }
-                        if let remove = onRemoveStop {
-                            Button { remove(index) } label: { Image(systemName: "minus.circle").font(.system(size: 17)).foregroundColor(slate).frame(width: 40, height: 32).contentShape(Rectangle()) }
-                                .buttonStyle(TapStyle()).accessibilityLabel("Retirer l’arrêt \(stop)")
-                        }
-                    }
+                if let move = onMove, let remove = onRemoveStop, !stops.isEmpty {
+                    OrderRows(names: stops + [dropoff], onLast: { onDropoff?() }, onMove: move, onRemove: remove)
+                } else {
+                    ForEach(Array(stops.enumerated()), id: \.offset) { _, stop in line(Circle().stroke(Color.white, lineWidth: 2.5), stop, nil) }
+                    line(RoundedRectangle(cornerRadius: 2).fill(MapMarkColor.red), dropoff, onDropoff)
                 }
-                line(RoundedRectangle(cornerRadius: 2).fill(MapMarkColor.red), dropoff, onDropoff)
                 if let add = onAddStop {
                     Button(action: add) {
                         HStack(spacing: 10) {
@@ -344,12 +419,14 @@ final class BookingDraft: ObservableObject {
     /// Une adresse vient d'être changée : les prix se recalculent.
     @Published var edits = 0
     func edited() { favoriteSelected = false; picking = nil; edits += 1 }
-    /// L'arrêt de ce rang et l'adresse qui le suit changent de place ; le trajet et le prix sont recalculés.
-    func swap(_ index: Int) {
-        guard stops.indices.contains(index) else { return }
-        if index + 1 < stops.count { stops.swapAt(index, index + 1) }
-        else if let last = dropoff { dropoff = stops[index]; stops[index] = last }
-        else { return }
+    /// Nouvel ordre des adresses après le départ : la dernière est la destination. Le trajet et le prix sont recalculés.
+    func move(_ from: Int, _ to: Int) {
+        guard let last = dropoff else { return }
+        var all = stops + [last]
+        guard from != to, all.indices.contains(from), all.indices.contains(to) else { return }
+        all.insert(all.remove(at: from), at: to)
+        dropoff = all.removeLast()
+        stops = all
         edited()
     }
 }
@@ -394,7 +471,7 @@ struct WebRiderHomeView: View {
                              onPickup: { draft.picking = "pickup" }, onDropoff: { draft.picking = "dropoff" },
                              onAddStop: draft.stops.count < 2 ? { draft.picking = "stop" } : nil,
                              onRemoveStop: { index in if draft.stops.indices.contains(index) { draft.stops.remove(at: index); draft.edited() } },
-                             onSwapStop: { index in draft.swap(index) }) {
+                             onMove: { from, to in draft.move(from, to) }) {
                         draft.stops = []; draft.dropoff = nil; draft.estimate = nil; draft.favoriteSelected = false
                     }
                 }
