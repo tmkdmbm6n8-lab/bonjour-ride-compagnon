@@ -34,16 +34,18 @@ export async function clearNativeOfferTokens() {
 function supported() {
   return !disabled && Capacitor.getPlatform() === 'ios';
 }
+// Return the plugin inside an object: a Capacitor plugin answers to any method name, so an async
+// function returning it directly makes JS call `LiveActivity.then()` and the promise never settles.
 async function offerPlugin() {
-  if (!supported() || !Capacitor.isPluginAvailable('LiveActivity')) return null;
+  if (!supported() || !Capacitor.isPluginAvailable('LiveActivity')) return { plugin: null };
   const { LiveActivity } = await import('capacitor-live-activity');
-  return LiveActivity;
+  return { plugin: LiveActivity };
 }
 
 export async function reconcileOfferActivities() {
   const native = nativeOfferPlugin();
   if (native) { await native.reconcile(); return; }
-  const plugin = await offerPlugin();
+  const { plugin } = await offerPlugin();
   if (!plugin) return;
   const { items = [] } = await plugin.listActivities();
   for (const item of items) {
@@ -74,7 +76,7 @@ export function syncLiveActivity(payload) {
     expiryTimer = setTimeout(() => { expiryTimer = null; void stopLiveActivity('driver_offer'); }, Math.min(delay, 2147483647));
   }
   if (payload.kind === 'driver_offer') return enqueue(async () => {
-    const plugin = await offerPlugin();
+    const { plugin } = await offerPlugin();
     if (!plugin) return;
     const { items = [] } = await plugin.listActivities();
     // Remote start is the only creator: foreground updates never create a second activity.
@@ -95,7 +97,7 @@ export function stopLiveActivity(kind, reference) {
       if (native) {
         await native.endOffers(reference ? { id: reference } : {});
       } else {
-        const plugin = await offerPlugin();
+        const { plugin } = await offerPlugin();
         if (plugin) {
           const { items = [] } = await plugin.listActivities();
           for (const item of items) {
